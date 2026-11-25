@@ -1,14 +1,15 @@
 import { PoolConnection } from 'mysql2/promise';
 import { v4 as uuid } from 'uuid';
 import { ExportData, LearningPlan, Lesson, Module, QuizQuestion, Source } from '../types';
-import { pool, getUserById, updateUser } from './mysqlService';
+import { pool } from './database';
+import { getUserById, updateUser } from './mysqlService';
+import { parse } from './planMeta';
 import { addCards } from './reviewService';
 import { cleanPreferences } from './preferences';
 
 // Courses are shared by everyone on a plan. Progress (lessons finished, quizzes passed) belongs to one person.
 export const PASS_MARK = 0.7;
 
-const parse = (v: any, fallback: any) => (v == null ? fallback : typeof v === 'string' ? JSON.parse(v) : v);
 const str = (v: unknown, max: number, fallback = ''): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fallback);
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
@@ -32,13 +33,9 @@ const cleanSources = (v: unknown): Source[] => list(v).filter(x => {
   try { return typeof x?.url === 'string' && x.url.length < 2000 && /^https?:$/.test(new URL(x.url).protocol); } catch { return false; }
 }).slice(0, 12).map(x => ({ url: x.url, title: str(x.title, 200, x.url) }));
 
-// --- Reading ---
-export interface PlanMeta { id: string; ownerId: string; title: string; collaborators: string[] }
-export const getPlanMeta = async (planId: string): Promise<PlanMeta | null> => {
-  const [rows]: any[] = await pool.query('SELECT id, ownerId, title, collaborators FROM learning_plans WHERE id = ?', [planId]);
-  return rows.length ? { ...rows[0], collaborators: parse(rows[0].collaborators, []) } : null;
-};
+export { getPlanMeta } from './planMeta';
 
+// --- Reading ---
 const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]> => {
   if (!planRows.length) return [];
   const planIds = planRows.map(p => p.id);

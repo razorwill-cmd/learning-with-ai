@@ -1,33 +1,11 @@
 
-import 'dotenv/config';
-import mysql from 'mysql2/promise';
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
 import { AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage } from '../types';
-import { getPlanMeta } from './planService';
+import { pool } from './database';
+import { getPlanMeta } from './planMeta';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
-
-export const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_DATABASE,
-    port: Number(process.env.DB_PORT),
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0
-});
-
-export const connectToDatabase = async () => {
-    try {
-        await pool.query('SELECT 1');
-        console.log("Successfully connected to MySQL.");
-    } catch (error) {
-        console.error("Failed to connect to MySQL:", error);
-        throw error;
-    }
-};
 
 const rowToUser = (row: any): AppUser => ({
   id: row.id,

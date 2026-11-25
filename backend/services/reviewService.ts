@@ -1,6 +1,6 @@
 import { PoolConnection } from 'mysql2/promise';
 import { QuizQuestion } from '../types';
-import { pool } from './mysqlService';
+import { pool } from './database';
 
 // Spaced review. Each quiz question a person has answered becomes a card that returns at growing intervals.
 const DAY = Number(process.env.REVIEW_DAY_MS) || 24 * 60 * 60 * 1000;

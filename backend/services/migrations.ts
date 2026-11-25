@@ -1,6 +1,6 @@
 import { PoolConnection } from 'mysql2/promise';
 import { v4 as uuid } from 'uuid';
-import { pool } from './mysqlService';
+import { pool } from './database';
 
 // Changes to the database, applied once each, in order, at startup. Never edit one that has shipped; add a new one.
 interface Migration { id: string; up: (c: PoolConnection) => Promise<void> }

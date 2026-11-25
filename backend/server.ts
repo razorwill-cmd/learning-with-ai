@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import express from 'express';
 import * as mysql from './services/mysqlService';
+import { connectToDatabase } from './services/database';
 import { dismissJob, drainJobs, getJob, listJobs, prepareAfterFinishing, prepareAhead, recoverJobs, startJob } from './services/jobs';
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
@@ -411,7 +412,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 });
 
 // --- Start the server ---
-mysql.connectToDatabase().then(async () => {
+connectToDatabase().then(async () => {
     await runMigrations();
     await recoverJobs();
     await mysql.seedStaticPosts(); // Ensure static posts exist on startup

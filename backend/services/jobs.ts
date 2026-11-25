@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { AiError, GENERATE, Research, assertBudget, research, runAs, toAiError } from './aiService';
-import { pool } from './mysqlService';
+import { pool } from './database';
 import * as plans from './planService';
 import { cleanPreferences } from './preferences';
 

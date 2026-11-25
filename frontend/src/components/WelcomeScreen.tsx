@@ -204,9 +204,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlan
               <p className="mt-0.5 font-medium leading-snug">{here.title}</p>
               {hereLessons.length > 0 ? (
                 <ol className="mt-3 space-y-1">{hereLessons.slice(0, avg === null ? 8 : 4).map(l => (
-                  <li key={l.title} className={`flex items-start gap-3 rounded-xl px-2 py-1.5 text-sm ${l === next ? 'bg-brand-text/[.07]' : ''}`}>
-                    <span className={`mt-0.5 grid h-4 w-4 flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-violet text-brand-violet' : l === next ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed && <CheckIcon className="h-3 w-3" />}</span>
-                    <span className={l === next ? '' : 'text-brand-text-muted'}>{l.title}</span>
+                  <li key={l.id} className={`flex items-start gap-3 rounded-xl px-2 py-1.5 text-sm ${l.id === next?.id ? 'bg-brand-text/[.07]' : ''}`}>
+                    <span className={`mt-0.5 grid h-4 w-4 flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-violet text-brand-violet' : l.id === next?.id ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed && <CheckIcon className="h-3 w-3" />}</span>
+                    <span className={l.id === next?.id ? '' : 'text-brand-text-muted'}>{l.title}</span>
                   </li>
                 ))}</ol>
               ) : <p className="mt-2 text-sm leading-relaxed text-brand-text-muted">{here.description}</p>}
@@ -216,7 +216,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlan
           {upcoming.length > 0 && (
             <div className="mt-6 border-t border-brand-border/60 pt-5">
               <p className={label}>Coming up</p>
-              <ol className="mt-2 space-y-2.5">{upcoming.map(m => <li key={m.title} className="flex gap-3 text-sm leading-snug"><span className="w-4 flex-shrink-0 text-right tabular-nums text-brand-text-muted">{focus.modules.indexOf(m) + 1}</span><span className="text-brand-text-muted">{m.title}</span></li>)}</ol>
+              <ol className="mt-2 space-y-2.5">{upcoming.map(m => <li key={m.id} className="flex gap-3 text-sm leading-snug"><span className="w-4 flex-shrink-0 text-right tabular-nums text-brand-text-muted">{focus.modules.indexOf(m) + 1}</span><span className="text-brand-text-muted">{m.title}</span></li>)}</ol>
             </div>
           )}
 

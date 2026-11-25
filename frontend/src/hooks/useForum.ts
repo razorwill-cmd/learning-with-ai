@@ -10,6 +10,7 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [post, setPost] = useState<ForumPost | null>(null);
   const [comments, setComments] = useState<ForumComment[]>([]);
+  const [missing, setMissing] = useState<string | null>(null);
   const openId = useRef<string | null>(null);
 
   const refresh = () => db.getForumPosts().then(setPosts).catch(error => console.error('Loading the forum failed', error));
@@ -19,19 +20,27 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
   };
 
   useEffect(() => {
-    openId.current = null;
-    setPost(null);
-    setComments([]);
     if (user) refresh(); else setPosts([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const open = (target: ForumPost) => {
-    openId.current = target.id;
-    setPost(target);
+  const open = async (postId: string) => {
+    openId.current = postId;
+    setMissing(null);
     setComments([]);
-    loadComments(target.id).catch(error => console.error('Loading comments failed', error));
+    setPost(prev => (prev?.id === postId ? prev : posts.find(p => p.id === postId) || null));
+    try {
+      const fresh = await db.getForumPost(postId);
+      if (openId.current !== postId) return;
+      if (!fresh) { setMissing(postId); return; }
+      setPost(fresh);
+      await loadComments(postId);
+    } catch (error) {
+      console.error('Loading the post failed', error);
+      if (openId.current === postId && !posts.some(p => p.id === postId)) setMissing(postId);
+    }
   };
+  const close = () => { openId.current = null; };
 
   const addPost = (title: string, content: string) => attempt('Posting', async () => {
     await db.addForumPost({ userId: user!.id, userName: user!.name, userAvatar: user!.avatar, title, content });
@@ -84,6 +93,6 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
     await attempt('Featuring the plan', async () => { await db.setPlanOfTheWeek(commentId); await loadComments(post.id); });
   };
 
-  return { posts, post, comments, open, addPost, addComment, votePost, voteComment, featurePlan };
+  return { posts, post, comments, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan };
 };
 export type Forum = ReturnType<typeof useForum>;

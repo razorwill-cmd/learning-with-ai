@@ -9,6 +9,7 @@ import { AppUser, LearningPlan, FormattedCodePart, QuizQuestion, ExportData, Les
 const API_BASE_URL = '/api'; // proxied to the backend by nginx
 
 // --- Types ---
+export interface PlanOutline { topic: string; title: string; chatPersona?: string; modules: { title: string; description: string }[] }
 export type Unsubscribe = () => void;
 type AuthListener = (user: AppUser | null) => void;
 
@@ -163,19 +164,15 @@ export const getPlanById = (planId: string): Promise<LearningPlan | null> => {
     return apiFetch(`/plans/${planId}`);
 };
 
-export const savePlanForUser = (userId: string, planOutline: Pick<LearningPlan, 'topic' | 'title' | 'modules' | 'chatPersona'>): Promise<LearningPlan> => {
+export const savePlanForUser = (userId: string, planOutline: PlanOutline): Promise<LearningPlan> => {
     return apiFetch(`/users/${userId}/plans`, {
         method: 'POST',
         body: JSON.stringify(planOutline),
     });
 };
 
-export const addLessonsToModule = (planId: string, moduleTitle: string, lessons: Omit<Lesson, 'completed'>[]): Promise<void> => {
-    return apiFetch(`/plans/${planId}/modules/${encodeURIComponent(moduleTitle)}/lessons`, {
-        method: 'POST',
-        body: JSON.stringify({ lessons }),
-    });
-};
+export const addLessonsToModule = (planId: string, moduleId: string, lessons: Omit<Lesson, 'id' | 'completed'>[]): Promise<void> =>
+    apiFetch(`/plans/${planId}/modules/${moduleId}/lessons`, { method: 'POST', body: JSON.stringify({ lessons }) });
 
 export const deletePlan = (planId: string): Promise<void> => {
     return apiFetch(`/plans/${planId}`, { method: 'DELETE' });
@@ -185,34 +182,21 @@ export const deleteAllPlansForUser = (userId: string): Promise<void> => {
     return apiFetch(`/users/${userId}/plans`, { method: 'DELETE' });
 };
 
-export const saveLessonContent = (planId: string, lessonTitle: string, contentParts: FormattedCodePart[]): Promise<void> => {
-    return apiFetch(`/plans/${planId}/lessons/${encodeURIComponent(lessonTitle)}/content`, {
-        method: 'PUT',
-        body: JSON.stringify({ contentParts }),
-    });
-};
+export const saveLessonContent = (planId: string, lessonId: string, contentParts: FormattedCodePart[]): Promise<void> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/content`, { method: 'PUT', body: JSON.stringify({ contentParts }) });
 
-export const saveLessonExercises = (planId: string, lessonTitle: string, exercises: FormattedCodePart[]): Promise<void> => {
-    return apiFetch(`/plans/${planId}/lessons/${encodeURIComponent(lessonTitle)}/exercises`, {
-        method: 'PUT',
-        body: JSON.stringify({ exercises }),
-    });
-};
+export const saveLessonExercises = (planId: string, lessonId: string, exercises: FormattedCodePart[]): Promise<void> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/exercises`, { method: 'PUT', body: JSON.stringify({ exercises }) });
 
-export const markLessonAsComplete = (planId: string, lessonTitle: string): Promise<void> => {
-    return apiFetch(`/plans/${planId}/lessons/${encodeURIComponent(lessonTitle)}/complete`, { method: 'POST' });
-};
+export const markLessonAsComplete = (planId: string, lessonId: string): Promise<void> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/complete`, { method: 'POST' });
 
-export const saveModuleQuiz = (planId: string, moduleTitle: string, quiz: QuizQuestion[], passed: boolean, score: number): Promise<void> => {
-    return apiFetch(`/plans/${planId}/modules/${encodeURIComponent(moduleTitle)}/quiz`, {
-        method: 'PUT',
-        body: JSON.stringify({ quiz, passed, score }),
-    });
-};
+export const saveModuleQuiz = (planId: string, moduleId: string, quiz: QuizQuestion[]): Promise<void> =>
+    apiFetch(`/plans/${planId}/modules/${moduleId}/quiz`, { method: 'PUT', body: JSON.stringify({ quiz }) });
 
-export const resetModuleQuiz = (planId: string, moduleTitle: string): Promise<void> => {
-    return apiFetch(`/plans/${planId}/modules/${encodeURIComponent(moduleTitle)}/quiz/progress`, { method: 'DELETE' });
-};
+// The server grades the answers.
+export const submitQuiz = (planId: string, moduleId: string, answers: number[]): Promise<{ score: number; passed: boolean }> =>
+    apiFetch(`/plans/${planId}/modules/${moduleId}/quiz/result`, { method: 'POST', body: JSON.stringify({ answers }) });
 
 // --- Invitations ---
 

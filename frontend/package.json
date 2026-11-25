@@ -17,7 +17,8 @@
     "dompurify": "^3.2.0",
     "highlight.js": "^11.10.0",
     "@fontsource-variable/jetbrains-mono": "^5.1.0",
-    "@fontsource-variable/geist": "^5.1.0"
+    "@fontsource-variable/geist": "^5.1.0",
+    "react-router-dom": "^7.9.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

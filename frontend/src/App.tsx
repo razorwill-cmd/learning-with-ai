@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { ChatWidget } from './components/ChatWidget';
 import { ResetApplication } from './components/ResetApplication';
 import { Sidebar } from './components/Sidebar';
@@ -7,59 +8,68 @@ import { useAuth } from './hooks/useAuth';
 import { useForum } from './hooks/useForum';
 import { useInvitations } from './hooks/useInvitations';
 import { useLearning } from './hooks/useLearning';
-import { View, useNavigation } from './hooks/useNavigation';
 import { useNotes } from './hooks/useNotes';
+import { usePageTitle } from './hooks/usePageTitle';
 import { useProgress } from './hooks/useProgress';
 import { useTutor } from './hooks/useTutor';
+import { paths } from './lib/paths';
+import { lessonsOf } from './lib/progress';
 import * as db from './services/db';
 import { AuthScreens } from './views/AuthScreens';
 import { MainView } from './views/MainView';
 
 const App: React.FC = () => {
+  const { pathname, key } = useLocation();
+  const navigate = useNavigate();
   const auth = useAuth();
   const { user } = auth;
-  const nav = useNavigation();
-  const progress = useProgress(nav);
-  const learning = useLearning(user, nav, progress);
-  const tutor = useTutor(user, learning.plan);
+  const progress = useProgress();
+  const learning = useLearning(user, progress);
+  const [isMenuOpen, setMenuOpen] = useState(false);
+
+  // The plan in the address, or the one last opened, so the tutor keeps its subject while you visit other pages.
+  const planInUrl = matchPath('/plans/:planId/*', pathname)?.params.planId;
+  const [lastPlan, setLastPlan] = useState<string>();
+  useEffect(() => {
+    if (planInUrl) setLastPlan(planInUrl);
+    else if (pathname === paths.home) setLastPlan(undefined);
+    setMenuOpen(false);
+  }, [planInUrl, pathname]);
+  const plan = learning.plans.find(p => p.id === (planInUrl || lastPlan)) || null;
+  const lessonId = matchPath('/plans/:planId/lessons/:lessonId', pathname)?.params.lessonId;
+  const lesson = (plan && lessonsOf(plan).find(l => l.id === lessonId)) || null;
+
+  const tutor = useTutor(user, plan);
   const notes = useNotes(user?.id);
   const forum = useForum(user, learning.plans);
   const invitations = useInvitations(user?.id, learning.refreshPlans);
+  usePageTitle(pathname, plan, lesson, forum.post);
 
-  useEffect(() => nav.reset(), [user?.id, nav.reset]);
-
-  const { plan, lesson } = learning;
-  const go = (view: View) => () => nav.openOverlay(view, Boolean(plan));
+  const go = (path: string) => () => navigate(path);
+  const goBack = () => (key === 'default' ? navigate(paths.home) : navigate(-1));
 
   if (!auth.isReady) return <div className="h-dvh" />;
   return (
     <div className="relative h-dvh w-full overflow-hidden">
-      {!user ? <AuthScreens auth={auth} /> : auth.authView === 'RESET' ? (
-        <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={() => auth.changeAuthView('LANDING')} />
+      {!user ? <AuthScreens auth={auth} /> : pathname === paths.reset && user.isAdmin ? (
+        <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
       ) : (
         <div className="mx-auto flex h-full w-full max-w-[1720px]">
-          <Sidebar
-            isOpen={nav.isSidebarOpen} onClose={() => nav.setSidebarOpen(false)} user={user}
-            learningPlans={learning.plans} activePlan={plan} activeView={nav.view}
-            onSelectPlan={learning.openPlan} onStartNewPlan={learning.goHome}
-            onViewNotes={go('VIEWING_NOTES')} onViewForum={go('VIEWING_FORUM')} onViewLiveChat={go('VIEWING_LIVE_CHAT')}
-            forumPosts={forum.posts} onViewForumPost={p => { forum.open(p); go('VIEWING_FORUM_POST')(); }}
-          />
+          <Sidebar isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
-              user={user} onLogout={auth.logout} onOpenSidebar={() => nav.setSidebarOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
-              plan={plan} lesson={lesson}
-              onSelectLesson={plan && ['VIEWING_LESSON', 'VIEWING_CHAT'].includes(nav.view) ? l => learning.startLesson(l, plan) : undefined}
-              onViewProfile={go('VIEWING_PROFILE')} onViewSettings={go('VIEWING_SETTINGS')} onViewAdmin={go('VIEWING_ADMIN')}
-              pendingInvitationCount={invitations.invitations.length} onViewInvitations={go('VIEWING_INVITATIONS')}
+              user={user} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
+              plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
+              onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
+              pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
             />
             <main className="relative min-h-0 flex-1">
-              <MainView {...{ user, auth, nav, progress, learning, tutor, notes, forum, invitations }} />
+              <MainView {...{ user, auth, progress, learning, tutor, notes, forum, invitations, plan, lesson, goBack }} />
             </main>
           </div>
           <ChatWidget
             isOpen={tutor.isOpen} onClose={() => tutor.setOpen(false)} messages={tutor.messages} isSending={tutor.isSending}
-            onSendMessage={tutor.send} onViewFullChat={() => { go('VIEWING_CHAT')(); tutor.setOpen(false); }}
+            onSendMessage={tutor.send} onViewFullChat={() => { navigate(paths.tutor); tutor.setOpen(false); }}
           />
         </div>
       )}

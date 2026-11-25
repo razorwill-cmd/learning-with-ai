@@ -1,15 +1,26 @@
 import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { LandingPage } from '../components/LandingPage';
 import { Login } from '../components/Login';
 import { PublicHeader } from '../components/PublicHeader';
 import { Register } from '../components/Register';
 import { useAuth } from '../hooks/useAuth';
+import { paths } from '../lib/paths';
 
-export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ auth }) => (
-  <div className="h-full w-full">
-    <PublicHeader currentView={auth.authView} onNavigate={auth.changeAuthView} />
-    {auth.authView === 'LOGIN' ? <Login onLogin={auth.login} successMessage={auth.notice} />
-      : auth.authView === 'REGISTER' ? <Register onRegister={auth.register} />
-      : <LandingPage onNavigate={auth.changeAuthView} />}
-  </div>
-);
+const PATH = { LANDING: paths.home, LOGIN: paths.login, REGISTER: paths.register } as const;
+
+// Signed out. Any other address shows the sign-in page and is kept, so you land there afterwards.
+export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ auth }) => {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const screen = pathname === paths.home ? 'LANDING' : pathname === paths.register ? 'REGISTER' : 'LOGIN';
+  const go = (to: keyof typeof PATH) => { auth.clearNotice(); navigate(PATH[to]); };
+  return (
+    <div className="h-full w-full">
+      <PublicHeader currentView={screen} onNavigate={go} />
+      {screen === 'LOGIN' ? <Login onLogin={auth.login} successMessage={auth.notice} />
+        : screen === 'REGISTER' ? <Register onRegister={async (...a) => { const r = await auth.register(...a); if (r.success) navigate(paths.login, { replace: true }); return r; }} />
+        : <LandingPage onNavigate={go} />}
+    </div>
+  );
+};

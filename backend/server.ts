@@ -2,6 +2,8 @@
 import 'dotenv/config';
 import express from 'express';
 import * as mysql from './services/mysqlService';
+import * as plans from './services/planService';
+import { runMigrations } from './services/migrations';
 import { TASKS, streamChat, toAiError, runAs, assertBudget } from './services/aiService';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
@@ -67,7 +69,7 @@ const selfOnly: Mw = (req, res, next) =>
     req.user!.id === req.params.userId ? next() : res.status(403).json({ message: 'You can only access your own data.' });
 
 const planAccess = (ownerOnly: boolean): Mw => async (req, res, next) => {
-    const plan = await mysql.getPlanById(req.params.planId);
+    const plan = await plans.getPlanMeta(req.params.planId);
     const me = req.user!;
     const allowed = plan && (plan.ownerId === me.id || (!ownerOnly && plan.collaborators.includes(me.id)) || (ownerOnly && me.isAdmin));
     if (!plan || !allowed) return res.status(404).json({ message: 'Plan not found.' });
@@ -158,12 +160,12 @@ app.put('/api/users/:userId', authMiddleware, selfOnly, async (req: express.Requ
 });
 
 // --- Plan Routes ---
-app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.getPlansForUser(req.params.userId)));
-app.post('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.status(201).json(await mysql.savePlanForUser(req.params.userId, req.body)));
-app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => { await mysql.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
+app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.getPlansForUser(req.params.userId)));
+app.post('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.status(201).json(await plans.createPlan(req.params.userId, req.body)));
+app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => { await plans.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
 
-app.get('/api/plans/:planId', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await mysql.getPlanById(req.params.planId)));
-app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => { await mysql.deletePlan(req.params.planId); res.status(204).send(); });
+app.get('/api/plans/:planId', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
+app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => { await plans.deletePlan(req.params.planId); res.status(204).send(); });
 
 // --- Invitation Routes ---
 app.post('/api/plans/:planId/invitations', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
@@ -206,12 +208,16 @@ app.put('/api/invitations/:invitationId', authMiddleware, async (req: express.Re
 
 
 // --- Lesson/Module/Quiz Routes ---
-app.post('/api/plans/:planId/modules/:moduleTitle/lessons', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.addLessonsToModule(req.params.planId, req.params.moduleTitle, req.body.lessons); res.status(204).send(); });
-app.put('/api/plans/:planId/lessons/:lessonTitle/content', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.saveLessonContent(req.params.planId, req.params.lessonTitle, req.body.contentParts); res.status(204).send(); });
-app.put('/api/plans/:planId/lessons/:lessonTitle/exercises', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.saveLessonExercises(req.params.planId, req.params.lessonTitle, req.body.exercises); res.status(204).send(); });
-app.post('/api/plans/:planId/lessons/:lessonTitle/complete', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.markLessonAsComplete(req.params.planId, req.params.lessonTitle); res.status(204).send(); });
-app.put('/api/plans/:planId/modules/:moduleTitle/quiz', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.saveModuleQuiz(req.params.planId, req.params.moduleTitle, req.body.quiz, req.body.passed, req.body.score); res.status(204).send(); });
-app.delete('/api/plans/:planId/modules/:moduleTitle/quiz/progress', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.resetModuleQuiz(req.params.planId, req.params.moduleTitle); res.status(204).send(); });
+const moduleOk: Mw = async (req, res, next) => (await plans.moduleInPlan(req.params.moduleId, req.params.planId)) ? next() : res.status(404).json({ message: 'Module not found.' });
+const lessonOk: Mw = async (req, res, next) => (await plans.lessonInPlan(req.params.lessonId, req.params.planId)) ? next() : res.status(404).json({ message: 'Lesson not found.' });
+const saved = (work: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => { await work(req); res.status(204).send(); };
+
+app.post('/api/plans/:planId/modules/:moduleId/lessons', authMiddleware, planMember, moduleOk, saved(req => plans.addLessons(req.params.moduleId, req.body.lessons)));
+app.put('/api/plans/:planId/modules/:moduleId/quiz', authMiddleware, planMember, moduleOk, saved(req => plans.saveQuiz(req.params.moduleId, req.body.quiz)));
+app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, async (req: express.Request, res: express.Response) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
+app.put('/api/plans/:planId/lessons/:lessonId/content', authMiddleware, planMember, lessonOk, saved(req => plans.saveContent(req.params.lessonId, req.body.contentParts)));
+app.put('/api/plans/:planId/lessons/:lessonId/exercises', authMiddleware, planMember, lessonOk, saved(req => plans.saveExercises(req.params.lessonId, req.body.exercises)));
+app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(req => plans.completeLesson(req.user!.id, req.params.lessonId)));
 
 // --- Note Routes ---
 app.get('/api/users/:userId/notes', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.getNotesForUser(req.params.userId)));
@@ -284,12 +290,12 @@ app.post('/api/chat/live', authMiddleware, async (req: express.Request, res: exp
 
 
 // --- Data I/O Routes ---
-app.get('/api/users/:userId/export', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.exportUserData(req.params.userId)));
-app.post('/api/users/:userId/import', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.importUserData(req.params.userId, req.body)));
+app.get('/api/users/:userId/export', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.exportUserData(req.params.userId)));
+app.post('/api/users/:userId/import', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.importUserData(req.params.userId, req.body)));
 
 // --- Admin Routes ---
 app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllUsers()));
-app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllPlans()));
+app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await plans.getAllPlans()));
 app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deleteUserAndData(req.params.userIdToDelete); res.status(204).send(); });
 app.delete('/api/admin/posts/:postId', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deletePostAndComments(req.params.postId); res.status(204).send(); });
 app.delete('/api/admin/database', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.clearEntireDatabase(); await mysql.seedStaticPosts(); res.status(204).send(); });
@@ -362,7 +368,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 
 // --- Start the server ---
 mysql.connectToDatabase().then(async () => {
-    await mysql.ensureAiUsageTable();
+    await runMigrations();
     await mysql.seedStaticPosts(); // Ensure static posts exist on startup
     const server = app.listen(port, () => {
         console.log(`Backend server is listening at http://localhost:${port}`);

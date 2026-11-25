@@ -1,0 +1,21 @@
+// Every address in the app, in one place.
+export const paths = {
+  home: '/',
+  login: '/login',
+  register: '/register',
+  building: (id: number) => `/new/${id}`,
+  plan: (planId: string) => `/plans/${planId}`,
+  lesson: (planId: string, lessonId: string) => `/plans/${planId}/lessons/${lessonId}`,
+  quiz: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/quiz`,
+  results: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/results`,
+  notes: '/notes',
+  forum: '/forum',
+  post: (postId: string) => `/forum/${postId}`,
+  liveChat: '/live-chat',
+  tutor: '/tutor',
+  invitations: '/invitations',
+  profile: '/profile',
+  settings: '/settings',
+  admin: '/admin',
+  reset: '/admin/reset',
+};

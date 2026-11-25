@@ -60,7 +60,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ messages, isSending, onSendM
 
     const getHeaderText = () => {
         if (activePlan && activeLesson) {
-            const currentModule = activePlan.modules.find(m => m.lessons?.some(l => l.title === activeLesson.title));
+            const currentModule = activePlan.modules.find(m => m.lessons?.some(l => l.id === activeLesson.id));
             return currentModule ? currentModule.title : 'Ask about anything you are studying';
         }
         if (activePlan) {

@@ -120,7 +120,7 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, onStartLesson,
                             {lessons.map((lesson, i) => {
                                 const enabled = i === 0 || Boolean(lessons[i - 1].completed) || Boolean(lesson.completed);
                                 return (
-                                    <li key={lesson.title}>
+                                    <li key={lesson.id}>
                                         <button disabled={!enabled} onClick={() => onStartLesson(lesson)} className="flex w-full items-center gap-4 p-4 text-left transition enabled:hover:bg-brand-surface-light disabled:opacity-50">
                                             <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-2 ${lesson.completed ? 'border-brand-good text-brand-good' : 'border-brand-border'}`}>{lesson.completed && <CheckIcon className="h-3.5 w-3.5" />}</span>
                                             <span className="min-w-0 flex-1"><span className="block font-semibold">{lesson.title}</span><span className="block text-sm text-brand-text-muted">{lesson.description}</span></span>
@@ -148,7 +148,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             <InviteModal isOpen={inviteOpen} onClose={() => setInviteOpen(false)} onInvite={email => onInviteUser(plan.id, email)} />
             <div className="page">
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-                    <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={`${plan.id}-${m.title}`} plan={plan} module={m} index={i} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} />)}</ol></div>
+                    <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} />)}</ol></div>
                     <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none">
                         <p className="text-sm text-brand-text-muted">{plan.topic}</p>
                         <h1 className="mt-1 text-2xl font-medium leading-tight tracking-tight">{plan.title}</h1>

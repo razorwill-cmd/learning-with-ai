@@ -7,10 +7,10 @@ export interface Part { text?: string; inlineData?: { mimeType: string; data: st
 interface ChatTurn { role: 'user' | 'assistant'; text: string; image?: { mimeType: string; data: string } }
 export interface Chat { sendMessageStream(args: { message: Part[] }): Promise<AsyncIterable<{ text: string }>> }
 
-export const generateModuleListAndTitle = (topic: string, _model: string): Promise<Pick<LearningPlan, 'topic' | 'title' | 'modules' | 'chatPersona'>> =>
+export const generateModuleListAndTitle = (topic: string, _model: string): Promise<db.PlanOutline> =>
     db.aiTask('plan', { topic });
 
-export const generateLessonsForModule = (module: Pick<Module, 'title' | 'description'>, _model: string): Promise<Omit<Lesson, 'completed'>[]> =>
+export const generateLessonsForModule = (module: Pick<Module, 'title' | 'description'>, _model: string): Promise<Omit<Lesson, 'id' | 'completed'>[]> =>
     db.aiTask('lessons', { title: module.title, description: module.description });
 
 export const generateQuizForModule = (module: Module, _model: string): Promise<QuizQuestion[]> =>

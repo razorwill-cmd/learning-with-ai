@@ -48,7 +48,7 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({
         {plan.modules.map((m, i) => {
           const s = stops[i], now = i === here, open = isUnlocked(plan, i);
           return (
-            <button key={m.title} onClick={onOpen} title={m.title} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : 'locked'}`}
+            <button key={m.id} onClick={onOpen} title={m.title} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : 'locked'}`}
               className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%` }}>
               {now && <span className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-gold/10" />}
               <span className={`relative grid h-11 w-11 place-items-center rounded-full border text-sm font-medium transition group-hover:scale-110 ${m.quizPassed ? 'border-brand-violet bg-brand-surface text-brand-violet' : now ? 'border-transparent bg-brand-gold text-brand-ink' : 'border-brand-border bg-brand-surface text-brand-text-muted'}`}>

@@ -30,6 +30,7 @@ export interface QuizQuestion {
 }
 
 export interface Lesson {
+  id: string;
   title: string;
   description: string;
   concepts: string[];
@@ -39,9 +40,10 @@ export interface Lesson {
 }
 
 export interface Module {
+  id: string;
   title:string;
   description: string;
-  lessons?: Lesson[];
+  lessons: Lesson[];
   quiz?: QuizQuestion[];
   quizPassed?: boolean;
   quizScore?: number;

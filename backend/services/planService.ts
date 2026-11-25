@@ -1,0 +1,192 @@
+import { PoolConnection } from 'mysql2/promise';
+import { v4 as uuid } from 'uuid';
+import { ExportData, LearningPlan, Lesson, Module, QuizQuestion } from '../types';
+import { pool, getUserById, updateUser } from './mysqlService';
+
+// Courses are shared by everyone on a plan. Progress (lessons finished, quizzes passed) belongs to one person.
+export const PASS_MARK = 0.7;
+
+const parse = (v: any, fallback: any) => (v == null ? fallback : typeof v === 'string' ? JSON.parse(v) : v);
+const str = (v: unknown, max: number, fallback = ''): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fallback);
+const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
+
+const transaction = async <T>(work: (c: PoolConnection) => Promise<T>): Promise<T> => {
+  const c = await pool.getConnection();
+  try {
+    await c.beginTransaction();
+    const result = await work(c);
+    await c.commit();
+    return result;
+  } catch (error) {
+    await c.rollback();
+    throw error;
+  } finally {
+    c.release();
+  }
+};
+
+// --- Reading ---
+export interface PlanMeta { id: string; ownerId: string; title: string; collaborators: string[] }
+export const getPlanMeta = async (planId: string): Promise<PlanMeta | null> => {
+  const [rows]: any[] = await pool.query('SELECT id, ownerId, title, collaborators FROM learning_plans WHERE id = ?', [planId]);
+  return rows.length ? { ...rows[0], collaborators: parse(rows[0].collaborators, []) } : null;
+};
+
+const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]> => {
+  if (!planRows.length) return [];
+  const planIds = planRows.map(p => p.id);
+  const [modules]: any[] = await pool.query('SELECT * FROM plan_modules WHERE planId IN (?) ORDER BY position', [planIds]);
+  const moduleIds = modules.map((m: any) => m.id);
+  const [lessons]: any[] = moduleIds.length ? await pool.query('SELECT * FROM plan_lessons WHERE moduleId IN (?) ORDER BY position', [moduleIds]) : [[]];
+  const [done]: any[] = moduleIds.length ? await pool.query('SELECT lp.lessonId FROM lesson_progress lp JOIN plan_lessons l ON l.id = lp.lessonId WHERE lp.userId = ? AND l.moduleId IN (?)', [userId, moduleIds]) : [[]];
+  const [quizzes]: any[] = moduleIds.length ? await pool.query('SELECT * FROM quiz_progress WHERE userId = ? AND moduleId IN (?)', [userId, moduleIds]) : [[]];
+  const finished = new Set(done.map((r: any) => r.lessonId));
+  const results = new Map<string, any>(quizzes.map((r: any) => [r.moduleId, r]));
+
+  const byModule = new Map<string, Lesson[]>();
+  for (const l of lessons) {
+    const lesson: Lesson = { id: l.id, title: l.title, description: l.description || '', concepts: parse(l.concepts, []), completed: finished.has(l.id) };
+    const content = parse(l.contentParts, null), exercises = parse(l.exercises, null);
+    if (content) lesson.contentParts = content;
+    if (exercises) lesson.exercises = exercises;
+    byModule.set(l.moduleId, [...(byModule.get(l.moduleId) || []), lesson]);
+  }
+  const byPlan = new Map<string, Module[]>();
+  for (const m of modules) {
+    const r = results.get(m.id);
+    const module: Module = { id: m.id, title: m.title, description: m.description || '', lessons: byModule.get(m.id) || [], quizPassed: Boolean(r?.passed) };
+    const quiz = parse(m.quiz, null);
+    if (quiz) module.quiz = quiz;
+    if (r) module.quizScore = r.bestScore;
+    byPlan.set(m.planId, [...(byPlan.get(m.planId) || []), module]);
+  }
+  return planRows.map(p => ({
+    id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
+    modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
+  }));
+};
+
+const COLUMNS = 'id, ownerId, topic, title, chatPersona, collaborators, isCollaborative';
+export const getPlan = async (planId: string, userId: string): Promise<LearningPlan | null> => {
+  const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE id = ?`, [planId]);
+  return (await assemble(rows, userId))[0] || null;
+};
+export const getPlansForUser = async (userId: string): Promise<LearningPlan[]> => {
+  const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON))`, [userId, JSON.stringify(userId)]);
+  return assemble(rows, userId);
+};
+export const getAllPlans = async () => {
+  const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans`);
+  return rows.map((p: any) => ({ ...p, modules: [], collaborators: parse(p.collaborators, []), isCollaborative: Boolean(p.isCollaborative) }));
+};
+
+// --- Writing courses ---
+const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withProgress: boolean): Promise<string> => {
+  const planId = `plan-${uuid()}`;
+  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), modules: '[]', isCollaborative: false, collaborators: '[]' }]);
+  for (const [mi, m] of list(plan?.modules).slice(0, 40).entries()) {
+    const moduleId = `mod-${uuid()}`;
+    const quiz = withProgress ? cleanQuiz(m?.quiz) : [];
+    await c.query('INSERT INTO plan_modules SET ?', [{ id: moduleId, planId, position: mi, title: str(m?.title, 300, `Module ${mi + 1}`), description: str(m?.description, 2000), quiz: quiz.length ? JSON.stringify(quiz) : null }]);
+    if (!withProgress) continue;
+    if (m?.quizPassed) await c.query('INSERT INTO quiz_progress SET ?', [{ userId: ownerId, moduleId, passed: true, bestScore: Math.min(100, Math.max(0, Math.round(Number(m.quizScore) || 0))), attempts: 1, updatedAt: Date.now() }]);
+    for (const [li, l] of list(m?.lessons).slice(0, 60).entries()) {
+      const lessonId = await insertLesson(c, moduleId, li, l);
+      if (l?.completed) await c.query('INSERT INTO lesson_progress SET ?', [{ userId: ownerId, lessonId, completedAt: Date.now() }]);
+    }
+  }
+  return planId;
+};
+
+const insertLesson = async (c: PoolConnection, moduleId: string, position: number, l: any): Promise<string> => {
+  const id = `les-${uuid()}`;
+  const content = list(l?.contentParts), exercises = list(l?.exercises);
+  await c.query('INSERT INTO plan_lessons SET ?', [{
+    id, moduleId, position, title: str(l?.title, 300, `Lesson ${position + 1}`), description: str(l?.description, 2000),
+    concepts: JSON.stringify(list(l?.concepts).filter(x => typeof x === 'string').slice(0, 20)),
+    contentParts: content.length ? JSON.stringify(content) : null, exercises: exercises.length ? JSON.stringify(exercises) : null,
+  }]);
+  return id;
+};
+
+export const createPlan = async (userId: string, outline: any): Promise<LearningPlan> => {
+  const id = await transaction(c => insertPlan(c, userId, outline, false));
+  return (await getPlan(id, userId))!;
+};
+export const deletePlan = async (planId: string) => { await pool.query('DELETE FROM learning_plans WHERE id = ?', [planId]); };
+export const deleteAllPlansForUser = async (userId: string) => { await pool.query('DELETE FROM learning_plans WHERE ownerId = ?', [userId]); };
+
+// Ids come from the address, so always check that they belong to the plan.
+export const moduleInPlan = async (moduleId: string, planId: string): Promise<boolean> => {
+  const [rows]: any[] = await pool.query('SELECT 1 FROM plan_modules WHERE id = ? AND planId = ?', [moduleId, planId]);
+  return rows.length > 0;
+};
+export const lessonInPlan = async (lessonId: string, planId: string): Promise<boolean> => {
+  const [rows]: any[] = await pool.query('SELECT 1 FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId WHERE l.id = ? AND m.planId = ?', [lessonId, planId]);
+  return rows.length > 0;
+};
+
+// The first version saved wins, so two people generating at once cannot overwrite each other.
+export const addLessons = (moduleId: string, lessons: unknown) => transaction(async c => {
+  if (!list(lessons).length) throw bad('There are no lessons to save.');
+  await c.query('SELECT id FROM plan_modules WHERE id = ? FOR UPDATE', [moduleId]);
+  const [existing]: any[] = await c.query('SELECT 1 FROM plan_lessons WHERE moduleId = ? LIMIT 1', [moduleId]);
+  if (existing.length) return;
+  for (const [i, l] of list(lessons).slice(0, 60).entries()) await insertLesson(c, moduleId, i, { title: l?.title, description: l?.description, concepts: l?.concepts });
+});
+export const saveContent = async (lessonId: string, parts: unknown) => {
+  if (!list(parts).length) throw bad('There is no lesson content to save.');
+  await pool.query('UPDATE plan_lessons SET contentParts = ? WHERE id = ? AND contentParts IS NULL', [JSON.stringify(parts), lessonId]);
+};
+export const saveExercises = async (lessonId: string, exercises: unknown) => {
+  if (!list(exercises).length) throw bad('There are no exercises to save.');
+  await pool.query('UPDATE plan_lessons SET exercises = ? WHERE id = ? AND exercises IS NULL', [JSON.stringify(exercises), lessonId]);
+};
+
+const cleanQuiz = (quiz: unknown): QuizQuestion[] => list(quiz).filter(q =>
+  typeof q?.question === 'string' && list(q.options).length >= 2 && q.options.every((o: unknown) => typeof o === 'string') &&
+  Number.isInteger(q.correctOptionIndex) && q.correctOptionIndex >= 0 && q.correctOptionIndex < q.options.length)
+  .slice(0, 50).map(q => ({ question: q.question, options: q.options, correctOptionIndex: q.correctOptionIndex, explanation: str(q.explanation, 4000) }));
+export const saveQuiz = async (moduleId: string, quiz: unknown) => {
+  const questions = cleanQuiz(quiz);
+  if (!questions.length) throw bad('There are no valid questions to save.');
+  await pool.query('UPDATE plan_modules SET quiz = ? WHERE id = ? AND quiz IS NULL', [JSON.stringify(questions), moduleId]);
+};
+
+// --- Progress ---
+export const completeLesson = async (userId: string, lessonId: string) => {
+  await pool.query('INSERT IGNORE INTO lesson_progress SET ?', [{ userId, lessonId, completedAt: Date.now() }]);
+};
+
+// Graded here rather than in the browser, so a score cannot be made up. A passed quiz stays passed.
+export const gradeQuiz = async (userId: string, moduleId: string, answers: unknown): Promise<{ score: number; passed: boolean; correct: number; total: number }> => {
+  const [rows]: any[] = await pool.query('SELECT quiz FROM plan_modules WHERE id = ?', [moduleId]);
+  const quiz: QuizQuestion[] = parse(rows[0]?.quiz, []);
+  if (!quiz.length) throw bad('This module has no quiz yet.');
+  if (!Array.isArray(answers) || answers.length !== quiz.length) throw bad('Please answer every question.');
+  const correct = quiz.filter((q, i) => answers[i] === q.correctOptionIndex).length;
+  const score = Math.round((correct / quiz.length) * 100);
+  const passed = correct / quiz.length >= PASS_MARK;
+  await pool.query(`INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt) VALUES (?, ?, ?, ?, 1, ?)
+    ON DUPLICATE KEY UPDATE passed = passed OR VALUES(passed), bestScore = GREATEST(bestScore, VALUES(bestScore)), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`, [userId, moduleId, passed, score, Date.now()]);
+  return { score, passed, correct, total: quiz.length };
+};
+
+// --- Backup files ---
+export const exportUserData = async (userId: string): Promise<ExportData> => {
+  const user = (await getUserById(userId))!;
+  const plans = (await getPlansForUser(userId)).filter(p => p.ownerId === userId);
+  return { exportedAt: new Date().toISOString(), user: { name: user.name, avatar: user.avatar, defaultTheme: user.defaultTheme }, plans };
+};
+export const importUserData = async (userId: string, data: any) => {
+  const ok = Array.isArray(data?.plans) && data.plans.every((p: any) => p && typeof p.topic === 'string' && typeof p.title === 'string' && Array.isArray(p.modules));
+  if (!ok) throw bad('That file is not a valid backup.');
+  // All or nothing: a problem part-way leaves the current plans as they were.
+  await transaction(async c => {
+    await c.query('DELETE FROM learning_plans WHERE ownerId = ?', [userId]);
+    for (const plan of data.plans.slice(0, 200)) await insertPlan(c, userId, plan, true);
+  });
+  if (data.user) await updateUser(userId, { name: data.user.name, avatar: data.user.avatar, defaultTheme: data.user.defaultTheme });
+  return { success: true, message: 'Your backup was imported.' };
+};

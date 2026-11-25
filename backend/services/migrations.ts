@@ -1,0 +1,92 @@
+import { PoolConnection } from 'mysql2/promise';
+import { v4 as uuid } from 'uuid';
+import { pool } from './mysqlService';
+
+// Changes to the database, applied once each, in order, at startup. Never edit one that has shipped; add a new one.
+interface Migration { id: string; up: (c: PoolConnection) => Promise<void> }
+
+const list = (v: any): any[] => { const x = typeof v === 'string' ? JSON.parse(v || '[]') : v; return Array.isArray(x) ? x : []; };
+const json = (v: any): string | null => (Array.isArray(v) && v.length ? JSON.stringify(v) : null);
+
+const migrations: Migration[] = [
+  {
+    id: '001-ai-usage',
+    up: async c => {
+      await c.query('CREATE TABLE IF NOT EXISTS ai_usage (day DATE NOT NULL, userId VARCHAR(255) NOT NULL, calls INT NOT NULL DEFAULT 0, cost DECIMAL(12,6) NOT NULL DEFAULT 0, PRIMARY KEY (day, userId))');
+    },
+  },
+  {
+    id: '002-modules-lessons-progress-tables',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS plan_modules (
+        id VARCHAR(64) PRIMARY KEY, planId VARCHAR(255) NOT NULL, position INT NOT NULL, title TEXT NOT NULL, description TEXT, quiz JSON,
+        INDEX idx_module_plan (planId, position), FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS plan_lessons (
+        id VARCHAR(64) PRIMARY KEY, moduleId VARCHAR(64) NOT NULL, position INT NOT NULL, title TEXT NOT NULL, description TEXT, concepts JSON, contentParts JSON, exercises JSON,
+        INDEX idx_lesson_module (moduleId, position), FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS lesson_progress (
+        userId VARCHAR(255) NOT NULL, lessonId VARCHAR(64) NOT NULL, completedAt BIGINT NOT NULL, PRIMARY KEY (userId, lessonId),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (lessonId) REFERENCES plan_lessons(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS quiz_progress (
+        userId VARCHAR(255) NOT NULL, moduleId VARCHAR(64) NOT NULL, passed BOOLEAN NOT NULL DEFAULT FALSE, bestScore INT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0, updatedAt BIGINT NOT NULL,
+        PRIMARY KEY (userId, moduleId), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
+    },
+  },
+  {
+    // Copies each plan out of its JSON column. The column is left as it was, as a fallback.
+    id: '003-copy-plans-from-json',
+    up: async c => {
+      const now = Date.now();
+      const [plans]: any[] = await c.query('SELECT id, ownerId, modules, collaborators FROM learning_plans');
+      const [users]: any[] = await c.query('SELECT id FROM users');
+      const known = new Set(users.map((u: any) => u.id));
+      let wantModules = 0, wantLessons = 0;
+      for (const plan of plans) {
+        // Progress used to be shared, so everyone on the plan keeps it.
+        const people = [...new Set([plan.ownerId, ...list(plan.collaborators)])].filter(id => known.has(id));
+        for (const [mi, m] of list(plan.modules).entries()) {
+          const moduleId = `mod-${uuid()}`;
+          wantModules++;
+          await c.query('INSERT INTO plan_modules SET ?', [{ id: moduleId, planId: plan.id, position: mi, title: String(m.title || 'Untitled'), description: String(m.description || ''), quiz: json(m.quiz) }]);
+          if (m.quizPassed) for (const userId of people) await c.query('INSERT INTO quiz_progress SET ?', [{ userId, moduleId, passed: true, bestScore: Math.round(Number(m.quizScore) || 0), attempts: 1, updatedAt: now }]);
+          for (const [li, l] of list(m.lessons).entries()) {
+            const lessonId = `les-${uuid()}`;
+            wantLessons++;
+            await c.query('INSERT INTO plan_lessons SET ?', [{ id: lessonId, moduleId, position: li, title: String(l.title || 'Untitled'), description: String(l.description || ''), concepts: JSON.stringify(list(l.concepts)), contentParts: json(l.contentParts), exercises: json(l.exercises) }]);
+            if (l.completed) for (const userId of people) await c.query('INSERT INTO lesson_progress SET ?', [{ userId, lessonId, completedAt: now }]);
+          }
+        }
+      }
+      const [[got]]: any[] = await c.query('SELECT (SELECT COUNT(*) FROM plan_modules) m, (SELECT COUNT(*) FROM plan_lessons) l');
+      if (Number(got.m) !== wantModules || Number(got.l) !== wantLessons) throw new Error(`Plan copy mismatch: modules ${got.m}/${wantModules}, lessons ${got.l}/${wantLessons}`);
+      console.log(`Copied ${plans.length} plans, ${wantModules} modules, ${wantLessons} lessons.`);
+    },
+  },
+];
+
+export const runMigrations = async () => {
+  const c = await pool.getConnection();
+  try {
+    const [[lock]]: any[] = await c.query("SELECT GET_LOCK('lwa_migrations', 60) AS ok");
+    if (!lock.ok) throw new Error('Another copy of the app is migrating the database.');
+    await c.query('CREATE TABLE IF NOT EXISTS schema_migrations (id VARCHAR(100) PRIMARY KEY, appliedAt BIGINT NOT NULL)');
+    const [done]: any[] = await c.query('SELECT id FROM schema_migrations');
+    const applied = new Set(done.map((r: any) => r.id));
+    for (const m of migrations) {
+      if (applied.has(m.id)) continue;
+      await c.beginTransaction();
+      try {
+        await m.up(c);
+        await c.query('INSERT INTO schema_migrations SET ?', [{ id: m.id, appliedAt: Date.now() }]);
+        await c.commit();
+        console.log(`Database migration ${m.id} applied.`);
+      } catch (error) {
+        await c.rollback();
+        throw error;
+      }
+    }
+  } finally {
+    await c.query("SELECT RELEASE_LOCK('lwa_migrations')").catch(() => undefined);
+    c.release();
+  }
+};

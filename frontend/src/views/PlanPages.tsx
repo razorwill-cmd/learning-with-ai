@@ -1,0 +1,69 @@
+import React, { useEffect } from 'react';
+import { Navigate, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { AppUser, LearningPlan, Module } from '../types';
+import { LearningPlanView } from '../components/LearningPlanView';
+import { LessonView } from '../components/LessonView';
+import { LoadingSpinner } from '../components/LoadingSpinner';
+import { QuizResultsView } from '../components/QuizResultsView';
+import { QuizView } from '../components/QuizView';
+import { Learning } from '../hooks/useLearning';
+import { isUnlocked, lessonsOf } from '../lib/progress';
+import { paths } from '../lib/paths';
+import { Notice } from './Notice';
+
+interface Context { plan: LearningPlan; user: AppUser; learning: Learning }
+
+// Finds the plan named in the address, for every page below it.
+export const PlanLayout: React.FC<{ user: AppUser; learning: Learning }> = ({ user, learning }) => {
+  const { planId } = useParams();
+  const plan = learning.plans.find(p => p.id === planId);
+  if (plan) return <Outlet context={{ plan, user, learning } satisfies Context} />;
+  if (!learning.isLoaded) return <div className="page"><LoadingSpinner /></div>;
+  if (learning.loadError) return <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />;
+  return <Notice title="Plan not found" text="It may have been deleted, or it belongs to someone else." />;
+};
+
+const useModule = (): (Context & { module?: Module; open: boolean }) => {
+  const ctx = useOutletContext<Context>();
+  const { moduleId } = useParams();
+  const i = ctx.plan.modules.findIndex(m => m.id === moduleId);
+  return { ...ctx, module: ctx.plan.modules[i], open: i >= 0 && isUnlocked(ctx.plan, i) };
+};
+
+export const PlanPage: React.FC = () => {
+  const { plan, user, learning } = useOutletContext<Context>();
+  return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onInviteUser={learning.inviteUser} />;
+};
+
+export const LessonPage: React.FC = () => {
+  const { plan, user, learning } = useOutletContext<Context>();
+  const navigate = useNavigate();
+  const { lessonId } = useParams();
+  const lesson = lessonsOf(plan).find(l => l.id === lessonId);
+  const i = plan.modules.findIndex(m => m.lessons?.some(l => l.id === lessonId));
+  const toPlan = () => navigate(paths.plan(plan.id));
+  if (!lesson) return <Notice title="Lesson not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
+  if (!isUnlocked(plan, i)) return <Notice title="This lesson is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
+  if (!lesson.contentParts?.length) return <Notice title={lesson.title} text="This lesson hasn't been written yet." action="Write the lesson" onAction={() => learning.startLesson(lesson, plan)} />;
+  return <LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} />;
+};
+
+export const QuizPage: React.FC = () => {
+  const { plan, learning, module, open } = useModule();
+  const navigate = useNavigate();
+  const toPlan = () => navigate(paths.plan(plan.id));
+  if (!module) return <Notice title="Quiz not found" text="This module is not part of the plan." action="Open the plan" onAction={toPlan} />;
+  const ready = open && module.lessons.length > 0 && module.lessons.every(l => l.completed);
+  if (!ready) return <Notice title="This quiz is locked" text="Finish every lesson in the module first." action="Open the plan" onAction={toPlan} />;
+  if (!module.quiz?.length) return <Notice title={module.title} text="This quiz hasn't been written yet." action="Write the quiz" onAction={() => learning.startQuiz(module, plan)} />;
+  return <QuizView key={module.id} module={module} onQuizComplete={async (_score, _passed, answers) => { await learning.finishQuiz(module, plan, answers); }} onBackToPlan={toPlan} />;
+};
+
+export const ResultsPage: React.FC = () => {
+  const { plan, learning, module } = useModule();
+  const navigate = useNavigate();
+  const given = module && learning.answers[module.id];
+  useEffect(() => { document.querySelector('main .page')?.scrollTo(0, 0); }, []);
+  if (!module || !given) return <Navigate to={paths.plan(plan.id)} replace />;
+  return <QuizResultsView module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} />;
+};

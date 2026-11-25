@@ -4,10 +4,11 @@ import mysql from 'mysql2/promise';
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
-import { AppUser, LearningPlan, Note, ForumPost, ForumComment, UserAvatar, FormattedCodePart, QuizQuestion, Lesson, ExportData, Module, DefaultTheme, Invitation, LiveChatMessage } from '../types';
+import { AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage } from '../types';
+import { getPlanMeta } from './planService';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 
-const pool = mysql.createPool({
+export const pool = mysql.createPool({
     host: process.env.DB_HOST,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
@@ -37,17 +38,6 @@ const rowToUser = (row: any): AppUser => ({
   model: row.model,
   passwordHash: row.passwordHash,
   isAdmin: Boolean(row.isAdmin)
-});
-
-const rowToPlan = (row: any): LearningPlan => ({
-  id: row.id,
-  ownerId: row.ownerId,
-  topic: row.topic,
-  title: row.title,
-  chatPersona: row.chatPersona,
-  modules: typeof row.modules === 'string' ? JSON.parse(row.modules || '[]') : (row.modules || []),
-  isCollaborative: Boolean(row.isCollaborative),
-  collaborators: typeof row.collaborators === 'string' ? JSON.parse(row.collaborators || '[]') : (row.collaborators || [])
 });
 
 const rowToPost = (row: any): ForumPost => ({
@@ -173,96 +163,10 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     return updatedUser;
 };
 
-// --- Learning Plan CRUD ---
-export const getPlansForUser = async (userId: string): Promise<LearningPlan[]> => {
-    const query = `
-        SELECT * FROM learning_plans 
-        WHERE ownerId = ? 
-        OR JSON_CONTAINS(collaborators, CAST(? AS JSON))
-    `;
-    const [rows]: any[] = await pool.query(query, [userId, `"${userId}"`]);
-    return rows.map(rowToPlan);
-};
-export const getPlanById = async (planId: string): Promise<LearningPlan | null> => {
-    const [rows]: any[] = await pool.query('SELECT * FROM learning_plans WHERE id = ?', [planId]);
-    return rows.length > 0 ? rowToPlan(rows[0]) : null;
-};
-export const savePlanForUser = async (userId: string, planOutline: any): Promise<LearningPlan> => {
-    const takenModules = new Set<string>();
-    const newPlan = {
-      id: `plan-${uuidv4()}`,
-      ownerId: userId,
-      topic: String(planOutline?.topic ?? '').slice(0, 500) || 'Untitled',
-      title: String(planOutline?.title ?? '').slice(0, 500) || 'Untitled plan',
-      chatPersona: planOutline.chatPersona,
-      modules: JSON.stringify((Array.isArray(planOutline?.modules) ? planOutline.modules : []).map((m: any) => ({ ...m, title: uniqueTitle(m?.title, takenModules) }))),
-      isCollaborative: false,
-      collaborators: '[]'
-    };
-    await pool.query('INSERT INTO learning_plans SET ?', [newPlan]);
-    return getPlanById(newPlan.id) as Promise<LearningPlan>;
-};
-export const deletePlan = async (planId: string) => { await pool.query('DELETE FROM learning_plans WHERE id = ?', [planId]); };
-export const deleteAllPlansForUser = async (userId: string) => { await pool.query('DELETE FROM learning_plans WHERE ownerId = ?', [userId]); };
-
-const updatePlanModules = async (planId: string, updateFn: (modules: Module[]) => Module[]) => {
-    const connection = await pool.getConnection();
-    try {
-        await connection.beginTransaction();
-        const [rows]: any[] = await connection.query('SELECT * FROM learning_plans WHERE id = ? FOR UPDATE', [planId]);
-        if (rows.length) await connection.query('UPDATE learning_plans SET modules = ? WHERE id = ?', [JSON.stringify(updateFn(rowToPlan(rows[0]).modules)), planId]);
-        await connection.commit();
-    } catch (error) {
-        await connection.rollback();
-        throw error;
-    } finally {
-        connection.release();
-    }
-};
-
-const uniqueTitle = (title: unknown, taken: Set<string>): string => {
-    const base = String(title ?? '').trim().slice(0, 200) || 'Untitled';
-    let name = base;
-    for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
-    taken.add(name);
-    return name;
-};
-
-export const addLessonsToModule = (planId: string, moduleTitle: string, lessons: Omit<Lesson, 'completed'>[]) =>
-    updatePlanModules(planId, modules => {
-        const taken = new Set(modules.filter(m => m.title !== moduleTitle).flatMap(m => (m.lessons || []).map(l => l.title)));
-        return modules.map(m => {
-            // Keep existing lessons, so a repeated request cannot erase progress.
-            if (m.title !== moduleTitle || (m.lessons && m.lessons.length)) return m;
-            return { ...m, lessons: (Array.isArray(lessons) ? lessons : []).map(l => ({ ...l, title: uniqueTitle(l.title, taken), completed: false })) };
-        });
-    });
-
-export const saveLessonContent = (planId: string, lessonTitle: string, contentParts: FormattedCodePart[]) =>
-    updatePlanModules(planId, modules => modules.map(m => ({ ...m, lessons: (m.lessons || []).map(l => l.title === lessonTitle ? { ...l, contentParts } : l) })));
-
-export const saveLessonExercises = (planId: string, lessonTitle: string, exercises: FormattedCodePart[]) =>
-    updatePlanModules(planId, modules => modules.map(m => ({ ...m, lessons: (m.lessons || []).map(l => l.title === lessonTitle ? { ...l, exercises } : l) })));
-
-export const markLessonAsComplete = (planId: string, lessonTitle: string) =>
-    updatePlanModules(planId, modules => modules.map(m => ({ ...m, lessons: (m.lessons || []).map(l => l.title === lessonTitle ? { ...l, completed: true } : l) })));
-
-export const saveModuleQuiz = (planId: string, moduleTitle: string, quiz: QuizQuestion[], passed: boolean, score: number) =>
-    updatePlanModules(planId, modules => modules.map(m => m.title === moduleTitle ? { ...m, quiz, quizPassed: Boolean(m.quizPassed || passed), quizScore: Math.max(Number(m.quizScore) || 0, Math.min(100, Math.max(0, Number(score) || 0))) } : m));
-
-export const resetModuleQuiz = (planId: string, moduleTitle: string) =>
-    updatePlanModules(planId, modules => modules.map(m => {
-        if (m.title === moduleTitle && !m.quizPassed) {
-            const { quizPassed, quizScore, ...rest } = m;
-            return rest;
-        }
-        return m;
-    }));
-
 // --- Invitations ---
 
 export const createInvitation = async (planId: string, inviterId: string, inviteeEmail: string): Promise<Invitation> => {
-    const plan = await getPlanById(planId);
+    const plan = await getPlanMeta(planId);
     if (!plan || plan.ownerId !== inviterId) {
         throw new Error("Permission denied or plan not found.");
     }
@@ -454,29 +358,8 @@ export const addLiveChatMessage = async (userId: string, userName: string, userA
 };
 
 
-// --- Data I/O ---
-export const exportUserData = async (userId: string): Promise<ExportData> => {
-    const user = await getUserById(userId);
-    const plans = await getPlansForUser(userId);
-    const { name, avatar, defaultTheme } = user!;
-    return { exportedAt: new Date().toISOString(), user: { name, avatar, defaultTheme }, plans };
-};
-export const importUserData = async (userId: string, data: ExportData) => {
-    // Check the whole file before deleting anything, so a bad backup cannot wipe existing plans.
-    const ok = Array.isArray(data?.plans) && data.plans.every(p => p && typeof p.topic === 'string' && typeof p.title === 'string' && Array.isArray(p.modules));
-    if (!ok) throw Object.assign(new Error('That file is not a valid backup.'), { status: 400 });
-    const [old]: any[] = await pool.query('SELECT id FROM learning_plans WHERE ownerId = ?', [userId]);
-    for (const plan of data.plans) {
-        await savePlanForUser(userId, plan);
-    }
-    for (const o of old) await deletePlan(o.id);
-    if (data.user) await updateUser(userId, data.user);
-    return { success: true, message: 'Data imported successfully!' };
-};
-
 // --- Admin ---
 export const getAllUsers = async () => { const [rows]: any[] = await pool.query('SELECT id, email, name, avatar, defaultTheme, model, isAdmin FROM users'); return rows.map(rowToUser); };
-export const getAllPlans = async () => { const [rows]: any[] = await pool.query('SELECT * FROM learning_plans'); return rows.map(rowToPlan); };
 export const deleteUserAndData = async (userId: string) => { await pool.query('DELETE FROM users WHERE id = ?', [userId]); }; // Cascade delete handles the rest
 export const deletePostAndComments = async (postId: string) => { await pool.query('DELETE FROM forum_posts WHERE id = ?', [postId]); };
 export const clearEntireDatabase = async () => { await Promise.all([ pool.query('DELETE FROM live_chat_messages'), pool.query('DELETE FROM invitations'), pool.query('DELETE FROM forum_comments'), pool.query('DELETE FROM forum_posts'), pool.query('DELETE FROM notes'), pool.query('DELETE FROM learning_plans'), pool.query('DELETE FROM users') ]); };
@@ -507,9 +390,6 @@ export const seedStaticPosts = async () => {
 };
 
 // --- AI spending ---
-export const ensureAiUsageTable = async () => {
-    await pool.query('CREATE TABLE IF NOT EXISTS ai_usage (day DATE NOT NULL, userId VARCHAR(255) NOT NULL, calls INT NOT NULL DEFAULT 0, cost DECIMAL(12,6) NOT NULL DEFAULT 0, PRIMARY KEY (day, userId))');
-};
 export const addAiUsage = async (userId: string, cost: number) => {
     await pool.query('INSERT INTO ai_usage (day, userId, calls, cost) VALUES (CURDATE(), ?, 1, ?) ON DUPLICATE KEY UPDATE calls = calls + 1, cost = cost + VALUES(cost)', [userId, cost]);
 };

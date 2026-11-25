@@ -1,77 +1,77 @@
 import React from 'react';
-import { AppUser } from '../types';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AppUser, Lesson, LearningPlan } from '../types';
 import { AdminView } from '../components/AdminView';
 import { ChatView } from '../components/ChatView';
-import { ForumPostView } from '../components/ForumPostView';
 import { ForumView } from '../components/ForumView';
 import { InvitationsView } from '../components/InvitationsView';
-import { LearningPlanView } from '../components/LearningPlanView';
-import { LessonView } from '../components/LessonView';
 import { LiveChatView } from '../components/LiveChatView';
 import { LiveProgressView } from '../components/LiveProgressView';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import { NotesView } from '../components/NotesView';
 import { ProfileView } from '../components/ProfileView';
-import { QuizResultsView } from '../components/QuizResultsView';
-import { QuizView } from '../components/QuizView';
 import { SettingsView } from '../components/SettingsView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { useAuth } from '../hooks/useAuth';
 import { Forum } from '../hooks/useForum';
 import { Invitations } from '../hooks/useInvitations';
 import { Learning } from '../hooks/useLearning';
-import { Navigation } from '../hooks/useNavigation';
 import { Notes } from '../hooks/useNotes';
 import { Progress } from '../hooks/useProgress';
 import { Tutor } from '../hooks/useTutor';
 import { exportBackup, importBackup } from '../lib/backup';
+import { paths } from '../lib/paths';
+import { ForumPostPage } from './ForumPostPage';
+import { Notice } from './Notice';
+import { LessonPage, PlanLayout, PlanPage, QuizPage, ResultsPage } from './PlanPages';
 
 interface Props {
   user: AppUser;
   auth: ReturnType<typeof useAuth>;
-  nav: Navigation;
   progress: Progress;
   learning: Learning;
   tutor: Tutor;
   notes: Notes;
   forum: Forum;
   invitations: Invitations;
+  plan: LearningPlan | null; // what the tutor is helping with
+  lesson: Lesson | null;
+  goBack: () => void;
 }
 
-// Decides which page to show. No logic of its own.
-export const MainView: React.FC<Props> = ({ user, auth, nav, progress, learning, tutor, notes, forum, invitations }) => {
-  const { plans, plan, lesson, quizModule } = learning;
-  const home = <WelcomeScreen user={user} learningPlans={plans} onCreatePlan={learning.createPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} />;
+// Matches addresses to pages. No logic of its own.
+export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tutor, notes, forum, invitations, plan, lesson, goBack }) => {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const job = progress.jobs[pathname];
+  if (job) return <LiveProgressView title={job.title} steps={job.steps} error={job.error} onBack={() => progress.dismiss(pathname)} />;
 
-  switch (nav.view) {
-    case 'SHOWING_PROGRESS':
-      return <LiveProgressView title={progress.title} steps={progress.steps} error={progress.error} onBack={nav.back} />;
-    case 'VIEWING_PLAN':
-      return plan ? <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onInviteUser={learning.inviteUser} /> : home;
-    case 'VIEWING_LESSON':
-      return plan && lesson ? <LessonView plan={plan} lesson={lesson} model={user.model} onBackToPlan={learning.backToPlan} onCompleteLesson={learning.completeLesson} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} /> : home;
-    case 'TAKING_QUIZ':
-      return quizModule ? <QuizView key={quizModule.title} module={quizModule} onQuizComplete={learning.finishQuiz} onBackToPlan={learning.backToPlan} /> : home;
-    case 'VIEWING_QUIZ_RESULTS':
-      return quizModule ? <QuizResultsView module={quizModule} userAnswers={learning.quizAnswers} onContinue={learning.continueAfterQuiz} onRetakeQuiz={learning.retakeQuiz} onBackToPlan={learning.backToPlan} /> : home;
-    case 'VIEWING_CHAT':
-      return <ChatView messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onBack={nav.back} activePlan={plan} activeLesson={lesson} />;
-    case 'VIEWING_NOTES':
-      return <NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={nav.back} />;
-    case 'VIEWING_FORUM':
-      return <ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => { forum.open(p); nav.setView('VIEWING_FORUM_POST'); }} onBack={nav.back} />;
-    case 'VIEWING_FORUM_POST':
-      return forum.post ? <ForumPostView key={forum.post.id} user={user} post={forum.post} comments={forum.comments} learningPlans={plans} onAddComment={forum.addComment} onVoteOnPost={forum.votePost} onVoteOnComment={forum.voteComment} onCreatePlan={learning.createPlan} onBack={() => nav.setView('VIEWING_FORUM')} onSetPlanOfTheWeek={forum.featurePlan} /> : home;
-    case 'VIEWING_INVITATIONS':
-      return <InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={nav.back} />;
-    case 'VIEWING_LIVE_CHAT':
-      return <LiveChatView user={user} onBack={nav.back} />;
-    case 'VIEWING_PROFILE':
-      return <ProfileView user={user} learningPlans={plans} onSave={auth.updateUser} onBack={nav.back} />;
-    case 'VIEWING_SETTINGS':
-      return <SettingsView user={user} learningPlans={plans} onBack={nav.back} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => auth.changeAuthView('RESET')} />;
-    case 'VIEWING_ADMIN':
-      return user.isAdmin ? <AdminView user={user} onBack={nav.back} /> : home;
-    default:
-      return home;
-  }
+  const home = !learning.isLoaded ? <div className="page"><LoadingSpinner /></div>
+    : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
+    : <WelcomeScreen user={user} learningPlans={learning.plans} onCreatePlan={learning.createPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} />;
+
+  return (
+    <Routes>
+      <Route path={paths.home} element={home} />
+      <Route path="/new/:id" element={<Navigate to={paths.home} replace />} />
+      <Route path={paths.login} element={<Navigate to={paths.home} replace />} />
+      <Route path={paths.register} element={<Navigate to={paths.home} replace />} />
+      <Route path="/plans/:planId" element={<PlanLayout user={user} learning={learning} />}>
+        <Route index element={<PlanPage />} />
+        <Route path="lessons/:lessonId" element={<LessonPage />} />
+        <Route path="modules/:moduleId/quiz" element={<QuizPage />} />
+        <Route path="modules/:moduleId/results" element={<ResultsPage />} />
+      </Route>
+      <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} />} />
+      <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
+      <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />
+      <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={goBack} />} />
+      <Route path={paths.tutor} element={<ChatView messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onBack={goBack} activePlan={plan} activeLesson={lesson} />} />
+      <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={goBack} />} />
+      <Route path={paths.profile} element={<ProfileView user={user} learningPlans={learning.plans} onSave={auth.updateUser} onBack={goBack} />} />
+      <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} />} />
+      <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={goBack} /> : <Navigate to={paths.home} replace />} />
+      <Route path="*" element={<Notice title="Page not found" text="Nothing lives at this address." />} />
+    </Routes>
+  );
 };

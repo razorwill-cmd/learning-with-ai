@@ -112,8 +112,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
   };
 
 
-  const currentModule = plan.modules.find(m => m.lessons?.some(l => l.title === lesson.title));
-  const isLastLessonInModule = currentModule?.lessons?.[currentModule.lessons.length - 1]?.title === lesson.title;
+  const currentModule = plan.modules.find(m => m.lessons?.some(l => l.id === lesson.id));
+  const isLastLessonInModule = currentModule?.lessons?.[currentModule.lessons.length - 1]?.id === lesson.id;
   const completionButtonText = isLastLessonInModule ? "Finish and take the quiz" : "Finish and continue";
 
   const renderKnowledgeCheck = () => {
@@ -124,7 +124,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                 <h3 className="text-2xl font-medium text-brand-text mb-6">Knowledge Check</h3>
                 <div className="space-y-8">
                     {lesson.exercises!.map((exercise, index) => (
-                        <InteractiveExercise key={`${lesson.title}-${index}`} part={exercise} model={model} />
+                        <InteractiveExercise key={`${lesson.id}-${index}`} part={exercise} model={model} />
                     ))}
                 </div>
             </div>
@@ -176,8 +176,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-amber/20"><div className="striped h-full rounded-full bg-brand-amber" style={{ width: `${lessons.length ? (lessons.filter(l => l.completed).length / lessons.length) * 100 : 0}%` }} /></div>
           <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
-            const now = l.title === lesson.title;
-            return <li key={l.title}><button disabled={!open || now} onClick={() => onSelectLesson(l)} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
+            const now = l.id === lesson.id;
+            return <li key={l.id}><button disabled={!open || now} onClick={() => onSelectLesson(l)} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
               <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-violet text-brand-violet' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
         </aside>
@@ -193,7 +193,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-0">
-          {finish && <div className="card p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.title === lesson.title) + 1} of {lessons.length}</p></div>}
+          {finish && <div className="card p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.id === lesson.id) + 1} of {lessons.length}</p></div>}
           {lesson.concepts && lesson.concepts.length > 0 && <div className="card p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
           {toc.length > 1 && <nav className="card hidden p-4 lg:block" aria-label="On this page"><h2 className="text-sm text-brand-text-muted">On this page</h2><ul className="mt-3 space-y-1.5 border-l border-brand-border">{toc.map(x => <li key={x.i}><button onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className="-ml-px block border-l border-transparent pl-3 text-left text-sm leading-snug text-brand-text-muted hover:border-brand-gold hover:text-brand-text">{x.title}</button></li>)}</ul></nav>}
           <div className="card flex gap-2 p-3"><button onClick={handlePrintToPdf} className="btn-quiet flex-1 px-3"><PrinterIcon className="h-4 w-4" />PDF</button><button onClick={handleExportMarkdown} className="btn-quiet flex-1 px-3"><DownloadIcon className="h-4 w-4" />Markdown</button></div>

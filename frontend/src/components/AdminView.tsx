@@ -1,0 +1,85 @@
+
+import React, { useState, useEffect, useCallback } from 'react';
+import { PageHeader, Panel } from './Page';
+import { LoadingSpinner } from './LoadingSpinner';
+import { AppUser, LearningPlan, ForumPost } from '../types';
+import * as db from '../services/db';
+import { TrashIcon } from './icons/TrashIcon';
+
+interface AdminViewProps {
+    user: AppUser;
+    onBack: () => void;
+}
+
+export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
+    const [users, setUsers] = useState<AppUser[]>([]);
+    const [plans, setPlans] = useState<LearningPlan[]>([]);
+    const [posts, setPosts] = useState<ForumPost[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    const fetchData = useCallback(async () => {
+        setIsLoading(true);
+        try {
+            const [fetchedUsers, fetchedPlans, fetchedPosts] = await Promise.all([
+                db.getAllUsers(),
+                db.getAllPlans(),
+                db.getForumPosts(),
+            ]);
+            setUsers(fetchedUsers);
+            setPlans(fetchedPlans);
+            setPosts(fetchedPosts.sort((a, b) => b.createdAt - a.createdAt));
+        } catch (error) {
+            console.error("Failed to fetch admin data:", error);
+            alert("Could not load admin data.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
+
+    const handleDeleteUser = async (userId: string) => {
+        if (window.confirm("Are you sure you want to delete this user and all their data? This is irreversible.")) {
+            try { await db.deleteUser(userId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
+            fetchData();
+        }
+    };
+
+    const handleDeletePlan = async (planId: string) => {
+        if (window.confirm("Are you sure you want to delete this learning plan? This is irreversible.")) {
+            try { await db.deletePlan(planId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
+            fetchData();
+        }
+    };
+    
+    const handleDeletePost = async (postId: string) => {
+        if (window.confirm("Are you sure you want to delete this post and all its comments? This is irreversible.")) {
+            try { await db.deletePostAndComments(postId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
+            fetchData();
+        }
+    };
+
+    const getUserForPlan = (userId: string) => users.find(u => u.id === userId);
+
+    const table = (title: string, head: string[], rows: { key: string; cells: React.ReactNode[]; onDelete: () => void; disabled?: boolean }[]) => (
+        <Panel title={`${title} (${rows.length})`}>
+            <div className="max-h-[50vh] overflow-auto"><table className="w-full text-left text-sm">
+                <thead className="text-brand-text-muted"><tr>{head.map(h => <th key={h} scope="col" className="px-3 py-2 font-normal">{h}</th>)}<th scope="col"><span className="sr-only">Delete</span></th></tr></thead>
+                <tbody>{rows.map(r => <tr key={r.key} className="border-t border-brand-border">{r.cells.map((c, k) => <td key={k} className={`px-3 py-2.5 ${k ? 'text-brand-text-muted' : ''}`}>{c}</td>)}<td className="py-1.5 text-right"><button onClick={r.onDelete} disabled={r.disabled} className="icon-btn ml-auto hover:text-brand-bad disabled:opacity-30" aria-label={`Delete from ${title}`}><TrashIcon className="h-4 w-4" /></button></td></tr>)}</tbody>
+            </table></div>
+        </Panel>
+    );
+
+    return (
+        <div className="page">
+            <PageHeader title="Admin" intro="Users, plans and posts across the app." onBack={onBack} />
+            {isLoading ? <LoadingSpinner /> : <div className="grid items-start gap-4 xl:grid-cols-2">
+                {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id), disabled: u.id === user.id })))}
+                {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id) })))}
+                {table('Forum posts', ['Title', 'Author', 'Comments'], posts.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.userId)?.name || p.userName, p.commentCount], onDelete: () => handleDeletePost(p.id) })))}
+            </div>}
+        </div>
+    );
+};

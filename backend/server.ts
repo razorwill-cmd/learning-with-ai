@@ -1,0 +1,386 @@
+
+import 'dotenv/config';
+import express from 'express';
+import * as mysql from './services/mysqlService';
+import { TASKS, streamChat, toAiError, runAs, assertBudget } from './services/aiService';
+import { AppUser, UserAvatar } from './types';
+import jwt from 'jsonwebtoken';
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: AppUser;
+    }
+  }
+}
+
+const app = express();
+const port = process.env.PORT || 4000;
+const JWT_SECRET = process.env.JWT_SECRET || '';
+if (JWT_SECRET.length < 32) {
+  console.error('JWT_SECRET must be set to at least 32 characters.');
+  process.exit(1);
+}
+
+// Express 4 does not catch rejected promises, so one failed query could crash the server.
+for (const method of ['get', 'post', 'put', 'delete'] as const) {
+  const original = (app as any)[method].bind(app);
+  (app as any)[method] = (path: string, ...handlers: any[]) =>
+    handlers.length === 0 ? original(path) : original(path, ...handlers.map(h =>
+      (req: express.Request, res: express.Response, next: express.NextFunction) =>
+        Promise.resolve().then(() => h(req, res, next)).catch(next)));
+}
+
+// --- Middleware ---
+app.set('trust proxy', 1); // nginx is the only client
+app.disable('x-powered-by');
+app.use(express.json({ limit: '10mb' }));
+
+const authMiddleware = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.split(' ')[1];
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
+      const user = await mysql.getUserById(decoded.id); 
+      if (user) {
+        req.user = user;
+        return next();
+      }
+    } catch (error) {
+      return res.status(401).json({ message: 'Token is invalid or expired' });
+    }
+  }
+  return res.status(401).json({ message: 'Authorization token required' });
+};
+
+const adminMiddleware = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.user?.isAdmin) {
+        return next();
+    }
+    return res.status(403).json({ message: 'Forbidden: Admin access required' });
+};
+
+// --- Access guards ---
+type Mw = (req: express.Request, res: express.Response, next: express.NextFunction) => Promise<unknown> | unknown;
+const selfOnly: Mw = (req, res, next) =>
+    req.user!.id === req.params.userId ? next() : res.status(403).json({ message: 'You can only access your own data.' });
+
+const planAccess = (ownerOnly: boolean): Mw => async (req, res, next) => {
+    const plan = await mysql.getPlanById(req.params.planId);
+    const me = req.user!;
+    const allowed = plan && (plan.ownerId === me.id || (!ownerOnly && plan.collaborators.includes(me.id)) || (ownerOnly && me.isAdmin));
+    if (!plan || !allowed) return res.status(404).json({ message: 'Plan not found.' });
+    return next();
+};
+const planMember = planAccess(false);
+const planOwner = planAccess(true);
+
+const noteOwner: Mw = async (req, res, next) =>
+    (await mysql.getNoteOwner(req.params.noteId)) === req.user!.id ? next() : res.status(404).json({ message: 'Note not found.' });
+
+const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+// Simple in-memory limiter for logins and sign-ups.
+const attempts = new Map<string, { n: number; until: number }>();
+const limited = (key: string, max: number, ms: number): boolean => {
+    const now = Date.now();
+    if (attempts.size > 5000) for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
+    const a = attempts.get(key);
+    if (!a || a.until < now) { attempts.set(key, { n: 1, until: now + ms }); return false; }
+    a.n += 1;
+    return a.n > max;
+};
+const MIN15 = 15 * 60 * 1000;
+
+// --- API Routes ---
+app.get('/api', (req: express.Request, res: express.Response) => {
+  res.json({ message: 'Hello from the Learning AI Backend!' });
+});
+
+// --- Auth Routes ---
+app.post('/api/auth/register', async (req: express.Request, res: express.Response) => {
+  try {
+    if (limited(`reg:${req.ip}`, 10, MIN15)) return res.status(429).json({ message: 'Too many sign-ups. Please try again later.' });
+    const name = text(req.body.name, 100);
+    const email = text(req.body.email, 200).toLowerCase();
+    const password = req.body.password;
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
+      return res.status(400).json({ message: 'A name, a valid email, and a password of 8 to 72 characters are required.' });
+    }
+    const result = await mysql.createUserWithEmailAndPassword(name, email, password);
+    res.status(201).json(result);
+  } catch (error: any) {
+    if (error.code === 'ER_DUP_ENTRY') {
+        return res.status(409).json({ message: 'Email is already in use.' });
+    }
+    console.error('Registration Error:', error);
+    res.status(500).json({ message: 'An error occurred during registration.' });
+  }
+});
+
+app.post('/api/auth/login', async (req: express.Request, res: express.Response) => {
+  try {
+    const email = text(req.body.email, 200).toLowerCase();
+    const password = req.body.password;
+    if (!email || typeof password !== 'string' || !password) {
+      return res.status(400).json({ message: 'Email and password are required.' });
+    }
+    if (limited(`login:${req.ip}:${email}`, 10, MIN15)) return res.status(429).json({ message: 'Too many attempts. Please wait 15 minutes and try again.' });
+    const result = await mysql.signInWithEmailAndPassword(email, password);
+    res.json(result);
+  } catch (error: any) {
+    if (error.message.includes('Invalid credentials')) {
+        return res.status(401).json({ message: 'Invalid credentials.' });
+    }
+    console.error('Login Error:', error);
+    res.status(500).json({ message: 'An internal server error occurred.' });
+  }
+});
+
+app.get('/api/auth/me', authMiddleware, (req: express.Request, res: express.Response) => {
+    res.json(req.user);
+});
+
+app.post('/api/auth/logout', (req: express.Request, res: express.Response) => {
+    res.status(204).send();
+});
+
+// --- User Routes ---
+app.put('/api/users/:userId', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => {
+    try {
+        const updatedUser = await mysql.updateUser(req.params.userId, req.body);
+        res.json(updatedUser);
+    } catch (error: any) {
+        console.error('Update User Error:', error);
+        res.status(500).json({ message: 'Failed to update user.' });
+    }
+});
+
+// --- Plan Routes ---
+app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.getPlansForUser(req.params.userId)));
+app.post('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.status(201).json(await mysql.savePlanForUser(req.params.userId, req.body)));
+app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => { await mysql.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
+
+app.get('/api/plans/:planId', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await mysql.getPlanById(req.params.planId)));
+app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => { await mysql.deletePlan(req.params.planId); res.status(204).send(); });
+
+// --- Invitation Routes ---
+app.post('/api/plans/:planId/invitations', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
+    try {
+        const inviteeEmail = text(req.body.inviteeEmail, 200);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail)) return res.status(400).json({ message: 'Please enter a valid email.' });
+        const { planId } = req.params;
+        const inviterId = req.user!.id;
+        const invitation = await mysql.createInvitation(planId, inviterId, inviteeEmail);
+        res.status(201).json(invitation);
+    } catch (error: any) {
+        console.error('Invitation Error:', error);
+        res.status(500).json({ message: error.message || 'Failed to send invitation.' });
+    }
+});
+
+app.get('/api/invitations', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        const invitations = await mysql.getInvitationsForUser(req.user!.email);
+        res.json(invitations);
+    } catch (error: any) {
+        console.error('Get Invitations Error:', error);
+        res.status(500).json({ message: 'Failed to retrieve invitations.' });
+    }
+});
+
+app.put('/api/invitations/:invitationId', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        const { status } = req.body; // 'accepted' or 'declined'
+        if (status !== 'accepted' && status !== 'declined') return res.status(400).json({ message: 'Invalid response.' });
+        const { invitationId } = req.params;
+        const inviteeId = req.user!.id;
+        await mysql.respondToInvitation(invitationId, inviteeId, status);
+        res.status(204).send();
+    } catch (error: any) {
+        console.error('Respond to Invitation Error:', error);
+        res.status(500).json({ message: error.message || 'Failed to respond to invitation.' });
+    }
+});
+
+
+// --- Lesson/Module/Quiz Routes ---
+app.post('/api/plans/:planId/modules/:moduleTitle/lessons', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.addLessonsToModule(req.params.planId, req.params.moduleTitle, req.body.lessons); res.status(204).send(); });
+app.put('/api/plans/:planId/lessons/:lessonTitle/content', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.saveLessonContent(req.params.planId, req.params.lessonTitle, req.body.contentParts); res.status(204).send(); });
+app.put('/api/plans/:planId/lessons/:lessonTitle/exercises', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.saveLessonExercises(req.params.planId, req.params.lessonTitle, req.body.exercises); res.status(204).send(); });
+app.post('/api/plans/:planId/lessons/:lessonTitle/complete', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.markLessonAsComplete(req.params.planId, req.params.lessonTitle); res.status(204).send(); });
+app.put('/api/plans/:planId/modules/:moduleTitle/quiz', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.saveModuleQuiz(req.params.planId, req.params.moduleTitle, req.body.quiz, req.body.passed, req.body.score); res.status(204).send(); });
+app.delete('/api/plans/:planId/modules/:moduleTitle/quiz/progress', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await mysql.resetModuleQuiz(req.params.planId, req.params.moduleTitle); res.status(204).send(); });
+
+// --- Note Routes ---
+app.get('/api/users/:userId/notes', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.getNotesForUser(req.params.userId)));
+app.post('/api/users/:userId/notes', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.status(201).json(await mysql.addNoteForUser(req.params.userId, req.body)));
+app.put('/api/notes/:noteId', authMiddleware, noteOwner, async (req: express.Request, res: express.Response) => { await mysql.updateNote(req.params.noteId, req.body); res.status(204).send(); });
+app.delete('/api/notes/:noteId', authMiddleware, noteOwner, async (req: express.Request, res: express.Response) => { await mysql.deleteNote(req.params.noteId); res.status(204).send(); });
+
+// --- Forum Routes (Publicly readable, actions require auth) ---
+app.get('/api/forum/posts', async (req: express.Request, res: express.Response) => res.json(await mysql.getForumPosts()));
+app.get('/api/forum/posts/:postId', async (req: express.Request, res: express.Response) => res.json(await mysql.getForumPost(req.params.postId)));
+app.get('/api/forum/posts/:postId/comments', async (req: express.Request, res: express.Response) => res.json(await mysql.getCommentsForPost(req.params.postId)));
+app.post('/api/forum/posts', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const title = text(req.body.title, 200), content = text(req.body.content, 20000);
+    if (!title || !content) return res.status(400).json({ message: 'A title and some text are required.' });
+    const u = req.user!;
+    return res.status(201).json(await mysql.addForumPost({ title, content, userId: u.id, userName: u.name, userAvatar: u.avatar }));
+});
+app.post('/api/forum/posts/:postId/comments', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const content = text(req.body.content, 10000);
+    const sharedPlanTitle = text(req.body.sharedPlanTitle, 300) || undefined;
+    if (!content && !sharedPlanTitle) return res.status(400).json({ message: 'A comment cannot be empty.' });
+    if (!(await mysql.getForumPost(req.params.postId))) return res.status(404).json({ message: 'Post not found.' });
+    const u = req.user!;
+    return res.status(201).json(await mysql.addCommentToPost({
+        postId: req.params.postId, content, userId: u.id, userName: u.name, userAvatar: u.avatar, sharedPlanTitle,
+        sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined, sharedPlanTopic: text(req.body.sharedPlanTopic, 300) || undefined,
+    }));
+});
+app.post('/api/vote/:collectionName/:docId', authMiddleware, async (req: express.Request, res: express.Response) => {
+    if (!['forumPosts', 'forumComments'].includes(req.params.collectionName) || !['up', 'down'].includes(req.body.voteType)) return res.status(400).json({ message: 'Invalid vote.' });
+    await mysql.handleVote(req.params.collectionName as 'forumPosts' | 'forumComments', req.params.docId, req.user!.id, req.body.voteType);
+    res.status(204).send();
+});
+app.get('/api/forum/plan-of-the-week', async (req: express.Request, res: express.Response) => {
+    try {
+        const plan = await mysql.getPlanOfTheWeek();
+        res.json(plan);
+    } catch (error) {
+        console.error('Get Plan of Week Error:', error);
+        res.status(500).json({ message: 'Failed to fetch plan of the week.' });
+    }
+});
+
+// --- Live Chat Routes ---
+app.get('/api/chat/live', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        const since = req.query.since ? Number(req.query.since) : 0;
+        const messages = await mysql.getLiveChatMessages(since);
+        res.json(messages);
+    } catch (error) {
+        console.error('Get Live Chat Error:', error);
+        res.status(500).json({ message: 'Failed to fetch live chat messages.' });
+    }
+});
+
+app.post('/api/chat/live', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        const { content } = req.body;
+        const { id: userId, name: userName, avatar: userAvatar } = req.user!;
+        if (!content || typeof content !== 'string' || content.trim().length === 0) {
+            return res.status(400).json({ message: 'Message content cannot be empty.' });
+        }
+        const newMessage = await mysql.addLiveChatMessage(userId, userName, userAvatar as UserAvatar, content.trim().slice(0, 4000));
+        res.status(201).json(newMessage);
+    } catch (error) {
+        console.error('Send Live Chat Error:', error);
+        res.status(500).json({ message: 'Failed to send message.' });
+    }
+});
+
+
+// --- Data I/O Routes ---
+app.get('/api/users/:userId/export', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.exportUserData(req.params.userId)));
+app.post('/api/users/:userId/import', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.importUserData(req.params.userId, req.body)));
+
+// --- Admin Routes ---
+app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllUsers()));
+app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllPlans()));
+app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deleteUserAndData(req.params.userIdToDelete); res.status(204).send(); });
+app.delete('/api/admin/posts/:postId', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deletePostAndComments(req.params.postId); res.status(204).send(); });
+app.delete('/api/admin/database', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.clearEntireDatabase(); await mysql.seedStaticPosts(); res.status(204).send(); });
+app.post('/api/admin/plan-of-the-week', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        const { commentId } = req.body;
+        if (!commentId) {
+            return res.status(400).json({ message: 'commentId is required.' });
+        }
+        await mysql.setPlanOfTheWeek(commentId);
+        res.status(204).send();
+    } catch (error) {
+        console.error('Set Plan of Week Error:', error);
+        res.status(500).json({ message: 'Failed to set plan of the week.' });
+    }
+});
+
+
+// --- AI Routes (login required; the API key never leaves the server) ---
+app.post('/api/ai/chat', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        await assertBudget(req.user!.id);
+        const stream = runAs(req.user!.id, () => streamChat(req.body.persona, req.body.messages));
+        res.on('close', () => { if (!res.writableEnded) stream.abort(); });
+        for await (const event of stream) {
+            if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+                if (!res.headersSent) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+                res.write(event.delta.text);
+            }
+        }
+        const final = await stream.finalMessage();
+        if (final.stop_reason === 'refusal') {
+            if (!res.headersSent) return res.status(422).json({ message: 'The AI declined this request. Please rephrase it.' });
+            res.write('\n\n_(The AI stopped here and declined to continue.)_');
+        } else if (final.stop_reason === 'max_tokens') {
+            res.write('\n\n_(Answer cut off because it was too long.)_');
+        }
+        res.end();
+    } catch (error) {
+        if (res.destroyed) return;
+        const e = toAiError(error);
+        if (!res.headersSent) return res.status(e.status).json({ message: e.message });
+        res.end('\n\n_(The answer was interrupted. Please try again.)_');
+    }
+});
+
+app.post('/api/ai/:task', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const task = Object.prototype.hasOwnProperty.call(TASKS, req.params.task) ? TASKS[req.params.task] : undefined;
+    if (!task) return res.status(404).json({ message: 'Unknown AI task.' });
+    try {
+        await assertBudget(req.user!.id);
+        res.json(await runAs(req.user!.id, () => task(req.body || {})));
+    } catch (error) {
+        const e = toAiError(error);
+        res.status(e.status).json({ message: e.message });
+    }
+});
+
+
+// --- Errors ---
+app.use('/api', (req: express.Request, res: express.Response) => res.status(404).json({ message: 'Not found.' }));
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    if (err?.type === 'entity.too.large') return res.status(413).json({ message: 'That is too large to upload.' });
+    if (err?.type === 'entity.parse.failed' || err instanceof URIError) return res.status(400).json({ message: 'Invalid request.' });
+    if (err?.status === 400) return res.status(400).json({ message: err.message });
+    console.error('Unhandled error:', err);
+    return res.status(500).json({ message: 'Something went wrong. Please try again.' });
+});
+
+// --- Start the server ---
+mysql.connectToDatabase().then(async () => {
+    await mysql.ensureAiUsageTable();
+    await mysql.seedStaticPosts(); // Ensure static posts exist on startup
+    const server = app.listen(port, () => {
+        console.log(`Backend server is listening at http://localhost:${port}`);
+    });
+    // On restart, let requests in progress (AI answers can take a while) finish first.
+    let stopping = false;
+    const stop = () => {
+        if (stopping) return;
+        stopping = true;
+        console.log('Stopping: waiting for requests in progress.');
+        server.close(() => process.exit(0));
+        server.closeIdleConnections();
+        setInterval(() => server.closeIdleConnections(), 500);
+        setTimeout(() => process.exit(0), 100_000);
+    };
+    process.on('SIGTERM', stop);
+    process.on('SIGINT', stop);
+}).catch(err => {
+    console.error("Failed to connect to the database. Server is not running.", err);
+    (process as any).exit(1);
+});

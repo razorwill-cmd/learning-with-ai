@@ -1,0 +1,206 @@
+
+import React, { useState, useRef, useEffect } from 'react';
+import { prepareImage } from '../lib/image';
+import { ChatMessage } from '../types';
+import { Message } from './Message';
+import { XIcon } from './icons/XIcon';
+import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
+import { ExpandIcon } from './icons/ExpandIcon';
+import { PaperclipIcon } from './icons/PaperclipIcon';
+
+interface ChatWidgetProps {
+    isOpen: boolean;
+    onClose: () => void;
+    messages: ChatMessage[];
+    isSending: boolean;
+    onSendMessage: (message: string, imageBase64?: string) => void;
+    onViewFullChat?: () => void;
+}
+
+export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, messages, isSending, onSendMessage, onViewFullChat }) => {
+    const [input, setInput] = useState('');
+    const [imagePreview, setImagePreview] = useState<string | null>(null);
+    const [imageData, setImageData] = useState<string | null>(null);
+    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // --- Draggable State & Logic ---
+    const widgetRef = useRef<HTMLDivElement>(null);
+    const [position, setPosition] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+    const dragOffset = useRef({ x: 0, y: 0 });
+    
+    // Reset position when widget is closed
+    useEffect(() => {
+        if (!isOpen) {
+            // Give it a moment for the exit animation to start before resetting
+            setTimeout(() => {
+                setPosition({ x: 0, y: 0 });
+            }, 300);
+        }
+    }, [isOpen]);
+
+    const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    useEffect(() => {
+        scrollToBottom();
+    }, [messages]);
+
+    const handleSend = (e: React.FormEvent) => {
+        e.preventDefault();
+        if ((input.trim() || imageData) && !isSending) {
+            onSendMessage(input.trim(), imageData || undefined);
+            setInput('');
+            setImageData(null);
+            setImagePreview(null);
+        }
+    };
+    
+    const handleAttachClick = () => {
+        fileInputRef.current?.click();
+    };
+
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        prepareImage(file).then(url => { setImageData(url); setImagePreview(url); }).catch(() => alert('That picture could not be read. Try a JPEG or PNG.'));
+    };
+    
+    const removeImage = () => {
+        setImageData(null);
+        setImagePreview(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+
+    const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+        setIsDragging(true);
+        // The offset is the difference between the mouse click and the current translated position.
+        dragOffset.current = {
+            x: e.clientX - position.x,
+            y: e.clientY - position.y
+        };
+        document.body.style.userSelect = 'none'; // Prevent text selection during drag
+    };
+    
+    useEffect(() => {
+        const handleMouseMove = (e: MouseEvent) => {
+            if (!isDragging) return;
+            
+            // Set the new position directly without boundary checks for free movement
+            setPosition({
+                x: e.clientX - dragOffset.current.x,
+                y: e.clientY - dragOffset.current.y,
+            });
+        };
+
+        const handleMouseUp = () => {
+            setIsDragging(false);
+            document.body.style.userSelect = '';
+        };
+        
+        if (isDragging) {
+            window.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mouseup', handleMouseUp);
+        }
+
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [isDragging]);
+    
+    if (!isOpen) {
+        return null;
+    }
+
+    return (
+        <div 
+            ref={widgetRef}
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-[calc(100%-2rem)] max-w-lg h-[70vh] max-h-[600px] z-50 flex flex-col shadow-float rounded-3xl border border-brand-border bg-brand-surface overflow-hidden"
+            style={{ transform: `translate(${position.x}px, ${position.y}px)`, right: 'max(1rem, calc((100vw - 1720px) / 2 + 1.25rem))' }}
+        >
+            {/* Header */}
+            <div 
+                className="flex-shrink-0 h-16 flex items-center justify-between px-4 border-b border-brand-border cursor-move"
+                onMouseDown={handleMouseDown}
+            >
+                <h3 className="text-lg font-medium select-none">Tutor</h3>
+                <div className="flex items-center gap-2">
+                    {onViewFullChat && (
+                        <button onClick={onViewFullChat} className="p-2 rounded-full text-brand-text-muted hover:bg-brand-surface-light transition-colors cursor-pointer" aria-label="Expand chat">
+                            <ExpandIcon className="w-5 h-5" />
+                        </button>
+                    )}
+                    <button onClick={onClose} className="p-2 rounded-full text-brand-text-muted hover:bg-brand-surface-light transition-colors cursor-pointer" aria-label="Close chat">
+                        <XIcon className="w-6 h-6" />
+                    </button>
+                </div>
+            </div>
+
+            {/* Messages */}
+            <div className="flex-1 p-4 overflow-y-auto">
+                <div className="space-y-4">
+                    {messages.length === 0 && !isSending && <div className="grid place-items-center px-6 py-16 text-center"><p className="font-display text-xl font-medium">Ask about anything you are studying</p><p className="mt-2 text-brand-text-muted">Inside a plan, the tutor becomes an expert in that subject. You can attach a picture too.</p></div>}
+                            {messages.map((msg, index) => (
+                        <Message key={index} message={msg} />
+                    ))}
+                    {isSending && messages[messages.length - 1]?.role === 'user' && <Message message={{ role: 'model', content: '' }} />}
+                </div>
+                <div ref={messagesEndRef} />
+            </div>
+
+            {/* Input Form */}
+            <div className="flex-shrink-0 p-4 border-t border-brand-border">
+                {imagePreview && (
+                    <div className="relative inline-block mb-2">
+                        <img src={imagePreview} alt="Preview" className="h-14 w-14 object-cover rounded-md border-2 border-brand-border" />
+                        <button
+                            onClick={removeImage}
+                            className="absolute -top-1.5 -right-1.5 bg-brand-surface text-brand-text-muted rounded-full p-1 hover:bg-brand-bad/20 hover:text-brand-bad transition-colors border border-brand-border"
+                            aria-label="Remove image"
+                        >
+                            <XIcon className="w-4 h-4" />
+                        </button>
+                    </div>
+                )}
+                <form onSubmit={handleSend} className="flex items-center gap-3">
+                    <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleFileChange}
+                        accept="image/*"
+                        className="hidden"
+                    />
+                    <button
+                        type="button"
+                        onClick={handleAttachClick}
+                        className="icon-btn flex-shrink-0"
+                        aria-label="Attach file"
+                    >
+                        <PaperclipIcon className="w-5 h-5" />
+                    </button>
+                    <input
+                        type="text"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        placeholder="Ask anything..."
+                        className="composer"
+                    />
+                    <button
+                        type="submit"
+                        disabled={isSending || (!input.trim() && !imageData)}
+                        className="send"
+                        aria-label="Send message"
+                    >
+                        <PaperPlaneIcon className="w-5 h-5" />
+                    </button>
+                </form>
+            </div>
+        </div>
+    );
+};

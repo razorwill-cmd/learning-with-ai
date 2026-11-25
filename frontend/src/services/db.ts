@@ -1,0 +1,398 @@
+
+// This service is the main API layer for the application.
+// It uses the browser's fetch API to communicate with a backend server.
+// The rest of the app should only interact with this file.
+
+import { AppUser, LearningPlan, FormattedCodePart, QuizQuestion, Module, ExportData, Lesson, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
+
+// --- Configuration ---
+const API_BASE_URL = '/api'; // proxied to the backend by nginx
+
+// --- Types ---
+export type Unsubscribe = () => void;
+type AuthListener = (user: AppUser | null) => void;
+
+// --- Local State Management ---
+let currentUser: AppUser | null = null;
+let authListeners: AuthListener[] = [];
+let isAuthInitialized = false;
+
+// --- Helper Functions ---
+
+const getToken = (): string | null => localStorage.getItem('authToken');
+const setToken = (token: string): void => localStorage.setItem('authToken', token);
+const clearToken = (): void => localStorage.removeItem('authToken');
+
+class ApiError extends Error {
+    constructor(public status: number, message: string) { super(message); }
+}
+
+const endSession = () => {
+    clearToken();
+    if (!currentUser) return;
+    currentUser = null;
+    notifyAuthListeners();
+};
+
+const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<any> => {
+    const token = getToken();
+    const headers = new Headers(options.headers);
+    headers.set('Content-Type', 'application/json');
+
+    if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    let response: Response;
+    try {
+        response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+    } catch {
+        throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
+    }
+
+    if (!response.ok) {
+        let errorData;
+        try {
+            errorData = await response.json();
+        } catch (e) {
+            errorData = { message: [502, 503, 504].includes(response.status) ? 'The app was restarting. Please try again in a few seconds.' : `Something went wrong (error ${response.status}).` };
+        }
+        // An expired session signs the user out instead of failing everywhere.
+        if (response.status === 401 && token && token === getToken() && endpoint !== '/auth/login') endSession();
+        throw new ApiError(response.status, errorData.message || 'Something went wrong.');
+    }
+
+    if (response.status === 204) { // No Content
+        return;
+    }
+
+    const contentType = response.headers.get("content-type");
+    if (contentType && contentType.indexOf("application/json") !== -1) {
+        return response.json();
+    }
+    return;
+};
+
+
+// --- Authentication ---
+
+const notifyAuthListeners = () => {
+    authListeners.forEach(listener => listener(currentUser));
+};
+
+const initializeAuth = async () => {
+    if (isAuthInitialized) return;
+    isAuthInitialized = true;
+    const token = getToken();
+    if (token) {
+        try {
+            // Verify token with backend and get user data
+            const user = await apiFetch('/auth/me');
+            currentUser = user;
+        } catch (error) {
+            console.error("Session token is invalid, clearing.", error);
+            // Only a rejected token ends the session; a server hiccup should not.
+            if (error instanceof ApiError && error.status === 401) clearToken();
+            currentUser = null;
+        }
+    }
+    notifyAuthListeners();
+};
+
+
+export const onAuthStateChanged = (callback: (user: AppUser | null) => void): Unsubscribe => {
+    authListeners.push(callback);
+    if (!isAuthInitialized) initializeAuth();
+    else callback(currentUser);
+
+    return () => {
+        authListeners = authListeners.filter(listener => listener !== callback);
+    };
+};
+
+export const registerUser = async (name: string, email: string, password_plaintext: string): Promise<AppUser> => {
+    const { user } = await apiFetch('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password: password_plaintext }),
+    });
+    return user;
+};
+
+export const loginUser = async (email: string, password_plaintext: string): Promise<AppUser> => {
+    const { user, token } = await apiFetch('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password: password_plaintext }),
+    });
+    setToken(token);
+    currentUser = user;
+    notifyAuthListeners();
+    return user;
+};
+
+export const logoutUser = async () => {
+    try {
+        await apiFetch('/auth/logout', { method: 'POST' });
+    } catch (error) {
+        console.warn("Could not notify server of logout. Clearing session locally.", error);
+    }
+    clearToken();
+    currentUser = null;
+    notifyAuthListeners();
+};
+
+export const updateUser = async (userId: string, updates: Partial<AppUser>): Promise<{ success: boolean, message: string }> => {
+    if (userId !== currentUser?.id) {
+        return { success: false, message: "Authentication error." };
+    }
+    const updatedUser = await apiFetch(`/users/${userId}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+    });
+    currentUser = updatedUser; // Update local state
+    notifyAuthListeners();
+    return { success: true, message: 'Profile updated successfully!' };
+};
+
+// --- Learning Plan Management ---
+
+export const getPlansForUser = (userId: string): Promise<LearningPlan[]> => {
+    return apiFetch(`/users/${userId}/plans`);
+};
+
+export const getPlanById = (planId: string): Promise<LearningPlan | null> => {
+    return apiFetch(`/plans/${planId}`);
+};
+
+export const savePlanForUser = (userId: string, planOutline: Pick<LearningPlan, 'topic' | 'title' | 'modules' | 'chatPersona'>): Promise<LearningPlan> => {
+    return apiFetch(`/users/${userId}/plans`, {
+        method: 'POST',
+        body: JSON.stringify(planOutline),
+    });
+};
+
+export const addLessonsToModule = (planId: string, moduleTitle: string, lessons: Omit<Lesson, 'completed'>[]): Promise<void> => {
+    return apiFetch(`/plans/${planId}/modules/${encodeURIComponent(moduleTitle)}/lessons`, {
+        method: 'POST',
+        body: JSON.stringify({ lessons }),
+    });
+};
+
+export const deletePlan = (planId: string): Promise<void> => {
+    return apiFetch(`/plans/${planId}`, { method: 'DELETE' });
+};
+
+export const deleteAllPlansForUser = (userId: string): Promise<void> => {
+    return apiFetch(`/users/${userId}/plans`, { method: 'DELETE' });
+};
+
+export const saveLessonContent = (planId: string, lessonTitle: string, contentParts: FormattedCodePart[]): Promise<void> => {
+    return apiFetch(`/plans/${planId}/lessons/${encodeURIComponent(lessonTitle)}/content`, {
+        method: 'PUT',
+        body: JSON.stringify({ contentParts }),
+    });
+};
+
+export const saveLessonExercises = (planId: string, lessonTitle: string, exercises: FormattedCodePart[]): Promise<void> => {
+    return apiFetch(`/plans/${planId}/lessons/${encodeURIComponent(lessonTitle)}/exercises`, {
+        method: 'PUT',
+        body: JSON.stringify({ exercises }),
+    });
+};
+
+export const markLessonAsComplete = (planId: string, lessonTitle: string): Promise<void> => {
+    return apiFetch(`/plans/${planId}/lessons/${encodeURIComponent(lessonTitle)}/complete`, { method: 'POST' });
+};
+
+export const saveModuleQuiz = (planId: string, moduleTitle: string, quiz: QuizQuestion[], passed: boolean, score: number): Promise<void> => {
+    return apiFetch(`/plans/${planId}/modules/${encodeURIComponent(moduleTitle)}/quiz`, {
+        method: 'PUT',
+        body: JSON.stringify({ quiz, passed, score }),
+    });
+};
+
+export const resetModuleQuiz = (planId: string, moduleTitle: string): Promise<void> => {
+    return apiFetch(`/plans/${planId}/modules/${encodeURIComponent(moduleTitle)}/quiz/progress`, { method: 'DELETE' });
+};
+
+// --- Invitations ---
+
+export const sendInvitation = (planId: string, inviteeEmail: string): Promise<Invitation> => {
+    return apiFetch(`/plans/${planId}/invitations`, {
+        method: 'POST',
+        body: JSON.stringify({ inviteeEmail }),
+    });
+};
+
+export const getInvitations = (): Promise<Invitation[]> => {
+    return apiFetch('/invitations');
+};
+
+export const respondToInvitation = (invitationId: string, status: 'accepted' | 'declined'): Promise<void> => {
+    return apiFetch(`/invitations/${invitationId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status }),
+    });
+};
+
+// --- Notes Management ---
+
+export const getNotesForUser = (userId: string): Promise<Note[]> => {
+    return apiFetch(`/users/${userId}/notes`);
+};
+
+export const addNoteForUser = (userId: string, noteData: Pick<Note, 'title' | 'content'>): Promise<Note> => {
+    return apiFetch(`/users/${userId}/notes`, {
+        method: 'POST',
+        body: JSON.stringify(noteData),
+    });
+};
+
+export const updateNote = (noteId: string, updates: Partial<Note>): Promise<void> => {
+    return apiFetch(`/notes/${noteId}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+    });
+};
+
+export const deleteNote = (noteId: string): Promise<void> => {
+    return apiFetch(`/notes/${noteId}`, { method: 'DELETE' });
+};
+
+// --- Forum Management ---
+
+export const getForumPosts = (): Promise<ForumPost[]> => {
+    return apiFetch('/forum/posts');
+};
+
+export const getForumPost = (postId: string): Promise<ForumPost | null> => {
+    return apiFetch(`/forum/posts/${postId}`);
+};
+
+export const getCommentsForPost = (postId: string): Promise<ForumComment[]> => {
+    return apiFetch(`/forum/posts/${postId}/comments`);
+};
+
+export const addForumPost = (postData: { userId: string, userName: string, userAvatar: UserAvatar, title: string, content: string }): Promise<ForumPost> => {
+    return apiFetch('/forum/posts', {
+        method: 'POST',
+        body: JSON.stringify(postData),
+    });
+};
+
+export const addCommentToPost = (commentData: { postId: string, userId: string, userName: string, userAvatar: UserAvatar, content: string, sharedPlanTitle?: string, sharedPlanDescription?: string, sharedPlanTopic?: string }): Promise<ForumComment> => {
+    return apiFetch(`/forum/posts/${commentData.postId}/comments`, {
+        method: 'POST',
+        body: JSON.stringify(commentData),
+    });
+};
+
+export const handleVote = (collectionName: 'forumPosts' | 'forumComments', docId: string, userId: string, voteType: 'up' | 'down'): Promise<void> => {
+    return apiFetch(`/vote/${collectionName}/${docId}`, {
+        method: 'POST',
+        body: JSON.stringify({ userId, voteType }),
+    });
+};
+
+export const getPlanOfTheWeek = (): Promise<ForumComment | null> => {
+    return apiFetch('/forum/plan-of-the-week');
+};
+
+
+export const setDoc = async <T extends { id: string }>(collectionName: string, id: string, data: Omit<T, 'id'>): Promise<T> => {
+    console.warn(`db.setDoc call was ignored for ${collectionName}:${id}. Seeding is handled by the backend.`);
+    return Promise.resolve({ ...data, id } as T);
+};
+
+// --- Live Chat ---
+
+export const getLiveChatMessages = (since?: number): Promise<LiveChatMessage[]> => {
+    const endpoint = since ? `/chat/live?since=${since}` : '/chat/live';
+    return apiFetch(endpoint);
+};
+
+export const sendLiveChatMessage = (content: string): Promise<LiveChatMessage> => {
+    return apiFetch('/chat/live', {
+        method: 'POST',
+        body: JSON.stringify({ content }),
+    });
+};
+
+
+// --- Data Import / Export ---
+
+export const exportUserData = async (userId: string): Promise<ExportData | null> => {
+    const data = await apiFetch(`/users/${userId}/export`);
+    const jsonString = JSON.stringify(data, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const date = new Date().toISOString().slice(0, 10);
+    a.download = `learning-ai-backup-${date}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return data;
+};
+
+export const importUserData = async (userId: string, data: ExportData): Promise<{ success: boolean, message: string }> => {
+    try {
+        await apiFetch(`/users/${userId}/import`, {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+        return { success: true, message: 'Data imported successfully! The app will now refresh.' };
+    } catch (error: any) {
+        return { success: false, message: error.message };
+    }
+};
+
+export const clearEntireDatabase = (): Promise<void> => {
+    return apiFetch('/admin/database', { method: 'DELETE' });
+};
+
+
+// --- Admin Functions ---
+
+export const getAllUsers = (): Promise<AppUser[]> => {
+    return apiFetch('/admin/users');
+};
+
+export const getAllPlans = (): Promise<LearningPlan[]> => {
+    return apiFetch('/admin/plans');
+};
+
+export const deleteUser = (userIdToDelete: string): Promise<void> => {
+    return apiFetch(`/admin/users/${userIdToDelete}`, { method: 'DELETE' });
+};
+
+export const deletePostAndComments = (postId: string): Promise<void> => {
+    return apiFetch(`/admin/posts/${postId}`, { method: 'DELETE' });
+};
+
+export const setPlanOfTheWeek = (commentId: string): Promise<void> => {
+    return apiFetch('/admin/plan-of-the-week', {
+        method: 'POST',
+        body: JSON.stringify({ commentId }),
+    });
+};
+
+// --- AI (handled by the backend) ---
+
+export const aiTask = <T>(task: string, input: unknown = {}): Promise<T> =>
+    apiFetch(`/ai/${task}`, { method: 'POST', body: JSON.stringify(input) });
+
+export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
+    const response = await fetch(`${API_BASE_URL}/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify(body),
+    });
+    if (response.status === 401) endSession();
+    if (!response.ok || !response.body) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message || 'The AI service is unavailable.');
+    }
+    return response.body;
+};

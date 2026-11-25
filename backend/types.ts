@@ -1,0 +1,135 @@
+
+
+export type UserAvatar = 'avatar01' | 'avatar02' | 'avatar03' | 'avatar04' | 'avatar05' | 'avatar06' | 'avatar07' | 'avatar08' | 'avatar09' | 'avatar10' | 'avatar11' | 'avatar12';
+export type DefaultTheme = 'light' | 'dark' | 'system';
+export type Theme = 'light' | 'dark';
+
+export interface AppUser {
+  id: string;
+  email: string;
+  name: string;
+  avatar: UserAvatar;
+  defaultTheme: DefaultTheme;
+  model: string;
+  password_plaintext?: string;
+  passwordHash?: string;
+  isAdmin?: boolean;
+}
+
+export interface Session {
+    user: AppUser;
+    token: string; 
+}
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+  correctOptionIndex: number;
+  explanation: string;
+}
+
+export interface Lesson {
+  title: string;
+  description: string;
+  concepts: string[];
+  completed: boolean;
+  contentParts?: FormattedCodePart[];
+  exercises?: FormattedCodePart[];
+}
+
+export interface Module {
+  title:string;
+  description: string;
+  lessons?: Lesson[];
+  quiz?: QuizQuestion[];
+  quizPassed?: boolean;
+  quizScore?: number;
+}
+
+export interface LearningPlan {
+  id: string;
+  ownerId: string;
+  topic: string;
+  title: string;
+  modules: Module[];
+  chatPersona?: string;
+  isCollaborative: boolean;
+  collaborators: string[]; // Array of user IDs
+}
+
+export interface Invitation {
+  id: string;
+  planId: string;
+  inviterId: string;
+  inviteeEmail: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: number;
+  // Joined data
+  planTitle?: string;
+  inviterName?: string;
+}
+
+
+export interface Note {
+  id: string;
+  userId: string;
+  title: string;
+  content: string;
+  createdAt: number;
+}
+
+export interface ForumPost {
+  id: string;
+  userId: string;
+  userName: string;
+  userAvatar: UserAvatar;
+  title: string;
+  content: string;
+  createdAt: number;
+  commentCount: number;
+  upvotes: number;
+  downvotes: number;
+  userVotes: { [userId: string]: 'up' | 'down' };
+}
+
+export interface ForumComment {
+  id: string;
+  postId: string;
+  userId: string;
+  userName: string;
+  userAvatar: UserAvatar;
+  content: string;
+  createdAt: number;
+  upvotes: number;
+  downvotes: number;
+  userVotes: { [userId: string]: 'up' | 'down' };
+  sharedPlanTitle?: string;
+  sharedPlanDescription?: string;
+  sharedPlanTopic?: string;
+  isPlanOfTheWeek?: boolean;
+}
+
+export interface FormattedCodePart {
+  type: 'explanation' | 'code' | 'exercise';
+  content?: string;
+  header?: string;
+  language?: string;
+  exerciseType?: 'multiple-choice' | 'fill-in-the-blank';
+  question?: string;
+  options?: string[];
+}
+
+export interface ExportData {
+    exportedAt: string;
+    user: Omit<AppUser, 'id' | 'email' | 'model' | 'isAdmin' | 'passwordHash'>;
+    plans: LearningPlan[];
+}
+
+export interface LiveChatMessage {
+  id: string;
+  userId: string;
+  userName: string;
+  userAvatar: UserAvatar;
+  content: string;
+  createdAt: number;
+}

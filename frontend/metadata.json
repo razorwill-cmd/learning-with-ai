@@ -1,0 +1,5 @@
+{
+  "name": "Learning with AI",
+  "description": "An interactive educational application where users can ask questions and receive detailed explanations from an AI tutor across various subjects. Select a subject to tailor the AI's expertise and get started on your learning journey.",
+  "requestFramePermissions": []
+}

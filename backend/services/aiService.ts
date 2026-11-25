@@ -1,0 +1,239 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import * as P from './aiPrompts';
+import { addAiUsage, getAiSpendToday } from './mysqlService';
+
+// Main model: lessons, quizzes, chat. Fast model: answer checks, topic of the day.
+const MAIN = process.env.CLAUDE_MODEL_MAIN || 'claude-sonnet-5-5';
+const FAST = process.env.CLAUDE_MODEL_FAST || 'claude-haiku-5-5';
+
+const hasKey = Boolean(process.env.ANTHROPIC_API_KEY);
+const client = hasKey ? new Anthropic({ maxRetries: 2 }) : null;
+
+export class AiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+const num = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : d);
+const USER_LIMIT = num(process.env.AI_DAILY_LIMIT_PER_USER_USD, 1);
+const TOTAL_LIMIT = num(process.env.AI_DAILY_LIMIT_TOTAL_USD, 3);
+
+const who = new AsyncLocalStorage<string>();
+export const runAs = <T>(userId: string, fn: () => T): T => who.run(userId, fn);
+export const assertBudget = async (userId: string): Promise<void> => {
+  const { mine, total } = await getAiSpendToday(userId);
+  if (mine >= USER_LIMIT) throw new AiError(429, 'You have reached your AI limit for today. It resets tomorrow.');
+  if (total >= TOTAL_LIMIT) throw new AiError(429, 'The app has reached its AI limit for today. It resets tomorrow.');
+};
+
+type Effort = 'low' | 'medium' | 'high';
+type Schema = Record<string, unknown>;
+
+// --- Schemas (Claude structured outputs) ---
+const str = (description?: string): Schema => (description ? { type: 'string', description } : { type: 'string' });
+const list = (items: Schema, description?: string): Schema => ({ type: 'array', items, ...(description ? { description } : {}) });
+const obj = (properties: Record<string, Schema>, optional: string[] = []): Schema => ({
+  type: 'object', properties, additionalProperties: false,
+  required: Object.keys(properties).filter(k => !optional.includes(k)),
+});
+
+const SCHEMAS = {
+  plan: obj({
+    topic: str('The original topic requested by the user.'),
+    title: str('A professional, descriptive title for the plan.'),
+    chatPersona: str('System instruction for the tutor persona, starting with "You are...".'),
+    modules: list(obj({ title: str(), description: str('One sentence.') })),
+  }),
+  lessons: obj({ lessons: list(obj({ title: str(), description: str('One sentence.'), concepts: list(str(), '3-5 key concepts.') })) }),
+  quiz: obj({ questions: list(obj({
+    question: str(), options: list(str(), 'Exactly 4 options.'),
+    correctOptionIndex: { type: 'integer', description: '0-based index of the correct option.' }, explanation: str(),
+  }), 'Exactly 10 questions.') }),
+  content: obj({ parts: list(obj({
+    type: { type: 'string', enum: ['explanation', 'code'] }, header: str(), content: str(), language: str(),
+  }, ['header', 'language'])) }),
+  exercises: obj({ exercises: list(obj({
+    type: { type: 'string', enum: ['exercise'] }, exerciseType: { type: 'string', enum: ['multiple-choice', 'fill-in-the-blank'] },
+    question: str(), options: list(str(), 'Exactly 4 for multiple-choice.'),
+  }, ['options'])) }),
+  check: obj({ isCorrect: { type: 'boolean' }, explanation: str('One sentence.') }),
+  topic: obj({ topic: str(), funFact: str() }),
+  faq: obj({ faqs: list(obj({ question: str(), answer: str() })) }),
+  summary: obj({ description: str('2-3 sentences.') }),
+};
+
+// --- Cost log (approximate list prices, USD per million tokens) ---
+const logUsage = (task: string, model: string, u: any, userId = who.getStore()) => {
+  const p = model.includes('haiku') ? [0.1, 0.5] : model.includes('opus') ? [4, 20] : [2, 10];
+  const read = u?.cache_read_input_tokens || 0, write = u?.cache_creation_input_tokens || 0;
+  const inTok = u?.input_tokens || 0, out = u?.output_tokens || 0;
+  const searches = u?.server_tool_use?.web_search_requests || 0;
+  const cost = (inTok * p[0] + write * p[0] * 1.25 + read * p[0] * 0.1 + out * p[1]) / 1e6 + searches * 0.01;
+  if (userId) addAiUsage(userId, cost).catch(e => console.error('[ai] could not save usage:', e.message));
+  console.log(`[ai] ${task} model=${model} in=${inTok + read + write} cached=${read} out=${out}${searches ? ` searches=${searches}` : ''} ~$${cost.toFixed(4)}`);
+};
+
+const requireClient = (): Anthropic => {
+  if (!client) throw new AiError(503, 'AI is not configured. Add ANTHROPIC_API_KEY to the .env file.');
+  return client;
+};
+
+export const toAiError = (e: unknown): AiError => {
+  if (e instanceof AiError) return e;
+  if (e instanceof Anthropic.AuthenticationError) return new AiError(503, 'The Claude API key was rejected. Check ANTHROPIC_API_KEY.');
+  if (e instanceof Anthropic.PermissionDeniedError) return new AiError(503, 'The Claude API key does not have access to this model.');
+  if (e instanceof Anthropic.RateLimitError) return new AiError(429, 'The AI service is busy. Please wait a moment and try again.');
+  if (e instanceof Anthropic.APIConnectionError) return new AiError(502, 'Could not reach the AI service.');
+  if (e instanceof Anthropic.BadRequestError) {
+    console.error('[ai] bad request:', e.message);
+    return new AiError(502, /credit balance/i.test(e.message) ? 'The Claude account is out of credit.' : 'The AI service rejected the request.');
+  }
+  if (e instanceof Anthropic.APIError) return new AiError(502, 'The AI service had a problem. Please try again.');
+  console.error('[ai] unexpected:', e);
+  return new AiError(500, 'An unexpected error occurred while generating content.');
+};
+
+// Sonnet, Opus and Fable accept server-side refusal fallbacks; Haiku does not.
+const withFallback = (model: string) =>
+  model.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
+
+const checkStop = (m: { stop_reason: string | null }) => {
+  if (m.stop_reason === 'refusal') throw new AiError(422, 'The AI declined this request. Please rephrase it.');
+  if (m.stop_reason === 'max_tokens') throw new AiError(502, 'The AI answer was too long. Please try again.');
+};
+
+const textOf = (m: { content: any[] }) => m.content.filter(b => b.type === 'text').map(b => b.text).join('');
+
+const askJson = async (task: string, model: string, effort: Effort, schema: Schema, system: string | undefined, user: string): Promise<any> => {
+  const c = requireClient();
+  const params: any = {
+    model, max_tokens: 16000,
+    ...(system ? { system } : {}),
+    messages: [{ role: 'user', content: user }],
+    output_config: { effort, format: { type: 'json_schema', schema } },
+    ...withFallback(model),
+  };
+  const m = await c.beta.messages.stream(params).finalMessage();
+  logUsage(task, m.model, m.usage);
+  checkStop(m);
+  return JSON.parse(textOf(m));
+};
+
+// --- Small in-memory caches so page loads do not cost money ---
+const cache = new Map<string, { until: number; value: any }>();
+const cached = async (key: string, ms: number, make: () => Promise<any>) => {
+  const hit = cache.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  const value = await make();
+  if (cache.size > 200) cache.clear();
+  cache.set(key, { until: Date.now() + ms, value });
+  return value;
+};
+const DAY = 24 * 60 * 60 * 1000;
+
+const s = (v: unknown, max = 2000): string => String(v ?? '').slice(0, max);
+const sl = (v: unknown, max = 40): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
+
+const furtherReading = async (topic: string) => {
+  const c = requireClient();
+  const params: any = {
+    model: MAIN, max_tokens: 8000,
+    messages: [{ role: 'user', content: P.FURTHER_READING_PROMPT.replace('{topic}', () => topic) + '\n\nYou must call the web_search tool at least once before answering, because the links shown to the user come from its results. Cite the pages you recommend.' }],
+    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 2 }],
+    output_config: { effort: 'low' },
+    ...withFallback(MAIN),
+  };
+  const m = await c.beta.messages.stream(params).finalMessage();
+  logUsage('furtherReading', m.model, m.usage);
+  checkStop(m);
+  const seen = new Set<string>();
+  const resources: { web: { uri: string; title: string } }[] = [];
+  const add = (uri?: string, title?: string) => {
+    if (!uri || !title || !/^https?:\/\//i.test(uri) || seen.has(uri) || resources.length >= 6) return;
+    seen.add(uri); resources.push({ web: { uri, title } });
+  };
+  for (const b of m.content as any[]) {
+    if (b.type === 'text') for (const x of b.citations || []) add(x.url, x.title);
+    // On a search error, content is an object rather than a list.
+    if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content) add(r.url, r.title);
+  }
+  const blocks = (m.content as any[]);
+  const lastTool = blocks.map(b => b.type !== 'text').lastIndexOf(true);
+  const summary = textOf({ content: blocks.slice(lastTool + 1) }).trim() || textOf(m).trim();
+  return { summary, resources };
+};
+
+const validQuestion = (q: any) => Array.isArray(q?.options) && q.options.length >= 2 && Number.isInteger(q.correctOptionIndex) && q.correctOptionIndex >= 0 && q.correctOptionIndex < q.options.length;
+// Models favor one position for the right answer, so shuffle. Order-dependent options ("All of the above") stay put.
+const shuffleOptions = (q: any) => {
+  if (q.options.some((o: string) => /\b(all|none|both|neither) of\b|\b(both|neither) [A-D]\b/i.test(o)) || /\boption [A-D]\b/i.test(q.explanation || '')) return q;
+  const order = q.options.map((_: string, i: number) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return { ...q, options: order.map((i: number) => q.options[i]), correctOptionIndex: order.indexOf(q.correctOptionIndex) };
+};
+const nonEmpty = async (p: Promise<any>, key?: string) => {
+  const v = await p;
+  const a = key ? v[key] : v;
+  if (!Array.isArray(a) || a.length === 0) throw new AiError(502, 'The AI returned an empty answer. Please try again.');
+  return v;
+};
+
+export const TASKS: Record<string, (i: any) => Promise<any>> = {
+  plan: i => nonEmpty(askJson('plan', MAIN, 'medium', SCHEMAS.plan, P.MODULE_LIST_GENERATION_PROMPT,
+    `Generate a learning plan outline for the topic: "${s(i.topic, 500)}"`), 'modules'),
+  lessons: i => nonEmpty((async () => (await askJson('lessons', MAIN, 'medium', SCHEMAS.lessons, P.MODULE_LESSONS_GENERATION_PROMPT,
+    `The module is titled "${s(i.title)}" and is about "${s(i.description)}". Generate the lessons for it.`)).lessons)()),
+  quiz: i => nonEmpty((async () => (await askJson('quiz', MAIN, 'medium', SCHEMAS.quiz, P.QUIZ_GENERATION_PROMPT,
+    `Based on the module "${s(i.title)}" which covers:\n${sl(i.lessons).map(l => `- ${s(l.title)}: ${s(l.description)}`).join('\n')}\n\nCreate a quiz.`)).questions.filter(validQuestion).slice(0, 10).map(shuffleOptions))()),
+  content: i => nonEmpty((async () => (await askJson('content', MAIN, 'medium', SCHEMAS.content, P.LESSON_CONTENT_INSTRUCTION,
+    `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.`)).parts)()),
+  exercises: i => nonEmpty((async () => (await askJson('exercises', MAIN, 'medium', SCHEMAS.exercises, P.LESSON_EXERCISES_INSTRUCTION,
+    `The lesson is titled "${s(i.title)}" and is about "${s(i.description)}". Key concepts for this lesson include: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}.\n\nNow, generate exercises based on these concepts.`)).exercises)()),
+  check: i => askJson('check', FAST, 'low', SCHEMAS.check, undefined,
+    P.EXERCISE_CHECK_PROMPT.replace(/\{question\}|\{userAnswer\}/g, k => k === '{question}' ? s(i.question) : s(i.userAnswer))),
+  topic: () => cached(`topic:${new Date().toISOString().slice(0, 10)}`, DAY,
+    () => askJson('topic', FAST, 'low', SCHEMAS.topic, P.TOPIC_OF_THE_DAY_PROMPT, `Generate a topic of the day for ${new Date().toDateString()}.`)),
+  reading: i => cached(`reading:${s(i.topic).toLowerCase()}`, DAY, async () => {
+    const r = await furtherReading(s(i.topic));
+    if (!r.resources.length) throw new AiError(502, 'No articles were found. Please try again.'); // do not cache an empty result
+    return r;
+  }),
+  summary: i => askJson('summary', FAST, 'low', SCHEMAS.summary, P.PLAN_SUMMARY_PROMPT,
+    `The learning plan is titled "${s(i.title)}" and includes the following modules: ${sl(i.modules).map(x => s(x, 200)).join(', ')}. Please generate a summary.`),
+};
+
+// --- Streaming chat ---
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+interface ChatTurn { role: 'user' | 'assistant'; text: string; image?: { mimeType: string; data: string } }
+
+export const streamChat = (persona: string, turns: ChatTurn[]) => {
+  const c = requireClient();
+  const messages = sl(turns, 200).map((t): any => {
+    const content: any[] = [];
+    if (t.role === 'user' && t.image) {
+      if (!IMAGE_TYPES.includes(t.image.mimeType)) throw new AiError(400, 'Please attach a JPEG, PNG, GIF or WebP image.');
+      content.push({ type: 'image', source: { type: 'base64', media_type: t.image.mimeType, data: t.image.data } });
+    }
+    if (String(t.text || '').trim()) content.push({ type: 'text', text: s(t.text, 50000) });
+    else if (!content.length) content.push({ type: 'text', text: '(no text)' });
+    return { role: t.role === 'assistant' ? 'assistant' : 'user', content };
+  });
+  if (!messages.length || messages[0].role !== 'user' || messages[messages.length - 1].role !== 'user') throw new AiError(400, 'Invalid chat history.');
+  const params: any = {
+    model: MAIN, max_tokens: 16000,
+    system: s(persona, 4000).trim() || P.DEFAULT_CHAT_PERSONA,
+    messages,
+    cache_control: { type: 'ephemeral' },
+    output_config: { effort: 'low' },
+    ...withFallback(MAIN),
+  };
+  const stream = c.beta.messages.stream(params);
+  const userId = who.getStore();
+  stream.on('finalMessage', m => logUsage('chat', m.model, m.usage, userId));
+  // A cancelled answer is still billed, so count an estimate of it.
+  stream.on('abort', () => {
+    const m: any = stream.currentMessage;
+    if (m) logUsage('chat-cancelled', m.model, { ...m.usage, output_tokens: Math.max(m.usage?.output_tokens || 0, Math.ceil(textOf(m).length / 3)) }, userId);
+  });
+  return stream;
+};

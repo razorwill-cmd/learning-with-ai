@@ -1,0 +1,62 @@
+
+import React, { useState } from 'react';
+import { SiteLogoIcon } from './icons/SiteLogoIcon';
+import { ExclamationTriangleIcon } from './icons/ExclamationTriangleIcon';
+
+interface ResetApplicationProps {
+  onConfirmReset: () => Promise<void>;
+  onCancel: () => void;
+}
+
+export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmReset, onCancel }) => {
+  const [isResetting, setIsResetting] = useState(false);
+
+  const handleReset = async () => {
+    setIsResetting(true);
+    try { await onConfirmReset(); } catch (error: any) { alert(error?.message || 'Reset failed.'); setIsResetting(false); }
+    // The parent component will handle alerts and reloads.
+  };
+
+  return (
+    <div className="ruled h-dvh w-full flex flex-col items-center justify-center p-6 relative">
+      <div className="relative z-10 w-full max-w-md">
+        <div className="card p-8">
+          <div className="flex flex-col items-center mb-6">
+            <SiteLogoIcon className="w-16 h-16 text-brand-gold mb-4" />
+            <h1 className="text-3xl font-medium text-brand-text tracking-tight">
+              Reset the app
+            </h1>
+          </div>
+
+          <div className="notice-bad text-center">
+            <ExclamationTriangleIcon className="w-12 h-12 text-brand-bad mx-auto mb-3" />
+            <h2 className="text-xl font-bold text-brand-bad">This cannot be undone</h2>
+            <p className="text-brand-bad mt-2 text-sm">
+              You are about to perform an irreversible action. This will delete <strong>ALL</strong> users, learning plans, settings, and stored data on the server, for everyone.
+            </p>
+            <p className="text-brand-bad mt-2 text-sm">
+              Only proceed if you are sure you want to completely reset the application.
+            </p>
+          </div>
+          
+          <div className="mt-8 flex flex-col sm:flex-row gap-4">
+            <button
+              onClick={onCancel}
+              disabled={isResetting}
+              className="btn-quiet w-full py-3"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleReset}
+              disabled={isResetting}
+              className="btn-danger w-full py-3"
+            >
+              {isResetting ? 'Resetting...' : 'Reset everything'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

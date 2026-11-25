@@ -8,7 +8,7 @@ import { Module } from '../types';
 import { RepeatIcon } from './icons/RepeatIcon';
 
 interface QuizResultsViewProps {
-  isPreparing: boolean;
+  waitingFor: string; // why Continue has to wait, or empty
   module: Module;
   userAnswers: number[];
   onContinue: () => void;
@@ -16,7 +16,7 @@ interface QuizResultsViewProps {
   onBackToPlan: () => void;
 }
 
-export const QuizResultsView: React.FC<QuizResultsViewProps> = ({ isPreparing, module, userAnswers, onContinue, onRetakeQuiz, onBackToPlan }) => {
+export const QuizResultsView: React.FC<QuizResultsViewProps> = ({ waitingFor, module, userAnswers, onContinue, onRetakeQuiz, onBackToPlan }) => {
     const quiz = module.quiz || [];
     const correctAnswersCount = userAnswers.reduce((acc, answer, index) => {
         return answer === quiz[index]?.correctOptionIndex ? acc + 1 : acc;
@@ -38,7 +38,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({ isPreparing, m
             <ScoreGauge value={score} />
             <p className="mt-2">{correctAnswersCount} of {quiz.length} correct</p>
             <p className="mt-1 text-sm text-brand-text-muted">{passed ? 'The next module is open.' : 'Review the answers, then try again. You need 70%.'}</p>
-            <div className="mt-5 space-y-2">{passed ? <button onClick={onContinue} disabled={isPreparing} className="btn-primary w-full py-3" aria-live="polite">{isPreparing ? 'Writing the next module…' : 'Continue'}</button> : <><button onClick={onRetakeQuiz} className="btn-primary w-full py-3"><RepeatIcon className="h-4 w-4" />Try again</button><button onClick={onBackToPlan} className="btn-quiet w-full">Back to plan</button></>}</div>
+            <div className="mt-5 space-y-2">{passed ? <button onClick={onContinue} disabled={Boolean(waitingFor)} className="btn-primary w-full py-3" aria-live="polite">{waitingFor || 'Continue'}</button> : <><button onClick={onRetakeQuiz} className="btn-primary w-full py-3"><RepeatIcon className="h-4 w-4" />Try again</button><button onClick={onBackToPlan} className="btn-quiet w-full">Back to plan</button></>}</div>
           </aside>
           <section className="space-y-4">
             {incorrectQuestions.length === 0 ? <div className="card p-8"><p className="text-lg font-medium">Every answer was right.</p></div> : incorrectQuestions.map((q, i) => (

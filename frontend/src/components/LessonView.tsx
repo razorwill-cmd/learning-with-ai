@@ -185,7 +185,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     <div ref={contentRef} className="page">
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_270px] xl:grid-cols-[290px_minmax(0,1fr)_270px]">
         <aside className="card sticky top-0 hidden max-h-[calc(100dvh-100px)] overflow-y-auto p-4 xl:block" aria-label="Lessons in this module">
-          <button onClick={onBackToPlan} className="flex items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
+          <button onClick={onBackToPlan} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
           <p className="mt-4 font-medium leading-snug">{currentModule?.title}</p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-amber/20"><div className="striped h-full rounded-full bg-brand-amber" style={{ width: `${lessons.length ? (lessons.filter(l => l.completed).length / lessons.length) * 100 : 0}%` }} /></div>
           <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
@@ -204,18 +204,20 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <hr className="my-7 border-brand-border" />
             {renderContent()}
           </article>
-        </div>
-
-        <aside className="space-y-4 lg:sticky lg:top-0">
-          {finish && <div className="card p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.id === lesson.id) + 1} of {lessons.length}</p></div>}
-          {lesson.concepts && lesson.concepts.length > 0 && <div className="card p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
-          {toc.length > 1 && <nav className="card hidden p-4 lg:block" aria-label="On this page"><h2 className="text-sm text-brand-text-muted">On this page</h2><ul className="mt-3 space-y-1.5 border-l border-brand-border">{toc.map(x => <li key={x.i}><button onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className="-ml-px block border-l border-transparent pl-3 text-left text-sm leading-snug text-brand-text-muted hover:border-brand-gold hover:text-brand-text">{x.title}</button></li>)}</ul></nav>}
-          <section className="card p-4" aria-label="Sources">
+          <section className="card mt-4 p-6 sm:px-9" aria-label="Sources">
             <h2 className="text-sm text-brand-text-muted">Sources</h2>
             {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
-            {isOwner && <div className="mt-4 flex flex-col gap-2"><button onClick={onUpdate} className="btn-quiet px-4 py-2">{lesson.sources?.length ? 'Check again' : 'Check against the web'}</button>{lesson.canRestore && <button onClick={onRestore} className="btn px-4 py-2 text-brand-text-muted hover:text-brand-text">Switch to the other version</button>}</div>}
+            {isOwner && <div className="mt-5 flex flex-wrap gap-2"><button onClick={onUpdate} className="btn-quiet px-4 py-2">{lesson.sources?.length ? 'Check again' : 'Check against the web'}</button>{lesson.canRestore && <button onClick={onRestore} className="btn px-4 py-2 text-brand-text-muted hover:text-brand-text">Switch to the other version</button>}</div>}
           </section>
-          <div className="card flex gap-2 p-3"><button onClick={handlePrintToPdf} className="btn-quiet flex-1 px-3"><PrinterIcon className="h-4 w-4" />PDF</button><button onClick={handleExportMarkdown} className="btn-quiet flex-1 px-3"><DownloadIcon className="h-4 w-4" />Markdown</button></div>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-100px)]" aria-label="About this lesson">
+          {finish && <div className="card flex-shrink-0 p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.id === lesson.id) + 1} of {lessons.length}</p></div>}
+          <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto">
+          {lesson.concepts && lesson.concepts.length > 0 && <div className="card p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
+          {toc.length > 1 && <nav className="card hidden p-4 lg:block" aria-label="On this page"><h2 className="text-sm text-brand-text-muted">On this page</h2><ul className="mt-3 space-y-1.5 border-l border-brand-border">{toc.map(x => <li key={x.i}><button onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className="-ml-px block border-l border-transparent pl-3 text-left text-sm leading-snug text-brand-text-muted hover:border-brand-gold hover:text-brand-text">{x.title}</button></li>)}</ul></nav>}
+          </div>
+          <div className="card flex flex-shrink-0 gap-2 p-3"><button onClick={handlePrintToPdf} className="btn-quiet flex-1 px-3"><PrinterIcon className="h-4 w-4" />PDF</button><button onClick={handleExportMarkdown} className="btn-quiet flex-1 px-3"><DownloadIcon className="h-4 w-4" />Markdown</button></div>
         </aside>
       </div>
     </div>

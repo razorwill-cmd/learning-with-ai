@@ -55,7 +55,7 @@ export const LessonPage: React.FC = () => {
   const siblings = plan.modules[i].lessons;
   const next = siblings[siblings.findIndex(l => l.id === lesson.id) + 1];
   const { jobs } = learning;
-  const waitingFor = next ? (jobs.isWriting('content', next.id) ? 'Writing the next lesson…' : '') : jobs.isWriting('quiz', plan.modules[i].id) ? 'Writing the quiz…' : '';
+  const waitingFor = next ? jobs.doing('content', next.id) : jobs.doing('quiz', plan.modules[i].id);
   return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} /></>;
 };
 
@@ -77,6 +77,6 @@ export const ResultsPage: React.FC = () => {
   useEffect(() => { document.querySelector('main .page')?.scrollTo(0, 0); }, []);
   if (!module || !given) return <Navigate to={paths.plan(plan.id)} replace />;
   const after = plan.modules[plan.modules.findIndex(m => m.id === module.id) + 1];
-  const isPreparing = learning.jobs.isWriting('lessons', after?.id) || learning.jobs.isWriting('content', after?.lessons[0]?.id);
-  return <QuizResultsView isPreparing={isPreparing} module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} />;
+  const waitingFor = learning.jobs.doing('lessons', after?.id) || learning.jobs.doing('content', after?.lessons[0]?.id);
+  return <QuizResultsView waitingFor={waitingFor} module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} />;
 };

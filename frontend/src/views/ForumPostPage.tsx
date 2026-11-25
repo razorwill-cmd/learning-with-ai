@@ -16,5 +16,5 @@ export const ForumPostPage: React.FC<{ user: AppUser; forum: Forum; learning: Le
   useEffect(() => { open(postId); return close; }, [postId]);
   if (forum.missing === postId) return <Notice title="Post not found" text="It may have been deleted." />;
   if (forum.post?.id !== postId) return <div className="page"><LoadingSpinner /></div>;
-  return <ForumPostView key={postId} user={user} post={forum.post} comments={forum.comments} learningPlans={learning.plans} onAddComment={forum.addComment} onVoteOnPost={forum.votePost} onVoteOnComment={forum.voteComment} onCreatePlan={learning.createPlan} onBack={() => navigate(paths.forum)} onSetPlanOfTheWeek={forum.featurePlan} />;
+  return <ForumPostView key={postId} user={user} post={forum.post} comments={forum.comments} learningPlans={learning.plans} onAddComment={forum.addComment} onVoteOnPost={forum.votePost} onVoteOnComment={forum.voteComment} onCreatePlan={learning.setUpPlan} onBack={() => navigate(paths.forum)} onSetPlanOfTheWeek={forum.featurePlan} />;
 };

@@ -62,6 +62,13 @@ const migrations: Migration[] = [
       console.log(`Copied ${plans.length} plans, ${wantModules} modules, ${wantLessons} lessons.`);
     },
   },
+  {
+    id: '004-plan-preferences',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'learning_plans' AND column_name = 'preferences'");
+      if (!has.length) await c.query('ALTER TABLE learning_plans ADD COLUMN preferences JSON NULL');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

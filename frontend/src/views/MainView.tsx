@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AppUser, Lesson, LearningPlan } from '../types';
+import { AppUser, LearningPlan } from '../types';
 import { AdminView } from '../components/AdminView';
 import { ChatView } from '../components/ChatView';
 import { ForumView } from '../components/ForumView';
@@ -11,6 +11,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { NotesView } from '../components/NotesView';
 import { ProfileView } from '../components/ProfileView';
 import { SettingsView } from '../components/SettingsView';
+import { StartPlan } from '../components/StartPlan';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { useAuth } from '../hooks/useAuth';
 import { Forum } from '../hooks/useForum';
@@ -35,12 +36,11 @@ interface Props {
   forum: Forum;
   invitations: Invitations;
   plan: LearningPlan | null; // what the tutor is helping with
-  lesson: Lesson | null;
   goBack: () => void;
 }
 
 // Matches addresses to pages. No logic of its own.
-export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tutor, notes, forum, invitations, plan, lesson, goBack }) => {
+export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tutor, notes, forum, invitations, plan, goBack }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const job = progress.jobs[pathname];
@@ -48,11 +48,12 @@ export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tuto
 
   const home = !learning.isLoaded ? <div className="page"><LoadingSpinner /></div>
     : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
-    : <WelcomeScreen user={user} learningPlans={learning.plans} onCreatePlan={learning.createPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} />;
+    : <WelcomeScreen user={user} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} />;
 
   return (
     <Routes>
       <Route path={paths.home} element={home} />
+      <Route path="/start" element={<StartPlan onCreate={learning.createPlan} onBack={goBack} />} />
       <Route path="/new/:id" element={<Navigate to={paths.home} replace />} />
       <Route path={paths.login} element={<Navigate to={paths.home} replace />} />
       <Route path={paths.register} element={<Navigate to={paths.home} replace />} />
@@ -66,7 +67,7 @@ export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tuto
       <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
       <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />
       <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={goBack} />} />
-      <Route path={paths.tutor} element={<ChatView messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onBack={goBack} activePlan={plan} activeLesson={lesson} />} />
+      <Route path={paths.tutor} element={<ChatView subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onBack={goBack} activePlan={plan} />} />
       <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={goBack} />} />
       <Route path={paths.profile} element={<ProfileView user={user} learningPlans={learning.plans} onSave={auth.updateUser} onBack={goBack} />} />
       <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} />} />

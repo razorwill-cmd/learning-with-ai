@@ -2,6 +2,7 @@ import { PoolConnection } from 'mysql2/promise';
 import { v4 as uuid } from 'uuid';
 import { ExportData, LearningPlan, Lesson, Module, QuizQuestion } from '../types';
 import { pool, getUserById, updateUser } from './mysqlService';
+import { cleanPreferences } from './preferences';
 
 // Courses are shared by everyone on a plan. Progress (lessons finished, quizzes passed) belongs to one person.
 export const PASS_MARK = 0.7;
@@ -63,11 +64,12 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   }
   return planRows.map(p => ({
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
+    ...(cleanPreferences(parse(p.preferences, null)) ? { preferences: cleanPreferences(parse(p.preferences, null))! } : {}),
     modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
   }));
 };
 
-const COLUMNS = 'id, ownerId, topic, title, chatPersona, collaborators, isCollaborative';
+const COLUMNS = 'id, ownerId, topic, title, chatPersona, preferences, collaborators, isCollaborative';
 export const getPlan = async (planId: string, userId: string): Promise<LearningPlan | null> => {
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE id = ?`, [planId]);
   return (await assemble(rows, userId))[0] || null;
@@ -81,10 +83,25 @@ export const getAllPlans = async () => {
   return rows.map((p: any) => ({ ...p, modules: [], collaborators: parse(p.collaborators, []), isCollaborative: Boolean(p.isCollaborative) }));
 };
 
+// What the tutor needs to know about where the learner is.
+export const getTutorContext = async (planId: string, lessonId?: string) => {
+  const [rows]: any[] = await pool.query('SELECT title, chatPersona, preferences FROM learning_plans WHERE id = ?', [planId]);
+  if (!rows.length) return null;
+  let lesson: { title: string; moduleTitle: string; text: string } | null = null;
+  if (lessonId) {
+    const [l]: any[] = await pool.query('SELECT l.title, l.description, l.contentParts, m.title AS moduleTitle FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId WHERE l.id = ? AND m.planId = ?', [lessonId, planId]);
+    if (l.length) {
+      const parts = parse(l[0].contentParts, []).map((p: any) => [p.header && `## ${p.header}`, p.type === 'code' ? `\`\`\`${p.language || ''}\n${p.content}\n\`\`\`` : p.content].filter(Boolean).join('\n'));
+      lesson = { title: l[0].title, moduleTitle: l[0].moduleTitle, text: [l[0].description, ...parts].join('\n\n').slice(0, 24000) };
+    }
+  }
+  return { title: rows[0].title as string, persona: (rows[0].chatPersona || '') as string, preferences: parse(rows[0].preferences, null), lesson };
+};
+
 // --- Writing courses ---
 const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withProgress: boolean): Promise<string> => {
   const planId = `plan-${uuid()}`;
-  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), modules: '[]', isCollaborative: false, collaborators: '[]' }]);
+  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
   for (const [mi, m] of list(plan?.modules).slice(0, 40).entries()) {
     const moduleId = `mod-${uuid()}`;
     const quiz = withProgress ? cleanQuiz(m?.quiz) : [];

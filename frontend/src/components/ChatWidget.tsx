@@ -3,12 +3,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { prepareImage } from '../lib/image';
 import { ChatMessage } from '../types';
 import { Message } from './Message';
+import { TutorIntro } from './TutorIntro';
 import { XIcon } from './icons/XIcon';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { ExpandIcon } from './icons/ExpandIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
 
 interface ChatWidgetProps {
+    subject: string | null;
     isOpen: boolean;
     onClose: () => void;
     messages: ChatMessage[];
@@ -17,7 +19,7 @@ interface ChatWidgetProps {
     onViewFullChat?: () => void;
 }
 
-export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, messages, isSending, onSendMessage, onViewFullChat }) => {
+export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject, messages, isSending, onSendMessage, onViewFullChat }) => {
     const [input, setInput] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageData, setImageData] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, message
                 className="flex-shrink-0 h-16 flex items-center justify-between px-4 border-b border-brand-border cursor-move"
                 onMouseDown={handleMouseDown}
             >
-                <h3 className="text-lg font-medium select-none">Tutor</h3>
+                <div className="min-w-0 select-none"><h3 className="text-lg font-medium leading-tight">Tutor</h3>{subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}</div>
                 <div className="flex items-center gap-2">
                     {onViewFullChat && (
                         <button onClick={onViewFullChat} className="p-2 rounded-full text-brand-text-muted hover:bg-brand-surface-light transition-colors cursor-pointer" aria-label="Expand chat">
@@ -145,7 +147,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, message
             {/* Messages */}
             <div className="flex-1 p-4 overflow-y-auto">
                 <div className="space-y-4">
-                    {messages.length === 0 && !isSending && <div className="grid place-items-center px-6 py-16 text-center"><p className="font-display text-xl font-medium">Ask about anything you are studying</p><p className="mt-2 text-brand-text-muted">Inside a plan, the tutor becomes an expert in that subject. You can attach a picture too.</p></div>}
+                    {messages.length === 0 && !isSending && <TutorIntro subject={subject} onAsk={onSendMessage} />}
                             {messages.map((msg, index) => (
                         <Message key={index} message={msg} />
                     ))}

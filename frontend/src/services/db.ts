@@ -3,13 +3,13 @@
 // It uses the browser's fetch API to communicate with a backend server.
 // The rest of the app should only interact with this file.
 
-import { AppUser, LearningPlan, FormattedCodePart, QuizQuestion, ExportData, Lesson, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
+import { AppUser, LearningPlan, PlanPreferences, FormattedCodePart, QuizQuestion, ExportData, Lesson, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
 
 // --- Configuration ---
 const API_BASE_URL = '/api'; // proxied to the backend by nginx
 
 // --- Types ---
-export interface PlanOutline { topic: string; title: string; chatPersona?: string; modules: { title: string; description: string }[] }
+export interface PlanOutline { topic: string; title: string; chatPersona?: string; preferences?: PlanPreferences; modules: { title: string; description: string }[] }
 export type Unsubscribe = () => void;
 type AuthListener = (user: AppUser | null) => void;
 

@@ -26,7 +26,8 @@ ck('not admin',not ua['isAdmin'])
 s,j=r('PUT','/users/'+a,{'isAdmin':True,'email':'x@x.x','id':'z','name':'New'},ta); ck('isAdmin ignored',s==200 and not j['isAdmin'] and j['name']=='New' and j['email']==ua['email'],(s,j))
 ck('admin blocked',r('GET','/admin/users',t=ta)[0]==403)
 ck('edit other user',r('PUT','/users/'+b,{'name':'h'},ta)[0]==403)
-s,pl=r('POST',f'/users/{a}/plans',{'topic':'t','title':'T','modules':[{'title':'m','description':'d'},{'title':'m','description':'d'}]},ta); ck('plan',s==201,(s,pl)); ck('same titles, different ids',len({m['id'] for m in pl['modules']})==2,pl)
+s,pl=r('POST',f'/users/{a}/plans',{'topic':'t','title':'T','preferences':{'level':'some','minutes':20,'depth':'deep','goal':'g'*900,'evil':1},'modules':[{'title':'m','description':'d'},{'title':'m','description':'d'}]},ta); ck('plan',s==201,(s,pl)); ck('same titles, different ids',len({m['id'] for m in pl['modules']})==2,pl)
+ck('preferences cleaned',pl.get('preferences')=={'level':'some','minutes':20,'depth':'deep','goal':'g'*300},pl.get('preferences')); s,bp=r('POST',f'/users/{a}/plans',{'topic':'t','title':'bad','preferences':{'level':'admin'},'modules':[]},ta); ck('bad preferences ignored',s==201 and 'preferences' not in bp,bp); r('DELETE','/plans/'+bp['id'],t=ta)
 pid=pl['id']; m1,m2=[m['id'] for m in pl['modules']]
 r('POST',f'/plans/{pid}/modules/{m1}/lessons',{'lessons':[{'title':'L','completed':True},{'title':'L'}]},ta)
 L=[l['id'] for l in r('GET','/plans/'+pid,t=ta)[1]['modules'][0]['lessons']]; ck('two lessons same title',len(set(L))==2,L)
@@ -63,6 +64,10 @@ ck('null import',r('POST',f'/users/{a}/import',{},ta)[0]==400)
 ck('bad json',r('POST','/auth/login',raw=b'{bad')[0]==400); ck('bad url',r('GET','/plans/%E0%A4%A',t=ta)[0] in(400,404)); ck('object password',r('POST','/auth/login',{'email':'a@a.aa','password':{'x':1}})[0]==400)
 ck('short pw',r('POST','/auth/register',{'name':'x','email':'x9@x.xx','password':'1234567'})[0]==400); ck('dup email',r('POST','/auth/register',{'name':'x','email':('SMOKETEST-A-'+TAG+'@example.invalid'),'password':P})[0]==409)
 ck('no token',r('GET',f'/users/{a}/plans')[0]==401); ck('forged token',r('GET','/auth/me',t='eyJhbGciOiJub25lIn0.eyJpZCI6IngifQ.')[0]==401)
+# Only in the test copy, where the AI is fake and free: the tutor must not see another person's lesson.
+if os.environ.get('BASE'):
+    ask=lambda tok: str(r('POST','/ai/chat',{'planId':pid,'lessonId':L[0],'messages':[{'role':'user','text':'hi'}]},tok)[1])
+    ck('tutor sees your own lesson','I can see' in ask(ta)); ck('tutor hides other lessons','I can see' not in ask(tb) and 'Hel' in ask(tb)); ck('tutor needs sign-in',r('POST','/ai/chat',{'planId':pid,'messages':[]})[0]==401)
 # invite flow
 s,i=r('POST',f'/plans/{pid}/invitations',{'inviteeEmail':'smoketest-b-'+TAG+'@example.invalid'},ta); ck('invite',s==201); ck('A cannot accept',r('PUT','/invitations/'+i['id'],{'status':'accepted'},ta)[0]>=400); ck('bad status',r('PUT','/invitations/'+i['id'],{'status':'x'},tb)[0]==400); ck('B accepts',r('PUT','/invitations/'+i['id'],{'status':'accepted'},tb)[0]==204); mb1=r('GET','/plans/'+pid,t=tb)[1]['modules'][0]; ck('B reads content, not A progress','contentParts' in mb1['lessons'][0] and not mb1['quizPassed'] and 'quizScore' not in mb1 and not any(l['completed'] for l in mb1['lessons']),mb1); r('POST',f'/plans/{pid}/lessons/{L[1]}/complete',{},tb); r('POST',quiz+'/result',{'answers':[0]*10},tb); ck('progress is separate',[l['completed'] for l in one(tb)['lessons']]==[False,True] and not one(tb)['quizPassed'] and one(ta)['quizPassed'] and all(l['completed'] for l in one(ta)['lessons']));
 s,ex=r('GET',f'/users/{b}/export',t=tb); ck('export has only own plans',[p['id'] for p in ex['plans']]==[pbid],ex);

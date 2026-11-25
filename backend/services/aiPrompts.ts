@@ -1,19 +1,19 @@
 // Prompts moved from the frontend so they cannot be changed by the browser.
-export const MODULE_LIST_GENERATION_PROMPT = `You are an expert curriculum designer and AI assistant. Your task is to generate a high-level, structured learning plan based on a topic provided by the user. The plan should be designed to take a user from a beginner level to an advanced level.
+export const MODULE_LIST_GENERATION_PROMPT = `You are an expert curriculum designer and AI assistant. Your task is to generate a high-level, structured learning plan based on a topic provided by the user. Unless a learner profile says otherwise, the plan should take a user from a beginner level to an advanced level.
 
 First, create a professional and descriptive 'title' for the plan that is more informative than the user's raw 'topic' input. For example, if the topic is "learn python", a good title would be "Comprehensive Python Mastery: From Basics to Advanced Projects".
 
 Then, create a 'chatPersona'. This should be a single, concise system instruction that defines the AI's personality for the AI Assistant chat. The persona should be an an expert on the plan's topic. For example, for a plan on 'Ancient Rome', a good persona would be 'You are a knowledgeable and enthusiastic historian specializing in Ancient Rome. Your passion is making history come alive.'. It must be a first-person instruction starting with "You are...".
 
 Finally, structure the plan into a series of 'modules'.
-- 'modules' must be an array of 6-8 module objects.
+- 'modules' must be an array of 6-8 module objects, unless a learner profile gives a different number.
 - Each 'module' must have only a 'title' and a short 'description'. DO NOT generate lessons at this stage.
 
 Create a logical progression from foundational concepts to more advanced topics.`;
 
 export const MODULE_LESSONS_GENERATION_PROMPT = `You are an expert curriculum designer. Your task is to generate the lesson structure for a single learning module, given its title and description.
 
-- The 'lessons' array must contain 6-8 'lesson' objects.
+- The 'lessons' array must contain 6-8 'lesson' objects, unless a learner profile gives a different number.
 - Each 'lesson' object must have a 'title', a one-sentence 'description', and a 'concepts' array.
 - The 'concepts' array should list 3-5 key terms or ideas for that specific lesson.
 

@@ -4,7 +4,7 @@ import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 
 const NAMES: Record<string, string> = {
-  [paths.home]: 'Dashboard', [paths.notes]: 'Notes', [paths.forum]: 'Forum', [paths.liveChat]: 'Live chat', [paths.tutor]: 'Tutor',
+  [paths.home]: 'Dashboard', '/start': 'New course', [paths.notes]: 'Notes', [paths.forum]: 'Forum', [paths.liveChat]: 'Live chat', [paths.tutor]: 'Tutor',
   [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin',
 };
 

@@ -30,16 +30,19 @@ const App: React.FC = () => {
   // The plan in the address, or the one last opened, so the tutor keeps its subject while you visit other pages.
   const planInUrl = matchPath('/plans/:planId/*', pathname)?.params.planId;
   const [lastPlan, setLastPlan] = useState<string>();
-  useEffect(() => {
-    if (planInUrl) setLastPlan(planInUrl);
-    else if (pathname === paths.home) setLastPlan(undefined);
-    setMenuOpen(false);
-  }, [planInUrl, pathname]);
-  const plan = learning.plans.find(p => p.id === (planInUrl || lastPlan)) || null;
   const lessonId = matchPath('/plans/:planId/lessons/:lessonId', pathname)?.params.lessonId;
+  const [lastLesson, setLastLesson] = useState<string>();
+  useEffect(() => {
+    if (planInUrl) { setLastPlan(planInUrl); setLastLesson(lessonId); }
+    else if (pathname === paths.home) { setLastPlan(undefined); setLastLesson(undefined); }
+    setMenuOpen(false);
+  }, [planInUrl, lessonId, pathname]);
+  const plan = learning.plans.find(p => p.id === (planInUrl || lastPlan)) || null;
   const lesson = (plan && lessonsOf(plan).find(l => l.id === lessonId)) || null;
 
-  const tutor = useTutor(user, plan);
+  const tutorLesson = lesson || (!planInUrl && plan && lessonsOf(plan).find(l => l.id === lastLesson)) || null;
+
+  const tutor = useTutor(user, plan, tutorLesson);
   const notes = useNotes(user?.id);
   const forum = useForum(user, learning.plans);
   const invitations = useInvitations(user?.id, learning.refreshPlans);
@@ -64,11 +67,11 @@ const App: React.FC = () => {
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
             />
             <main className="relative min-h-0 flex-1">
-              <MainView {...{ user, auth, progress, learning, tutor, notes, forum, invitations, plan, lesson, goBack }} />
+              <MainView {...{ user, auth, progress, learning, tutor, notes, forum, invitations, plan, goBack }} />
             </main>
           </div>
           <ChatWidget
-            isOpen={tutor.isOpen} onClose={() => tutor.setOpen(false)} messages={tutor.messages} isSending={tutor.isSending}
+            isOpen={tutor.isOpen} onClose={() => tutor.setOpen(false)} subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending}
             onSendMessage={tutor.send} onViewFullChat={() => { navigate(paths.tutor); tutor.setOpen(false); }}
           />
         </div>

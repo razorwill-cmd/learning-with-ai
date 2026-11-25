@@ -318,7 +318,11 @@ app.post('/api/admin/plan-of-the-week', authMiddleware, adminMiddleware, async (
 app.post('/api/ai/chat', authMiddleware, async (req: express.Request, res: express.Response) => {
     try {
         await assertBudget(req.user!.id);
-        const stream = runAs(req.user!.id, () => streamChat(req.body.persona, req.body.messages));
+        const planId = text(req.body.planId, 100), lessonId = text(req.body.lessonId, 100);
+        const meta = planId ? await plans.getPlanMeta(planId) : null;
+        const allowed = meta && (meta.ownerId === req.user!.id || meta.collaborators.includes(req.user!.id));
+        const context = allowed ? await plans.getTutorContext(planId, lessonId || undefined) : null;
+        const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages));
         res.on('close', () => { if (!res.writableEnded) stream.abort(); });
         for await (const event of stream) {
             if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {

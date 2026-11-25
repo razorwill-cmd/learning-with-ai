@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppUser, LearningPlan, Lesson, Module } from '../types';
+import { AppUser, LearningPlan, Lesson, Module, PlanPreferences } from '../types';
 import * as db from '../services/db';
 import * as ai from '../services/aiService';
 import { attempt, messageOf } from '../lib/attempt';
@@ -59,7 +59,10 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
     reload(plan.id).catch(error => console.error('Refreshing the plan failed', error));
   };
 
-  const createPlan = (topic: string) => {
+  // Every way of starting a course goes through the setup questions first.
+  const setUpPlan = (topic: string) => navigate(paths.start(topic));
+
+  const createPlan = (topic: string, preferences: PlanPreferences) => {
     if (!user) return;
     progress.run({
       path: paths.building(++buildCount.current),
@@ -67,16 +70,16 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
       steps: ['Drafting the outline', 'Saving the plan', 'Writing lessons for module 1', 'Putting it together'],
       failTo: paths.home,
       work: async (step, setFailTo) => {
-        const outline = await ai.generateModuleListAndTitle(topic, user.model);
+        const outline = await ai.generateModuleListAndTitle(topic, preferences);
         step(1);
-        const created = await db.savePlanForUser(user.id, outline);
+        const created = await db.savePlanForUser(user.id, { ...outline, topic, preferences });
         // The plan exists from here on, so a later failure must not lose it.
         put(created);
         setFailTo(paths.plan(created.id));
         const first = created.modules[0];
         if (first) {
           step(2);
-          const lessons = await ai.generateLessonsForModule(first, user.model);
+          const lessons = await ai.generateLessonsForModule(first, preferences);
           step(3);
           await db.addLessonsToModule(created.id, first.id, lessons);
           await reload(created.id);
@@ -115,7 +118,7 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
       steps: ['Writing the lesson', 'Saving it'],
       failTo: paths.plan(plan.id),
       work: async step => {
-        const parts = await ai.generateLessonContent(lesson, plan.title, user.model);
+        const parts = await ai.generateLessonContent(lesson, plan.title, plan.preferences);
         step(1);
         await db.saveLessonContent(plan.id, lesson.id, parts);
         await reload(plan.id);
@@ -133,7 +136,7 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
       steps: ['Planning the lessons', 'Saving them'],
       failTo: path,
       work: async step => {
-        const lessons = await ai.generateLessonsForModule(module, user.model);
+        const lessons = await ai.generateLessonsForModule(module, plan.preferences);
         step(1);
         await db.addLessonsToModule(plan.id, module.id, lessons);
         await reload(plan.id);
@@ -151,7 +154,7 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
       steps: ['Writing the exercises', 'Saving them'],
       failTo: path,
       work: async step => {
-        const exercises = await ai.generateLessonExercises(lesson, user.model);
+        const exercises = await ai.generateLessonExercises(lesson, plan.preferences);
         step(1);
         await db.saveLessonExercises(plan.id, lesson.id, exercises);
         await reload(plan.id);
@@ -180,7 +183,7 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
       steps: ['Writing the questions', 'Saving them'],
       failTo: paths.plan(plan.id),
       work: async step => {
-        const quiz = await ai.generateQuizForModule(module, user.model);
+        const quiz = await ai.generateQuizForModule(module, plan.preferences);
         step(1);
         await db.saveModuleQuiz(plan.id, module.id, quiz);
         await reload(plan.id);
@@ -205,7 +208,7 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
 
   return {
     plans, isLoaded, loadError, answers, refreshPlans,
-    openPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
+    openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
     startLesson, writeLessons, writeExercises, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };
 };

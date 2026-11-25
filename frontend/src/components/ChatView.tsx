@@ -2,22 +2,23 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PageHeader } from './Page';
 import { prepareImage } from '../lib/image';
-import { ChatMessage, LearningPlan, Lesson } from '../types';
+import { ChatMessage, LearningPlan } from '../types';
 import { Message } from './Message';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
+import { TutorIntro } from './TutorIntro';
 import { XIcon } from './icons/XIcon';
 
 interface ChatViewProps {
+    subject: string | null;
     messages: ChatMessage[];
     isSending: boolean;
     onSendMessage: (message: string, imageBase64?: string) => void;
     onBack: () => void;
     activePlan: LearningPlan | null;
-    activeLesson: Lesson | null;
 }
 
-export const ChatView: React.FC<ChatViewProps> = ({ messages, isSending, onSendMessage, onBack, activePlan, activeLesson }) => {
+export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending, onSendMessage, onBack, activePlan }) => {
     const [input, setInput] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageData, setImageData] = useState<string | null>(null);
@@ -58,16 +59,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ messages, isSending, onSendM
         }
     };
 
-    const getHeaderText = () => {
-        if (activePlan && activeLesson) {
-            const currentModule = activePlan.modules.find(m => m.lessons?.some(l => l.id === activeLesson.id));
-            return currentModule ? currentModule.title : 'Ask about anything you are studying';
-        }
-        if (activePlan) {
-            return activePlan.title;
-        }
-        return 'Ask about anything you are studying';
-    };
+    const getHeaderText = () => subject || activePlan?.title || 'Ask about anything you are studying';
 
     return (
         <div className="page-fixed">
@@ -78,7 +70,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ messages, isSending, onSendM
                     {/* Chat Messages Container */}
                     <div className="flex-1 overflow-y-auto pr-2">
                         <div className="space-y-6">
-                            {messages.length === 0 && !isSending && <div className="grid place-items-center px-6 py-16 text-center"><p className="font-display text-xl font-medium">Ask about anything you are studying</p><p className="mt-2 text-brand-text-muted">Inside a plan, the tutor becomes an expert in that subject. You can attach a picture too.</p></div>}
+                            {messages.length === 0 && !isSending && <TutorIntro subject={subject} onAsk={onSendMessage} />}
                             {messages.map((msg, index) => (
                                 <Message key={index} message={msg} />
                             ))}

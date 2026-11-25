@@ -49,6 +49,13 @@ export interface Module {
   quizScore?: number;
 }
 
+export interface PlanPreferences {
+  level: 'new' | 'some' | 'experienced';
+  minutes: 10 | 20 | 40;
+  depth: 'overview' | 'standard' | 'deep';
+  goal: string;
+}
+
 export interface LearningPlan {
   id: string;
   ownerId: string;
@@ -56,6 +63,7 @@ export interface LearningPlan {
   title: string;
   modules: Module[];
   chatPersona?: string;
+  preferences?: PlanPreferences;
   isCollaborative: boolean;
   collaborators: string[]; // Array of user IDs
 }

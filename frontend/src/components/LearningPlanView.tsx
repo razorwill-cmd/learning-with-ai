@@ -156,6 +156,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                             <div className="inset-card"><p className="text-sm text-brand-text-muted">Course</p><FillGauge percent={planPercent(plan)} caption="complete" /></div>
                             {quizAverage([plan]) !== null && <div className="inset-card"><p className="text-sm text-brand-text-muted">Quiz average</p><ScoreGauge value={quizAverage([plan])} /></div>}
                         </div>
+                        {plan.preferences && <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Course setup">{[{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level], `${plan.preferences.minutes} minute lessons`, plan.preferences.goal && `Goal: ${plan.preferences.goal}`].filter(Boolean).map(x => <li key={String(x)} className="chip py-1">{x}</li>)}</ul>}
                         <dl className="mt-4 space-y-2 text-sm">
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Modules passed</dt><dd>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length}</dd></div>
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Lessons finished</dt><dd>{lessonsOf(plan).filter(l => l.completed).length}</dd></div>

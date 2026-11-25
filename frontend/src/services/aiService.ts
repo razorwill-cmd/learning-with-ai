@@ -1,34 +1,37 @@
 // AI calls go through the backend, which holds the Claude API key.
 // The `model` arguments are kept so existing callers work; the server picks the model.
 import * as db from './db';
-import { LearningPlan, Lesson, QuizQuestion, Module, FormattedCodePart, ExerciseFeedback, TopicOfTheDay, FurtherReadingResource } from '../types';
+import { LearningPlan, Lesson, PlanPreferences, QuizQuestion, Module, FormattedCodePart, ExerciseFeedback, TopicOfTheDay, FurtherReadingResource } from '../types';
 
 export interface Part { text?: string; inlineData?: { mimeType: string; data: string } }
 interface ChatTurn { role: 'user' | 'assistant'; text: string; image?: { mimeType: string; data: string } }
 export interface Chat { sendMessageStream(args: { message: Part[] }): Promise<AsyncIterable<{ text: string }>> }
 
-export const generateModuleListAndTitle = (topic: string, _model: string): Promise<db.PlanOutline> =>
-    db.aiTask('plan', { topic });
+export const generateModuleListAndTitle = (topic: string, preferences: PlanPreferences): Promise<db.PlanOutline> =>
+    db.aiTask('plan', { topic, preferences });
 
-export const generateLessonsForModule = (module: Pick<Module, 'title' | 'description'>, _model: string): Promise<Omit<Lesson, 'id' | 'completed'>[]> =>
-    db.aiTask('lessons', { title: module.title, description: module.description });
+export const generateLessonsForModule = (module: Pick<Module, 'title' | 'description'>, preferences?: PlanPreferences): Promise<Omit<Lesson, 'id' | 'completed'>[]> =>
+    db.aiTask('lessons', { title: module.title, description: module.description, preferences });
 
-export const generateQuizForModule = (module: Module, _model: string): Promise<QuizQuestion[]> =>
-    db.aiTask('quiz', { title: module.title, lessons: (module.lessons || []).map(l => ({ title: l.title, description: l.description })) });
+export const generateQuizForModule = (module: Module, preferences?: PlanPreferences): Promise<QuizQuestion[]> =>
+    db.aiTask('quiz', { title: module.title, lessons: (module.lessons || []).map(l => ({ title: l.title, description: l.description })), preferences });
 
-export const generateLessonContent = (lesson: Lesson, planTitle: string, _model: string): Promise<FormattedCodePart[]> =>
-    db.aiTask('content', { planTitle, title: lesson.title, description: lesson.description, concepts: lesson.concepts });
+export const generateLessonContent = (lesson: Lesson, planTitle: string, preferences?: PlanPreferences): Promise<FormattedCodePart[]> =>
+    db.aiTask('content', { planTitle, title: lesson.title, description: lesson.description, concepts: lesson.concepts, preferences });
 
-export const generateLessonExercises = (lesson: Lesson, _model: string): Promise<FormattedCodePart[]> =>
-    db.aiTask('exercises', { title: lesson.title, description: lesson.description, concepts: lesson.concepts });
+export const generateLessonExercises = (lesson: Lesson, preferences?: PlanPreferences): Promise<FormattedCodePart[]> =>
+    db.aiTask('exercises', { title: lesson.title, description: lesson.description, concepts: lesson.concepts, preferences });
 
-export const createChat = (_model: string, systemInstruction?: string): Chat => {
+// Where the learner is. Read at every message, so the tutor follows along as they move between lessons.
+export interface TutorPlace { planId?: string; lessonId?: string }
+
+export const createChat = (place: () => TutorPlace): Chat => {
     const history: ChatTurn[] = [];
     return {
         async sendMessageStream({ message }) {
             const image = message.find(p => p.inlineData)?.inlineData;
             const turn: ChatTurn = { role: 'user', text: message.map(p => p.text || '').join(''), ...(image ? { image } : {}) };
-            const body = await db.aiChat({ persona: systemInstruction || '', messages: [...history, turn] });
+            const body = await db.aiChat({ ...place(), messages: [...history, turn] });
             return (async function* () {
                 const reader = body.getReader();
                 const decoder = new TextDecoder();

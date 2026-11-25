@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppUser, ChatMessage, LearningPlan } from '../types';
+import { AppUser, ChatMessage, LearningPlan, Lesson } from '../types';
 import { Chat, Part, createChat } from '../services/aiService';
-import { DEFAULT_CHAT_PERSONA } from '../constants';
 import { messageOf } from '../lib/attempt';
 
 // The AI tutor. A new conversation starts when the user or the open plan changes.
-export const useTutor = (user: AppUser | null, plan: LearningPlan | null) => {
+export const useTutor = (user: AppUser | null, plan: LearningPlan | null, lesson: Lesson | null) => {
+  const place = useRef({});
+  place.current = { planId: plan?.id, lessonId: lesson?.id };
   const [isOpen, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isSending, setSending] = useState(false);
@@ -14,7 +15,7 @@ export const useTutor = (user: AppUser | null, plan: LearningPlan | null) => {
 
   useEffect(() => {
     conversation.current += 1; // answers still arriving for the old conversation are ignored
-    chat.current = user ? createChat(user.model, plan?.chatPersona || DEFAULT_CHAT_PERSONA) : null;
+    chat.current = user ? createChat(() => place.current) : null;
     setMessages([]);
     setSending(false);
     setOpen(false);
@@ -51,6 +52,6 @@ export const useTutor = (user: AppUser | null, plan: LearningPlan | null) => {
     }
   };
 
-  return { isOpen, setOpen, messages, isSending, send };
+  return { subject: lesson?.title || null, isOpen, setOpen, messages, isSending, send };
 };
 export type Tutor = ReturnType<typeof useTutor>;

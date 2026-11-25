@@ -8,7 +8,7 @@ export default {
         brand: {
           bg: v('bg'), well: v('well'), surface: v('surface'), 'surface-light': v('surface-2'), border: v('border'),
           text: v('text'), 'text-muted': v('muted'), gold: v('accent'), 'gold-light': v('accent-2'), ink: v('ink'),
-          good: v('good'), bad: v('bad'), amber: v('amber'), cyan: v('cyan'), violet: v('violet'),
+          good: v('good'), bad: v('bad'), amber: v('amber'),
         },
       },
       fontFamily: {

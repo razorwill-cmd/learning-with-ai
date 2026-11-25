@@ -8,5 +8,6 @@ f="$out/db-$(date +%Y%m%d-%H%M%S).sql.gz"
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -h127.0.0.1 -ulearning --single-transaction --no-tablespaces learning_ai_db' | gzip > "$f.part"
 gunzip -c "$f.part" | tail -1 | grep -q 'Dump completed' || { echo "Backup is incomplete"; rm -f "$f.part"; exit 1; }
 mv "$f.part" "$f"
+# shellcheck disable=SC2012 # file names are always db-DATE.sql.gz
 ls -1t "$out"/db-*.sql.gz | tail -n +15 | xargs -r rm -f
 echo "$f"

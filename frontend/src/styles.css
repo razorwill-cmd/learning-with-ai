@@ -6,14 +6,14 @@
   color-scheme: dark;
   --bg: 20 20 20; --well: 28 28 28; --surface: 36 36 36; --surface-2: 50 50 50; --border: 58 58 58;
   --text: 246 246 244; --muted: 163 163 160; --accent: 232 247 140; --accent-2: 243 255 180; --ink: 24 26 12;
-  --good: 134 239 138; --bad: 255 122 122; --amber: 255 180 72; --cyan: 104 208 245; --violet: 148 121 242;
+  --good: 134 239 138; --bad: 255 122 122; --amber: 255 180 72;
   --sheen: 255 255 255; --shadow: 0 0 0;
 }
 :root[data-theme='light'] {
   color-scheme: light;
   --bg: 236 236 234; --well: 226 226 223; --surface: 252 252 251; --surface-2: 235 235 232; --border: 210 210 206;
   --text: 24 24 22; --muted: 88 88 84; --accent: 76 92 0; --accent-2: 56 68 0; --ink: 255 255 255;
-  --good: 22 112 40; --bad: 180 35 35; --amber: 168 98 0; --cyan: 0 112 152; --violet: 96 72 200;
+  --good: 22 112 40; --bad: 180 35 35; --amber: 168 98 0;
   --sheen: 255 255 255; --shadow: 40 40 30;
 }
 

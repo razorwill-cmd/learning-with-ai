@@ -4,11 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dc() { docker compose -p lwa-test -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
 trap 'dc down -v >/dev/null 2>&1' EXIT
+# shellcheck disable=SC2016 # $MYSQL_PASSWORD is expanded inside the container
 sql() { dc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db -N'; }
 dc up -d --wait db >/dev/null 2>&1
+# shellcheck disable=SC2016 # expanded inside the container
 gunzip -c "$1" | dc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db'
 dc up -d --build backend >/dev/null 2>&1
-for i in $(seq 40); do dc logs --no-log-prefix backend 2>/dev/null | grep -q 'listening' && break; sleep 1; done
+for _ in $(seq 40); do dc logs --no-log-prefix backend 2>/dev/null | grep -q 'listening' && break; sleep 1; done
 dc logs --no-log-prefix backend | grep -E 'migration|Copied|rror' || true
 echo "--- restart must not repeat anything"; dc restart backend >/dev/null 2>&1; sleep 5; dc logs --no-log-prefix --since 6s backend | grep -E 'migration|Copied|rror' || echo "nothing repeated"
 echo "--- compare"

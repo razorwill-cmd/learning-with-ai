@@ -114,6 +114,11 @@ if os.environ.get('BASE'):
     ahead(i5,{'lessonId':l5[1]}); ck('opening that one writes the one after',settle(i5)==[True,True,True] and not hasquiz(i5)); ahead(i5,{'lessonId':l5[2]}); settle(i5); ck('the last lesson prepares the quiz',hasquiz(i5) and not r('GET','/plans/'+i5,t=tc)[1]['modules'][1]['lessons'])
     for x in l5: r('POST',f'/plans/{i5}/lessons/{x}/complete',{},tc)
     ahead(i5,{'moduleId':m5[0]}); settle(i5); ms=r('GET','/plans/'+i5,t=tc)[1]['modules']; ck('the quiz prepares the next module and its first lesson only',len(ms[1]['lessons'])==1 and bool(ms[1]['lessons'][0].get('contentParts')) and not ms[2]['lessons'],ms[1:])
+    p6=course(tc,c,title='Finish',modules=[{'title':'A','lessons':[{'title':str(k),**({'contentParts':[{'type':'explanation','content':'c'}]} if k<2 else {})} for k in range(5)]}],useSources=False); i6=p6['id']; l6=[l['id'] for l in p6['modules'][0]['lessons']]
+    fin=lambda k:r('POST',f'/plans/{i6}/lessons/{l6[k]}/complete',{},tc)
+    for k,w in((0,[1,1,1,0,0]),(1,[1,1,1,1,0]),(2,[1,1,1,1,1])): fin(k); ck(f'finishing lesson {k+1} writes the one after the next',settle(i6)==[bool(x) for x in w],written(i6))
+    fin(3); settle(i6); ck('finishing the second to last prepares the quiz',hasquiz(i6))
+    i5=[p['id'] for p in r('GET',f'/users/{c}/plans',t=tc)[1] if p['title']=='Ahead'][0]; ms=r('GET','/plans/'+i5,t=tc)[1]['modules']
     r('PUT',f'/plans/{i5}/settings',{'autoWrite':False},tc); ck('off means off',ahead(i5,{'lessonId':ms[1]['lessons'][0]['id']})==(200,None))
     made=[r('POST','/jobs',{'kind':'plan','topic':f'many {i}'},ta) for i in range(5)]; ck('three at a time',[s for s,_ in made]==[202,202,202,429,429],[s for s,_ in made])
     for s,j in made[:3]: wait(j['id'],ta)

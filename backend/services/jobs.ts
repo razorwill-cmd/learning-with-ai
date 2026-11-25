@@ -87,6 +87,11 @@ const writeAhead = async (userId: string, planId: string, what: plans.Ahead): Pr
     return null;
   }
 };
+// Finishing a lesson opens the next one, so write the one after that.
+export const prepareAfterFinishing = async (userId: string, planId: string, lessonId: string): Promise<void> => {
+  const next = await plans.readyAfter(planId, lessonId);
+  if (next) await writeAhead(userId, planId, await plans.aheadOfLesson(planId, next));
+};
 export const prepareAhead = async (userId: string, planId: string, lessonId: string, moduleId: string): Promise<Job | null> => {
   if (!(await canUse(planId, userId))) throw fail(404, 'Plan not found.');
   return writeAhead(userId, planId, lessonId ? await plans.aheadOfLesson(planId, lessonId) : await plans.aheadOfQuiz(planId, moduleId, userId));

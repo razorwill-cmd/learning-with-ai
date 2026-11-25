@@ -5,6 +5,7 @@ import { ResetApplication } from './components/ResetApplication';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { useAuth } from './hooks/useAuth';
+import { useAutoUpdate } from './hooks/useAutoUpdate';
 import { useForum } from './hooks/useForum';
 import { useInvitations } from './hooks/useInvitations';
 import { useLearning } from './hooks/useLearning';
@@ -47,6 +48,7 @@ const App: React.FC = () => {
   const notes = useNotes(user?.id);
   const forum = useForum(user, learning.plans);
   const invitations = useInvitations(user?.id, learning.refreshPlans);
+  useAutoUpdate(pathname, tutor.messages.length === 0 && !/^\/start|\/results$|^\/review$/.test(pathname));
   usePageTitle(pathname, plan, lesson, forum.post);
 
   const go = (path: string) => () => navigate(path);

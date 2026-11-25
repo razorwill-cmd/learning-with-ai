@@ -2,7 +2,7 @@
 import 'dotenv/config';
 import express from 'express';
 import * as mysql from './services/mysqlService';
-import { dismissJob, drainJobs, getJob, listJobs, prepareAhead, recoverJobs, startJob } from './services/jobs';
+import { dismissJob, drainJobs, getJob, listJobs, prepareAfterFinishing, prepareAhead, recoverJobs, startJob } from './services/jobs';
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
@@ -228,7 +228,10 @@ app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMem
     await plans.restoreContent(req.params.lessonId);
     return res.status(204).send();
 });
-app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(req => plans.completeLesson(req.user!.id, req.params.lessonId)));
+app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(async req => {
+    await plans.completeLesson(req.user!.id, req.params.lessonId);
+    await prepareAfterFinishing(req.user!.id, req.params.planId, req.params.lessonId);
+}));
 
 // --- Review Routes ---
 app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz))));

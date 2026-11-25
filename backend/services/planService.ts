@@ -206,6 +206,12 @@ export const aheadOfLesson = async (planId: string, lessonId: string): Promise<A
   if (next.length) return next[0].done ? null : { kind: 'content', targetId: next[0].id };
   return here[0].hasQuiz ? null : { kind: 'quiz', targetId: here[0].moduleId };
 };
+// The lesson a person reaches by finishing this one, if it is ready to read.
+export const readyAfter = async (planId: string, lessonId: string): Promise<string | null> => {
+  const [rows]: any[] = await pool.query(`SELECT n.id, n.contentParts IS NOT NULL AS ready FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId
+    JOIN plan_lessons n ON n.moduleId = l.moduleId AND n.position > l.position WHERE l.id = ? AND m.planId = ? ORDER BY n.position LIMIT 1`, [lessonId, planId]);
+  return rows[0]?.ready ? rows[0].id : null;
+};
 // What comes after a module's quiz: the next module's lesson list, then its first lesson.
 // Only once this person has finished the module's lessons, as they would to take the quiz.
 export const aheadOfQuiz = async (planId: string, moduleId: string, userId: string): Promise<Ahead> => {

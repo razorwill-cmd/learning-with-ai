@@ -1,16 +1,18 @@
 import React from 'react';
-import { FormattedCodePart } from '../types';
+import { FormattedCodePart, Source } from '../types';
 import { renderMarkdown } from '../lib/markdown';
+import { Cites } from './SourceList';
 import { CodeBlock } from './CodeBlock';
 
-export const FormattedCode: React.FC<{ parts: FormattedCodePart[] }> = ({ parts }) => (
+export const FormattedCode: React.FC<{ parts: FormattedCodePart[]; sources?: Source[] }> = ({ parts, sources = [] }) => (
   <div className="space-y-8">
     {parts.map((part, i) => part.type === 'code'
-      ? <CodeBlock key={i} code={part.content || ''} lang={part.language} />
+      ? <div key={i}><CodeBlock code={part.content || ''} lang={part.language} /><Cites numbers={part.sources} sources={sources} /></div>
       : part.type === 'explanation' ? (
         <section key={i} id={`part-${i}`} className="scroll-mt-6">
           {part.header && <h2 className="mb-3 text-2xl font-medium tracking-tight">{part.header}</h2>}
           <div className="prose max-w-[75ch] text-[17px] leading-[1.75]" dangerouslySetInnerHTML={{ __html: renderMarkdown(part.content || '') }} />
+          <Cites numbers={part.sources} sources={sources} />
         </section>
       ) : null)}
   </div>

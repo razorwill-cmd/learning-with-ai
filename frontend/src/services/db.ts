@@ -342,10 +342,15 @@ export const setPlanOfTheWeek = (commentId: string): Promise<void> => {
     });
 };
 
+export const setPlanSources = (planId: string, useSources: boolean): Promise<void> =>
+    apiFetch(`/plans/${planId}/settings`, { method: 'PUT', body: JSON.stringify({ useSources }) });
+export const restoreLesson = (planId: string, lessonId: string): Promise<void> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/restore`, { method: 'POST' });
+
 // --- AI jobs ---
-export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz';
+export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz' | 'refresh';
 export interface Job { id: string; kind: JobKind; status: 'running' | 'done' | 'failed'; step: number; title: string; error: string | null; planId: string | null; targetId: string | null }
-export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
+export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences; useSources: boolean } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
 
 export const startJob = (request: JobRequest): Promise<Job> => apiFetch('/jobs', { method: 'POST', body: JSON.stringify(request) });
 export const getJobs = (): Promise<Job[]> => apiFetch('/jobs');

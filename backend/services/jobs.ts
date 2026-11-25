@@ -1,11 +1,11 @@
 import { v4 as uuid } from 'uuid';
-import { AiError, GENERATE, assertBudget, runAs, toAiError } from './aiService';
+import { AiError, GENERATE, Research, assertBudget, research, runAs, toAiError } from './aiService';
 import { pool } from './mysqlService';
 import * as plans from './planService';
 import { cleanPreferences } from './preferences';
 
 // Long AI work. The server does all of it and saves the result, so it does not matter if the browser is closed.
-export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz';
+export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz' | 'refresh';
 export interface Job { id: string; kind: JobKind; status: 'running' | 'done' | 'failed'; step: number; title: string; error: string | null; planId: string | null; targetId: string | null }
 
 const MAX_RUNNING = 3;
@@ -43,23 +43,27 @@ export const startJob = async (userId: string, body: any): Promise<Job> => {
   if (kind === 'plan') {
     title = typeof body.topic === 'string' ? body.topic.trim().slice(0, 300) : '';
     if (!title) throw fail(400, 'Please enter a topic.');
-  } else if (['lessons', 'content', 'exercises', 'quiz'].includes(kind)) {
+  } else if (['lessons', 'content', 'exercises', 'quiz', 'refresh'].includes(kind)) {
     if (!(await canUse(planId, userId))) throw fail(404, 'Plan not found.');
     const found = kind === 'lessons' || kind === 'quiz' ? await plans.getModule(targetId, planId) : await plans.getLesson(targetId, planId);
     if (!found) throw fail(404, 'That part of the course was not found.');
     title = found.title;
+    if (kind === 'refresh') {
+      if ((await plans.getPlanMeta(planId))!.ownerId !== userId) throw fail(403, 'Only the owner can update a lesson.');
+      if (!(found as { hasContent?: boolean }).hasContent) throw fail(400, 'This lesson has not been written yet.');
+    }
   } else throw fail(400, 'Unknown kind of work.');
 
   const id = `job-${uuid()}`;
   // The same lesson, quiz or exercise set can only be written once at a time, by anyone on the course.
-  const activeKey = kind === 'plan' ? id : `${kind}:${targetId}`;
+  const activeKey = kind === 'plan' ? id : `${kind === 'refresh' ? 'content' : kind}:${targetId}`; // updating and writing a lesson exclude each other
   const [[busy]]: any[] = await pool.query("SELECT COUNT(*) AS n, SUM(activeKey = ?) AS same FROM ai_jobs WHERE status = 'running' AND (userId = ? OR activeKey = ?)", [activeKey, userId, activeKey]);
   if (!Number(busy.same)) {
     if (Number(busy.n) >= MAX_RUNNING) throw fail(429, 'A few things are already being written. Please wait for one to finish.');
     await assertBudget(userId);
     try {
       await pool.query('INSERT INTO ai_jobs SET ?', [{ id, userId, kind, activeKey, status: 'running', step: 0, title: title.slice(0, 300), planId: planId || null, targetId: targetId || null, createdAt: Date.now(), updatedAt: Date.now() }]);
-      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences))).finally(() => running.delete(id));
+      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false)).finally(() => running.delete(id));
       running.set(id, work);
       return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
     } catch (error: any) {
@@ -71,12 +75,12 @@ export const startJob = async (userId: string, body: any): Promise<Job> => {
   return rows[0];
 };
 
-const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>): Promise<void> => {
+const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean): Promise<void> => {
   try {
     if (kind === 'plan') {
       const outline = await GENERATE.plan({ topic, preferences });
       await set(id, { step: 1 });
-      const plan = await plans.createPlan(userId, { ...outline, topic, preferences });
+      const plan = await plans.createPlan(userId, { ...outline, topic, preferences, useSources });
       await set(id, { step: 2, planId: plan.id }); // saved from here on, whatever happens next
       const first = plan.modules[0];
       if (first) {
@@ -103,10 +107,17 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
         }
       } else {
         const l = await plans.getLesson(targetId, planId);
-        if (l && kind === 'content' && !l.hasContent) {
-          const parts = await GENERATE.content({ planTitle: meta?.title, title: l.title, description: l.description, concepts: l.concepts, preferences: prefs });
+        if (l && ((kind === 'content' && !l.hasContent) || kind === 'refresh')) {
+          const about = { planTitle: meta?.title, title: l.title, description: l.description, concepts: l.concepts };
+          let found: Research | undefined;
+          if (kind === 'refresh') found = await research(about); // the whole point, so a failure is an error
+          else if (meta?.useSources) found = await research(about).catch(e => { console.error('[job] research failed:', toAiError(e).message); return undefined; });
+          if (kind === 'refresh' && !found?.sources.length) throw fail(502, 'No web sources were found. The lesson was not changed.');
           await set(id, { step: 1 });
-          await plans.saveContent(targetId, parts);
+          const parts = await GENERATE.content({ ...about, preferences: prefs, research: found });
+          await set(id, { step: 2 });
+          if (kind === 'refresh') await plans.replaceContent(targetId, parts, found!.sources);
+          else await plans.saveContent(targetId, parts, found?.sources);
         }
         if (l && kind === 'exercises' && !l.hasExercises) {
           const exercises = await GENERATE.exercises({ title: l.title, description: l.description, concepts: l.concepts, preferences: prefs });

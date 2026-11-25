@@ -49,11 +49,12 @@ const Choice = <T extends string | number>({ title, name, options, value, onChan
   </fieldset>
 );
 
-export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences) => void; onBack: () => void }> = ({ onCreate, onBack }) => {
+export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean) => void; onBack: () => void }> = ({ onCreate, onBack }) => {
   const [params] = useSearchParams();
   const asked = (params.get('topic') || '').trim().slice(0, 300);
   const [topic, setTopic] = useState(asked);
   const [prefs, setPrefs] = useState<PlanPreferences>(remembered);
+  const [sources, setSources] = useState(true);
   const set = <K extends keyof PlanPreferences>(k: K) => (v: PlanPreferences[K]) => setPrefs(p => ({ ...p, [k]: v }));
   if (!asked) return <Navigate to={paths.home} replace />;
 
@@ -61,7 +62,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
     e.preventDefault();
     if (!topic.trim()) return;
     try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '' })); } catch { /* private window */ }
-    onCreate(topic.trim(), { ...prefs, goal: prefs.goal.trim() });
+    onCreate(topic.trim(), { ...prefs, goal: prefs.goal.trim() }, sources);
   };
 
   return (
@@ -73,6 +74,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         <Choice title="How far do you want to go?" name="depth" options={DEPTHS} value={prefs.depth} onChange={set('depth')} />
         <Choice title="How long should a lesson take?" name="minutes" options={TIMES} value={prefs.minutes} onChange={set('minutes')} />
         <div><label htmlFor="plan-goal" className="text-lg font-medium">What do you want to be able to do? <span className="font-normal text-brand-text-muted">Optional</span></label><textarea id="plan-goal" className="field mt-3" rows={2} maxLength={300} value={prefs.goal} onChange={e => set('goal')(e.target.value)} placeholder="Build my own status bar for Hyprland" /></div>
+        <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-[rgb(var(--accent))]" checked={sources} onChange={e => setSources(e.target.checked)} /><span><span className="block text-lg font-medium">Check lessons against the web</span><span className="block text-sm text-brand-text-muted">Lessons show their sources and stay current. Each one takes longer and costs a few cents more.</span></span></label>
         <button type="submit" disabled={!topic.trim()} className="btn-primary px-8 py-3.5 text-base">Create my course</button>
       </form>
     </div>

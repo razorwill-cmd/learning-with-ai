@@ -168,6 +168,13 @@ app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: exp
 app.get('/api/plans/:planId', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
 app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => { await plans.deletePlan(req.params.planId); res.status(204).send(); });
 
+app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req: express.Request, res: express.Response) => {
+    if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
+    if (typeof req.body.useSources !== 'boolean') return res.status(400).json({ message: 'Invalid setting.' });
+    await plans.setUseSources(req.params.planId, req.body.useSources);
+    return res.status(204).send();
+});
+
 // --- Invitation Routes ---
 app.post('/api/plans/:planId/invitations', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
     try {
@@ -214,6 +221,11 @@ const lessonOk: Mw = async (req, res, next) => (await plans.lessonInPlan(req.par
 const saved = (work: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => { await work(req); res.status(204).send(); };
 
 app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, async (req: express.Request, res: express.Response) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
+app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req: express.Request, res: express.Response) => {
+    if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
+    await plans.restoreContent(req.params.lessonId);
+    return res.status(204).send();
+});
 app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(req => plans.completeLesson(req.user!.id, req.params.lessonId)));
 
 // --- Review Routes ---

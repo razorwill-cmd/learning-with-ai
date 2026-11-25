@@ -1,6 +1,6 @@
 import { PoolConnection } from 'mysql2/promise';
 import { v4 as uuid } from 'uuid';
-import { ExportData, LearningPlan, Lesson, Module, QuizQuestion } from '../types';
+import { ExportData, LearningPlan, Lesson, Module, QuizQuestion, Source } from '../types';
 import { pool, getUserById, updateUser } from './mysqlService';
 import { addCards } from './reviewService';
 import { cleanPreferences } from './preferences';
@@ -28,6 +28,10 @@ const transaction = async <T>(work: (c: PoolConnection) => Promise<T>): Promise<
   }
 };
 
+const cleanSources = (v: unknown): Source[] => list(v).filter(x => {
+  try { return typeof x?.url === 'string' && x.url.length < 2000 && /^https?:$/.test(new URL(x.url).protocol); } catch { return false; }
+}).slice(0, 12).map(x => ({ url: x.url, title: str(x.title, 200, x.url) }));
+
 // --- Reading ---
 export interface PlanMeta { id: string; ownerId: string; title: string; collaborators: string[] }
 export const getPlanMeta = async (planId: string): Promise<PlanMeta | null> => {
@@ -52,6 +56,9 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
     const content = parse(l.contentParts, null), exercises = parse(l.exercises, null);
     if (content) lesson.contentParts = content;
     if (exercises) lesson.exercises = exercises;
+    const sources = cleanSources(parse(l.sources, []));
+    if (sources.length) { lesson.sources = sources; lesson.checkedAt = Number(l.checkedAt) || undefined; }
+    if (l.previousContent) lesson.canRestore = true;
     byModule.set(l.moduleId, [...(byModule.get(l.moduleId) || []), lesson]);
   }
   const byPlan = new Map<string, Module[]>();
@@ -66,11 +73,11 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   return planRows.map(p => ({
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
     ...(cleanPreferences(parse(p.preferences, null)) ? { preferences: cleanPreferences(parse(p.preferences, null))! } : {}),
-    modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
+    useSources: Boolean(p.useSources), modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
   }));
 };
 
-const COLUMNS = 'id, ownerId, topic, title, chatPersona, preferences, collaborators, isCollaborative';
+const COLUMNS = 'id, ownerId, topic, title, chatPersona, preferences, useSources, collaborators, isCollaborative';
 export const getPlan = async (planId: string, userId: string): Promise<LearningPlan | null> => {
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE id = ?`, [planId]);
   return (await assemble(rows, userId))[0] || null;
@@ -86,7 +93,7 @@ export const getAllPlans = async () => {
 
 // What the tutor needs to know about where the learner is.
 export const getTutorContext = async (planId: string, lessonId?: string) => {
-  const [rows]: any[] = await pool.query('SELECT title, chatPersona, preferences FROM learning_plans WHERE id = ?', [planId]);
+  const [rows]: any[] = await pool.query('SELECT title, chatPersona, preferences, useSources FROM learning_plans WHERE id = ?', [planId]);
   if (!rows.length) return null;
   let lesson: { title: string; moduleTitle: string; text: string } | null = null;
   if (lessonId) {
@@ -96,13 +103,13 @@ export const getTutorContext = async (planId: string, lessonId?: string) => {
       lesson = { title: l[0].title, moduleTitle: l[0].moduleTitle, text: [l[0].description, ...parts].join('\n\n').slice(0, 24000) };
     }
   }
-  return { title: rows[0].title as string, persona: (rows[0].chatPersona || '') as string, preferences: parse(rows[0].preferences, null), lesson };
+  return { title: rows[0].title as string, persona: (rows[0].chatPersona || '') as string, preferences: parse(rows[0].preferences, null), useSources: Boolean(rows[0].useSources), lesson };
 };
 
 // --- Writing courses ---
 const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withProgress: boolean): Promise<string> => {
   const planId = `plan-${uuid()}`;
-  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
+  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, useSources: plan?.useSources !== false, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
   for (const [mi, m] of list(plan?.modules).slice(0, 40).entries()) {
     const moduleId = `mod-${uuid()}`;
     const quiz = withProgress ? cleanQuiz(m?.quiz) : [];
@@ -125,6 +132,7 @@ const insertLesson = async (c: PoolConnection, moduleId: string, position: numbe
     id, moduleId, position, title: str(l?.title, 300, `Lesson ${position + 1}`), description: str(l?.description, 2000),
     concepts: JSON.stringify(list(l?.concepts).filter(x => typeof x === 'string').slice(0, 20)),
     contentParts: content.length ? JSON.stringify(content) : null, exercises: exercises.length ? JSON.stringify(exercises) : null,
+    sources: cleanSources(l?.sources).length ? JSON.stringify(cleanSources(l.sources)) : null, checkedAt: Number.isFinite(l?.checkedAt) ? Math.round(l.checkedAt) : null,
   }]);
   return id;
 };
@@ -166,10 +174,29 @@ export const addLessons = (moduleId: string, lessons: unknown) => transaction(as
   if (existing.length) return;
   for (const [i, l] of list(lessons).slice(0, 60).entries()) await insertLesson(c, moduleId, i, { title: l?.title, description: l?.description, concepts: l?.concepts });
 });
-export const saveContent = async (lessonId: string, parts: unknown) => {
+export const saveContent = async (lessonId: string, parts: unknown, sources: Source[] = []) => {
   if (!list(parts).length) throw bad('There is no lesson content to save.');
-  await pool.query('UPDATE plan_lessons SET contentParts = ? WHERE id = ? AND contentParts IS NULL', [JSON.stringify(parts), lessonId]);
+  const clean = cleanSources(sources);
+  await pool.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ? WHERE id = ? AND contentParts IS NULL', [JSON.stringify(parts), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, lessonId]);
 };
+// Replaces a lesson and keeps the version it replaced.
+export const replaceContent = (lessonId: string, parts: unknown, sources: Source[]) => transaction(async c => {
+  if (!list(parts).length) throw bad('There is no lesson content to save.');
+  const [rows]: any[] = await c.query('SELECT contentParts, sources, checkedAt FROM plan_lessons WHERE id = ? FOR UPDATE', [lessonId]);
+  if (!rows.length) return;
+  const clean = cleanSources(sources);
+  const before = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt };
+  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, previousContent = ? WHERE id = ?', [JSON.stringify(parts), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, before.parts.length ? JSON.stringify(before) : null, lessonId]);
+});
+// Swaps the two versions, so undo can itself be undone.
+export const restoreContent = (lessonId: string) => transaction(async c => {
+  const [rows]: any[] = await c.query('SELECT previousContent, contentParts, sources, checkedAt FROM plan_lessons WHERE id = ? FOR UPDATE', [lessonId]);
+  const old = parse(rows[0]?.previousContent, null);
+  if (!old) throw bad('There is no earlier version of this lesson.');
+  const now = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt };
+  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, previousContent = ? WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, JSON.stringify(now), lessonId]);
+});
+export const setUseSources = async (planId: string, on: boolean) => { await pool.query('UPDATE learning_plans SET useSources = ? WHERE id = ?', [on, planId]); };
 export const saveExercises = async (lessonId: string, exercises: unknown) => {
   if (!list(exercises).length) throw bad('There are no exercises to save.');
   await pool.query('UPDATE plan_lessons SET exercises = ? WHERE id = ? AND exercises IS NULL', [JSON.stringify(exercises), lessonId]);

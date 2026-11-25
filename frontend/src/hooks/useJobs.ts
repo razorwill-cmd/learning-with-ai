@@ -8,14 +8,15 @@ import { paths } from '../lib/paths';
 const KINDS: Record<db.JobKind, { title: (t: string) => string; steps: string[]; path: (j: db.Job) => string }> = {
   plan: { title: () => 'Building your learning plan', steps: ['Drafting the outline', 'Saving the plan', 'Writing lessons for module 1', 'Putting it together'], path: j => paths.building(j.id) },
   lessons: { title: t => `Writing lessons: ${t}`, steps: ['Planning the lessons', 'Saving them'], path: j => paths.plan(j.planId!) },
-  content: { title: t => `Preparing: ${t}`, steps: ['Writing the lesson', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
+  content: { title: t => `Preparing: ${t}`, steps: ['Finding sources', 'Writing the lesson', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
+  refresh: { title: t => `Updating: ${t}`, steps: ['Finding sources', 'Rewriting the lesson', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
   exercises: { title: () => 'Building your knowledge check', steps: ['Writing the exercises', 'Saving them'], path: j => paths.lesson(j.planId!, j.targetId!) },
   quiz: { title: () => 'Building your quiz', steps: ['Writing the questions', 'Saving them'], path: j => paths.quiz(j.planId!, j.targetId!) },
 };
 export const jobTitle = (j: db.Job) => KINDS[j.kind].title(j.title);
 export const jobSteps = (j: db.Job) => KINDS[j.kind].steps.map((name, i) => ({ name, status: i < j.step ? 'complete' as const : i > j.step ? 'pending' as const : j.status === 'failed' ? 'error' as const : 'in-progress' as const }));
 export const jobPath = (j: db.Job) => KINDS[j.kind].path(j);
-const afterPath = (j: db.Job) => (j.kind === 'plan' ? (j.planId ? paths.plan(j.planId) : paths.home) : j.status === 'failed' && j.kind !== 'exercises' && j.planId ? paths.plan(j.planId) : jobPath(j));
+const afterPath = (j: db.Job) => (j.kind === 'plan' ? (j.planId ? paths.plan(j.planId) : paths.home) : j.status === 'failed' && j.kind !== 'exercises' && j.kind !== 'refresh' && j.planId ? paths.plan(j.planId) : jobPath(j));
 
 // Follows AI work running on the server. Closing or refreshing the page does not affect it.
 export const useJobs = (userId: string | undefined, onSaved: (planId: string) => Promise<unknown>) => {

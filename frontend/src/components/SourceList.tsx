@@ -1,0 +1,22 @@
+import React from 'react';
+import { Source } from '../types';
+
+const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+
+export const SourceList: React.FC<{ sources: Source[] }> = ({ sources }) => (
+  <ol className="space-y-3">
+    {sources.map((s, i) => (
+      <li key={s.url} id={`source-${i + 1}`} className="flex scroll-mt-6 gap-3 text-sm leading-snug">
+        <span className="w-4 flex-shrink-0 text-right tabular-nums text-brand-text-muted">{i + 1}</span>
+        <a href={s.url} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words hover:underline">{s.title}<span className="block truncate text-brand-text-muted">{host(s.url)}</span></a>
+      </li>
+    ))}
+  </ol>
+);
+
+// Links under a section to the pages that support it.
+export const Cites: React.FC<{ numbers?: number[]; sources: Source[] }> = ({ numbers = [], sources }) => {
+  const good = numbers.filter(n => sources[n - 1]);
+  if (!good.length) return null;
+  return <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-brand-text-muted">Sources{good.map(n => <a key={n} href={sources[n - 1].url} target="_blank" rel="noopener noreferrer" title={sources[n - 1].title} aria-label={`Source ${n}: ${sources[n - 1].title}`} className="chip tabular-nums hover:bg-brand-text/20 hover:text-brand-text">{n}</a>)}</p>;
+};

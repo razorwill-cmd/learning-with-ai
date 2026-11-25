@@ -32,7 +32,7 @@ const useModule = (): (Context & { module?: Module; open: boolean }) => {
 
 export const PlanPage: React.FC = () => {
   const { plan, user, learning } = useOutletContext<Context>();
-  return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onInviteUser={learning.inviteUser} />;
+  return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onInviteUser={learning.inviteUser} onSetUseSources={on => learning.setUseSources(plan, on)} />;
 };
 
 export const LessonPage: React.FC = () => {
@@ -45,7 +45,7 @@ export const LessonPage: React.FC = () => {
   if (!lesson) return <Notice title="Lesson not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
   if (!isUnlocked(plan, i)) return <Notice title="This lesson is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
   if (!lesson.contentParts?.length) return <Notice title={lesson.title} text="This lesson hasn't been written yet." action="Write the lesson" onAction={() => learning.startLesson(lesson, plan)} />;
-  return <LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} />;
+  return <LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} isOwner={plan.ownerId === user.id} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} />;
 };
 
 export const QuizPage: React.FC = () => {

@@ -29,8 +29,13 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+export interface Source { title: string; url: string }
+
 export interface Lesson {
   id: string;
+  sources?: Source[];
+  checkedAt?: number; // when the sources were looked up
+  canRestore?: boolean; // an earlier version is kept
   title: string;
   description: string;
   concepts: string[];
@@ -64,6 +69,7 @@ export interface LearningPlan {
   modules: Module[];
   chatPersona?: string;
   preferences?: PlanPreferences;
+  useSources: boolean;
   isCollaborative: boolean;
   collaborators: string[]; // Array of user IDs
 }
@@ -135,6 +141,7 @@ export interface LiveChatMessage {
 }
 
 export interface FormattedCodePart {
+  sources?: number[]; // 1-based, into the lesson's sources
   type: 'explanation' | 'code' | 'exercise';
   content?: string; // Can contain markdown for 'explanation' type or code
   header?: string; // for explanation blocks

@@ -61,7 +61,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   // Every way of starting a course goes through the setup questions first.
   const setUpPlan = (topic: string) => navigate(paths.start(topic));
 
-  const createPlan = (topic: string, preferences: PlanPreferences) => { jobs.start({ kind: 'plan', topic, preferences }); };
+  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean) => { jobs.start({ kind: 'plan', topic, preferences, useSources }); };
 
   const deletePlan = async (planId: string) => {
     if (!window.confirm('Delete this learning plan? This cannot be undone.')) return;
@@ -89,6 +89,12 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   };
   const writeLessons = (module: Module, plan: LearningPlan) => { jobs.start({ kind: 'lessons', planId: plan.id, targetId: module.id }); };
   const writeExercises = (lesson: Lesson, plan: LearningPlan) => { jobs.start({ kind: 'exercises', planId: plan.id, targetId: lesson.id }); };
+
+  const updateLesson = (lesson: Lesson, plan: LearningPlan) => {
+    if (window.confirm('Rewrite this lesson using current web sources? The version you have now is kept, so you can switch back.')) jobs.start({ kind: 'refresh', planId: plan.id, targetId: lesson.id });
+  };
+  const restoreLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Switching versions', async () => { await db.restoreLesson(plan.id, lesson.id); await reload(plan.id); });
+  const setUseSources = (plan: LearningPlan, on: boolean) => attempt('Saving the setting', async () => { await db.setPlanSources(plan.id, on); await reload(plan.id); });
 
   const completeLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Finishing the lesson', async () => {
     await db.markLessonAsComplete(plan.id, lesson.id);
@@ -124,7 +130,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   return {
     plans, jobs, isLoaded, loadError, answers, refreshPlans,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
-    startLesson, writeLessons, writeExercises, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
+    startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, setUseSources, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };
 };
 export type Learning = ReturnType<typeof useLearning>;

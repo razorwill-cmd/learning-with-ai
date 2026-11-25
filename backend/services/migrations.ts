@@ -93,6 +93,19 @@ const migrations: Migration[] = [
         INDEX idx_job_user (userId, status), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    id: '007-sources',
+    up: async c => {
+      const add = async (table: string, column: string, type: string) => {
+        const [has]: any[] = await c.query('SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [table, column]);
+        if (!has.length) await c.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      };
+      await add('learning_plans', 'useSources', 'BOOLEAN NOT NULL DEFAULT TRUE');
+      await add('plan_lessons', 'sources', 'JSON NULL');
+      await add('plan_lessons', 'checkedAt', 'BIGINT NULL');
+      await add('plan_lessons', 'previousContent', 'JSON NULL');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

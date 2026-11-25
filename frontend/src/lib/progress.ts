@@ -20,7 +20,7 @@ export type PlanStatus = 'active' | 'new' | 'done';
 export const planStatus = (plan: LearningPlan): PlanStatus =>
   planPercent(plan) >= 100 ? 'done' : lessonsOf(plan).some(l => l.completed) ? 'active' : 'new';
 export const STATUS: Record<PlanStatus, { label: string; color: string; hint: string }> = {
-  active: { label: 'In progress', color: 'cyan', hint: 'Plans you have started' },
+  active: { label: 'In progress', color: 'amber', hint: 'Plans you have started' },
   new: { label: 'Not started', color: 'muted', hint: 'Waiting for a first lesson' },
   done: { label: 'Finished', color: 'accent', hint: 'Every quiz passed' },
 };

@@ -51,7 +51,7 @@ export const MyPlansModule: React.FC<MyPlansModuleProps> = ({
                   {(plan.isCollaborative || plan.ownerId !== user.id) && <UserGroupIcon className="h-4 w-4 flex-shrink-0 text-brand-text-muted" />}
                   <span className="flex-1 truncate">{shortTitle(plan.title)}</span><span className="text-xs text-brand-text-muted">{percent}%</span>
                 </span>
-                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-brand-border"><span className={`block h-full rounded-full ${percent >= 100 ? 'bg-brand-violet' : 'bg-brand-gold'}`} style={{ width: `${percent}%` }} /></span>
+                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-brand-border"><span className={`block h-full rounded-full bg-brand-gold`} style={{ width: `${percent}%` }} /></span>
               </button>
             );
           })}</div>)}

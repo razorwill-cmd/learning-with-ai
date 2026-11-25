@@ -22,7 +22,7 @@ export const planStatus = (plan: LearningPlan): PlanStatus =>
 export const STATUS: Record<PlanStatus, { label: string; color: string; hint: string }> = {
   active: { label: 'In progress', color: 'cyan', hint: 'Plans you have started' },
   new: { label: 'Not started', color: 'muted', hint: 'Waiting for a first lesson' },
-  done: { label: 'Finished', color: 'violet', hint: 'Every quiz passed' },
+  done: { label: 'Finished', color: 'accent', hint: 'Every quiz passed' },
 };
 
 // Only quizzes that were actually passed; an unattempted quiz is stored with a score of 0.

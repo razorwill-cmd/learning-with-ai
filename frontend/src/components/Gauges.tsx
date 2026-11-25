@@ -46,7 +46,7 @@ export const ScoreBars: React.FC<{ scores: { label: string; score: number }[] }>
       <span className="pointer-events-none absolute left-8 right-0 border-t border-dashed border-brand-text-muted/60" style={{ bottom: '70%' }}><span className="absolute -top-4 right-0 text-[11px] text-brand-text-muted">Pass 70</span></span>
       {scores.map((s, i) => (
         <button key={i} type="button" className="group relative flex h-full max-w-[26px] flex-1 items-end" aria-label={`${s.label}: ${s.score}%`}>
-          <span className="block w-full rounded-t bg-brand-violet transition group-hover:brightness-125" style={{ height: `${Math.max(2, s.score)}%` }} />
+          <span className="block w-full rounded-t bg-brand-gold transition group-hover:brightness-125" style={{ height: `${Math.max(2, s.score)}%` }} />
           <span className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 hidden w-max max-w-[200px] rounded-xl bg-brand-text px-3 py-2 text-left text-xs text-brand-bg group-hover:block group-focus-visible:block">{s.label}<br /><b>{s.score}%</b></span>
         </button>
       ))}

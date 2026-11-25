@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { PageHeader } from './Page';
-import { QuizQuestion, Module } from '../types';
+import { Module } from '../types';
 import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
 

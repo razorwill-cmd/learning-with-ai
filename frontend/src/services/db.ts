@@ -3,7 +3,7 @@
 // It uses the browser's fetch API to communicate with a backend server.
 // The rest of the app should only interact with this file.
 
-import { AppUser, LearningPlan, FormattedCodePart, QuizQuestion, Module, ExportData, Lesson, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
+import { AppUser, LearningPlan, FormattedCodePart, QuizQuestion, ExportData, Lesson, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
 
 // --- Configuration ---
 const API_BASE_URL = '/api'; // proxied to the backend by nginx

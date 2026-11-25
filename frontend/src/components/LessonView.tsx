@@ -4,13 +4,12 @@ import { CheckIcon } from './icons/CheckIcon';
 import { shortTitle } from '../lib/progress';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
-import { LearningPlan, Lesson, Module } from '../types';
+import { LearningPlan, Lesson } from '../types';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { FormattedCode } from './FormattedCode';
 import { InteractiveExercise } from './InteractiveExercise';
 import { SparklesIcon } from './icons/SparklesIcon';
-import { LightBulbIcon } from './icons/LightBulbIcon';
 import { PrinterIcon } from './icons/PrinterIcon';
 
 interface LessonViewProps {

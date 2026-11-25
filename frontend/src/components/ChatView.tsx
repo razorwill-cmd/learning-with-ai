@@ -4,7 +4,6 @@ import { PageHeader } from './Page';
 import { prepareImage } from '../lib/image';
 import { ChatMessage, LearningPlan, Lesson } from '../types';
 import { Message } from './Message';
-import { LoadingSpinner } from './LoadingSpinner';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
 import { XIcon } from './icons/XIcon';

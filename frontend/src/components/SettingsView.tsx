@@ -12,7 +12,6 @@ interface SettingsViewProps {
   user: AppUser;
   learningPlans: LearningPlan[];
   onBack: () => void;
-  onSave: (updates: Partial<AppUser>) => Promise<{ success: boolean; message: string }>;
   onDeleteAllPlans: () => void;
   onDeletePlan: (planId: string) => void;
   onExportData: () => void;
@@ -20,7 +19,7 @@ interface SettingsViewProps {
   onClearDatabase: () => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans, onBack, onSave, onDeleteAllPlans, onDeletePlan, onExportData, onImportData, onClearDatabase }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans, onBack, onDeleteAllPlans, onDeletePlan, onExportData, onImportData, onClearDatabase }) => {
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);

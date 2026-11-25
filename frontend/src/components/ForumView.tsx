@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { PageHeader, Panel } from './Page';
-import { ForumPost, AppUser } from '../types';
+import { ForumPost } from '../types';
 import { PlusIcon } from './icons/PlusIcon';
 import { Avatar } from './Avatar';
 import { PinIcon } from './icons/PinIcon';
@@ -10,7 +10,6 @@ import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllipsisIcon';
 
 interface ForumViewProps {
-    user: AppUser;
     posts: ForumPost[];
     onAddPost: (title: string, content: string) => Promise<boolean>;
     onViewPost: (post: ForumPost) => void;
@@ -29,7 +28,7 @@ const PostCard: React.FC<{ post: ForumPost; onViewPost: (post: ForumPost) => voi
     </button>
 );
 
-export const ForumView: React.FC<ForumViewProps> = ({ user, posts, onAddPost, onViewPost, onBack }) => {
+export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPost, onBack }) => {
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
 

@@ -103,10 +103,10 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, onStartLesson,
     return (
         <li className="flex gap-4 sm:gap-6">
             <div className="flex flex-col items-center">
-                <span className={`grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border-2 font-display font-semibold ${module.quizPassed ? 'border-brand-violet bg-brand-violet/15 text-brand-violet' : current ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
+                <span className={`grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border-2 font-display font-semibold ${module.quizPassed ? 'border-brand-gold bg-brand-gold/15 text-brand-gold' : current ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
                     {module.quizPassed ? <CheckIcon className="h-5 w-5" /> : unlocked ? index + 1 : <LockClosedIcon className="h-4 w-4" />}
                 </span>
-                {!last && <span className={`w-0.5 flex-1 ${module.quizPassed ? 'bg-brand-violet/60' : 'bg-brand-border'}`} />}
+                {!last && <span className={`w-0.5 flex-1 ${module.quizPassed ? 'bg-brand-gold/60' : 'bg-brand-border'}`} />}
             </div>
             <div className={`min-w-0 flex-1 pb-8 ${unlocked ? '' : 'opacity-60'}`}>
                 <button className="flex w-full items-start justify-between gap-4 pt-1.5 text-left" disabled={!unlocked} aria-expanded={open} onClick={() => setOpen(!open)}>

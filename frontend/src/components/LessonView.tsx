@@ -192,7 +192,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;
             return <li key={l.id}><button disabled={!open || now} onClick={() => onSelectLesson(l)} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
-              <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-violet text-brand-violet' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
+              <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
         </aside>
 

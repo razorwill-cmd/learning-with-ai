@@ -9,6 +9,7 @@ export const paths = {
   lesson: (planId: string, lessonId: string) => `/plans/${planId}/lessons/${lessonId}`,
   quiz: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/quiz`,
   results: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/results`,
+  review: '/review',
   notes: '/notes',
   forum: '/forum',
   post: (postId: string) => `/forum/${postId}`,

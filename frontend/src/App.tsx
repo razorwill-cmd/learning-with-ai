@@ -11,6 +11,7 @@ import { useLearning } from './hooks/useLearning';
 import { useNotes } from './hooks/useNotes';
 import { usePageTitle } from './hooks/usePageTitle';
 import { useProgress } from './hooks/useProgress';
+import { useReview } from './hooks/useReview';
 import { useTutor } from './hooks/useTutor';
 import { paths } from './lib/paths';
 import { lessonsOf } from './lib/progress';
@@ -24,7 +25,8 @@ const App: React.FC = () => {
   const auth = useAuth();
   const { user } = auth;
   const progress = useProgress();
-  const learning = useLearning(user, progress);
+  const review = useReview(user?.id);
+  const learning = useLearning(user, progress, review.refresh);
   const [isMenuOpen, setMenuOpen] = useState(false);
 
   // The plan in the address, or the one last opened, so the tutor keeps its subject while you visit other pages.
@@ -58,7 +60,7 @@ const App: React.FC = () => {
         <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
       ) : (
         <div className="mx-auto flex h-full w-full max-w-[1720px]">
-          <Sidebar isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
+          <Sidebar reviewsDue={review.review?.due || 0} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               user={user} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
@@ -67,7 +69,7 @@ const App: React.FC = () => {
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
             />
             <main className="relative min-h-0 flex-1">
-              <MainView {...{ user, auth, progress, learning, tutor, notes, forum, invitations, plan, goBack }} />
+              <MainView {...{ user, auth, progress, learning, tutor, notes, forum, invitations, review, plan, goBack }} />
             </main>
           </div>
           <ChatWidget

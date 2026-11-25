@@ -11,7 +11,7 @@ services:
       - ./db:/docker-entrypoint-initdb.d:ro,z
   backend:
     restart: "no"
-    environment: { ANTHROPIC_API_KEY: fake, ANTHROPIC_BASE_URL: "http://fake-ai:9000" }
+    environment: { REVIEW_DAY_MS: "2000", ANTHROPIC_API_KEY: fake, ANTHROPIC_BASE_URL: "http://fake-ai:9000" }
   frontend:
     restart: "no"
     ports: !override ["127.0.0.1:8091:80"]

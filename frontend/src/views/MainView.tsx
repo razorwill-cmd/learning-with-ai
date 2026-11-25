@@ -12,6 +12,7 @@ import { NotesView } from '../components/NotesView';
 import { ProfileView } from '../components/ProfileView';
 import { SettingsView } from '../components/SettingsView';
 import { StartPlan } from '../components/StartPlan';
+import { ReviewView } from '../components/ReviewView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { useAuth } from '../hooks/useAuth';
 import { Forum } from '../hooks/useForum';
@@ -19,6 +20,7 @@ import { Invitations } from '../hooks/useInvitations';
 import { Learning } from '../hooks/useLearning';
 import { Notes } from '../hooks/useNotes';
 import { Progress } from '../hooks/useProgress';
+import { ReviewState } from '../hooks/useReview';
 import { Tutor } from '../hooks/useTutor';
 import { exportBackup, importBackup } from '../lib/backup';
 import { paths } from '../lib/paths';
@@ -35,12 +37,13 @@ interface Props {
   notes: Notes;
   forum: Forum;
   invitations: Invitations;
+  review: ReviewState;
   plan: LearningPlan | null; // what the tutor is helping with
   goBack: () => void;
 }
 
 // Matches addresses to pages. No logic of its own.
-export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tutor, notes, forum, invitations, plan, goBack }) => {
+export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tutor, notes, forum, invitations, review, plan, goBack }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const job = progress.jobs[pathname];
@@ -48,7 +51,7 @@ export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tuto
 
   const home = !learning.isLoaded ? <div className="page"><LoadingSpinner /></div>
     : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
-    : <WelcomeScreen user={user} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} />;
+    : <WelcomeScreen user={user} review={review.review} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} />;
 
   return (
     <Routes>
@@ -63,6 +66,7 @@ export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tuto
         <Route path="modules/:moduleId/quiz" element={<QuizPage />} />
         <Route path="modules/:moduleId/results" element={<ResultsPage />} />
       </Route>
+      <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
       <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} />} />
       <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
       <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />

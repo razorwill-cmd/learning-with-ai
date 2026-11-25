@@ -362,6 +362,15 @@ export const setPlanOfTheWeek = (commentId: string): Promise<void> => {
     });
 };
 
+// --- Review ---
+export interface ReviewCard { moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
+export interface Review { due: number; total: number; nextAt: number | null; streak: number; reviewedToday: boolean; cards: ReviewCard[] }
+export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }
+
+export const getReview = (): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}`);
+export const answerReview = (card: ReviewCard, answer: string): Promise<ReviewResult> =>
+    apiFetch(`/review/${card.moduleId}/${card.position}`, { method: 'POST', body: JSON.stringify({ answer }) });
+
 // --- AI (handled by the backend) ---
 
 export const aiTask = <T>(task: string, input: unknown = {}): Promise<T> =>

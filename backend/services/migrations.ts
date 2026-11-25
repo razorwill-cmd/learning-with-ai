@@ -69,6 +69,21 @@ const migrations: Migration[] = [
       if (!has.length) await c.query('ALTER TABLE learning_plans ADD COLUMN preferences JSON NULL');
     },
   },
+  {
+    id: '005-review',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS review_cards (
+        userId VARCHAR(255) NOT NULL, moduleId VARCHAR(64) NOT NULL, position INT NOT NULL, stage INT NOT NULL DEFAULT 0, dueAt BIGINT NOT NULL, lapses INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (userId, moduleId, position), INDEX idx_review_due (userId, dueAt),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS review_log (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY, userId VARCHAR(255) NOT NULL, reviewedAt BIGINT NOT NULL, correct BOOLEAN NOT NULL,
+        INDEX idx_review_log (userId, reviewedAt), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+      // Quizzes taken before review existed: ready from tomorrow.
+      const [taken]: any[] = await c.query('SELECT q.userId, q.moduleId, JSON_LENGTH(m.quiz) AS n FROM quiz_progress q JOIN plan_modules m ON m.id = q.moduleId WHERE q.attempts > 0 AND m.quiz IS NOT NULL');
+      for (const t of taken) for (let i = 0; i < t.n; i++) await c.query('INSERT IGNORE INTO review_cards (userId, moduleId, position, stage, dueAt) VALUES (?, ?, ?, 0, ?)', [t.userId, t.moduleId, i, Date.now() + 20 * 3600 * 1000]);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

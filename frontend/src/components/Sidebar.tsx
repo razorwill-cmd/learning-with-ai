@@ -11,12 +11,14 @@ import { DocumentTextIcon } from './icons/DocumentTextIcon';
 import { HomeIcon } from './icons/HomeIcon';
 import { LightBulbIcon } from './icons/LightBulbIcon';
 import { QuestionMarkCircleIcon } from './icons/QuestionMarkCircleIcon';
+import { RepeatIcon } from './icons/RepeatIcon';
 import { ShareIcon } from './icons/ShareIcon';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { UsersIcon } from './icons/UsersIcon';
 import { XIcon } from './icons/XIcon';
 
 interface SidebarProps {
+  reviewsDue: number;
   isOpen: boolean;
   onClose: () => void;
   user: AppUser;
@@ -25,15 +27,16 @@ interface SidebarProps {
   onSelectPlan: (plan: LearningPlan) => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
-  type Item = [label: string, icon: React.FC<{ className?: string }>, to: string | undefined, active: boolean];
+  type Item = [label: string, icon: React.FC<{ className?: string }>, to: string | undefined, active: boolean, count?: number];
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
   const main: Item[] = [
     ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
     ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
+    ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
     ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
     ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
     ['Live chat', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat],
@@ -44,14 +47,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, user, learnin
     ['Help', QuestionMarkCircleIcon, posts[2], pathname === posts[2]],
   ];
   const railStyle = (active: boolean) => `group relative grid h-11 w-11 place-items-center rounded-full transition ${active ? 'bg-brand-text text-brand-bg' : 'bg-brand-surface-light/70 text-brand-text-muted hover:text-brand-text'}`;
-  const rail = ([label, Icon, to, active]: Item) => to ? (
-    <Link key={label} to={to} aria-label={label} aria-current={active ? 'page' : undefined} className={railStyle(active)}>
+  const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-gold px-1 text-[11px] font-medium text-brand-ink ${where}`}>{count > 99 ? '99+' : count}</span>;
+  const rail = ([label, Icon, to, active, count = 0]: Item) => to ? (
+    <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={railStyle(active)}>
       <Icon className="h-5 w-5" />
+      {count > 0 && badge(count, 'absolute -right-1 -top-1')}
       <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-full bg-brand-text px-3 py-1.5 text-xs text-brand-bg group-hover:block group-focus-visible:block">{label}</span>
     </Link>
   ) : <span key={label} className={`${railStyle(false)} opacity-30`} aria-hidden="true"><Icon className="h-5 w-5" /></span>;
-  const row = ([label, Icon, to, active]: Item) => to && (
-    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-full px-4 py-3 ${active ? 'bg-brand-text text-brand-bg' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}><Icon className="h-5 w-5" />{label}</Link>
+  const row = ([label, Icon, to, active, count = 0]: Item) => to && (
+    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-full px-4 py-3 ${active ? 'bg-brand-text text-brand-bg' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}><Icon className="h-5 w-5" />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
   );
 
   return (

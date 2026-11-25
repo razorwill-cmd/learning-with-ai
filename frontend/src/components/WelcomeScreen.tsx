@@ -9,6 +9,8 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { planPercent, planStatus, nextLesson, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
 import { AppUser, LearningPlan, Lesson, Module, TopicOfTheDay, FurtherReadingResource, ForumComment } from '../types';
 import { getTopicOfTheDay, getFurtherReading } from '../services/aiService';
+import { Link } from 'react-router-dom';
+import { paths } from '../lib/paths';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { NewspaperIcon } from './icons/NewspaperIcon';
 import * as db from '../services/db';
@@ -17,6 +19,7 @@ import { Avatar } from './Avatar';
 
 interface WelcomeScreenProps {
   user: AppUser;
+  review: db.Review | null;
   learningPlans: LearningPlan[];
   onCreatePlan: (topic: string) => void;
   onSelectPlan: (plan: LearningPlan) => void;
@@ -24,7 +27,7 @@ interface WelcomeScreenProps {
   onResumeLesson: (lesson: Lesson, plan: LearningPlan) => void;
 }
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson }) => {
   const [topic, setTopic] = useState('');
   const [topicOfTheDay, setTopicOfTheDay] = useState<TopicOfTheDay | null>(null);
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
@@ -186,6 +189,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlan
         </div>
         {builder}
       </header>
+
+      {review && review.total > 0 && (
+        <section className={`card flex flex-wrap items-center justify-between gap-4 px-5 py-4 ${review.due ? '!border-brand-gold/60' : ''}`} aria-label="Review">
+          <div className="min-w-0"><h2 className="font-medium">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</h2><p className="text-sm text-brand-text-muted">{[review.due ? `About ${Math.max(1, Math.ceil((Math.min(20, review.due) * 20) / 60))} min` : `${review.total} in your review`, review.streak > 1 && `${review.streak} days in a row`].filter(Boolean).join(', ')}</p></div>
+          {review.due > 0 && <Link to={paths.review} className="btn-primary">Review now</Link>}
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)] 2xl:grid-cols-[320px_minmax(0,1fr)_320px]">
         {/* Current plan */}

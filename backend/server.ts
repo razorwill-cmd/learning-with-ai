@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import express from 'express';
 import * as mysql from './services/mysqlService';
+import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
 import { TASKS, streamChat, toAiError, runAs, assertBudget } from './services/aiService';
@@ -218,6 +219,14 @@ app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, pla
 app.put('/api/plans/:planId/lessons/:lessonId/content', authMiddleware, planMember, lessonOk, saved(req => plans.saveContent(req.params.lessonId, req.body.contentParts)));
 app.put('/api/plans/:planId/lessons/:lessonId/exercises', authMiddleware, planMember, lessonOk, saved(req => plans.saveExercises(req.params.lessonId, req.body.exercises)));
 app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(req => plans.completeLesson(req.user!.id, req.params.lessonId)));
+
+// --- Review Routes ---
+app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz))));
+app.post('/api/review/:moduleId/:position', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const position = Number(req.params.position);
+    const result = Number.isInteger(position) && position >= 0 ? await review.answerCard(req.user!.id, req.params.moduleId, position, req.body.answer) : null;
+    return result ? res.json(result) : res.status(404).json({ message: 'That question is no longer available.' });
+});
 
 // --- Note Routes ---
 app.get('/api/users/:userId/notes', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await mysql.getNotesForUser(req.params.userId)));

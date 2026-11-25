@@ -9,7 +9,7 @@ import { Progress } from './useProgress';
 import { Result } from './useAuth';
 
 // Plans, lessons and quizzes: everything about studying a course.
-export const useLearning = (user: AppUser | null, progress: Progress) => {
+export const useLearning = (user: AppUser | null, progress: Progress, onQuizTaken: () => void) => {
   const [plans, setPlans] = useState<LearningPlan[]>([]);
   const [isLoaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -195,6 +195,7 @@ export const useLearning = (user: AppUser | null, progress: Progress) => {
   const finishQuiz = (module: Module, plan: LearningPlan, given: number[]) => attempt('Saving the quiz', async () => {
     await db.submitQuiz(plan.id, module.id, given);
     setAnswers(prev => ({ ...prev, [module.id]: given }));
+    onQuizTaken();
     await reload(plan.id);
     navigate(paths.results(plan.id, module.id), { replace: true });
   });

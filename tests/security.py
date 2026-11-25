@@ -54,6 +54,13 @@ ck('score cannot be sent',r('POST',quiz+'/result',{'score':100,'passed':True},ta
 s,g=r('POST',quiz+'/result',{'answers':[1]*6+[0]*4},ta); ck('60% fails',s==200 and g['score']==60 and not g['passed'] and not one(ta)['quizPassed'],g)
 s,g=r('POST',quiz+'/result',{'answers':[1]*7+[0]*3},ta); ck('70% passes',g['passed'] and one(ta)['quizPassed'],g)
 r('POST',quiz+'/result',{'answers':[0]*10},ta); ck('pass and best score are kept',one(ta)['quizPassed'] and one(ta)['quizScore']==70)
+rv=lambda tok: r('GET','/review?tz=300',t=tok)[1]
+ck('review has the quiz',rv(ta)['total']==10,rv(ta)); ck('review is private',rv(tb)['total']==0); ck('review needs sign-in',r('GET','/review')[0]==401); ck('bad timezone',r('GET','/review?tz=abc',t=ta)[0]==200)
+ck('cannot answer other cards',r('POST',f'/review/{m1}/0',{'answer':'b'},tb)[0]==404); ck('missing card',r('POST',f'/review/{m1}/99',{'answer':'b'},ta)[0]==404); ck('odd position',r('POST',f'/review/{m1}/x',{'answer':'b'},ta)[0]==404 and r('POST',f'/review/{m1}/-1',{'answer':'b'},ta)[0]==404); ck('answer must be an option',r('POST',f'/review/{m1}/0',{'answer':'zzz'},ta)[0]==400 and r('POST',f'/review/{m1}/0',{'answer':{'x':1}},ta)[0]==400)
+if os.environ.get('BASE'): # the test copy has 2-second days
+    import time; time.sleep(6.5); v=rv(ta); ck('cards become due',v['due']>=10 and len(v['cards'])>=10,v['due']); ck('answers are not sent ahead','correctOptionIndex' not in json.dumps(v) and 'explanation' not in json.dumps(v))
+    s,x=r('POST',f'/review/{m1}/0',{'answer':'a'},ta); ck('wrong answer',s==200 and not x['correct'] and x['correctOption']=='b',x); s,y=r('POST',f'/review/{m1}/0',{'answer':'b'},ta); ck('retry does not change the schedule',y['correct'] and y['nextAt']==x['nextAt'],(x,y))
+    s,z=r('POST',f'/review/{m1}/1',{'answer':'b'},ta); ck('right answers wait longer',z['nextAt']>x['nextAt'],z); w=rv(ta); ck('streak counts today',w['streak']==1 and w['reviewedToday'],w); ck('two fewer due',w['due']<=8,w['due'])
 from concurrent.futures import ThreadPoolExecutor as T
 with T(6) as ex: codes=list(ex.map(lambda i:r('POST',f'/plans/{pid}/lessons/{L[i%2]}/complete',{},ta)[0],range(12)))
 ck('parallel completion',set(codes)=={204} and all(l['completed'] for l in one(ta)['lessons']),codes)

@@ -2,6 +2,7 @@ import { PoolConnection } from 'mysql2/promise';
 import { v4 as uuid } from 'uuid';
 import { ExportData, LearningPlan, Lesson, Module, QuizQuestion } from '../types';
 import { pool, getUserById, updateUser } from './mysqlService';
+import { addCards } from './reviewService';
 import { cleanPreferences } from './preferences';
 
 // Courses are shared by everyone on a plan. Progress (lessons finished, quizzes passed) belongs to one person.
@@ -108,6 +109,7 @@ const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withPro
     await c.query('INSERT INTO plan_modules SET ?', [{ id: moduleId, planId, position: mi, title: str(m?.title, 300, `Module ${mi + 1}`), description: str(m?.description, 2000), quiz: quiz.length ? JSON.stringify(quiz) : null }]);
     if (!withProgress) continue;
     if (m?.quizPassed) await c.query('INSERT INTO quiz_progress SET ?', [{ userId: ownerId, moduleId, passed: true, bestScore: Math.min(100, Math.max(0, Math.round(Number(m.quizScore) || 0))), attempts: 1, updatedAt: Date.now() }]);
+    if (m?.quizPassed) await addCards(c, ownerId, moduleId, quiz.map(() => true));
     for (const [li, l] of list(m?.lessons).slice(0, 60).entries()) {
       const lessonId = await insertLesson(c, moduleId, li, l);
       if (l?.completed) await c.query('INSERT INTO lesson_progress SET ?', [{ userId: ownerId, lessonId, completedAt: Date.now() }]);
@@ -182,11 +184,13 @@ export const gradeQuiz = async (userId: string, moduleId: string, answers: unkno
   const quiz: QuizQuestion[] = parse(rows[0]?.quiz, []);
   if (!quiz.length) throw bad('This module has no quiz yet.');
   if (!Array.isArray(answers) || answers.length !== quiz.length) throw bad('Please answer every question.');
-  const correct = quiz.filter((q, i) => answers[i] === q.correctOptionIndex).length;
+  const results = quiz.map((q, i) => answers[i] === q.correctOptionIndex);
+  const correct = results.filter(Boolean).length;
   const score = Math.round((correct / quiz.length) * 100);
   const passed = correct / quiz.length >= PASS_MARK;
   await pool.query(`INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt) VALUES (?, ?, ?, ?, 1, ?)
     ON DUPLICATE KEY UPDATE passed = passed OR VALUES(passed), bestScore = GREATEST(bestScore, VALUES(bestScore)), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`, [userId, moduleId, passed, score, Date.now()]);
+  await addCards(pool, userId, moduleId, results);
   return { score, passed, correct, total: quiz.length };
 };
 

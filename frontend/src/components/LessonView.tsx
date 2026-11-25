@@ -80,7 +80,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
     if (lesson.sources?.length) {
         markdown += `## Sources\n\n`;
-        lesson.sources.forEach((x, i) => markdown += `${i + 1}. [${x.title.replace(/[\[\]]/g, '')}](${x.url})\n`);
+        lesson.sources.forEach((x, i) => markdown += `${i + 1}. [${x.title.replace(/[[\]]/g, '')}](${x.url})\n`);
     }
 
     const blob = new Blob([markdown], { type: 'text/markdown' });

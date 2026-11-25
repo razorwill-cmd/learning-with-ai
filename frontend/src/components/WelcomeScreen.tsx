@@ -62,6 +62,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     };
     fetchTopic();
     fetchPlanOfWeek();
+    // Once per person: asking again when the model setting changes would cost another AI call.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
 
   const jumpBackInData = useMemo(() => {

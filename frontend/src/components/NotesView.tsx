@@ -110,7 +110,7 @@ const NoteCard: React.FC<{
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isEditing, editedTitle, editedContent]);
+    }); // every render, so it always saves the latest text
 
     return (
         <div ref={cardRef} className="card flex h-full min-h-[200px] flex-col p-5">

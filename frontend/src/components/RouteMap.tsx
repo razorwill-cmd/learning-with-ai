@@ -10,6 +10,7 @@ const W = 1000, H = 520;
 const seeded = (text: string) => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }; };
 
 export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({ plan, onOpen }) => {
+  const n = plan.modules.length;
   const { streets, stops } = useMemo(() => {
     const rnd = seeded(plan.id);
     // A town plan: a bent grid of avenues and cross streets, with short lanes inside the blocks.
@@ -28,10 +29,9 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({
       const mid = (p: number[], q: number[]) => [Math.round(p[0] + (q[0] - p[0]) * f), Math.round(p[1] + (q[1] - p[1]) * f)];
       streets.push({ d: path([mid(a[0], a[1]), mid(b[0], b[1])]), w: 2 });
     }
-    const n = plan.modules.length;
-    const stops = plan.modules.map((_, i) => ({ x: n === 1 ? W / 2 : 90 + (i * (W - 180)) / (n - 1), y: n === 1 ? H / 2 : H * 0.45 + Math.sin((i / (n - 1)) * Math.PI * 2.4 + 0.7) * H * 0.27 }));
+    const stops = Array.from({ length: n }, (_, i) => ({ x: n === 1 ? W / 2 : 90 + (i * (W - 180)) / (n - 1), y: n === 1 ? H / 2 : H * 0.45 + Math.sin((i / (n - 1)) * Math.PI * 2.4 + 0.7) * H * 0.27 }));
     return { streets, stops };
-  }, [plan.id, plan.modules.length]);
+  }, [plan.id, n]);
 
   const here = plan.modules.findIndex(m => !m.quizPassed);
   const at = here === -1 ? plan.modules.length - 1 : here;

@@ -157,7 +157,7 @@ export const createInvitation = async (planId: string, inviterId: string, invite
         planId,
         inviterId,
         inviteeEmail: inviteeEmail.toLowerCase(),
-        status: 'pending' as 'pending',
+        status: 'pending' as const,
         createdAt: Date.now()
     };
     await pool.query('INSERT INTO invitations SET ?', [newInvitation]);
@@ -265,11 +265,11 @@ export const handleVote = async (collectionName: 'forumPosts' | 'forumComments',
         throw new Error(`Invalid collection for voting: ${collectionName}`);
     }
 
-    const [rows]: any[] = await pool.query(`SELECT userVotes, upvotes, downvotes FROM ${tableName} WHERE id = ?`, [docId]);
+    const [rows]: any[] = await pool.query(`SELECT userVotes FROM ${tableName} WHERE id = ?`, [docId]);
     if (rows.length === 0) return;
 
-    let { userVotes, upvotes, downvotes } = rows[0];
-    userVotes = typeof userVotes === 'string' ? JSON.parse(userVotes || '{}') : (userVotes || {});
+    const stored = rows[0].userVotes;
+    const userVotes = typeof stored === 'string' ? JSON.parse(stored || '{}') : (stored || {});
     
     const userVote = userVotes[userId];
     let upvotesChange = 0;
@@ -277,13 +277,13 @@ export const handleVote = async (collectionName: 'forumPosts' | 'forumComments',
 
     if (userVote === voteType) { // Toggle off
         delete userVotes[userId];
-        voteType === 'up' ? upvotesChange-- : downvotesChange--;
+        if (voteType === 'up') upvotesChange--; else downvotesChange--;
     } else if (userVote) { // Change vote
         userVotes[userId] = voteType;
         if (voteType === 'up') { upvotesChange++; downvotesChange--; } else { upvotesChange--; downvotesChange++; }
     } else { // New vote
         userVotes[userId] = voteType;
-        voteType === 'up' ? upvotesChange++ : downvotesChange++;
+        if (voteType === 'up') upvotesChange++; else downvotesChange++;
     }
     
     await pool.query(`UPDATE ${tableName} SET userVotes = ?, upvotes = upvotes + ?, downvotes = downvotes + ? WHERE id = ?`, [JSON.stringify(userVotes), upvotesChange, downvotesChange, docId]);

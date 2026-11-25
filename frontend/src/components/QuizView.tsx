@@ -55,7 +55,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
   };
   
   const getOptionClasses = (optionIndex: number) => {
-    let baseClasses = 'w-full rounded-2xl border p-4 text-left transition';
+    const baseClasses = 'w-full rounded-2xl border p-4 text-left transition';
     if (!isAnswered) {
         return `${baseClasses} bg-brand-text/[.04] border-brand-border hover:border-brand-gold hover:bg-brand-gold/10`;
     }

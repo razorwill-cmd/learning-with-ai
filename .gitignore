@@ -4,3 +4,5 @@ node_modules
 dist
 *.sql.gz
 __pycache__
+test-results
+playwright-report

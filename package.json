@@ -1,0 +1,20 @@
+{
+  "name": "learning-with-ai-tools",
+  "private": true,
+  "description": "Development tools only. Not part of the running app.",
+  "scripts": {
+    "lint": "eslint frontend/src backend",
+    "types": "tsc --noEmit -p frontend && tsc --noEmit -p backend",
+    "shell": "shellcheck scripts/*.sh tests/*.sh tests/e2e/*.sh tests/browser/*.sh",
+    "check": "npm run types && npm run lint && npm run shell"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

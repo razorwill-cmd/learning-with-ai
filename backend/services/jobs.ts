@@ -76,16 +76,20 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
   return rows[0];
 };
 
-// After you start a lesson, quietly write the one after it, then stop. Reaching the daily limit, a busy queue
-// or a restart just means it is not written ahead.
-const writeNext = async (userId: string, planId: string, lessonId: string): Promise<void> => {
-  if (isStopping) return;
+// Writes one step ahead of the learner, so there is rarely anything to wait for. Not possible right now
+// (daily limit, busy, restarting)? Then it is simply written when they get there.
+const writeAhead = async (userId: string, planId: string, what: plans.Ahead): Promise<Job | null> => {
+  if (!what || isStopping) return null;
   try {
-    const next = await plans.nextToWrite(planId, lessonId);
-    if (next) await startJob(userId, { kind: 'content', planId, targetId: next }, true);
+    return await startJob(userId, { kind: what.kind, planId, targetId: what.targetId }, true);
   } catch (error) {
-    console.log(`[job] not continuing: ${toAiError(error).message}`);
+    console.log(`[job] not writing ahead: ${toAiError(error).message}`);
+    return null;
   }
+};
+export const prepareAhead = async (userId: string, planId: string, lessonId: string, moduleId: string): Promise<Job | null> => {
+  if (!(await canUse(planId, userId))) throw fail(404, 'Plan not found.');
+  return writeAhead(userId, planId, lessonId ? await plans.aheadOfLesson(planId, lessonId) : await plans.aheadOfQuiz(planId, moduleId, userId));
 };
 
 const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean): Promise<void> => {
@@ -111,6 +115,7 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
           const lessons = await GENERATE.lessons({ title: m.title, description: m.description, preferences: prefs });
           await set(id, { step: 1 });
           await plans.addLessons(targetId, lessons);
+          wrote = true;
         }
       } else if (kind === 'quiz') {
         const m = await plans.getModule(targetId, planId);
@@ -141,12 +146,14 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
       }
     }
     // Started before this one counts as done, so the page never sees a moment with nothing running.
-    if (wrote && !ahead) await writeNext(userId, planId, targetId);
+    if (wrote && !ahead && kind === 'content') await writeAhead(userId, planId, await plans.aheadOfLesson(planId, targetId));
+    if (wrote && kind === 'lessons') await writeAhead(userId, planId, await plans.aheadInModule(planId, targetId)); // a new module needs its first lesson
     await set(id, { status: 'done', activeKey: null });
   } catch (error) {
     const e = toAiError(error);
     console.error(`[job] ${kind} failed: ${e.message}`);
-    await set(id, { status: 'failed', activeKey: null, error: e.message }).catch(err => console.error('[job] could not record the failure:', err.message));
+    // Work nobody asked for fails quietly; it is tried again when they get there.
+    await set(id, { status: 'failed', activeKey: null, error: e.message, dismissed: ahead }).catch(err => console.error('[job] could not record the failure:', err.message));
   }
 };
 

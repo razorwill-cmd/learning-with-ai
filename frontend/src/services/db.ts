@@ -353,6 +353,7 @@ export interface Job { id: string; kind: JobKind; status: 'running' | 'done' | '
 export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences; useSources: boolean } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
 
 export const startJob = (request: JobRequest): Promise<Job> => apiFetch('/jobs', { method: 'POST', body: JSON.stringify(request) });
+export const prepareAhead = (planId: string, at: { lessonId?: string; moduleId?: string }): Promise<Job | null> => apiFetch(`/plans/${planId}/ahead`, { method: 'POST', body: JSON.stringify(at) });
 export const getJobs = (): Promise<Job[]> => apiFetch('/jobs');
 export const getJob = (id: string): Promise<Job> => apiFetch(`/jobs/${id}`);
 export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`, { method: 'DELETE' });

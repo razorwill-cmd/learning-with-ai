@@ -30,6 +30,13 @@ const useModule = (): (Context & { module?: Module; open: boolean }) => {
   return { ...ctx, module: ctx.plan.modules[i], open: i >= 0 && isUnlocked(ctx.plan, i) };
 };
 
+// While a page is open, prepares the step after it. Asks once per page.
+const PrepareAhead: React.FC<{ learning: Learning; plan: LearningPlan; lessonId?: string; moduleId?: string }> = ({ learning, plan, lessonId, moduleId }) => {
+  const { ahead } = learning.jobs;
+  useEffect(() => { if (plan.autoWrite) ahead(plan.id, lessonId ? { lessonId } : { moduleId }); }, [ahead, plan.id, plan.autoWrite, lessonId, moduleId]);
+  return null;
+};
+
 export const PlanPage: React.FC = () => {
   const { plan, user, learning } = useOutletContext<Context>();
   return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onInviteUser={learning.inviteUser} onSettings={s => learning.saveSettings(plan, s)} />;
@@ -47,8 +54,9 @@ export const LessonPage: React.FC = () => {
   if (!lesson.contentParts?.length) return <Notice title={lesson.title} text="This lesson hasn't been written yet." action="Write the lesson" onAction={() => learning.startLesson(lesson, plan)} />;
   const siblings = plan.modules[i].lessons;
   const next = siblings[siblings.findIndex(l => l.id === lesson.id) + 1];
-  const isNextBeingWritten = Boolean(next && learning.jobs.jobs.some(j => j.kind === 'content' && j.status === 'running' && j.targetId === next.id));
-  return <LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} isOwner={plan.ownerId === user.id} isNextBeingWritten={isNextBeingWritten} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} />;
+  const { jobs } = learning;
+  const waitingFor = next ? (jobs.isWriting('content', next.id) ? 'Writing the next lesson…' : '') : jobs.isWriting('quiz', plan.modules[i].id) ? 'Writing the quiz…' : '';
+  return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} /></>;
 };
 
 export const QuizPage: React.FC = () => {
@@ -59,7 +67,7 @@ export const QuizPage: React.FC = () => {
   const ready = open && module.lessons.length > 0 && module.lessons.every(l => l.completed);
   if (!ready) return <Notice title="This quiz is locked" text="Finish every lesson in the module first." action="Open the plan" onAction={toPlan} />;
   if (!module.quiz?.length) return <Notice title={module.title} text="This quiz hasn't been written yet." action="Write the quiz" onAction={() => learning.startQuiz(module, plan)} />;
-  return <QuizView key={module.id} module={module} onQuizComplete={async (_score, _passed, answers) => { await learning.finishQuiz(module, plan, answers); }} onBackToPlan={toPlan} />;
+  return <><PrepareAhead learning={learning} plan={plan} moduleId={module.id} /><QuizView key={module.id} module={module} onQuizComplete={async (_score, _passed, answers) => { await learning.finishQuiz(module, plan, answers); }} onBackToPlan={toPlan} /></>;
 };
 
 export const ResultsPage: React.FC = () => {
@@ -68,5 +76,7 @@ export const ResultsPage: React.FC = () => {
   const given = module && learning.answers[module.id];
   useEffect(() => { document.querySelector('main .page')?.scrollTo(0, 0); }, []);
   if (!module || !given) return <Navigate to={paths.plan(plan.id)} replace />;
-  return <QuizResultsView module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} />;
+  const after = plan.modules[plan.modules.findIndex(m => m.id === module.id) + 1];
+  const isPreparing = learning.jobs.isWriting('lessons', after?.id) || learning.jobs.isWriting('content', after?.lessons[0]?.id);
+  return <QuizResultsView isPreparing={isPreparing} module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} />;
 };

@@ -120,11 +120,13 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     navigate(paths.results(plan.id, module.id), { replace: true });
   });
 
+  // After a passed quiz, straight on to the next module's first lesson.
   const continueAfterQuiz = (module: Module, plan: LearningPlan) => {
     const i = plan.modules.findIndex(m => m.id === module.id);
     const next = module.quizPassed ? plan.modules[i + 1] : undefined;
-    if (next && !next.lessons?.length) writeLessons(next, plan);
-    else navigate(paths.plan(plan.id));
+    if (!next) navigate(paths.plan(plan.id));
+    else if (next.lessons.length) startLesson(next.lessons.find(l => !l.completed) || next.lessons[0], plan);
+    else writeLessons(next, plan);
   };
 
   return {

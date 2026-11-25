@@ -103,6 +103,18 @@ if os.environ.get('BASE'):
     c2,ls=chain('Off',autoWrite=False); r('POST','/jobs',{'kind':'content','planId':c2,'targetId':ls[0]},tc); ck('can be turned off',settle(c2)==[True,False,False,False],written(c2))
     c3,ls=chain('Stop'); s,j=r('POST','/jobs',{'kind':'content','planId':c3,'targetId':ls[0]},tc); wait(j['id'],tc); r('PUT',f'/plans/{c3}/settings',{'autoWrite':False},tc); ck('never more than one ahead',settle(c3) in([True,True,False,False],[True,False,False,False]),written(c3)); with_two=chain('Join'); s,j=r('POST','/jobs',{'kind':'content','planId':with_two[0],'targetId':with_two[1][0]},tc); wait(j['id'],tc); r('POST','/jobs',{'kind':'content','planId':with_two[0],'targetId':with_two[1][1]},tc); ck('opening the one being written does not restart the chain',settle(with_two[0])==[True,True,False,False],written(with_two[0]))
     c4,ls=chain('Del'); s,j=r('POST','/jobs',{'kind':'content','planId':c4,'targetId':ls[0]},tc); r('DELETE','/plans/'+c4,t=tc); time.sleep(3); ck('deleting the course stops it',r('GET','/plans/'+c4,t=tc)[0]==404 and r('GET','')[0]==200)
+    ahead=lambda p,b,tok=tc: r('POST',f'/plans/{p}/ahead',b,tok)
+    def hasquiz(p): return bool(r('GET','/plans/'+p,t=tc)[1]['modules'][0].get('quiz'))
+    two=[{'title':'A','lessons':[{'title':'x','contentParts':[{'type':'explanation','content':'c'}]},{'title':'y'},{'title':'z'}]},{'title':'B'},{'title':'C'}]
+    p5=course(tc,c,title='Ahead',modules=two,useSources=False); i5=p5['id']; l5=[l['id'] for l in p5['modules'][0]['lessons']]; m5=[m['id'] for m in p5['modules']]
+    ck('ahead is private',ahead(i5,{'lessonId':l5[0]},ta)[0]==404 and r('POST',f'/plans/{i5}/ahead',{'lessonId':l5[0]})[0]==401); ck('ahead with nonsense does nothing',ahead(i5,{})==(200,None) and ahead(i5,{'lessonId':L[0]})==(200,None) and ahead(i5,{'moduleId':'x'})==(200,None))
+    ck('quiz page prepares nothing before the lessons are done',ahead(i5,{'moduleId':m5[0]})==(200,None))
+    with T(6) as ex: got=list(ex.map(lambda i:ahead(i5,{'lessonId':l5[0]})[1]['id'],range(6)))
+    ck('opening a lesson writes the next, once',len(set(got))==1 and settle(i5)==[True,True,False],written(i5)); ahead(i5,{'lessonId':l5[0]}); ck('opening it again writes nothing',settle(i5)==[True,True,False])
+    ahead(i5,{'lessonId':l5[1]}); ck('opening that one writes the one after',settle(i5)==[True,True,True] and not hasquiz(i5)); ahead(i5,{'lessonId':l5[2]}); settle(i5); ck('the last lesson prepares the quiz',hasquiz(i5) and not r('GET','/plans/'+i5,t=tc)[1]['modules'][1]['lessons'])
+    for x in l5: r('POST',f'/plans/{i5}/lessons/{x}/complete',{},tc)
+    ahead(i5,{'moduleId':m5[0]}); settle(i5); ms=r('GET','/plans/'+i5,t=tc)[1]['modules']; ck('the quiz prepares the next module and its first lesson only',len(ms[1]['lessons'])==1 and bool(ms[1]['lessons'][0].get('contentParts')) and not ms[2]['lessons'],ms[1:])
+    r('PUT',f'/plans/{i5}/settings',{'autoWrite':False},tc); ck('off means off',ahead(i5,{'lessonId':ms[1]['lessons'][0]['id']})==(200,None))
     made=[r('POST','/jobs',{'kind':'plan','topic':f'many {i}'},ta) for i in range(5)]; ck('three at a time',[s for s,_ in made]==[202,202,202,429,429],[s for s,_ in made])
     for s,j in made[:3]: wait(j['id'],ta)
     for p in r('GET',f'/users/{a}/plans',t=ta)[1]:

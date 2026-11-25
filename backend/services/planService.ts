@@ -197,12 +197,31 @@ export const restoreContent = (lessonId: string) => transaction(async c => {
   await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, previousContent = ? WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, JSON.stringify(now), lessonId]);
 });
 export const setPlanSettings = async (planId: string, settings: { useSources?: boolean; autoWrite?: boolean }) => { await pool.query('UPDATE learning_plans SET ? WHERE id = ?', [settings, planId]); };
-// The lesson right after this one in the same module, if it is not written yet and the course allows it.
-export const nextToWrite = async (planId: string, lessonId: string): Promise<string | null> => {
-  const [rows]: any[] = await pool.query(`SELECT n.id FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId JOIN learning_plans p ON p.id = m.planId
-    JOIN plan_lessons n ON n.moduleId = l.moduleId AND n.position = l.position + 1 AND n.contentParts IS NULL
-    WHERE l.id = ? AND p.id = ? AND p.autoWrite LIMIT 1`, [lessonId, planId]);
-  return rows[0]?.id || null;
+// What comes after a lesson, if it still has to be written: the next lesson, or the quiz after the last one.
+export type Ahead = { kind: 'content' | 'quiz' | 'lessons'; targetId: string } | null;
+export const aheadOfLesson = async (planId: string, lessonId: string): Promise<Ahead> => {
+  const [here]: any[] = await pool.query('SELECT l.moduleId, l.position, m.quiz IS NOT NULL AS hasQuiz FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId JOIN learning_plans p ON p.id = m.planId WHERE l.id = ? AND p.id = ? AND p.autoWrite', [lessonId, planId]);
+  if (!here.length) return null;
+  const [next]: any[] = await pool.query('SELECT id, contentParts IS NOT NULL AS done FROM plan_lessons WHERE moduleId = ? AND position > ? ORDER BY position LIMIT 1', [here[0].moduleId, here[0].position]);
+  if (next.length) return next[0].done ? null : { kind: 'content', targetId: next[0].id };
+  return here[0].hasQuiz ? null : { kind: 'quiz', targetId: here[0].moduleId };
+};
+// What comes after a module's quiz: the next module's lesson list, then its first lesson.
+// Only once this person has finished the module's lessons, as they would to take the quiz.
+export const aheadOfQuiz = async (planId: string, moduleId: string, userId: string): Promise<Ahead> => {
+  const [here]: any[] = await pool.query(`SELECT m.position, (SELECT COUNT(*) FROM plan_lessons l WHERE l.moduleId = m.id) AS total,
+    (SELECT COUNT(*) FROM lesson_progress x JOIN plan_lessons l ON l.id = x.lessonId WHERE l.moduleId = m.id AND x.userId = ?) AS finished
+    FROM plan_modules m JOIN learning_plans p ON p.id = m.planId WHERE m.id = ? AND p.id = ? AND p.autoWrite`, [userId, moduleId, planId]);
+  if (!here.length || !here[0].total || here[0].finished < here[0].total) return null;
+  const [next]: any[] = await pool.query('SELECT id FROM plan_modules WHERE planId = ? AND position > ? ORDER BY position LIMIT 1', [planId, here[0].position]);
+  return next.length ? aheadInModule(planId, next[0].id) : null;
+};
+export const aheadInModule = async (planId: string, moduleId: string): Promise<Ahead> => {
+  const [ok]: any[] = await pool.query('SELECT 1 FROM learning_plans WHERE id = ? AND autoWrite', [planId]);
+  if (!ok.length) return null;
+  const [first]: any[] = await pool.query('SELECT id, contentParts IS NOT NULL AS done FROM plan_lessons WHERE moduleId = ? ORDER BY position LIMIT 1', [moduleId]);
+  if (!first.length) return { kind: 'lessons', targetId: moduleId };
+  return first[0].done ? null : { kind: 'content', targetId: first[0].id };
 };
 export const saveExercises = async (lessonId: string, exercises: unknown) => {
   if (!list(exercises).length) throw bad('There are no exercises to save.');

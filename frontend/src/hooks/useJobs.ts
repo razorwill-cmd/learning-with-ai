@@ -90,11 +90,19 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
     navigate(jobPath(job));
   });
 
+  // Prepares what comes after the page being read. Never moves the reader, and never complains.
+  const ahead = useCallback(async (planId: string, at: { lessonId?: string; moduleId?: string }) => {
+    const owner = user.current;
+    const job = await db.prepareAhead(planId, at).catch(error => { console.error('Preparing ahead failed', error); return null; });
+    if (job && job.status === 'running' && user.current === owner && !known.current.some(j => j.id === job.id)) show([...known.current, job]);
+  }, []);
+  const isWriting = (kind: db.JobKind, targetId?: string) => Boolean(targetId) && jobs.some(j => j.status === 'running' && j.kind === kind && j.targetId === targetId);
+
   const dismiss = async (job: db.Job) => {
     db.dismissJob(job.id).catch(error => console.error('Dismissing failed', error));
     await finish(job);
   };
 
-  return { jobs, isLoaded, start, dismiss, at: (path: string) => jobs.find(j => jobPath(j) === path) };
+  return { jobs, isLoaded, start, ahead, isWriting, dismiss, at: (path: string) => jobs.find(j => jobPath(j) === path) };
 };
 export type Jobs = ReturnType<typeof useJobs>;

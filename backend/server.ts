@@ -2,7 +2,7 @@
 import 'dotenv/config';
 import express from 'express';
 import * as mysql from './services/mysqlService';
-import { dismissJob, drainJobs, getJob, listJobs, recoverJobs, startJob } from './services/jobs';
+import { dismissJob, drainJobs, getJob, listJobs, prepareAhead, recoverJobs, startJob } from './services/jobs';
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
@@ -342,6 +342,8 @@ app.post('/api/jobs', authMiddleware, async (req: express.Request, res: express.
         res.status(e.status).json({ message: e.message });
     }
 });
+// Opening a lesson or a quiz prepares what comes after it.
+app.post('/api/plans/:planId/ahead', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await prepareAhead(req.user!.id, req.params.planId, text(req.body.lessonId, 100), text(req.body.moduleId, 100))));
 app.get('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await listJobs(req.user!.id)));
 app.get('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
     const job = await getJob(req.params.id, req.user!.id);

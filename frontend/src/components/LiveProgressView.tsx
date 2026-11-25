@@ -9,7 +9,7 @@ export const LiveProgressView: React.FC<Props> = ({ title, steps, error, onBack 
   <div className="page grid place-items-center">
     <div className="w-full max-w-md" aria-live="polite">
       <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
-      <p className="mt-2 text-brand-text-muted">{error ? 'It stopped before finishing.' : 'This usually takes 10 to 40 seconds.'}</p>
+      <p className="mt-2 text-brand-text-muted">{error ? 'It stopped before finishing.' : 'This usually takes 10 to 40 seconds. You can leave this page; it keeps going.'}</p>
       {!error && <div className="mt-6 h-1 overflow-hidden rounded-full bg-brand-border"><div className="sweep h-full w-1/3 rounded-full bg-brand-gold" /></div>}
       <ol className="mt-6 space-y-4">
         {steps.map((s, i) => (

@@ -84,6 +84,15 @@ const migrations: Migration[] = [
       for (const t of taken) for (let i = 0; i < t.n; i++) await c.query('INSERT IGNORE INTO review_cards (userId, moduleId, position, stage, dueAt) VALUES (?, ?, ?, 0, ?)', [t.userId, t.moduleId, i, Date.now() + 20 * 3600 * 1000]);
     },
   },
+  {
+    id: '006-ai-jobs',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS ai_jobs (
+        id VARCHAR(64) PRIMARY KEY, userId VARCHAR(255) NOT NULL, kind VARCHAR(20) NOT NULL, activeKey VARCHAR(120) UNIQUE, status VARCHAR(10) NOT NULL, step INT NOT NULL DEFAULT 0,
+        title VARCHAR(300) NOT NULL, error TEXT, planId VARCHAR(255), targetId VARCHAR(64), dismissed BOOLEAN NOT NULL DEFAULT FALSE, createdAt BIGINT NOT NULL, updatedAt BIGINT NOT NULL,
+        INDEX idx_job_user (userId, status), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

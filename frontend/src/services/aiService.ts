@@ -1,26 +1,11 @@
 // AI calls go through the backend, which holds the Claude API key.
 // The `model` arguments are kept so existing callers work; the server picks the model.
 import * as db from './db';
-import { LearningPlan, Lesson, PlanPreferences, QuizQuestion, Module, FormattedCodePart, ExerciseFeedback, TopicOfTheDay, FurtherReadingResource } from '../types';
+import { LearningPlan, FormattedCodePart, ExerciseFeedback, TopicOfTheDay, FurtherReadingResource } from '../types';
 
 export interface Part { text?: string; inlineData?: { mimeType: string; data: string } }
 interface ChatTurn { role: 'user' | 'assistant'; text: string; image?: { mimeType: string; data: string } }
 export interface Chat { sendMessageStream(args: { message: Part[] }): Promise<AsyncIterable<{ text: string }>> }
-
-export const generateModuleListAndTitle = (topic: string, preferences: PlanPreferences): Promise<db.PlanOutline> =>
-    db.aiTask('plan', { topic, preferences });
-
-export const generateLessonsForModule = (module: Pick<Module, 'title' | 'description'>, preferences?: PlanPreferences): Promise<Omit<Lesson, 'id' | 'completed'>[]> =>
-    db.aiTask('lessons', { title: module.title, description: module.description, preferences });
-
-export const generateQuizForModule = (module: Module, preferences?: PlanPreferences): Promise<QuizQuestion[]> =>
-    db.aiTask('quiz', { title: module.title, lessons: (module.lessons || []).map(l => ({ title: l.title, description: l.description })), preferences });
-
-export const generateLessonContent = (lesson: Lesson, planTitle: string, preferences?: PlanPreferences): Promise<FormattedCodePart[]> =>
-    db.aiTask('content', { planTitle, title: lesson.title, description: lesson.description, concepts: lesson.concepts, preferences });
-
-export const generateLessonExercises = (lesson: Lesson, preferences?: PlanPreferences): Promise<FormattedCodePart[]> =>
-    db.aiTask('exercises', { title: lesson.title, description: lesson.description, concepts: lesson.concepts, preferences });
 
 // Where the learner is. Read at every message, so the tutor follows along as they move between lessons.
 export interface TutorPlace { planId?: string; lessonId?: string }

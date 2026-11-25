@@ -145,6 +145,18 @@ export const lessonInPlan = async (lessonId: string, planId: string): Promise<bo
   const [rows]: any[] = await pool.query('SELECT 1 FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId WHERE l.id = ? AND m.planId = ?', [lessonId, planId]);
   return rows.length > 0;
 };
+export const getModule = async (moduleId: string, planId: string) => {
+  const [rows]: any[] = await pool.query('SELECT title, description, quiz IS NOT NULL AS hasQuiz FROM plan_modules WHERE id = ? AND planId = ?', [moduleId, planId]);
+  if (!rows.length) return null;
+  const [lessons]: any[] = await pool.query('SELECT title, description FROM plan_lessons WHERE moduleId = ? ORDER BY position', [moduleId]);
+  return { title: rows[0].title as string, description: (rows[0].description || '') as string, hasQuiz: Boolean(rows[0].hasQuiz), lessons: lessons as { title: string; description: string }[] };
+};
+export const getLesson = async (lessonId: string, planId: string) => {
+  const [rows]: any[] = await pool.query('SELECT l.title, l.description, l.concepts, l.contentParts IS NOT NULL AS hasContent, l.exercises IS NOT NULL AS hasExercises FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId WHERE l.id = ? AND m.planId = ?', [lessonId, planId]);
+  if (!rows.length) return null;
+  const l = rows[0];
+  return { title: l.title as string, description: (l.description || '') as string, concepts: parse(l.concepts, []) as string[], hasContent: Boolean(l.hasContent), hasExercises: Boolean(l.hasExercises) };
+};
 
 // The first version saved wins, so two people generating at once cannot overwrite each other.
 export const addLessons = (moduleId: string, lessons: unknown) => transaction(async c => {

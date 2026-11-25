@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import express from 'express';
 import * as mysql from './services/mysqlService';
+import { dismissJob, drainJobs, getJob, listJobs, recoverJobs, startJob } from './services/jobs';
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
@@ -162,7 +163,6 @@ app.put('/api/users/:userId', authMiddleware, selfOnly, async (req: express.Requ
 
 // --- Plan Routes ---
 app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.getPlansForUser(req.params.userId)));
-app.post('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.status(201).json(await plans.createPlan(req.params.userId, req.body)));
 app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => { await plans.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
 
 app.get('/api/plans/:planId', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
@@ -213,11 +213,7 @@ const moduleOk: Mw = async (req, res, next) => (await plans.moduleInPlan(req.par
 const lessonOk: Mw = async (req, res, next) => (await plans.lessonInPlan(req.params.lessonId, req.params.planId)) ? next() : res.status(404).json({ message: 'Lesson not found.' });
 const saved = (work: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => { await work(req); res.status(204).send(); };
 
-app.post('/api/plans/:planId/modules/:moduleId/lessons', authMiddleware, planMember, moduleOk, saved(req => plans.addLessons(req.params.moduleId, req.body.lessons)));
-app.put('/api/plans/:planId/modules/:moduleId/quiz', authMiddleware, planMember, moduleOk, saved(req => plans.saveQuiz(req.params.moduleId, req.body.quiz)));
 app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, async (req: express.Request, res: express.Response) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
-app.put('/api/plans/:planId/lessons/:lessonId/content', authMiddleware, planMember, lessonOk, saved(req => plans.saveContent(req.params.lessonId, req.body.contentParts)));
-app.put('/api/plans/:planId/lessons/:lessonId/exercises', authMiddleware, planMember, lessonOk, saved(req => plans.saveExercises(req.params.lessonId, req.body.exercises)));
 app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(req => plans.completeLesson(req.user!.id, req.params.lessonId)));
 
 // --- Review Routes ---
@@ -323,6 +319,22 @@ app.post('/api/admin/plan-of-the-week', authMiddleware, adminMiddleware, async (
 });
 
 
+// --- AI jobs: course writing, done and saved by the server ---
+app.post('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        res.status(202).json(await startJob(req.user!.id, req.body));
+    } catch (error) {
+        const e = toAiError(error);
+        res.status(e.status).json({ message: e.message });
+    }
+});
+app.get('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await listJobs(req.user!.id)));
+app.get('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const job = await getJob(req.params.id, req.user!.id);
+    return job ? res.json(job) : res.status(404).json({ message: 'Not found.' });
+});
+app.delete('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => { await dismissJob(req.params.id, req.user!.id); res.status(204).send(); });
+
 // --- AI Routes (login required; the API key never leaves the server) ---
 app.post('/api/ai/chat', authMiddleware, async (req: express.Request, res: express.Response) => {
     try {
@@ -382,6 +394,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // --- Start the server ---
 mysql.connectToDatabase().then(async () => {
     await runMigrations();
+    await recoverJobs();
     await mysql.seedStaticPosts(); // Ensure static posts exist on startup
     const server = app.listen(port, () => {
         console.log(`Backend server is listening at http://localhost:${port}`);
@@ -392,7 +405,8 @@ mysql.connectToDatabase().then(async () => {
         if (stopping) return;
         stopping = true;
         console.log('Stopping: waiting for requests in progress.');
-        server.close(() => process.exit(0));
+        const closed = new Promise<void>(resolve => server.close(() => resolve()));
+        Promise.all([closed, drainJobs()]).then(() => process.exit(0));
         server.closeIdleConnections();
         setInterval(() => server.closeIdleConnections(), 500);
         setTimeout(() => process.exit(0), 100_000);

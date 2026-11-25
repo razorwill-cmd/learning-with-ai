@@ -26,12 +26,19 @@ ck('not admin',not ua['isAdmin'])
 s,j=r('PUT','/users/'+a,{'isAdmin':True,'email':'x@x.x','id':'z','name':'New'},ta); ck('isAdmin ignored',s==200 and not j['isAdmin'] and j['name']=='New' and j['email']==ua['email'],(s,j))
 ck('admin blocked',r('GET','/admin/users',t=ta)[0]==403)
 ck('edit other user',r('PUT','/users/'+b,{'name':'h'},ta)[0]==403)
-s,pl=r('POST',f'/users/{a}/plans',{'topic':'t','title':'T','preferences':{'level':'some','minutes':20,'depth':'deep','goal':'g'*900,'evil':1},'modules':[{'title':'m','description':'d'},{'title':'m','description':'d'}]},ta); ck('plan',s==201,(s,pl)); ck('same titles, different ids',len({m['id'] for m in pl['modules']})==2,pl)
-ck('preferences cleaned',pl.get('preferences')=={'level':'some','minutes':20,'depth':'deep','goal':'g'*300},pl.get('preferences')); s,bp=r('POST',f'/users/{a}/plans',{'topic':'t','title':'bad','preferences':{'level':'admin'},'modules':[]},ta); ck('bad preferences ignored',s==201 and 'preferences' not in bp,bp); r('DELETE','/plans/'+bp['id'],t=ta)
-pid=pl['id']; m1,m2=[m['id'] for m in pl['modules']]
-r('POST',f'/plans/{pid}/modules/{m1}/lessons',{'lessons':[{'title':'L','completed':True},{'title':'L'}]},ta)
-L=[l['id'] for l in r('GET','/plans/'+pid,t=ta)[1]['modules'][0]['lessons']]; ck('two lessons same title',len(set(L))==2,L)
-for m,p,body in(('GET',f'/plans/{pid}',None),('DELETE',f'/plans/{pid}',None),('GET',f'/users/{a}/plans',None),('DELETE',f'/users/{a}/plans',None),('GET',f'/users/{a}/export',None),('POST',f'/users/{a}/import',{'plans':[]}),('GET',f'/users/{a}/notes',None),('POST',f'/plans/{pid}/modules/{m1}/lessons',{'lessons':[{'title':'x'}]}),('PUT',f'/plans/{pid}/modules/{m1}/quiz',{}),('POST',f'/plans/{pid}/modules/{m1}/quiz/result',{}),('PUT',f'/plans/{pid}/lessons/{L[0]}/content',{}),('PUT',f'/plans/{pid}/lessons/{L[0]}/exercises',{}),('POST',f'/plans/{pid}/lessons/{L[0]}/complete',{}),('POST',f'/plans/{pid}/invitations',{'inviteeEmail':'q@q.qq'})):
+def course(tok,uid,**extra):
+    """Adds one course through a backup file (the AI is not needed)."""
+    ex=r('GET',f'/users/{uid}/export',t=tok)[1]; keep=ex['plans']
+    r('POST',f'/users/{uid}/import',{'plans':keep+[{'topic':'t','title':'T','modules':[{'title':'m','description':'d'},{'title':'m','description':'d'}],**extra}]},tok)
+    return [p for p in r('GET',f'/users/{uid}/plans',t=tok)[1] if p['title']==extra.get('title','T')][-1]
+Q=[{'question':f'q{i}','options':['a','b'],'correctOptionIndex':1,'explanation':'e'} for i in range(10)]
+pl=course(ta,a,preferences={'level':'some','minutes':20,'depth':'deep','goal':'g'*900,'evil':1},modules=[{'title':'m','description':'d','quiz':Q,'lessons':[{'title':'L','contentParts':[{'type':'explanation','content':'first'}]},{'title':'L'}]},{'title':'m','description':'d'}])
+ck('course made',pl['ownerId']==a,pl); ck('same titles, different ids',len({m['id'] for m in pl['modules']})==2,pl)
+ck('preferences cleaned',pl.get('preferences')=={'level':'some','minutes':20,'depth':'deep','goal':'g'*300},pl.get('preferences'))
+pid=pl['id']; m1,m2=[m['id'] for m in pl['modules']]; L=[l['id'] for l in pl['modules'][0]['lessons']]; ck('two lessons same title',len(set(L))==2,L)
+# a browser may not write course content itself
+for m,p,body in(('POST',f'/users/{a}/plans',{'topic':'x','title':'x','modules':[]}),('POST',f'/plans/{pid}/modules/{m2}/lessons',{'lessons':[{'title':'x'}]}),('PUT',f'/plans/{pid}/lessons/{L[1]}/content',{'contentParts':[{'type':'explanation','content':'x'}]}),('PUT',f'/plans/{pid}/lessons/{L[1]}/exercises',{'exercises':[{}]}),('PUT',f'/plans/{pid}/modules/{m2}/quiz',{'quiz':Q}),('POST','/ai/plan',{'topic':'x'}),('POST','/ai/content',{'title':'x'}),('POST','/ai/quiz',{'title':'x'})): ck('no direct writing '+p.split('/')[-1],r(m,p,body,ta)[0]==404)
+for m,p,body in(('GET',f'/plans/{pid}',None),('DELETE',f'/plans/{pid}',None),('GET',f'/users/{a}/plans',None),('DELETE',f'/users/{a}/plans',None),('GET',f'/users/{a}/export',None),('POST',f'/users/{a}/import',{'plans':[]}),('GET',f'/users/{a}/notes',None),('POST',f'/plans/{pid}/modules/{m1}/quiz/result',{}),('POST',f'/plans/{pid}/lessons/{L[0]}/complete',{}),('POST',f'/plans/{pid}/invitations',{'inviteeEmail':'q@q.qq'})):
     ck('B blocked '+m+' '+p.split('/')[-1],r(m,p,body,tb)[0] in(403,404))
 s,n=r('POST',f'/users/{a}/notes',{'title':'n','content':'c','id':'evil','userId':b},ta); ck('note fields',s==201 and n['userId']==a and n['id']!='evil',n)
 ck('B edit note',r('PUT','/notes/'+n['id'],{'content':'h'},tb)[0]==404); ck('B del note',r('DELETE','/notes/'+n['id'],t=tb)[0]==404); ck('A edit note',r('PUT','/notes/'+n['id'],{'content':'ok','userId':b},ta)[0]==204)
@@ -40,16 +47,12 @@ ck('vote bad',r('POST','/vote/users/x',{'voteType':'up'},ta)[0]==400); r('POST',
 ck('comment missing post',r('POST','/forum/posts/nope/comments',{'content':'x'},ta)[0]==404)
 one=lambda tok: r('GET','/plans/'+pid,t=tok)[1]['modules'][0]
 ck('created lessons start unfinished',not any(l['completed'] for l in one(ta)['lessons']))
-r('POST',f'/plans/{pid}/modules/{m1}/lessons',{'lessons':[{'title':'Z'}]},ta); ck('lessons are kept',[l['id'] for l in one(ta)['lessons']]==L)
-ck('empty lessons rejected',r('POST',f'/plans/{pid}/modules/{m2}/lessons',{'lessons':[]},ta)[0]==400)
-r('PUT',f'/plans/{pid}/lessons/{L[0]}/content',{'contentParts':[{'type':'explanation','content':'first'}]},ta); r('PUT',f'/plans/{pid}/lessons/{L[0]}/content',{'contentParts':[{'type':'explanation','content':'second'}]},ta); ck('first content wins',one(ta)['lessons'][0]['contentParts'][0]['content']=='first' and 'contentParts' not in one(ta)['lessons'][1])
-ck('empty content rejected',r('PUT',f'/plans/{pid}/lessons/{L[1]}/content',{'contentParts':[]},ta)[0]==400)
-# ids from another plan must not work through your own plan
-s,pb=r('POST',f'/users/{b}/plans',{'topic':'t','title':'B','modules':[{'title':'x','description':'d'}]},tb); pbid=pb['id']; mb=pb['modules'][0]['id']
-ck('foreign module id',r('POST',f'/plans/{pbid}/modules/{m2}/lessons',{'lessons':[{'title':'h'}]},tb)[0]==404); ck('foreign lesson id',r('PUT',f'/plans/{pbid}/lessons/{L[1]}/content',{'contentParts':[{'type':'explanation','content':'h'}]},tb)[0]==404); ck('foreign quiz id',r('PUT',f'/plans/{pbid}/modules/{m1}/quiz',{'quiz':[]},tb)[0]==404); ck('foreign complete',r('POST',f'/plans/{pbid}/lessons/{L[0]}/complete',{},tb)[0]==404)
-Q=[{'question':f'q{i}','options':['a','b'],'correctOptionIndex':1,'explanation':'e'} for i in range(10)]; quiz=f'/plans/{pid}/modules/{m1}/quiz'
-ck('no quiz yet',r('POST',quiz+'/result',{'answers':[]},ta)[0]==400); ck('bad quiz rejected',r('PUT',quiz,{'quiz':[{'question':'x','options':['a'],'correctOptionIndex':5}]},ta)[0]==400)
-r('PUT',quiz,{'quiz':Q},ta); r('PUT',quiz,{'quiz':Q[:1]},ta); ck('first quiz wins',len(one(ta)['quiz'])==10)
+pb=course(tb,b,title='B',modules=[{'title':'x','description':'d'}]); pbid=pb['id']; mb=pb['modules'][0]['id']
+ck('foreign lesson id',r('POST',f'/plans/{pbid}/lessons/{L[0]}/complete',{},tb)[0]==404); ck('foreign quiz id',r('POST',f'/plans/{pbid}/modules/{m1}/quiz/result',{'answers':[1]*10},tb)[0]==404)
+for k,x in(('quiz',m1),('lessons',m2),('content',L[1]),('exercises',L[0])): ck('foreign job '+k,r('POST','/jobs',{'kind':k,'planId':pbid,'targetId':x},tb)[0]==404)
+ck('bad job kind',r('POST','/jobs',{'kind':'constructor','planId':pid,'targetId':m1},ta)[0]==400); ck('empty topic',r('POST','/jobs',{'kind':'plan','topic':'  '},ta)[0]==400); ck('jobs need sign-in',r('POST','/jobs',{'kind':'plan','topic':'x'})[0]==401 and r('GET','/jobs')[0]==401); ck('missing job',r('GET','/jobs/nope',t=ta)[0]==404)
+quiz=f'/plans/{pid}/modules/{m1}/quiz'
+ck('no quiz yet',r('POST',f'/plans/{pid}/modules/{m2}/quiz/result',{'answers':[]},ta)[0]==400)
 ck('score cannot be sent',r('POST',quiz+'/result',{'score':100,'passed':True},ta)[0]==400); ck('missing answers',r('POST',quiz+'/result',{'answers':[1]*9},ta)[0]==400)
 s,g=r('POST',quiz+'/result',{'answers':[1]*6+[0]*4},ta); ck('60% fails',s==200 and g['score']==60 and not g['passed'] and not one(ta)['quizPassed'],g)
 s,g=r('POST',quiz+'/result',{'answers':[1]*7+[0]*3},ta); ck('70% passes',g['passed'] and one(ta)['quizPassed'],g)
@@ -64,14 +67,30 @@ if os.environ.get('BASE'): # the test copy has 2-second days
 from concurrent.futures import ThreadPoolExecutor as T
 with T(6) as ex: codes=list(ex.map(lambda i:r('POST',f'/plans/{pid}/lessons/{L[i%2]}/complete',{},ta)[0],range(12)))
 ck('parallel completion',set(codes)=={204} and all(l['completed'] for l in one(ta)['lessons']),codes)
-with T(6) as ex: list(ex.map(lambda i:r('POST',f'/plans/{pid}/modules/{m2}/lessons',{'lessons':[{'title':'p'},{'title':'q'}]},ta),range(6)))
-ck('parallel lesson writing makes one set',len(r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons'])==2)
 ck('bad import keeps plans',r('POST',f'/users/{a}/import',{'plans':[{'x':1}]},ta)[0]==400 and len(r('GET',f'/users/{a}/plans',t=ta)[1])==1)
 ck('null import',r('POST',f'/users/{a}/import',{},ta)[0]==400)
 ck('bad json',r('POST','/auth/login',raw=b'{bad')[0]==400); ck('bad url',r('GET','/plans/%E0%A4%A',t=ta)[0] in(400,404)); ck('object password',r('POST','/auth/login',{'email':'a@a.aa','password':{'x':1}})[0]==400)
 ck('short pw',r('POST','/auth/register',{'name':'x','email':'x9@x.xx','password':'1234567'})[0]==400); ck('dup email',r('POST','/auth/register',{'name':'x','email':('SMOKETEST-A-'+TAG+'@example.invalid'),'password':P})[0]==409)
 ck('no token',r('GET',f'/users/{a}/plans')[0]==401); ck('forged token',r('GET','/auth/me',t='eyJhbGciOiJub25lIn0.eyJpZCI6IngifQ.')[0]==401)
-# Only in the test copy, where the AI is fake and free: the tutor must not see another person's lesson.
+# Only in the test copy, where the AI is fake and free.
+if os.environ.get('BASE'):
+    import time
+    def wait(j,tok):
+        for _ in range(60):
+            x=r('GET','/jobs/'+j,t=tok)[1]
+            if x['status']!='running': return x
+            time.sleep(.3)
+    with T(6) as ex: made=list(ex.map(lambda i:r('POST','/jobs',{'kind':'lessons','planId':pid,'targetId':m2},ta),range(6)))
+    ck('six clicks make one job',len({j['id'] for s,j in made})==1 and {s for s,j in made}=={202},made); jid=made[0][1]['id']
+    ck('job is private',r('GET','/jobs/'+jid,t=tb)[0]==404 and all(j['id']!=jid for j in r('GET','/jobs',t=tb)[1])); ck('job is listed',any(j['id']==jid for j in r('GET','/jobs',t=ta)[1])); r('DELETE','/jobs/'+jid,t=tb); r('DELETE','/jobs/'+jid,t=ta)
+    ck('job finishes and saves',wait(jid,ta)['status']=='done' and len(r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons'])==1); n=r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons'][0]['id']
+    s,j=r('POST','/jobs',{'kind':'lessons','planId':pid,'targetId':m2},ta); wait(j['id'],ta); ck('doing it again changes nothing',[l['id'] for l in r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons']]==[n])
+    s,j=r('POST','/jobs',{'kind':'plan','topic':'RATELIMIT'},ta); x=wait(j['id'],ta); ck('failure is recorded',x['status']=='failed' and 'busy' in x['error'],x); ck('failure is listed once',any(k['id']==j['id'] for k in r('GET','/jobs',t=ta)[1])); r('DELETE','/jobs/'+j['id'],t=tb); ck('others cannot dismiss',any(k['id']==j['id'] for k in r('GET','/jobs',t=ta)[1])); r('DELETE','/jobs/'+j['id'],t=ta); ck('dismissed',all(k['id']!=j['id'] for k in r('GET','/jobs',t=ta)[1]))
+    made=[r('POST','/jobs',{'kind':'plan','topic':f'many {i}'},ta) for i in range(5)]; ck('three at a time',[s for s,_ in made]==[202,202,202,429,429],[s for s,_ in made])
+    for s,j in made[:3]: wait(j['id'],ta)
+    for p in r('GET',f'/users/{a}/plans',t=ta)[1]:
+        if p['id']!=pid: r('DELETE','/plans/'+p['id'],t=ta)
+# Only in the test copy: the tutor must not see another person's lesson.
 if os.environ.get('BASE'):
     ask=lambda tok: str(r('POST','/ai/chat',{'planId':pid,'lessonId':L[0],'messages':[{'role':'user','text':'hi'}]},tok)[1])
     ck('tutor sees your own lesson','I can see' in ask(ta)); ck('tutor hides other lessons','I can see' not in ask(tb) and 'Hel' in ask(tb)); ck('tutor needs sign-in',r('POST','/ai/chat',{'planId':pid,'messages':[]})[0]==401)

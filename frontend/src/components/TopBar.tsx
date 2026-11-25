@@ -7,6 +7,9 @@ import { LogoutIcon } from './icons/LogoutIcon';
 import { ChatBubbleIcon } from './icons/ChatBubbleIcon';
 import { UserCircleIcon } from './icons/UserCircleIcon';
 import { SettingsIcon } from './icons/SettingsIcon';
+import { Link } from 'react-router-dom';
+import { Job } from '../services/db';
+import { jobPath, jobTitle } from '../hooks/useJobs';
 import { Avatar } from './Avatar';
 import { ShieldCheckIcon } from './icons/ShieldCheckIcon';
 import { MenuIcon } from './icons/MenuIcon';
@@ -22,6 +25,7 @@ interface TopBarProps {
   onViewAdmin: () => void;
   pendingInvitationCount: number;
   onViewInvitations: () => void;
+  job?: Job;
   plan?: LearningPlan | null;
   lesson?: Lesson | null;
   onSelectLesson?: (lesson: Lesson) => void;
@@ -37,6 +41,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onViewAdmin,
   pendingInvitationCount,
   onViewInvitations,
+  job,
   plan,
   lesson,
   onSelectLesson,
@@ -64,7 +69,8 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="z-20 flex flex-shrink-0 items-center justify-between gap-3 px-3 py-3 sm:px-6 lg:pl-1 lg:pr-5">
       <div className="flex min-w-0 items-center gap-2">
         <button onClick={onOpenSidebar} className="icon-btn lg:hidden" aria-label="Open menu"><MenuIcon className="h-5 w-5" /></button>
-        {onSelectLesson && plan && lesson ? <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan} activeLesson={lesson} onSelectLesson={onSelectLesson} /></div> : <p className="truncate text-sm text-brand-text-muted">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
+        {job && <Link to={jobPath(job)} className="pill min-w-0 max-w-[260px] px-3.5 py-2 hover:text-brand-text"><span className="h-2.5 w-2.5 flex-shrink-0 animate-pulse rounded-full bg-brand-gold" /><span className="truncate">{jobTitle(job)}</span></Link>}
+        {onSelectLesson && plan && lesson ? <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan} activeLesson={lesson} onSelectLesson={onSelectLesson} /></div> : <p className="hidden truncate text-sm sm:block text-brand-text-muted">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
         <button onClick={onToggleChat} className="btn-primary px-4"><ChatBubbleIcon className="h-4 w-4" /><span>Ask the tutor</span></button>

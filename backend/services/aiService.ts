@@ -180,7 +180,8 @@ const nonEmpty = async (p: Promise<any>, key?: string) => {
   return v;
 };
 
-export const TASKS: Record<string, (i: any) => Promise<any>> = {
+// Course writing. Only the job runner calls these.
+export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'quiz', (i: any) => Promise<any>> = {
   plan: i => nonEmpty(askJson('plan', MAIN, 'medium', SCHEMAS.plan, P.MODULE_LIST_GENERATION_PROMPT,
     `Generate a learning plan outline for the topic: "${s(i.topic, 500)}"${profile(i.preferences, 'plan')}`), 'modules'),
   lessons: i => nonEmpty((async () => (await askJson('lessons', MAIN, 'medium', SCHEMAS.lessons, P.MODULE_LESSONS_GENERATION_PROMPT,
@@ -191,6 +192,10 @@ export const TASKS: Record<string, (i: any) => Promise<any>> = {
     `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}`)).parts)()),
   exercises: i => nonEmpty((async () => (await askJson('exercises', MAIN, 'medium', SCHEMAS.exercises, P.LESSON_EXERCISES_INSTRUCTION,
     `The lesson is titled "${s(i.title)}" and is about "${s(i.description)}". Key concepts for this lesson include: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}.\n\nNow, generate exercises based on these concepts.${profile(i.preferences, 'practice')}`)).exercises)()),
+};
+
+// Short requests a browser may make directly.
+export const TASKS: Record<string, (i: any) => Promise<any>> = {
   check: i => askJson('check', FAST, 'low', SCHEMAS.check, undefined,
     P.EXERCISE_CHECK_PROMPT.replace(/\{question\}|\{userAnswer\}/g, k => k === '{question}' ? s(i.question) : s(i.userAnswer))),
   topic: () => cached(`topic:${new Date().toISOString().slice(0, 10)}`, DAY,

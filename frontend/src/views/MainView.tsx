@@ -19,19 +19,19 @@ import { Forum } from '../hooks/useForum';
 import { Invitations } from '../hooks/useInvitations';
 import { Learning } from '../hooks/useLearning';
 import { Notes } from '../hooks/useNotes';
-import { Progress } from '../hooks/useProgress';
+import { jobSteps, jobTitle } from '../hooks/useJobs';
 import { ReviewState } from '../hooks/useReview';
 import { Tutor } from '../hooks/useTutor';
 import { exportBackup, importBackup } from '../lib/backup';
 import { paths } from '../lib/paths';
 import { ForumPostPage } from './ForumPostPage';
+import { NewPlan } from './NewPlan';
 import { Notice } from './Notice';
 import { LessonPage, PlanLayout, PlanPage, QuizPage, ResultsPage } from './PlanPages';
 
 interface Props {
   user: AppUser;
   auth: ReturnType<typeof useAuth>;
-  progress: Progress;
   learning: Learning;
   tutor: Tutor;
   notes: Notes;
@@ -43,11 +43,11 @@ interface Props {
 }
 
 // Matches addresses to pages. No logic of its own.
-export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tutor, notes, forum, invitations, review, plan, goBack }) => {
+export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, forum, invitations, review, plan, goBack }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const job = progress.jobs[pathname];
-  if (job) return <LiveProgressView title={job.title} steps={job.steps} error={job.error} onBack={() => progress.dismiss(pathname)} />;
+  const job = learning.jobs.at(pathname);
+  if (job) return <LiveProgressView title={jobTitle(job)} steps={jobSteps(job)} error={job.error || ''} onBack={() => learning.jobs.dismiss(job)} />;
 
   const home = !learning.isLoaded ? <div className="page"><LoadingSpinner /></div>
     : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
@@ -57,7 +57,7 @@ export const MainView: React.FC<Props> = ({ user, auth, progress, learning, tuto
     <Routes>
       <Route path={paths.home} element={home} />
       <Route path="/start" element={<StartPlan onCreate={learning.createPlan} onBack={goBack} />} />
-      <Route path="/new/:id" element={<Navigate to={paths.home} replace />} />
+      <Route path="/new/:id" element={<NewPlan learning={learning} />} />
       <Route path={paths.login} element={<Navigate to={paths.home} replace />} />
       <Route path={paths.register} element={<Navigate to={paths.home} replace />} />
       <Route path="/plans/:planId" element={<PlanLayout user={user} learning={learning} />}>

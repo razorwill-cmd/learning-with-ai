@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import * as db from '../services/db';
+import { attempt } from '../lib/attempt';
+import { paths } from '../lib/paths';
+
+// What each kind of work is called, and the address where it is shown.
+const KINDS: Record<db.JobKind, { title: (t: string) => string; steps: string[]; path: (j: db.Job) => string }> = {
+  plan: { title: () => 'Building your learning plan', steps: ['Drafting the outline', 'Saving the plan', 'Writing lessons for module 1', 'Putting it together'], path: j => paths.building(j.id) },
+  lessons: { title: t => `Writing lessons: ${t}`, steps: ['Planning the lessons', 'Saving them'], path: j => paths.plan(j.planId!) },
+  content: { title: t => `Preparing: ${t}`, steps: ['Writing the lesson', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
+  exercises: { title: () => 'Building your knowledge check', steps: ['Writing the exercises', 'Saving them'], path: j => paths.lesson(j.planId!, j.targetId!) },
+  quiz: { title: () => 'Building your quiz', steps: ['Writing the questions', 'Saving them'], path: j => paths.quiz(j.planId!, j.targetId!) },
+};
+export const jobTitle = (j: db.Job) => KINDS[j.kind].title(j.title);
+export const jobSteps = (j: db.Job) => KINDS[j.kind].steps.map((name, i) => ({ name, status: i < j.step ? 'complete' as const : i > j.step ? 'pending' as const : j.status === 'failed' ? 'error' as const : 'in-progress' as const }));
+export const jobPath = (j: db.Job) => KINDS[j.kind].path(j);
+const afterPath = (j: db.Job) => (j.kind === 'plan' ? (j.planId ? paths.plan(j.planId) : paths.home) : j.status === 'failed' && j.kind !== 'exercises' && j.planId ? paths.plan(j.planId) : jobPath(j));
+
+// Follows AI work running on the server. Closing or refreshing the page does not affect it.
+export const useJobs = (userId: string | undefined, onSaved: (planId: string) => Promise<unknown>) => {
+  const [jobs, setJobs] = useState<db.Job[]>([]);
+  const [isLoaded, setLoaded] = useState(false);
+  const navigate = useNavigate();
+  const known = useRef<db.Job[]>([]);
+  const finishing = useRef(new Set<string>());
+  const user = useRef(userId);
+  user.current = userId;
+  const saved = useRef(onSaved);
+  saved.current = onSaved;
+
+  const show = (next: db.Job[]) => { known.current = next; setJobs(next); };
+
+  // Loads what was saved first, then moves on, so there is always something to show.
+  const finish = async (job: db.Job) => {
+    if (job.planId) await saved.current(job.planId).catch(error => console.error('Loading the result failed', error));
+    const path = jobPath(job), to = afterPath(job);
+    if (to !== path && window.location.pathname === path) navigate(to, { replace: true });
+    // Dropped a moment later, once the new page is on screen.
+    setTimeout(() => show(known.current.filter(j => j.id !== job.id)), to === path ? 0 : 60);
+  };
+
+  const poll = useCallback(async () => {
+    const owner = user.current;
+    if (!owner) return;
+    const fresh = await db.getJobs();
+    if (user.current !== owner) return;
+    const ended = known.current.filter(j => j.status === 'running' && !fresh.some(f => f.id === j.id));
+    // Finished jobs stay on screen until their result has loaded.
+    show([...fresh, ...ended]);
+    setLoaded(true);
+    for (const job of ended) {
+      if (finishing.current.has(job.id)) continue;
+      finishing.current.add(job.id);
+      const last = await db.getJob(job.id).catch(() => null);
+      if (user.current !== owner) return;
+      if (last) await finish(last);
+      else show(known.current.filter(j => j.id !== job.id)); // its plan was deleted
+      finishing.current.delete(job.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    show([]);
+    setLoaded(false);
+    finishing.current.clear();
+    if (!userId) return;
+    poll().catch(error => { console.error('Loading jobs failed', error); setLoaded(true); });
+  }, [userId, poll]);
+
+  // Check often while something runs, and now and then otherwise (it may have been started in another tab).
+  const isRunning = jobs.some(j => j.status === 'running');
+  useEffect(() => {
+    if (!userId) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const again = () => { timer = setTimeout(async () => { await poll().catch(error => console.error('Checking jobs failed', error)); if (!stopped) again(); }, isRunning ? 1200 : 20000); };
+    again();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [userId, isRunning, poll]);
+
+  const start = (request: db.JobRequest) => attempt('Starting', async () => {
+    const job = await db.startJob(request);
+    // A new try replaces an earlier failure of the same thing.
+    const old = known.current.filter(j => j.status === 'failed' && j.kind === job.kind && j.targetId === job.targetId && job.kind !== 'plan');
+    old.forEach(j => { db.dismissJob(j.id).catch(() => undefined); });
+    show([...known.current.filter(j => j.id !== job.id && !old.includes(j)), job]);
+    navigate(jobPath(job));
+  });
+
+  const dismiss = async (job: db.Job) => {
+    db.dismissJob(job.id).catch(error => console.error('Dismissing failed', error));
+    await finish(job);
+  };
+
+  return { jobs, isLoaded, start, dismiss, at: (path: string) => jobs.find(j => jobPath(j) === path) };
+};
+export type Jobs = ReturnType<typeof useJobs>;

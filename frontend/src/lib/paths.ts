@@ -4,7 +4,7 @@ export const paths = {
   login: '/login',
   register: '/register',
   start: (topic: string) => `/start?topic=${encodeURIComponent(topic)}`,
-  building: (id: number) => `/new/${id}`,
+  building: (id: string) => `/new/${id}`,
   plan: (planId: string) => `/plans/${planId}`,
   lesson: (planId: string, lessonId: string) => `/plans/${planId}/lessons/${lessonId}`,
   quiz: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/quiz`,

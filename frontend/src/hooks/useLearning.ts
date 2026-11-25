@@ -2,20 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppUser, LearningPlan, Lesson, Module, PlanPreferences } from '../types';
 import * as db from '../services/db';
-import * as ai from '../services/aiService';
 import { attempt, messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
-import { Progress } from './useProgress';
+import { useJobs } from './useJobs';
 import { Result } from './useAuth';
 
 // Plans, lessons and quizzes: everything about studying a course.
-export const useLearning = (user: AppUser | null, progress: Progress, onQuizTaken: () => void) => {
+export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const [plans, setPlans] = useState<LearningPlan[]>([]);
   const [isLoaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [answers, setAnswers] = useState<Record<string, number[]>>({}); // latest quiz answers, by module id
   const navigate = useNavigate();
-  const buildCount = useRef(0);
   const userId = user?.id;
   const latestUser = useRef(userId);
   latestUser.current = userId;
@@ -28,6 +26,8 @@ export const useLearning = (user: AppUser | null, progress: Progress, onQuizTake
     if (latestUser.current === owner) put(fresh); // ignore answers for a previous account
     return fresh;
   };
+
+  const jobs = useJobs(userId, reload);
 
   const refreshPlans = useCallback(async () => {
     if (!userId) return;
@@ -48,7 +48,6 @@ export const useLearning = (user: AppUser | null, progress: Progress, onQuizTake
     setPlans([]);
     setAnswers({});
     setLoaded(false);
-    progress.clear();
     refreshPlans();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
@@ -62,32 +61,7 @@ export const useLearning = (user: AppUser | null, progress: Progress, onQuizTake
   // Every way of starting a course goes through the setup questions first.
   const setUpPlan = (topic: string) => navigate(paths.start(topic));
 
-  const createPlan = (topic: string, preferences: PlanPreferences) => {
-    if (!user) return;
-    progress.run({
-      path: paths.building(++buildCount.current),
-      title: 'Building your learning plan',
-      steps: ['Drafting the outline', 'Saving the plan', 'Writing lessons for module 1', 'Putting it together'],
-      failTo: paths.home,
-      work: async (step, setFailTo) => {
-        const outline = await ai.generateModuleListAndTitle(topic, preferences);
-        step(1);
-        const created = await db.savePlanForUser(user.id, { ...outline, topic, preferences });
-        // The plan exists from here on, so a later failure must not lose it.
-        put(created);
-        setFailTo(paths.plan(created.id));
-        const first = created.modules[0];
-        if (first) {
-          step(2);
-          const lessons = await ai.generateLessonsForModule(first, preferences);
-          step(3);
-          await db.addLessonsToModule(created.id, first.id, lessons);
-          await reload(created.id);
-        }
-        return paths.plan(created.id);
-      },
-    });
-  };
+  const createPlan = (topic: string, preferences: PlanPreferences) => { jobs.start({ kind: 'plan', topic, preferences }); };
 
   const deletePlan = async (planId: string) => {
     if (!window.confirm('Delete this learning plan? This cannot be undone.')) return;
@@ -110,58 +84,11 @@ export const useLearning = (user: AppUser | null, progress: Progress, onQuizTake
 
   // --- Lessons ---
   const startLesson = (lesson: Lesson, plan: LearningPlan) => {
-    const path = paths.lesson(plan.id, lesson.id);
-    if (!user || lesson.contentParts?.length) { navigate(path); return; }
-    progress.run({
-      path,
-      title: `Preparing: ${lesson.title}`,
-      steps: ['Writing the lesson', 'Saving it'],
-      failTo: paths.plan(plan.id),
-      work: async step => {
-        const parts = await ai.generateLessonContent(lesson, plan.title, plan.preferences);
-        step(1);
-        await db.saveLessonContent(plan.id, lesson.id, parts);
-        await reload(plan.id);
-        return path;
-      },
-    });
+    if (lesson.contentParts?.length) navigate(paths.lesson(plan.id, lesson.id));
+    else jobs.start({ kind: 'content', planId: plan.id, targetId: lesson.id });
   };
-
-  const writeLessons = (module: Module, plan: LearningPlan) => {
-    if (!user) return;
-    const path = paths.plan(plan.id);
-    progress.run({
-      path,
-      title: `Writing lessons: ${module.title}`,
-      steps: ['Planning the lessons', 'Saving them'],
-      failTo: path,
-      work: async step => {
-        const lessons = await ai.generateLessonsForModule(module, plan.preferences);
-        step(1);
-        await db.addLessonsToModule(plan.id, module.id, lessons);
-        await reload(plan.id);
-        return path;
-      },
-    });
-  };
-
-  const writeExercises = (lesson: Lesson, plan: LearningPlan) => {
-    if (!user) return;
-    const path = paths.lesson(plan.id, lesson.id);
-    progress.run({
-      path,
-      title: 'Building your knowledge check',
-      steps: ['Writing the exercises', 'Saving them'],
-      failTo: path,
-      work: async step => {
-        const exercises = await ai.generateLessonExercises(lesson, plan.preferences);
-        step(1);
-        await db.saveLessonExercises(plan.id, lesson.id, exercises);
-        await reload(plan.id);
-        return path;
-      },
-    });
-  };
+  const writeLessons = (module: Module, plan: LearningPlan) => { jobs.start({ kind: 'lessons', planId: plan.id, targetId: module.id }); };
+  const writeExercises = (lesson: Lesson, plan: LearningPlan) => { jobs.start({ kind: 'exercises', planId: plan.id, targetId: lesson.id }); };
 
   const completeLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Finishing the lesson', async () => {
     await db.markLessonAsComplete(plan.id, lesson.id);
@@ -175,21 +102,8 @@ export const useLearning = (user: AppUser | null, progress: Progress, onQuizTake
 
   // --- Quizzes ---
   const startQuiz = (module: Module, plan: LearningPlan) => {
-    const path = paths.quiz(plan.id, module.id);
-    if (!user || module.quiz?.length) { navigate(path); return; }
-    progress.run({
-      path,
-      title: 'Building your quiz',
-      steps: ['Writing the questions', 'Saving them'],
-      failTo: paths.plan(plan.id),
-      work: async step => {
-        const quiz = await ai.generateQuizForModule(module, plan.preferences);
-        step(1);
-        await db.saveModuleQuiz(plan.id, module.id, quiz);
-        await reload(plan.id);
-        return path;
-      },
-    });
+    if (module.quiz?.length) navigate(paths.quiz(plan.id, module.id));
+    else jobs.start({ kind: 'quiz', planId: plan.id, targetId: module.id });
   };
 
   const finishQuiz = (module: Module, plan: LearningPlan, given: number[]) => attempt('Saving the quiz', async () => {
@@ -208,7 +122,7 @@ export const useLearning = (user: AppUser | null, progress: Progress, onQuizTake
   };
 
   return {
-    plans, isLoaded, loadError, answers, refreshPlans,
+    plans, jobs, isLoaded, loadError, answers, refreshPlans,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
     startLesson, writeLessons, writeExercises, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };

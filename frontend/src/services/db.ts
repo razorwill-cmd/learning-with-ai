@@ -3,13 +3,12 @@
 // It uses the browser's fetch API to communicate with a backend server.
 // The rest of the app should only interact with this file.
 
-import { AppUser, LearningPlan, PlanPreferences, FormattedCodePart, QuizQuestion, ExportData, Lesson, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
+import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
 
 // --- Configuration ---
 const API_BASE_URL = '/api'; // proxied to the backend by nginx
 
 // --- Types ---
-export interface PlanOutline { topic: string; title: string; chatPersona?: string; preferences?: PlanPreferences; modules: { title: string; description: string }[] }
 export type Unsubscribe = () => void;
 type AuthListener = (user: AppUser | null) => void;
 
@@ -164,16 +163,6 @@ export const getPlanById = (planId: string): Promise<LearningPlan | null> => {
     return apiFetch(`/plans/${planId}`);
 };
 
-export const savePlanForUser = (userId: string, planOutline: PlanOutline): Promise<LearningPlan> => {
-    return apiFetch(`/users/${userId}/plans`, {
-        method: 'POST',
-        body: JSON.stringify(planOutline),
-    });
-};
-
-export const addLessonsToModule = (planId: string, moduleId: string, lessons: Omit<Lesson, 'id' | 'completed'>[]): Promise<void> =>
-    apiFetch(`/plans/${planId}/modules/${moduleId}/lessons`, { method: 'POST', body: JSON.stringify({ lessons }) });
-
 export const deletePlan = (planId: string): Promise<void> => {
     return apiFetch(`/plans/${planId}`, { method: 'DELETE' });
 };
@@ -182,17 +171,8 @@ export const deleteAllPlansForUser = (userId: string): Promise<void> => {
     return apiFetch(`/users/${userId}/plans`, { method: 'DELETE' });
 };
 
-export const saveLessonContent = (planId: string, lessonId: string, contentParts: FormattedCodePart[]): Promise<void> =>
-    apiFetch(`/plans/${planId}/lessons/${lessonId}/content`, { method: 'PUT', body: JSON.stringify({ contentParts }) });
-
-export const saveLessonExercises = (planId: string, lessonId: string, exercises: FormattedCodePart[]): Promise<void> =>
-    apiFetch(`/plans/${planId}/lessons/${lessonId}/exercises`, { method: 'PUT', body: JSON.stringify({ exercises }) });
-
 export const markLessonAsComplete = (planId: string, lessonId: string): Promise<void> =>
     apiFetch(`/plans/${planId}/lessons/${lessonId}/complete`, { method: 'POST' });
-
-export const saveModuleQuiz = (planId: string, moduleId: string, quiz: QuizQuestion[]): Promise<void> =>
-    apiFetch(`/plans/${planId}/modules/${moduleId}/quiz`, { method: 'PUT', body: JSON.stringify({ quiz }) });
 
 // The server grades the answers.
 export const submitQuiz = (planId: string, moduleId: string, answers: number[]): Promise<{ score: number; passed: boolean }> =>
@@ -361,6 +341,16 @@ export const setPlanOfTheWeek = (commentId: string): Promise<void> => {
         body: JSON.stringify({ commentId }),
     });
 };
+
+// --- AI jobs ---
+export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz';
+export interface Job { id: string; kind: JobKind; status: 'running' | 'done' | 'failed'; step: number; title: string; error: string | null; planId: string | null; targetId: string | null }
+export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
+
+export const startJob = (request: JobRequest): Promise<Job> => apiFetch('/jobs', { method: 'POST', body: JSON.stringify(request) });
+export const getJobs = (): Promise<Job[]> => apiFetch('/jobs');
+export const getJob = (id: string): Promise<Job> => apiFetch(`/jobs/${id}`);
+export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`, { method: 'DELETE' });
 
 // --- Review ---
 export interface ReviewCard { moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }

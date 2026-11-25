@@ -15,7 +15,7 @@ interface LearningPlanViewProps {
   onStartLesson: (lesson: Lesson) => void;
   onStartModuleQuiz: (module: Module) => void;
   onGenerateLessons: (module: Module) => void;
-  onSetUseSources: (on: boolean) => void;
+  onSettings: (settings: { useSources?: boolean; autoWrite?: boolean }) => void;
   onInviteUser: (planId: string, email: string) => Promise<{success: boolean, message: string}>;
 }
 
@@ -142,7 +142,7 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, onStartLesson,
     );
 };
 
-export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onInviteUser, onSetUseSources }) => {
+export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onInviteUser, onSettings }) => {
     const [inviteOpen, setInviteOpen] = useState(false);
     return (
         <>
@@ -162,7 +162,8 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Modules passed</dt><dd>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length}</dd></div>
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Lessons finished</dt><dd>{lessonsOf(plan).filter(l => l.completed).length}</dd></div>
                         </dl>
-                        {user.id === plan.ownerId && <label className="mt-5 flex cursor-pointer items-start gap-3 border-t border-brand-border/60 pt-4 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.useSources} onChange={e => onSetUseSources(e.target.checked)} /><span>Check new lessons against the web<span className="block text-brand-text-muted">Adds sources, costs a few cents more each</span></span></label>}
+                        {user.id === plan.ownerId && <label className="mt-5 flex cursor-pointer items-start gap-3 border-t border-brand-border/60 pt-4 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.useSources} onChange={e => onSettings({ useSources: e.target.checked })} /><span>Check new lessons against the web<span className="block text-brand-text-muted">Adds sources, costs a few cents more each</span></span></label>}
+                        {user.id === plan.ownerId && <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.autoWrite} onChange={e => onSettings({ autoWrite: e.target.checked })} /><span>Write the next lesson ahead<span className="block text-brand-text-muted">Starts in the background when a lesson is ready, then stops</span></span></label>}
                         {user.id === plan.ownerId && <button onClick={() => setInviteOpen(true)} className="btn-quiet mt-5 w-full"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
                     </aside>
                 </div>

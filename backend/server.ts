@@ -170,8 +170,10 @@ app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req: express.
 
 app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req: express.Request, res: express.Response) => {
     if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
-    if (typeof req.body.useSources !== 'boolean') return res.status(400).json({ message: 'Invalid setting.' });
-    await plans.setUseSources(req.params.planId, req.body.useSources);
+    const settings: { useSources?: boolean; autoWrite?: boolean } = {};
+    for (const name of ['useSources', 'autoWrite'] as const) if (typeof req.body[name] === 'boolean') settings[name] = req.body[name];
+    if (!Object.keys(settings).length) return res.status(400).json({ message: 'Invalid setting.' });
+    await plans.setPlanSettings(req.params.planId, settings);
     return res.status(204).send();
 });
 

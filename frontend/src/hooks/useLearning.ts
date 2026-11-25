@@ -94,7 +94,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     if (window.confirm('Rewrite this lesson using current web sources? The version you have now is kept, so you can switch back.')) jobs.start({ kind: 'refresh', planId: plan.id, targetId: lesson.id });
   };
   const restoreLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Switching versions', async () => { await db.restoreLesson(plan.id, lesson.id); await reload(plan.id); });
-  const setUseSources = (plan: LearningPlan, on: boolean) => attempt('Saving the setting', async () => { await db.setPlanSources(plan.id, on); await reload(plan.id); });
+  const saveSettings = (plan: LearningPlan, settings: { useSources?: boolean; autoWrite?: boolean }) => attempt('Saving the setting', async () => { await db.setPlanSettings(plan.id, settings); await reload(plan.id); });
 
   const completeLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Finishing the lesson', async () => {
     await db.markLessonAsComplete(plan.id, lesson.id);
@@ -130,7 +130,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   return {
     plans, jobs, isLoaded, loadError, answers, refreshPlans,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
-    startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, setUseSources, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
+    startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };
 };
 export type Learning = ReturnType<typeof useLearning>;

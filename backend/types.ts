@@ -69,6 +69,7 @@ export interface LearningPlan {
   chatPersona?: string;
   preferences?: PlanPreferences;
   useSources: boolean;
+  autoWrite: boolean; // write one lesson ahead in the background
   isCollaborative: boolean;
   collaborators: string[]; // Array of user IDs
 }

@@ -20,6 +20,7 @@ interface LessonViewProps {
   onCompleteLesson: (lesson: Lesson) => void | Promise<void>;
   onSelectLesson: (lesson: Lesson) => void;
   isOwner: boolean;
+  isNextBeingWritten: boolean;
   onUpdate: () => void;
   onRestore: () => void;
   onGenerateExercises: (lesson: Lesson, plan: LearningPlan) => void;
@@ -33,6 +34,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   onCompleteLesson,
   onSelectLesson,
   isOwner,
+  isNextBeingWritten,
   onUpdate,
   onRestore,
   onGenerateExercises,
@@ -177,7 +179,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const lessons = currentModule?.lessons || [];
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
   const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
-    ? <button disabled={isCompleting} onClick={complete} className="btn-primary w-full py-3">{completionButtonText}</button> : null;
+    ? <button disabled={isCompleting || isNextBeingWritten} onClick={complete} className="btn-primary w-full py-3" aria-live="polite">{isNextBeingWritten ? 'Writing the next lesson…' : completionButtonText}</button> : null;
 
   return (
     <div ref={contentRef} className="page">

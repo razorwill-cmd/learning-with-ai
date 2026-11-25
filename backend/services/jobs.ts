@@ -34,7 +34,8 @@ const canUse = async (planId: string, userId: string): Promise<boolean> => {
   return Boolean(meta && (meta.ownerId === userId || meta.collaborators.includes(userId)));
 };
 
-export const startJob = async (userId: string, body: any): Promise<Job> => {
+// `ahead` marks a lesson the server started by itself. Those never start another one.
+export const startJob = async (userId: string, body: any, ahead = false): Promise<Job> => {
   if (isStopping) throw fail(503, 'The app is restarting. Please try again in a moment.');
   const kind = body?.kind as JobKind;
   const planId = typeof body?.planId === 'string' ? body.planId : '';
@@ -63,7 +64,7 @@ export const startJob = async (userId: string, body: any): Promise<Job> => {
     await assertBudget(userId);
     try {
       await pool.query('INSERT INTO ai_jobs SET ?', [{ id, userId, kind, activeKey, status: 'running', step: 0, title: title.slice(0, 300), planId: planId || null, targetId: targetId || null, createdAt: Date.now(), updatedAt: Date.now() }]);
-      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false)).finally(() => running.delete(id));
+      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead)).finally(() => running.delete(id));
       running.set(id, work);
       return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
     } catch (error: any) {
@@ -75,7 +76,20 @@ export const startJob = async (userId: string, body: any): Promise<Job> => {
   return rows[0];
 };
 
-const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean): Promise<void> => {
+// After you start a lesson, quietly write the one after it, then stop. Reaching the daily limit, a busy queue
+// or a restart just means it is not written ahead.
+const writeNext = async (userId: string, planId: string, lessonId: string): Promise<void> => {
+  if (isStopping) return;
+  try {
+    const next = await plans.nextToWrite(planId, lessonId);
+    if (next) await startJob(userId, { kind: 'content', planId, targetId: next }, true);
+  } catch (error) {
+    console.log(`[job] not continuing: ${toAiError(error).message}`);
+  }
+};
+
+const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean): Promise<void> => {
+  let wrote = false;
   try {
     if (kind === 'plan') {
       const outline = await GENERATE.plan({ topic, preferences });
@@ -117,7 +131,7 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
           const parts = await GENERATE.content({ ...about, preferences: prefs, research: found });
           await set(id, { step: 2 });
           if (kind === 'refresh') await plans.replaceContent(targetId, parts, found!.sources);
-          else await plans.saveContent(targetId, parts, found?.sources);
+          else { await plans.saveContent(targetId, parts, found?.sources); wrote = true; }
         }
         if (l && kind === 'exercises' && !l.hasExercises) {
           const exercises = await GENERATE.exercises({ title: l.title, description: l.description, concepts: l.concepts, preferences: prefs });
@@ -126,6 +140,8 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
         }
       }
     }
+    // Started before this one counts as done, so the page never sees a moment with nothing running.
+    if (wrote && !ahead) await writeNext(userId, planId, targetId);
     await set(id, { status: 'done', activeKey: null });
   } catch (error) {
     const e = toAiError(error);

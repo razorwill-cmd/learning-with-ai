@@ -342,8 +342,8 @@ export const setPlanOfTheWeek = (commentId: string): Promise<void> => {
     });
 };
 
-export const setPlanSources = (planId: string, useSources: boolean): Promise<void> =>
-    apiFetch(`/plans/${planId}/settings`, { method: 'PUT', body: JSON.stringify({ useSources }) });
+export const setPlanSettings = (planId: string, settings: { useSources?: boolean; autoWrite?: boolean }): Promise<void> =>
+    apiFetch(`/plans/${planId}/settings`, { method: 'PUT', body: JSON.stringify(settings) });
 export const restoreLesson = (planId: string, lessonId: string): Promise<void> =>
     apiFetch(`/plans/${planId}/lessons/${lessonId}/restore`, { method: 'POST' });
 

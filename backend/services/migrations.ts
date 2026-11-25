@@ -106,6 +106,13 @@ const migrations: Migration[] = [
       await add('plan_lessons', 'previousContent', 'JSON NULL');
     },
   },
+  {
+    id: '008-auto-write',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'learning_plans' AND column_name = 'autoWrite'");
+      if (!has.length) await c.query('ALTER TABLE learning_plans ADD COLUMN autoWrite BOOLEAN NOT NULL DEFAULT TRUE');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

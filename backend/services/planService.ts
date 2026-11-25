@@ -73,11 +73,11 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   return planRows.map(p => ({
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
     ...(cleanPreferences(parse(p.preferences, null)) ? { preferences: cleanPreferences(parse(p.preferences, null))! } : {}),
-    useSources: Boolean(p.useSources), modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
+    useSources: Boolean(p.useSources), autoWrite: Boolean(p.autoWrite), modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
   }));
 };
 
-const COLUMNS = 'id, ownerId, topic, title, chatPersona, preferences, useSources, collaborators, isCollaborative';
+const COLUMNS = 'id, ownerId, topic, title, chatPersona, preferences, useSources, autoWrite, collaborators, isCollaborative';
 export const getPlan = async (planId: string, userId: string): Promise<LearningPlan | null> => {
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE id = ?`, [planId]);
   return (await assemble(rows, userId))[0] || null;
@@ -109,7 +109,7 @@ export const getTutorContext = async (planId: string, lessonId?: string) => {
 // --- Writing courses ---
 const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withProgress: boolean): Promise<string> => {
   const planId = `plan-${uuid()}`;
-  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, useSources: plan?.useSources !== false, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
+  await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, useSources: plan?.useSources !== false, autoWrite: plan?.autoWrite !== false, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
   for (const [mi, m] of list(plan?.modules).slice(0, 40).entries()) {
     const moduleId = `mod-${uuid()}`;
     const quiz = withProgress ? cleanQuiz(m?.quiz) : [];
@@ -196,7 +196,14 @@ export const restoreContent = (lessonId: string) => transaction(async c => {
   const now = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt };
   await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, previousContent = ? WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, JSON.stringify(now), lessonId]);
 });
-export const setUseSources = async (planId: string, on: boolean) => { await pool.query('UPDATE learning_plans SET useSources = ? WHERE id = ?', [on, planId]); };
+export const setPlanSettings = async (planId: string, settings: { useSources?: boolean; autoWrite?: boolean }) => { await pool.query('UPDATE learning_plans SET ? WHERE id = ?', [settings, planId]); };
+// The lesson right after this one in the same module, if it is not written yet and the course allows it.
+export const nextToWrite = async (planId: string, lessonId: string): Promise<string | null> => {
+  const [rows]: any[] = await pool.query(`SELECT n.id FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId JOIN learning_plans p ON p.id = m.planId
+    JOIN plan_lessons n ON n.moduleId = l.moduleId AND n.position = l.position + 1 AND n.contentParts IS NULL
+    WHERE l.id = ? AND p.id = ? AND p.autoWrite LIMIT 1`, [lessonId, planId]);
+  return rows[0]?.id || null;
+};
 export const saveExercises = async (lessonId: string, exercises: unknown) => {
   if (!list(exercises).length) throw bad('There are no exercises to save.');
   await pool.query('UPDATE plan_lessons SET exercises = ? WHERE id = ? AND exercises IS NULL', [JSON.stringify(exercises), lessonId]);

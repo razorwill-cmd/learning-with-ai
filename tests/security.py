@@ -88,6 +88,21 @@ if os.environ.get('BASE'):
     ck('job finishes and saves',wait(jid,ta)['status']=='done' and len(r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons'])==1); n=r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons'][0]['id']
     s,j=r('POST','/jobs',{'kind':'lessons','planId':pid,'targetId':m2},ta); wait(j['id'],ta); ck('doing it again changes nothing',[l['id'] for l in r('GET','/plans/'+pid,t=ta)[1]['modules'][1]['lessons']]==[n])
     s,j=r('POST','/jobs',{'kind':'plan','topic':'RATELIMIT'},ta); x=wait(j['id'],ta); ck('failure is recorded',x['status']=='failed' and 'busy' in x['error'],x); ck('failure is listed once',any(k['id']==j['id'] for k in r('GET','/jobs',t=ta)[1])); r('DELETE','/jobs/'+j['id'],t=tb); ck('others cannot dismiss',any(k['id']==j['id'] for k in r('GET','/jobs',t=ta)[1])); r('DELETE','/jobs/'+j['id'],t=ta); ck('dismissed',all(k['id']!=j['id'] for k in r('GET','/jobs',t=ta)[1]))
+    x=r('POST','/auth/register',{'name':'c','email':f'smoketest-c-{TAG}@example.invalid','password':P})[1]; c,tc=x['user']['id'],x['token']
+    def written(p): return [bool(l.get('contentParts')) for l in r('GET','/plans/'+p,t=tc)[1]['modules'][0]['lessons']]
+    def settle(p):
+        for _ in range(120):
+            if not any(j['status']=='running' for j in r('GET','/jobs',t=tc)[1]): time.sleep(.6)
+            if not any(j['status']=='running' for j in r('GET','/jobs',t=tc)[1]): return written(p)
+            time.sleep(.3)
+    four=[{'title':'1','lessons':[{'title':f'L{i}'} for i in range(4)]},{'title':'2','lessons':[{'title':'other'}]}]
+    def chain(title,**x):
+        p=course(tc,c,title=title,modules=four,useSources=False,**x); return p['id'],[l['id'] for l in p['modules'][0]['lessons']]
+    c1,ls=chain('Chain'); r('POST','/jobs',{'kind':'content','planId':c1,'targetId':ls[1]},tc); ck('writes one ahead and stops',settle(c1)==[False,True,True,False],written(c1)); ck('other modules are left alone','contentParts' not in r('GET','/plans/'+c1,t=tc)[1]['modules'][1]['lessons'][0])
+    r('POST','/jobs',{'kind':'content','planId':c1,'targetId':ls[1]},tc); ck('an existing lesson starts nothing',settle(c1)==[False,True,True,False]); r('POST','/jobs',{'kind':'content','planId':c1,'targetId':ls[0]},tc); ck('skips nothing when the next is written',settle(c1)==[True,True,True,False]); r('POST','/jobs',{'kind':'content','planId':c1,'targetId':ls[3]},tc); ck('last lesson does not spill into the next module',settle(c1)==[True]*4 and 'contentParts' not in r('GET','/plans/'+c1,t=tc)[1]['modules'][1]['lessons'][0])
+    c2,ls=chain('Off',autoWrite=False); r('POST','/jobs',{'kind':'content','planId':c2,'targetId':ls[0]},tc); ck('can be turned off',settle(c2)==[True,False,False,False],written(c2))
+    c3,ls=chain('Stop'); s,j=r('POST','/jobs',{'kind':'content','planId':c3,'targetId':ls[0]},tc); wait(j['id'],tc); r('PUT',f'/plans/{c3}/settings',{'autoWrite':False},tc); ck('never more than one ahead',settle(c3) in([True,True,False,False],[True,False,False,False]),written(c3)); with_two=chain('Join'); s,j=r('POST','/jobs',{'kind':'content','planId':with_two[0],'targetId':with_two[1][0]},tc); wait(j['id'],tc); r('POST','/jobs',{'kind':'content','planId':with_two[0],'targetId':with_two[1][1]},tc); ck('opening the one being written does not restart the chain',settle(with_two[0])==[True,True,False,False],written(with_two[0]))
+    c4,ls=chain('Del'); s,j=r('POST','/jobs',{'kind':'content','planId':c4,'targetId':ls[0]},tc); r('DELETE','/plans/'+c4,t=tc); time.sleep(3); ck('deleting the course stops it',r('GET','/plans/'+c4,t=tc)[0]==404 and r('GET','')[0]==200)
     made=[r('POST','/jobs',{'kind':'plan','topic':f'many {i}'},ta) for i in range(5)]; ck('three at a time',[s for s,_ in made]==[202,202,202,429,429],[s for s,_ in made])
     for s,j in made[:3]: wait(j['id'],ta)
     for p in r('GET',f'/users/{a}/plans',t=ta)[1]:

@@ -151,7 +151,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlan
   );
 
   const topicCard = (
-    <article className="card flex flex-col p-5">
+    <article className="card flex flex-1 flex-col p-5">
       <h2 className={label}>Topic of the day</h2>
       {isLoadingTopic || !topicOfTheDay ? <div className="mt-4"><LoadingSpinner /></div> : <>
         <h3 className="mt-2 text-lg font-medium leading-snug">{topicOfTheDay.topic}</h3>
@@ -231,7 +231,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlan
         <RouteMap plan={focus} onOpen={() => onSelectPlan(focus)} />
 
         {/* Side column */}
-        <div className="grid gap-4 md:grid-cols-2 lg:col-span-2 2xl:col-span-1 2xl:flex 2xl:flex-col 2xl:[&>*:last-child]:flex-1">
+        <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:col-span-2 2xl:col-span-1 2xl:flex 2xl:flex-col">
           <section className="card p-5" aria-label="Your plans">
             <div className="flex items-center justify-between gap-3"><h2 className={label}>Your plans</h2>
               {counts.length > 1 && <select aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-full border border-brand-border bg-brand-surface px-3 py-1 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</select>}
@@ -244,18 +244,23 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, learningPlan
             ))}</ul>
           </section>
           {topicCard}
-        {scores.length > 0 && <article className="card p-5"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><ScoreBars scores={scores} /></div></article>}
+        </div>
+      </div>
+
+      {(scores.length >= 3 || planOfTheWeek?.sharedPlanTitle) && (
+        <section className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))' }}>
+        {scores.length >= 3 && <article className="card p-5"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><ScoreBars scores={scores} /></div></article>}
         {planOfTheWeek?.sharedPlanTitle && <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold" />Plan of the week</h2><h3 className="mt-2 text-lg font-medium">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p>{planOfTheWeek.sharedPlanTopic && <button onClick={() => onCreatePlan(planOfTheWeek.sharedPlanTopic!)} className="btn-quiet mt-4">Build this plan</button>}</article>}
+        </section>
+      )}
         {jumpBackInData && (
           <article className="card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3"><h2 className={`flex items-center gap-2 ${label}`}><NewspaperIcon className="h-4 w-4" />Further reading for {shortTitle(jumpBackInData.plan.title)}</h2>{!isLoadingReading && !furtherReading?.resources.length && <button onClick={loadReading} className="btn-quiet px-4 py-2">{furtherReading ? 'Try again' : 'Find articles'}</button>}</div>
             {isLoadingReading && <div className="mt-4"><LoadingSpinner /></div>}
-            {furtherReading && <p className="mt-2 max-w-[80ch] text-sm text-brand-text-muted">{furtherReading.resources.length ? furtherReading.summary : 'Nothing found this time.'}</p>}
-            {furtherReading && furtherReading.resources.length > 0 && <ul className="mt-4 grid gap-2">{furtherReading.resources.map(r => <li key={r.web.uri}><a href={r.web.uri} target="_blank" rel="noopener noreferrer" className="inset-card block h-full hover:brightness-125"><span className="block font-medium leading-snug">{r.web.title}</span><span className="mt-1 block truncate text-sm text-brand-text-muted">{r.web.uri.replace(/^https?:\/\//, '')}</span></a></li>)}</ul>}
+            {furtherReading && <p className="mt-2 max-w-[110ch] text-sm text-brand-text-muted">{furtherReading.resources.length ? furtherReading.summary : 'Nothing found this time.'}</p>}
+            {furtherReading && furtherReading.resources.length > 0 && <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">{furtherReading.resources.map(r => <li key={r.web.uri} className="min-w-0"><a href={r.web.uri} target="_blank" rel="noopener noreferrer" className="inset-card block h-full min-w-0 hover:bg-brand-text/10"><span className="line-clamp-2 break-words font-medium leading-snug">{r.web.title}</span><span className="mt-1 block truncate text-sm text-brand-text-muted">{r.web.uri.replace(/^https?:\/\//, '')}</span></a></li>)}</ul>}
           </article>
         )}
-        </div>
-      </div>
     </div>
   );
 };

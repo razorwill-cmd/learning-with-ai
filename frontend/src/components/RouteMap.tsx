@@ -38,7 +38,7 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({
   const line = (pts: { x: number; y: number }[]) => pts.map((p, i) => { if (!i) return `M${p.x} ${p.y}`; const q = pts[i - 1], m = (q.x + p.x) / 2; return `C${m} ${q.y} ${m} ${p.y} ${p.x} ${p.y}`; }).join('');
 
   return (
-    <div className="card relative flex min-h-[440px] flex-col overflow-hidden">
+    <div className="card relative flex min-h-[440px] max-h-[860px] flex-col overflow-hidden">
       <div className="relative flex-1">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
           {streets.map((s, i) => <path key={i} d={s.d} fill="none" stroke="rgb(var(--text))" strokeOpacity={s.w > 8 ? 0.085 : s.w > 3 ? 0.065 : 0.05} strokeWidth={s.w} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}

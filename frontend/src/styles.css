@@ -31,14 +31,14 @@
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed; }
   .btn-primary { @apply btn bg-brand-gold text-brand-ink hover:bg-brand-gold-light active:translate-y-px; }
   .btn-quiet { @apply btn bg-brand-surface-light text-brand-text hover:brightness-110; }
-  .card { @apply rounded-3xl border border-brand-border/70 bg-brand-surface shadow-card; background-image: linear-gradient(165deg, rgb(var(--sheen) / .055), transparent 55%); }
+  .card { @apply min-w-0 rounded-3xl border border-brand-border/70 bg-brand-surface shadow-card; background-image: linear-gradient(165deg, rgb(var(--sheen) / .055), transparent 55%); }
   .inset-card { @apply rounded-2xl bg-brand-text/[.055] p-4; }
   .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-brand-text/10 px-2.5 py-0.5 text-xs; }
   .field { @apply block w-full rounded-2xl border border-brand-border bg-brand-well px-4 py-3 text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25; }
   .notice-bad { @apply rounded-2xl border border-brand-bad/40 bg-brand-bad/10 p-3 text-sm text-brand-bad; }
   .notice-good { @apply rounded-2xl border border-brand-good/40 bg-brand-good/10 p-3 text-sm text-brand-good; }
-  .page { @apply absolute inset-0 overflow-y-auto px-4 pb-6 pt-2 sm:px-6 lg:pl-1 lg:pr-5; }
+  .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-2 sm:px-6 lg:pl-1 lg:pr-5; }
   .icon-btn { @apply grid h-10 w-10 place-items-center rounded-full bg-brand-surface text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text; }
   .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-2 sm:px-6 lg:pl-1 lg:pr-5; }
   .field-sm { @apply block w-full rounded-xl border border-brand-border bg-brand-well px-3.5 py-2.5 text-[15px] text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25; }

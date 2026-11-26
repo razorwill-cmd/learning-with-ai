@@ -111,10 +111,13 @@ export const onAuthStateChanged = (callback: (user: AppUser | null) => void): Un
     };
 };
 
-export const registerUser = async (name: string, email: string, password_plaintext: string): Promise<AppUser> => {
+export interface SignupStatus { inviteOnly: boolean; invite: 'none' | 'valid' | 'used' | 'expired' | 'unknown' }
+export const getSignupStatus = (invite?: string): Promise<SignupStatus> => apiFetch(`/auth/signup${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`);
+
+export const registerUser = async (name: string, email: string, password_plaintext: string, invite?: string): Promise<AppUser> => {
     const { user } = await apiFetch('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password: password_plaintext }),
+        body: JSON.stringify({ name, email, password: password_plaintext, invite }),
     });
     return user;
 };
@@ -350,6 +353,10 @@ export const testReminder = (endpoint: string): Promise<void> => apiFetch('/remi
 // --- Admin Functions ---
 
 export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean }
+export interface Invite { code: string; note: string; createdAt: number; expiresAt: number; usedAt: number | null; usedByName: string | null }
+export const getInvites = (): Promise<{ inviteOnly: boolean; invites: Invite[] }> => apiFetch('/admin/invites');
+export const createInvite = (note: string, days: number): Promise<Invite> => apiFetch('/admin/invites', { method: 'POST', body: JSON.stringify({ note, days }) });
+export const deleteInvite = (code: string): Promise<void> => apiFetch(`/admin/invites/${encodeURIComponent(code)}`, { method: 'DELETE' });
 export const getAiStatus = (): Promise<AiStatus> => apiFetch('/admin/ai');
 export const saveAiKey = (key: string): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'PUT', body: JSON.stringify({ key }) });
 export const removeAiKey = (): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'DELETE' });

@@ -11,7 +11,7 @@ const PATH = { LANDING: paths.home, LOGIN: paths.login, REGISTER: paths.register
 
 // Signed out. Any other address shows the sign-in page and is kept, so you land there afterwards.
 export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ auth }) => {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const screen = pathname === paths.home ? 'LANDING' : pathname === paths.register ? 'REGISTER' : 'LOGIN';
   const go = (to: keyof typeof PATH) => { auth.clearNotice(); navigate(PATH[to]); };
@@ -19,7 +19,7 @@ export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ au
     <div className="h-full w-full">
       <PublicHeader currentView={screen} onNavigate={go} />
       {screen === 'LOGIN' ? <Login onLogin={auth.login} successMessage={auth.notice} />
-        : screen === 'REGISTER' ? <Register onRegister={async (...a) => { const r = await auth.register(...a); if (r.success) navigate(paths.login, { replace: true }); return r; }} />
+        : screen === 'REGISTER' ? <Register invite={new URLSearchParams(search).get('invite') ?? ''} onSignIn={() => go('LOGIN')} onRegister={async (...a) => { const r = await auth.register(...a); if (r.success) navigate(paths.login, { replace: true }); return r; }} />
         : <LandingPage onNavigate={go} />}
     </div>
   );

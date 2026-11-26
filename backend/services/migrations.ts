@@ -159,6 +159,16 @@ const migrations: Migration[] = [
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Invite-only sign-up (invites.ts): single-use links an admin makes.
+    id: '014-invites',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS signup_invites (
+        code VARCHAR(32) PRIMARY KEY, note VARCHAR(120) NOT NULL DEFAULT '', createdBy VARCHAR(255) NULL, createdAt BIGINT NOT NULL, expiresAt BIGINT NOT NULL,
+        usedAt BIGINT NULL, usedBy VARCHAR(255) NULL, INDEX idx_invites_created (createdAt),
+        FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL, FOREIGN KEY (usedBy) REFERENCES users(id) ON DELETE SET NULL)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

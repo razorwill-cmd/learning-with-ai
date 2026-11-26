@@ -13,6 +13,7 @@ import { dismissJob, drainJobs, getJob, listJobs, prepareAfterFinishing, prepare
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
+import { INVITE_ONLY, claimInvite, createInvite, deleteInvite, listInvites, signupStatus } from './services/invites';
 import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey } from './services/aiService';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
@@ -119,7 +120,13 @@ app.post('/api/auth/register', async (req: express.Request, res: express.Respons
     if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
       return res.status(400).json({ message: 'A name, a valid email, and a password of 8 to 72 characters are required.' });
     }
-    const result = await mysql.createUserWithEmailAndPassword(name, email, password);
+    let invite: Awaited<ReturnType<typeof claimInvite>>;
+    try { invite = await claimInvite(req.body.invite); }
+    catch (e: any) { return res.status(e.status || 403).json({ message: e.message }); }
+    let result;
+    try { result = await mysql.createUserWithEmailAndPassword(name, email, password); }
+    catch (e) { await invite.release(); throw e; }
+    await invite.finish(result.user.id);
     res.status(201).json(result);
   } catch (error: any) {
     if (error.code === 'ER_DUP_ENTRY') {
@@ -128,6 +135,12 @@ app.post('/api/auth/register', async (req: express.Request, res: express.Respons
     console.error('Registration Error:', error);
     res.status(500).json({ message: 'An error occurred during registration.' });
   }
+});
+
+// Whether sign-up needs an invite, and whether a given invite link can be used.
+app.get('/api/auth/signup', async (req: express.Request, res: express.Response) => {
+  if (limited(`signup:${req.ip}`, 60, MIN15)) return res.status(429).json({ message: 'Too many requests. Please try again later.' });
+  res.json(await signupStatus(req.query.invite));
 });
 
 app.post('/api/auth/login', async (req: express.Request, res: express.Response) => {
@@ -343,6 +356,9 @@ app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: expres
   }
 });
 app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await removeApiKey(); res.json(aiStatus()); });
+app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json({ inviteOnly: INVITE_ONLY, invites: await listInvites() }));
+app.post('/api/admin/invites', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.status(201).json(await createInvite(req.user!.id, req.body)));
+app.delete('/api/admin/invites/:code', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await deleteInvite(req.params.code); res.status(204).send(); });
 app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllUsers()));
 app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await plans.getAllPlans()));
 app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deleteUserAndData(req.params.userIdToDelete); res.status(204).send(); });

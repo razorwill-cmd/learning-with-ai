@@ -27,6 +27,9 @@ interface LessonViewProps {
   model: string;
 }
 
+export // Practice and example headings are shown smaller, under the section they belong to.
+const PRACTICE = /^(pause and think|try it( yourself)?|worked example|check your understanding|quick check|your turn)\b/i;
+
 export const LessonView: React.FC<LessonViewProps> = ({
   plan,
   lesson,
@@ -242,7 +245,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
           {finish && <div className="card flex-shrink-0 p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.id === lesson.id) + 1} of {lessons.length}</p></div>}
           <div className="flex flex-col gap-4 lg:min-h-0">
           {lesson.concepts && lesson.concepts.length > 0 && <div className="card flex-shrink-0 p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
-          {toc.length > 1 && <nav className="card hidden min-h-[160px] flex-col p-4 lg:flex lg:min-h-0" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 space-y-1.5 overflow-y-auto border-l border-brand-border py-1.5 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => <li key={x.i}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className={`-ml-px block border-l pl-3 text-left text-sm leading-snug hover:border-brand-gold hover:text-brand-text ${x.i === reading ? 'border-brand-gold text-brand-text' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>)}</ul></nav>}
+          {toc.length > 1 && <nav className="card hidden min-h-[160px] flex-col p-4 lg:flex lg:min-h-0" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 overflow-y-auto border-l border-brand-border py-2 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => { const practice = PRACTICE.test(x.title || ''); return <li key={x.i} className={practice ? '' : 'mt-2 first:mt-0'}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className={`-ml-px block w-full border-l py-1 text-left leading-snug hover:border-brand-gold hover:text-brand-text ${practice ? 'pl-6 text-[13px]' : 'pl-3 text-sm'} ${x.i === reading ? 'border-brand-gold text-brand-text' : practice ? 'border-transparent text-brand-text-muted/75' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>; })}</ul></nav>}
           </div>
           <div className="card flex flex-shrink-0 gap-2 p-3"><button onClick={handlePrintToPdf} className="btn-quiet flex-1 px-3"><PrinterIcon className="h-4 w-4" />PDF</button><button onClick={handleExportMarkdown} className="btn-quiet flex-1 px-3"><DownloadIcon className="h-4 w-4" />Markdown</button></div>
         </aside>

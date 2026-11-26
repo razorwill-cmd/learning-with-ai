@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import { fetchImage } from './services/media';
 import { MaterialError, saveMaterial } from './services/materials';
+import * as projects from './services/projectService';
 import express from 'express';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
@@ -377,6 +378,16 @@ app.post('/api/materials', authMiddleware, async (req: express.Request, res: exp
     throw error;
   }
 });
+// Module projects. Writing the brief and giving feedback use AI, so they count toward the daily limit.
+const projectRoute = (fn: (req: express.Request) => Promise<any>) => async (req: express.Request, res: express.Response) => {
+  try { res.json(await fn(req)); } catch (error: any) {
+    if (error?.status === 400) return res.status(400).json({ message: error.message });
+    const e = toAiError(error); res.status(e.status).json({ message: e.message });
+  }
+};
+app.get('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(req => projects.getProject(req.user!.id, req.params.planId, req.params.moduleId)));
+app.post('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.makeProject(req.user!.id, req.params.planId, req.params.moduleId)); }));
+app.post('/api/plans/:planId/modules/:moduleId/project/submissions', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.submitProject(req.user!.id, req.params.planId, req.params.moduleId, req.body?.work)); }));
 app.get('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await listJobs(req.user!.id)));
 app.get('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
     const job = await getJob(req.params.id, req.user!.id);

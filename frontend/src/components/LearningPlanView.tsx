@@ -1,3 +1,5 @@
+import { paths } from '../lib/paths';
+import { Link } from 'react-router-dom';
 import { LESSON_MINUTES } from '../lib/progress';
 import React, { useState } from 'react';
 import { LearningPlan, Lesson, Module, AppUser } from '../types';
@@ -134,7 +136,10 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, onStartLesson,
                         </ol>
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border bg-brand-well p-4">
                             <p className="text-sm text-brand-text-muted">{module.quizPassed ? `Passed with ${module.quizScore}%` : allDone ? 'All lessons done. Pass with 70% to open the next module.' : `${lessons.filter(l => l.completed).length} of ${lessons.length} lessons done`}</p>
-                            <button className={module.quizPassed ? 'btn-quiet' : 'btn-primary'} disabled={!allDone} onClick={() => onStartModuleQuiz(module)}>{module.quizPassed ? 'Practice quiz' : 'Take the quiz'}</button>
+                            <div className="flex flex-wrap gap-2">
+                                {lessons.length > 0 && <Link to={paths.project(plan.id, module.id)} className="btn-quiet">Project</Link>}
+                                <button className={module.quizPassed ? 'btn-quiet' : 'btn-primary'} disabled={!allDone} onClick={() => onStartModuleQuiz(module)}>{module.quizPassed ? 'Practice quiz' : 'Take the quiz'}</button>
+                            </div>
                         </div>
                     </div>
                 ))}

@@ -321,6 +321,15 @@ export const clearEntireDatabase = (): Promise<void> => {
 export interface MaterialInfo { id: string; name: string; chars: number }
 export const uploadMaterial = (m: { name: string; data?: string; text?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
 
+// Module projects: the brief, and this learner's attempts with feedback (newest first).
+export interface ModuleProject { title: string; brief: string; steps: string[]; deliverable: string; criteria: string[] }
+export interface ProjectFeedback { verdict: 'great' | 'good' | 'not-yet'; summary: string; strengths: string[]; improvements: { point: string; how: string }[]; nextStep: string }
+export interface ProjectState { project: ModuleProject | null; submissions: { id: string; work: string; feedback: ProjectFeedback; createdAt: number }[] }
+const projectUrl = (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/project`;
+export const getProject = (planId: string, moduleId: string): Promise<ProjectState> => apiFetch(projectUrl(planId, moduleId));
+export const makeProject = (planId: string, moduleId: string): Promise<ProjectState> => apiFetch(projectUrl(planId, moduleId), { method: 'POST' });
+export const submitProject = (planId: string, moduleId: string, work: string): Promise<ProjectState> => apiFetch(`${projectUrl(planId, moduleId)}/submissions`, { method: 'POST', body: JSON.stringify({ work }) });
+
 // --- Admin Functions ---
 
 export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean }

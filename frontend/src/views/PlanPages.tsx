@@ -6,6 +6,7 @@ import { LessonView } from '../components/LessonView';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { QuizResultsView } from '../components/QuizResultsView';
 import { QuizView } from '../components/QuizView';
+import { ProjectView } from '../components/ProjectView';
 import { Learning } from '../hooks/useLearning';
 import { isUnlocked, lessonsOf } from '../lib/progress';
 import { paths } from '../lib/paths';
@@ -35,6 +36,15 @@ const PrepareAhead: React.FC<{ learning: Learning; plan: LearningPlan; lessonId?
   const { ahead } = learning.jobs;
   useEffect(() => { if (plan.autoWrite) ahead(plan.id, lessonId ? { lessonId } : { moduleId }); }, [ahead, plan.id, plan.autoWrite, lessonId, moduleId]);
   return null;
+};
+
+export const ProjectPage: React.FC = () => {
+  const { plan, module, open } = useModule();
+  const navigate = useNavigate();
+  const toPlan = () => navigate(paths.plan(plan.id));
+  if (!module) return <Notice title="Module not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
+  if (!open) return <Notice title="This module is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
+  return <ProjectView planId={plan.id} moduleId={module.id} moduleTitle={module.title} onBack={toPlan} />;
 };
 
 export const PlanPage: React.FC = () => {

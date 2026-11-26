@@ -127,6 +127,17 @@ const migrations: Migration[] = [
         INDEX idx_material_plan (planId), FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE, FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Module projects (projectService.ts): the brief on the module, each learner's attempts and feedback.
+    id: '011-projects',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'plan_modules' AND column_name = 'project'");
+      if (!has.length) await c.query('ALTER TABLE plan_modules ADD COLUMN project JSON NULL');
+      await c.query(`CREATE TABLE IF NOT EXISTS project_submissions (
+        id VARCHAR(64) PRIMARY KEY, userId VARCHAR(255) NOT NULL, moduleId VARCHAR(64) NOT NULL, work MEDIUMTEXT NOT NULL, feedback JSON NOT NULL, createdAt BIGINT NOT NULL,
+        INDEX idx_sub_user_module (userId, moduleId, createdAt), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

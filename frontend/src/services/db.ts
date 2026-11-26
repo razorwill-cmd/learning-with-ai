@@ -319,6 +319,11 @@ export const clearEntireDatabase = (): Promise<void> => {
 
 // --- Admin Functions ---
 
+export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean }
+export const getAiStatus = (): Promise<AiStatus> => apiFetch('/admin/ai');
+export const saveAiKey = (key: string): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'PUT', body: JSON.stringify({ key }) });
+export const removeAiKey = (): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'DELETE' });
+
 export const getAllUsers = (): Promise<AppUser[]> => {
     return apiFetch('/admin/users');
 };

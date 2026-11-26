@@ -5,6 +5,7 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { AppUser, LearningPlan, ForumPost } from '../types';
 import * as db from '../services/db';
 import { TrashIcon } from './icons/TrashIcon';
+import { AiKeyPanel } from './AiKeyPanel';
 
 interface AdminViewProps {
     user: AppUser;
@@ -74,7 +75,8 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
 
     return (
         <div className="page">
-            <PageHeader title="Admin" intro="Users, plans and posts across the app." onBack={onBack} />
+            <PageHeader title="Admin" intro="AI settings, users, plans and posts across the app." onBack={onBack} />
+            <div className="mb-4"><AiKeyPanel /></div>
             {isLoading ? <LoadingSpinner /> : <div className="grid items-start gap-4 xl:grid-cols-2">
                 {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id), disabled: u.id === user.id })))}
                 {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id) })))}

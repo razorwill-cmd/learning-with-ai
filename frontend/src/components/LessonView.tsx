@@ -61,6 +61,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
             if(part.header) markdown += `### ${part.header}\n`;
             if(part.type === 'code') {
               markdown += `\`\`\`${part.language || ''}\n${part.content}\n\`\`\`\n\n`;
+            } else if(part.type === 'diagram') {
+              markdown += `\`\`\`mermaid\n${part.content}\n\`\`\`\n${part.caption ? `*${part.caption}*\n` : ''}\n`;
+            } else if(part.type === 'image' && part.image) {
+              markdown += `*Picture: ${part.image.caption}* ([Wikipedia: ${part.image.article}](${part.image.page}))\n\n`;
+            } else if(part.type === 'video' && part.video) {
+              markdown += `Video: [${part.video.title}](https://www.youtube.com/watch?v=${part.video.id}) by ${part.video.channel}. ${part.content || ''}\n\n`;
             } else {
               markdown += `${part.content}\n\n`;
             }

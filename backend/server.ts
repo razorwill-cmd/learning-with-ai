@@ -1,5 +1,6 @@
 
 import 'dotenv/config';
+import { fetchImage } from './services/media';
 import express from 'express';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
@@ -7,7 +8,7 @@ import { dismissJob, drainJobs, getJob, listJobs, prepareAfterFinishing, prepare
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
-import { TASKS, streamChat, toAiError, runAs, assertBudget } from './services/aiService';
+import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey } from './services/aiService';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
 
@@ -249,6 +250,13 @@ app.put('/api/notes/:noteId', authMiddleware, noteOwner, async (req: express.Req
 app.delete('/api/notes/:noteId', authMiddleware, noteOwner, async (req: express.Request, res: express.Response) => { await mysql.deleteNote(req.params.noteId); res.status(204).send(); });
 
 // --- Forum Routes (Publicly readable, actions require auth) ---
+// Lesson pictures, fetched from Wikipedia (media.ts allows nothing else).
+// Plain <img> tags send no sign-in token, so this needs none.
+app.get('/api/media', async (req: express.Request, res: express.Response) => {
+  const img = await fetchImage(String(req.query.u || '').slice(0, 2000)).catch(() => null);
+  if (!img) return res.status(404).json({ message: 'Picture not found.' });
+  res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(img.body);
+});
 app.get('/api/forum/posts', async (req: express.Request, res: express.Response) => res.json(await mysql.getForumPosts()));
 app.get('/api/forum/posts/:postId', async (req: express.Request, res: express.Response) => res.json(await mysql.getForumPost(req.params.postId)));
 app.get('/api/forum/posts/:postId/comments', async (req: express.Request, res: express.Response) => res.json(await mysql.getCommentsForPost(req.params.postId)));
@@ -317,6 +325,17 @@ app.get('/api/users/:userId/export', authMiddleware, selfOnly, async (req: expre
 app.post('/api/users/:userId/import', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.importUserData(req.params.userId, req.body)));
 
 // --- Admin Routes ---
+app.get('/api/admin/ai', authMiddleware, adminMiddleware, (req: express.Request, res: express.Response) => res.json(aiStatus()));
+app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
+  try {
+    await saveApiKey(String(req.body?.key ?? '').slice(0, 400));
+    res.json(aiStatus());
+  } catch (error) {
+    const e = toAiError(error);
+    res.status(e.status).json({ message: e.message });
+  }
+});
+app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await removeApiKey(); res.json(aiStatus()); });
 app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllUsers()));
 app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await plans.getAllPlans()));
 app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deleteUserAndData(req.params.userIdToDelete); res.status(204).send(); });
@@ -414,6 +433,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // --- Start the server ---
 connectToDatabase().then(async () => {
     await runMigrations();
+    await loadApiKey();
     await recoverJobs();
     await mysql.seedStaticPosts(); // Ensure static posts exist on startup
     const server = app.listen(port, () => {

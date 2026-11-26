@@ -3,6 +3,7 @@ import { FormattedCodePart, Source } from '../types';
 import { renderMarkdown } from '../lib/markdown';
 import { Cites } from './SourceList';
 import { CodeBlock } from './CodeBlock';
+import { Diagram, LessonImage, LessonVideo } from './LessonMedia';
 
 export const FormattedCode: React.FC<{ parts: FormattedCodePart[]; sources?: Source[] }> = ({ parts, sources = [] }) => (
   <div className="space-y-8">
@@ -14,6 +15,9 @@ export const FormattedCode: React.FC<{ parts: FormattedCodePart[]; sources?: Sou
           <div className="prose max-w-[75ch] text-[17px] leading-[1.75]" dangerouslySetInnerHTML={{ __html: renderMarkdown(part.content || '') }} />
           <Cites numbers={part.sources} sources={sources} />
         </section>
-      ) : null)}
+      ) : part.type === 'diagram' ? <Diagram key={i} code={part.content || ''} caption={part.caption} />
+      : part.type === 'image' && part.image ? <LessonImage key={i} image={part.image} />
+      : part.type === 'video' && part.video ? <LessonVideo key={i} video={part.video} note={part.content} />
+      : null)}
   </div>
 );

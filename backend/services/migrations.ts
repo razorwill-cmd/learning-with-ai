@@ -112,6 +112,11 @@ const migrations: Migration[] = [
       const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'learning_plans' AND column_name = 'autoWrite'");
       if (!has.length) await c.query('ALTER TABLE learning_plans ADD COLUMN autoWrite BOOLEAN NOT NULL DEFAULT TRUE');
     },
+  },  {
+    id: '009-app-settings',
+    up: async c => {
+      await c.query('CREATE TABLE IF NOT EXISTS app_settings (name VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL, updatedAt BIGINT NOT NULL)');
+    },
   },
 ];
 

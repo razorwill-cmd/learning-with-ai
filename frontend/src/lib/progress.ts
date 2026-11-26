@@ -36,3 +36,6 @@ export const shortTitle = (title: string): string => {
   const head = title.split(/\s*[:\u2013\u2014|]\s+/)[0].trim();
   return head.length >= 6 ? head : title;
 };
+
+// Lesson length choices are stored as 10, 20 or 40; this is how long each now takes to work through.
+export const LESSON_MINUTES: Record<number, number> = { 10: 20, 20: 40, 40: 60 };

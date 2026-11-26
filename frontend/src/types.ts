@@ -143,7 +143,10 @@ export interface LiveChatMessage {
 
 export interface FormattedCodePart {
   sources?: number[]; // 1-based, into the lesson's sources
-  type: 'explanation' | 'code' | 'exercise';
+  type: 'explanation' | 'code' | 'exercise' | 'diagram' | 'image' | 'video';
+  caption?: string; // diagrams
+  image?: { src: string; caption: string; article: string; page: string }; // src: a Wikipedia picture URL (upload. or thumb.wikimedia.org)
+  video?: { id: string; title: string; channel: string }; // a YouTube video id
   content?: string; // Can contain markdown for 'explanation' type or code
   header?: string; // for explanation blocks
   language?: string; // for code blocks

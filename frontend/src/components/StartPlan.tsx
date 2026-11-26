@@ -1,3 +1,4 @@
+import { LESSON_MINUTES } from '../lib/progress';
 import React, { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { PlanPreferences } from '../types';
@@ -16,9 +17,9 @@ const DEPTHS: Option<PlanPreferences['depth']>[] = [
   { value: 'deep', label: 'In depth', hint: '9 to 12 modules' },
 ];
 const TIMES: Option<PlanPreferences['minutes']>[] = [
-  { value: 10, label: '10 minutes', hint: 'Short lessons' },
-  { value: 20, label: '20 minutes', hint: 'Medium lessons' },
-  { value: 40, label: '40 minutes', hint: 'Long, detailed lessons' },
+  { value: 10, label: `${LESSON_MINUTES[10]} minutes`, hint: 'Shorter lessons' },
+  { value: 20, label: `${LESSON_MINUTES[20]} minutes`, hint: 'In-depth lessons' },
+  { value: 40, label: `${LESSON_MINUTES[40]} minutes`, hint: 'The most detailed lessons' },
 ];
 const DEFAULTS: PlanPreferences = { level: 'new', depth: 'standard', minutes: 20, goal: '' };
 

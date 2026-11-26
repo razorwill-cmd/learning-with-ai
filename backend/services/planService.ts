@@ -96,7 +96,7 @@ export const getTutorContext = async (planId: string, lessonId?: string) => {
   if (lessonId) {
     const [l]: any[] = await pool.query('SELECT l.title, l.description, l.contentParts, m.title AS moduleTitle FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId WHERE l.id = ? AND m.planId = ?', [lessonId, planId]);
     if (l.length) {
-      const parts = parse(l[0].contentParts, []).map((p: any) => [p.header && `## ${p.header}`, p.type === 'code' ? `\`\`\`${p.language || ''}\n${p.content}\n\`\`\`` : p.content].filter(Boolean).join('\n'));
+      const parts = parse(l[0].contentParts, []).map((p: any) => [p.header && `## ${p.header}`, p.type === 'code' ? `\`\`\`${p.language || ''}\n${p.content}\n\`\`\`` : p.type === 'image' ? `[Picture: ${p.image?.caption ?? ''}]` : p.type === 'video' ? `[Video: ${p.video?.title ?? ''}] ${p.content ?? ''}` : p.type === 'diagram' ? `[Diagram: ${p.caption ?? ''}]\n${p.content}` : p.content].filter(Boolean).join('\n'));
       lesson = { title: l[0].title, moduleTitle: l[0].moduleTitle, text: [l[0].description, ...parts].join('\n\n').slice(0, 24000) };
     }
   }

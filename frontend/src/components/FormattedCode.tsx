@@ -8,7 +8,7 @@ import { Diagram, LessonImage, LessonVideo } from './LessonMedia';
 export const FormattedCode: React.FC<{ parts: FormattedCodePart[]; sources?: Source[] }> = ({ parts, sources = [] }) => (
   <div className="space-y-8">
     {parts.map((part, i) => part.type === 'code'
-      ? <div key={i}><CodeBlock code={part.content || ''} lang={part.language} /><Cites numbers={part.sources} sources={sources} /></div>
+      ? <div key={i}><CodeBlock code={part.content || ''} lang={part.language} runnable /><Cites numbers={part.sources} sources={sources} /></div>
       : part.type === 'explanation' ? (
         <section key={i} id={`part-${i}`} className="scroll-mt-6">
           {part.header && <h2 className="mb-3 text-2xl font-medium tracking-tight">{part.header}</h2>}

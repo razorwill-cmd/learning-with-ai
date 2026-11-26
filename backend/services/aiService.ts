@@ -296,10 +296,26 @@ ${m.images.length ? `Images:\n${m.images.map((x, n) => `${n + 1}. ${x.caption} (
 ${m.videos.length ? `Videos:\n${m.videos.map((x, n) => `${n + 1}. "${x.title}" by ${x.channel}`).join('\n')}` : 'Videos: none.'}
 </media>`;
 
+// A code part sometimes starts with a sentence meant for the learner, which breaks the code when
+// copied. Leading lines that read as prose (no code characters, ending in a full stop) move out.
+const CODE_HINT = /\w\(|[=;{}<>`$|\\]|^(import|from|def|class|print|for|if|return|let|const|fn|use|pub|var|function|SELECT|INSERT)\b/;
+const isProse = (line: string) => /^[A-Z].*[.:]$/.test(line) && line.split(/\s+/).length >= 6 && !CODE_HINT.test(line);
+const PLAIN = /^(|text|plain|plaintext|txt|output|console|log|markdown|md)$/i; // sample output may read like prose
+const splitProse = (parts: any[]) => parts.flatMap((p: any) => {
+  if (p?.type !== 'code' || typeof p.content !== 'string' || PLAIN.test(String(p.language || '').trim())) return [p];
+  const lines = p.content.split('\n');
+  let n = 0;
+  while (n < lines.length && (isProse(lines[n].trim()) || (n > 0 && !lines[n].trim()))) n++;
+  if (!n) return [p];
+  const prose = lines.slice(0, n).join(' ').replace(/\s+/g, ' ').trim();
+  const code = lines.slice(n).join('\n').replace(/^\n+/, '');
+  return code.trim() ? [{ type: 'explanation', content: prose }, { ...p, content: code }] : [{ ...p, type: 'explanation', content: prose }];
+});
+
 // The model's picks become stored media; unknown or repeated picks are dropped.
 const attachMedia = (parts: any[], m?: Media) => {
   const used = new Set<string>();
-  return parts.flatMap((p: any) => {
+  return splitProse(parts).flatMap((p: any) => {
     const { media, caption, ...rest } = p;
     if (p.type === 'image' || p.type === 'video') {
       const item = p.type === 'image' ? m?.images[media - 1] : m?.videos[media - 1];

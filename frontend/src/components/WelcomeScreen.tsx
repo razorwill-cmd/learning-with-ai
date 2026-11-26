@@ -1,5 +1,6 @@
 
 
+import { StreakCard } from './Streak';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ScoreGauge, FillGauge, ScoreBars } from './Gauges';
 import { Ring } from './Ring';
@@ -191,6 +192,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         </div>
         {builder}
       </header>
+
+      <StreakCard />
 
       {review && review.total > 0 && (
         <section className={`card flex flex-wrap items-center justify-between gap-4 px-5 py-4 ${review.due ? '!border-brand-gold/60' : ''}`} aria-label="Review">

@@ -148,6 +148,17 @@ const migrations: Migration[] = [
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Streaks (activity.ts) and daily reminders (reminders.ts).
+    id: '013-streaks-reminders',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS activity_days (userId VARCHAR(255) NOT NULL, day DATE NOT NULL, PRIMARY KEY (userId, day),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint VARCHAR(1000) NOT NULL, userId VARCHAR(255) NOT NULL, keysJson TEXT NOT NULL,
+        hour TINYINT NOT NULL, tz SMALLINT NOT NULL, lastDay CHAR(10) NULL, PRIMARY KEY (endpoint(255)), INDEX idx_push_user (userId),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

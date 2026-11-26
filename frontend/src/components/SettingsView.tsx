@@ -4,6 +4,7 @@ import { PageHeader, Panel } from './Page';
 import { shortTitle, planPercent } from '../lib/progress';
 import { AppUser, LearningPlan } from '../types';
 import { ThemePicker } from './ThemeToggle';
+import { ReminderSettings } from './Streak';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { UploadIcon } from './icons/UploadIcon';
 import { TrashIcon } from './icons/TrashIcon';
@@ -59,6 +60,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Panel title="Appearance" intro="System follows your computer's theme."><ThemePicker /></Panel>
+          <div id="reminders" className="scroll-mt-6"><Panel title="Reminders"><ReminderSettings /></Panel></div>
           <Panel title="AI models"><dl className="space-y-2"><div className="row"><dt>Lessons, quizzes and tutor</dt><dd className="chip">Claude Sonnet</dd></div><div className="row"><dt>Answer checks and topic of the day</dt><dd className="chip">Claude Haiku</dd></div></dl></Panel>
           <Panel title="Backup" intro="Save your plans and profile to a file, or bring them back.">
             <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".json" className="hidden" />

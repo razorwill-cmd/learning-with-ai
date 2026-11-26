@@ -4,6 +4,8 @@ import { fetchImage } from './services/media';
 import { MaterialError, saveMaterial } from './services/materials';
 import * as projects from './services/projectService';
 import * as certs from './services/certificates';
+import { getStreak, recordActivity, tzOf } from './services/activity';
+import { reminderKey, reminderSettings, sendTest, startReminders, subscribe, unsubscribe } from './services/reminders';
 import express from 'express';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
@@ -225,22 +227,24 @@ app.put('/api/invitations/:invitationId', authMiddleware, async (req: express.Re
 // --- Lesson/Module/Quiz Routes ---
 const moduleOk: Mw = async (req, res, next) => (await plans.moduleInPlan(req.params.moduleId, req.params.planId)) ? next() : res.status(404).json({ message: 'Module not found.' });
 const lessonOk: Mw = async (req, res, next) => (await plans.lessonInPlan(req.params.lessonId, req.params.planId)) ? next() : res.status(404).json({ message: 'Lesson not found.' });
+// Counts today toward the learner's streak (see activity.ts). Never blocks the request.
+const learned: Mw = (req, res, next) => { recordActivity(req.user!.id, tzOf(req.get('x-timezone-offset'))).catch(e => console.error('[streak]', e.message)); next(); };
 const saved = (work: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => { await work(req); res.status(204).send(); };
 
-app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, async (req: express.Request, res: express.Response) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
+app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, learned, async (req: express.Request, res: express.Response) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
 app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req: express.Request, res: express.Response) => {
     if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
     await plans.restoreContent(req.params.lessonId);
     return res.status(204).send();
 });
-app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, saved(async req => {
+app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, learned, saved(async req => {
     await plans.completeLesson(req.user!.id, req.params.lessonId);
     await prepareAfterFinishing(req.user!.id, req.params.planId, req.params.lessonId);
 }));
 
 // --- Review Routes ---
 app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz))));
-app.post('/api/review/:moduleId/:position', authMiddleware, async (req: express.Request, res: express.Response) => {
+app.post('/api/review/:moduleId/:position', authMiddleware, learned, async (req: express.Request, res: express.Response) => {
     const position = Number(req.params.position);
     const result = Number.isInteger(position) && position >= 0 ? await review.answerCard(req.user!.id, req.params.moduleId, position, req.body.answer) : null;
     return result ? res.json(result) : res.status(404).json({ message: 'That question is no longer available.' });
@@ -388,7 +392,7 @@ const projectRoute = (fn: (req: express.Request) => Promise<any>) => async (req:
 };
 app.get('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(req => projects.getProject(req.user!.id, req.params.planId, req.params.moduleId)));
 app.post('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.makeProject(req.user!.id, req.params.planId, req.params.moduleId)); }));
-app.post('/api/plans/:planId/modules/:moduleId/project/submissions', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.submitProject(req.user!.id, req.params.planId, req.params.moduleId, req.body?.work)); }));
+app.post('/api/plans/:planId/modules/:moduleId/project/submissions', authMiddleware, planMember, moduleOk, learned, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.submitProject(req.user!.id, req.params.planId, req.params.moduleId, req.body?.work)); }));
 // Certificates: issue, read and remove your own; anyone can check one by its code.
 app.get('/api/plans/:planId/certificate', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await certs.getMyCertificate(req.user!.id, req.params.planId)));
 app.post('/api/plans/:planId/certificate', authMiddleware, planMember, async (req: express.Request, res: express.Response) => {
@@ -401,6 +405,17 @@ app.delete('/api/plans/:planId/certificate', authMiddleware, planMember, async (
 app.get('/api/certificates/:code', async (req: express.Request, res: express.Response) => {
   const cert = await certs.lookupCertificate(req.params.code);
   return cert ? res.json(cert) : res.status(404).json({ message: 'No certificate has this code. It may have been removed.' });
+});
+// Streaks and daily reminders.
+app.get('/api/streak', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));
+app.get('/api/reminders/key', authMiddleware, (req: express.Request, res: express.Response) => res.json({ key: reminderKey() }));
+app.post('/api/reminders/status', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
+app.put('/api/reminders', authMiddleware, async (req: express.Request, res: express.Response) => {
+  try { await subscribe(req.user!.id, req.body); res.status(204).send(); } catch (e: any) { res.status(e?.status || 500).json({ message: e.message }); }
+});
+app.post('/api/reminders/off', authMiddleware, async (req: express.Request, res: express.Response) => { await unsubscribe(req.user!.id, req.body?.endpoint); res.status(204).send(); });
+app.post('/api/reminders/test', authMiddleware, async (req: express.Request, res: express.Response) => {
+  try { await sendTest(req.user!.id, req.body?.endpoint); res.status(204).send(); } catch (e: any) { res.status(e?.status || 502).json({ message: e?.status ? e.message : 'The test reminder could not be sent.' }); }
 });
 app.get('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await listJobs(req.user!.id)));
 app.get('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
@@ -469,6 +484,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 connectToDatabase().then(async () => {
     await runMigrations();
     await loadApiKey();
+    await startReminders();
     await recoverJobs();
     await mysql.seedStaticPosts(); // Ensure static posts exist on startup
     const server = app.listen(port, () => {

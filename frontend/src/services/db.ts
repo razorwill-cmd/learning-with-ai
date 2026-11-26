@@ -38,6 +38,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
     const token = getToken();
     const headers = new Headers(options.headers);
     headers.set('Content-Type', 'application/json');
+    headers.set('X-Timezone-Offset', String(new Date().getTimezoneOffset())); // for streak days in the learner's time zone
 
     if (token) {
         headers.set('Authorization', `Bearer ${token}`);
@@ -336,6 +337,15 @@ export const getCertificate = (planId: string): Promise<CertificateInfo | null> 
 export const issueCertificate = (planId: string): Promise<CertificateInfo> => apiFetch(`/plans/${planId}/certificate`, { method: 'POST' });
 export const removeCertificate = (planId: string): Promise<void> => apiFetch(`/plans/${planId}/certificate`, { method: 'DELETE' });
 export const lookupCertificate = (code: string): Promise<CertificateInfo> => apiFetch(`/certificates/${encodeURIComponent(code)}`);
+
+// Learning streak and daily reminders.
+export interface Streak { current: number; best: number; today: boolean; total: number; week: { day: string; active: boolean }[] }
+export const getStreak = (): Promise<Streak> => apiFetch('/streak');
+export const reminderKey = (): Promise<{ key: string }> => apiFetch('/reminders/key');
+export const reminderStatus = (endpoint: string): Promise<{ on: boolean; hour?: number }> => apiFetch('/reminders/status', { method: 'POST', body: JSON.stringify({ endpoint }) });
+export const saveReminder = (subscription: PushSubscriptionJSON, hour: number): Promise<void> => apiFetch('/reminders', { method: 'PUT', body: JSON.stringify({ subscription, hour, tz: new Date().getTimezoneOffset() }) });
+export const reminderOff = (endpoint: string): Promise<void> => apiFetch('/reminders/off', { method: 'POST', body: JSON.stringify({ endpoint }) });
+export const testReminder = (endpoint: string): Promise<void> => apiFetch('/reminders/test', { method: 'POST', body: JSON.stringify({ endpoint }) });
 
 // --- Admin Functions ---
 

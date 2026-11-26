@@ -10,7 +10,7 @@ import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { FormattedCode } from './FormattedCode';
 import { InteractiveExercise } from './InteractiveExercise';
-import { SparklesIcon } from './icons/SparklesIcon';
+import { ClipboardCheckIcon } from './icons/ClipboardCheckIcon';
 import { PrinterIcon } from './icons/PrinterIcon';
 
 interface LessonViewProps {
@@ -156,7 +156,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
     return (
         <div className="mt-10 pt-6 border-t border-brand-border text-center">
-             <SparklesIcon className="w-12 h-12 text-brand-gold mx-auto" />
+             <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-gold/15 text-brand-gold"><ClipboardCheckIcon className="h-7 w-7" /></span>
             <h3 className="text-2xl font-medium text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
             <button 

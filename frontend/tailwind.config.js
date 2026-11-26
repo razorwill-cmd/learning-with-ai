@@ -25,7 +25,7 @@ export default {
             '--tw-prose-quotes': 'rgb(var(--muted))', '--tw-prose-quote-borders': 'rgb(var(--accent))', '--tw-prose-hr': 'rgb(var(--border))',
             '--tw-prose-code': 'rgb(var(--accent))', '--tw-prose-pre-bg': 'rgb(var(--well))', '--tw-prose-pre-code': 'rgb(var(--text))', '--tw-prose-th-borders': 'rgb(var(--border))', '--tw-prose-td-borders': 'rgb(var(--border))',
             'code::before': { content: 'none' }, 'code::after': { content: 'none' },
-            pre: { border: '1px solid rgb(var(--border))', borderRadius: '1.5rem' },
+            pre: { border: '1px solid rgb(var(--border))', borderRadius: '1.5rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }, // commands in lesson text wrap
             'overflow-wrap': 'anywhere', table: { display: 'block', overflowX: 'auto' },
           },
         },

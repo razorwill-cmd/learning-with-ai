@@ -1,5 +1,5 @@
 import { v4 as uuid } from 'uuid';
-import { AiError, GENERATE, Research, assertBudget, findMedia, research, runAs, toAiError } from './aiService';
+import { AiError, GENERATE, Research, assertBudget, findMedia, research, reviewLesson, runAs, toAiError } from './aiService';
 import { pool } from './database';
 import * as plans from './planService';
 import { cleanPreferences } from './preferences';
@@ -139,8 +139,10 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
           else if (meta?.useSources) found = await research(about).catch(e => { console.error('[job] research failed:', toAiError(e).message); return undefined; });
           if (kind === 'refresh' && !found?.sources.length) throw fail(502, 'No web sources were found. The lesson was not changed.');
           await set(id, { step: 1 });
-          const parts = await GENERATE.content({ ...about, preferences: prefs, research: found, media: await media });
+          const draft = await GENERATE.content({ ...about, preferences: prefs, research: found, media: await media });
           await set(id, { step: 2 });
+          const parts = await reviewLesson({ ...about, research: found }, draft);
+          await set(id, { step: 3 });
           if (kind === 'refresh') await plans.replaceContent(targetId, parts, found!.sources);
           else { await plans.saveContent(targetId, parts, found?.sources); wrote = true; }
         }

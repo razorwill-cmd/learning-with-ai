@@ -8,8 +8,8 @@ import { paths } from '../lib/paths';
 const KINDS: Record<db.JobKind, { title: (t: string) => string; steps: string[]; path: (j: db.Job) => string }> = {
   plan: { title: () => 'Building your learning plan', steps: ['Drafting the outline', 'Saving the plan', 'Writing lessons for module 1', 'Putting it together'], path: j => paths.building(j.id) },
   lessons: { title: t => `Writing lessons: ${t}`, steps: ['Planning the lessons', 'Saving them'], path: j => paths.plan(j.planId!) },
-  content: { title: t => `Preparing: ${t}`, steps: ['Finding sources', 'Writing the lesson', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
-  refresh: { title: t => `Updating: ${t}`, steps: ['Finding sources', 'Rewriting the lesson', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
+  content: { title: t => `Preparing: ${t}`, steps: ['Finding sources', 'Writing the lesson', 'Checking it', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
+  refresh: { title: t => `Updating: ${t}`, steps: ['Finding sources', 'Rewriting the lesson', 'Checking it', 'Saving it'], path: j => paths.lesson(j.planId!, j.targetId!) },
   exercises: { title: () => 'Building your knowledge check', steps: ['Writing the exercises', 'Saving them'], path: j => paths.lesson(j.planId!, j.targetId!) },
   quiz: { title: () => 'Building your quiz', steps: ['Writing the questions', 'Saving them'], path: j => paths.quiz(j.planId!, j.targetId!) },
 };

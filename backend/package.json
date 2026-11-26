@@ -10,7 +10,7 @@
     "dev": "nodemon --exec ts-node server.ts"
   },
   "author": "William McFarland",
-  "license": "ISC",
+  "license": "AGPL-3.0-or-later",
   "keywords": [],
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",

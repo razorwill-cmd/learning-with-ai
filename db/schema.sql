@@ -6,7 +6,7 @@ CREATE TABLE users (
     passwordHash VARCHAR(255) NOT NULL,
     avatar VARCHAR(50) DEFAULT 'avatar01',
     defaultTheme VARCHAR(50) DEFAULT 'system',
-    model VARCHAR(100) DEFAULT 'gemini-2.5-flash',
+    model VARCHAR(100) DEFAULT 'claude-sonnet-5-5',
     isAdmin BOOLEAN DEFAULT FALSE
 );
 

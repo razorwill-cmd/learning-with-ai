@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Saves the database to ~/learning-with-ai-backups (private to you). Keeps the newest 14.
+# Saves the database to $BACKUP_DIR (default ~/learning-with-ai-backups), private to you. Keeps the newest 14.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
-out="$HOME/learning-with-ai-backups"; mkdir -p "$out"
+out="${BACKUP_DIR:-$HOME/learning-with-ai-backups}"; mkdir -p "$out"
 f="$out/db-$(date +%Y%m%d-%H%M%S).sql.gz"
 docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -h127.0.0.1 -ulearning --single-transaction --no-tablespaces learning_ai_db' | gzip > "$f.part"
 gunzip -c "$f.part" | tail -1 | grep -q 'Dump completed' || { echo "Backup is incomplete"; rm -f "$f.part"; exit 1; }

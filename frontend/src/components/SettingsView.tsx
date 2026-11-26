@@ -61,7 +61,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
         <div className="space-y-4">
           <Panel title="Appearance" intro="System follows your computer's theme."><ThemePicker /></Panel>
           <div id="reminders" className="scroll-mt-6"><Panel title="Reminders"><ReminderSettings /></Panel></div>
-          <Panel title="AI models"><dl className="space-y-2"><div className="row"><dt>Lessons, quizzes and tutor</dt><dd className="chip">Claude Sonnet</dd></div><div className="row"><dt>Answer checks and topic of the day</dt><dd className="chip">Claude Haiku</dd></div></dl></Panel>
+          <Panel title="AI models"><dl className="space-y-2"><div className="row"><dt>Lessons, quizzes and tutor</dt><dd className="chip">Claude Sonnet</dd></div><div className="row"><dt>Research, answer checks and topic of the day</dt><dd className="chip">Claude Haiku</dd></div></dl></Panel>
           <Panel title="Backup" intro="Save your plans and profile to a file, or bring them back.">
             <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".json" className="hidden" />
             <div className="flex flex-wrap gap-2"><button onClick={onExportData} className="btn-quiet"><DownloadIcon className="h-4 w-4" />Export</button><button onClick={handleImportClick} className="btn-quiet"><UploadIcon className="h-4 w-4" />Import</button></div>

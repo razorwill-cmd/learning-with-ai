@@ -20,6 +20,8 @@ services:
     build: ./backend
     restart: unless-stopped
     stop_grace_period: 110s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       PORT: "4000"
       DB_HOST: db
@@ -33,6 +35,8 @@ services:
       AI_DAILY_LIMIT_TOTAL_USD: ${AI_DAILY_LIMIT_TOTAL_USD:-3}
       CLAUDE_MODEL_MAIN: ${CLAUDE_MODEL_MAIN:-claude-sonnet-5-5}
       CLAUDE_MODEL_FAST: ${CLAUDE_MODEL_FAST:-claude-haiku-5-5}
+      LIBRARY_URL: ${LIBRARY_URL:-http://host.docker.internal:8090}
+      LIBRARY_PUBLIC_URL: ${LIBRARY_PUBLIC_URL:-http://localhost:8090}
     depends_on:
       db:
         condition: service_healthy

@@ -1,13 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as P from './aiPrompts';
-import { profile } from './preferences';
+import { lessonWords, profile } from './preferences';
 import { getTutorContext } from './planService';
 import { addAiUsage, getAiSpendToday } from './mysqlService';
 import { deleteSetting, getSecret, setSecret } from './settings';
 import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './media';
 
-// Main model: lessons, quizzes, chat. Fast model: answer checks, topic of the day.
+// Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks, topic of the day.
+// (Sonnet research was tried: similar sources at about 6 times the cost.)
 const MAIN = process.env.CLAUDE_MODEL_MAIN || 'claude-sonnet-5-5';
 const FAST = process.env.CLAUDE_MODEL_FAST || 'claude-haiku-5-5';
 
@@ -324,6 +325,19 @@ Notes:
 ${r.notes}
 </research>`;
 
+// The model now and then stops a long lesson far short of its length. Such a lesson is written once more.
+const wordsIn = (parts: any[]) => sl(parts, 200).filter((p: any) => p?.type === 'explanation' || p?.type === 'code').reduce((n: number, p: any) => n + String(p.content || '').split(/\s+/).filter(Boolean).length, 0);
+const writeLesson = async (i: any): Promise<any[]> => {
+  const ask = async () => (await askJson('content', MAIN, 'medium', SCHEMAS.content, P.LESSON_CONTENT_INSTRUCTION,
+    `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}${sourceBlock(i.research)}${mediaBlock(i.media)}`, 32000)).parts;
+  const first = await ask();
+  const want = lessonWords(i.preferences);
+  if (process.env.RETRY_SHORT_LESSONS === 'off' || wordsIn(first) >= want * 0.4) return first;
+  console.log(`[ai] lesson came out short (${wordsIn(first)} of about ${want} words); writing it again`);
+  const second = await ask();
+  return wordsIn(second) > wordsIn(first) ? second : first;
+};
+
 // Course writing. Only the job runner calls these.
 export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'quiz', (i: any) => Promise<any>> = {
   plan: i => nonEmpty(askJson('plan', MAIN, 'medium', SCHEMAS.plan, P.MODULE_LIST_GENERATION_PROMPT,
@@ -332,8 +346,7 @@ export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'qu
     `The module is titled "${s(i.title)}" and is about "${s(i.description)}". Generate the lessons for it.${profile(i.preferences, 'lessons')}`)).lessons)()),
   quiz: i => nonEmpty((async () => (await askJson('quiz', MAIN, 'medium', SCHEMAS.quiz, P.QUIZ_GENERATION_PROMPT,
     `Based on the module "${s(i.title)}" which covers:\n${sl(i.lessons).map(l => `- ${s(l.title)}: ${s(l.description)}`).join('\n')}\n\nCreate a quiz.${profile(i.preferences, 'practice')}`)).questions.filter(validQuestion).slice(0, 10).map(shuffleOptions))()),
-  content: i => nonEmpty((async () => attachMedia((await askJson('content', MAIN, 'medium', SCHEMAS.content, P.LESSON_CONTENT_INSTRUCTION,
-    `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}${sourceBlock(i.research)}${mediaBlock(i.media)}`, 32000)).parts, i.media).map((p: any) => {
+  content: i => nonEmpty((async () => attachMedia(await writeLesson(i), i.media).map((p: any) => {
     const count = i.research?.sources.length || 0;
     const { sources, ...rest } = p;
     const good = [...new Set(sl(sources).filter((n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= count))];

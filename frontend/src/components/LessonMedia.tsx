@@ -31,7 +31,7 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
       try {
         const mermaid = (await import('mermaid')).default;
         mermaid.initialize({
-          startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Geist Variable, system-ui, sans-serif',
+          startOnLoad: false, securityLevel: 'strict', theme: 'base', htmlLabels: false, // plain SVG text, which the sanitizer keeps fontFamily: 'Geist Variable, system-ui, sans-serif',
           flowchart: { htmlLabels: false, curve: 'basis' },
           themeVariables: {
             background: token('surface'), primaryColor: token('surface-2'), primaryTextColor: token('text'), primaryBorderColor: token('accent'),

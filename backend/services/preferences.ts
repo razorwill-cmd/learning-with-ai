@@ -6,6 +6,8 @@ const LESSONS = { overview: '3-4', standard: '6-8', deep: '6-8' };
 // Stored as 10, 20 or 40 (short, standard, long); lessons now take about twice that to work through.
 const WORDS = { 10: '2,500-3,500', 20: '5,000-6,000', 40: '7,000-8,000' };
 const MINUTES = { 10: 20, 20: 40, 40: 60 };
+// The low end of the length asked for, in words (5,000 without preferences, as in the lesson instructions).
+export const lessonWords = (v: unknown): number => ({ 10: 2500, 20: 5000, 40: 7000 }[cleanPreferences(v)?.minutes ?? 20]);
 
 // Accepts only known answers. Anything else means "no preferences".
 export const cleanPreferences = (v: any): PlanPreferences | null => {

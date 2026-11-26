@@ -8,6 +8,7 @@ import { QuizResultsView } from '../components/QuizResultsView';
 import { QuizView } from '../components/QuizView';
 import { ProjectView } from '../components/ProjectView';
 import { CourseBook } from '../components/CourseBook';
+import { CertificatePage } from '../components/Certificate';
 import { Learning } from '../hooks/useLearning';
 import { isUnlocked, lessonsOf } from '../lib/progress';
 import { paths } from '../lib/paths';
@@ -37,6 +38,12 @@ const PrepareAhead: React.FC<{ learning: Learning; plan: LearningPlan; lessonId?
   const { ahead } = learning.jobs;
   useEffect(() => { if (plan.autoWrite) ahead(plan.id, lessonId ? { lessonId } : { moduleId }); }, [ahead, plan.id, plan.autoWrite, lessonId, moduleId]);
   return null;
+};
+
+export const MyCertificatePage: React.FC = () => {
+  const { plan } = useOutletContext<Context>();
+  const navigate = useNavigate();
+  return <CertificatePage planId={plan.id} eligible={plan.modules.length > 0 && plan.modules.every(m => m.quizPassed)} onBack={() => navigate(paths.plan(plan.id))} />;
 };
 
 export const BookPage: React.FC = () => {

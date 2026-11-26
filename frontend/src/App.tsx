@@ -19,6 +19,7 @@ import { lessonsOf } from './lib/progress';
 import * as db from './services/db';
 import { AuthScreens } from './views/AuthScreens';
 import { MainView } from './views/MainView';
+import { PublicCertificate } from './components/Certificate';
 
 const App: React.FC = () => {
   const { pathname, key } = useLocation();
@@ -54,6 +55,8 @@ const App: React.FC = () => {
   const go = (path: string) => () => navigate(path);
   const goBack = () => (key === 'default' ? navigate(paths.home) : navigate(-1));
 
+  const certificate = matchPath('/certificates/:code', pathname)?.params.code;
+  if (certificate) return <PublicCertificate code={certificate} />; // public, signed in or not
   if (!auth.isReady) return <div className="h-dvh" />;
   return (
     <div className="relative h-dvh w-full overflow-hidden">

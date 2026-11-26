@@ -138,6 +138,16 @@ const migrations: Migration[] = [
         INDEX idx_sub_user_module (userId, moduleId, createdAt), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Certificates of completion (certificates.ts). The name and course are copied, so a link keeps saying what was earned.
+    id: '012-certificates',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS certificates (
+        code VARCHAR(32) PRIMARY KEY, userId VARCHAR(255) NOT NULL, planId VARCHAR(255) NOT NULL, name VARCHAR(120) NOT NULL, course VARCHAR(300) NOT NULL,
+        modules INT NOT NULL, score INT NOT NULL, issuedAt BIGINT NOT NULL, UNIQUE KEY one_per_course (userId, planId),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

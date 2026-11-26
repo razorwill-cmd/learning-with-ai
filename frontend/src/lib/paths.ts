@@ -10,6 +10,8 @@ export const paths = {
   quiz: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/quiz`,
   results: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/results`,
   book: (planId: string) => `/plans/${planId}/book`,
+  myCertificate: (planId: string) => `/plans/${planId}/certificate`,
+  certificate: (code: string) => `/certificates/${code}`,
   project: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/project`,
   review: '/review',
   notes: '/notes',

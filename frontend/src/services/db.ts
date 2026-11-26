@@ -330,6 +330,13 @@ export const getProject = (planId: string, moduleId: string): Promise<ProjectSta
 export const makeProject = (planId: string, moduleId: string): Promise<ProjectState> => apiFetch(projectUrl(planId, moduleId), { method: 'POST' });
 export const submitProject = (planId: string, moduleId: string, work: string): Promise<ProjectState> => apiFetch(`${projectUrl(planId, moduleId)}/submissions`, { method: 'POST', body: JSON.stringify({ work }) });
 
+// Certificates of completion.
+export interface CertificateInfo { code: string; name: string; course: string; modules: number; score: number; issuedAt: number }
+export const getCertificate = (planId: string): Promise<CertificateInfo | null> => apiFetch(`/plans/${planId}/certificate`);
+export const issueCertificate = (planId: string): Promise<CertificateInfo> => apiFetch(`/plans/${planId}/certificate`, { method: 'POST' });
+export const removeCertificate = (planId: string): Promise<void> => apiFetch(`/plans/${planId}/certificate`, { method: 'DELETE' });
+export const lookupCertificate = (code: string): Promise<CertificateInfo> => apiFetch(`/certificates/${encodeURIComponent(code)}`);
+
 // --- Admin Functions ---
 
 export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean }

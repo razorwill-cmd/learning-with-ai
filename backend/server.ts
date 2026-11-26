@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { fetchImage } from './services/media';
 import { MaterialError, saveMaterial } from './services/materials';
 import * as projects from './services/projectService';
+import * as certs from './services/certificates';
 import express from 'express';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
@@ -388,6 +389,19 @@ const projectRoute = (fn: (req: express.Request) => Promise<any>) => async (req:
 app.get('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(req => projects.getProject(req.user!.id, req.params.planId, req.params.moduleId)));
 app.post('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.makeProject(req.user!.id, req.params.planId, req.params.moduleId)); }));
 app.post('/api/plans/:planId/modules/:moduleId/project/submissions', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.submitProject(req.user!.id, req.params.planId, req.params.moduleId, req.body?.work)); }));
+// Certificates: issue, read and remove your own; anyone can check one by its code.
+app.get('/api/plans/:planId/certificate', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await certs.getMyCertificate(req.user!.id, req.params.planId)));
+app.post('/api/plans/:planId/certificate', authMiddleware, planMember, async (req: express.Request, res: express.Response) => {
+  try { res.json(await certs.issueCertificate(req.user!.id, req.params.planId)); } catch (error: any) {
+    if (error?.status) return res.status(error.status).json({ message: error.message });
+    throw error;
+  }
+});
+app.delete('/api/plans/:planId/certificate', authMiddleware, planMember, async (req: express.Request, res: express.Response) => { await certs.removeCertificate(req.user!.id, req.params.planId); res.status(204).send(); });
+app.get('/api/certificates/:code', async (req: express.Request, res: express.Response) => {
+  const cert = await certs.lookupCertificate(req.params.code);
+  return cert ? res.json(cert) : res.status(404).json({ message: 'No certificate has this code. It may have been removed.' });
+});
 app.get('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await listJobs(req.user!.id)));
 app.get('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
     const job = await getJob(req.params.id, req.user!.id);

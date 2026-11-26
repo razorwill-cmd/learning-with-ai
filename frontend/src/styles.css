@@ -83,7 +83,12 @@
   .book { position: static !important; inset: auto !important; overflow: visible !important; height: auto !important; }
   .book-toolbar { display: none !important; }
   .book-page { break-before: page; }
+  .cert { page: certificate; max-width: none !important; padding: 0 !important; }
+  .cert > div { aspect-ratio: auto !important; height: 184mm; } /* one landscape A4 page inside the 12 mm margins */
+  .cert-wrap { padding: 0 !important; }
   .paper figure, .paper pre, .paper table, .paper li { break-inside: avoid; }
   .paper h1, .paper h2, .paper h3 { break-after: avoid; }
   .paper a { color: inherit; text-decoration: none; }
 }
+
+@page certificate { size: A4 landscape; margin: 12mm; }

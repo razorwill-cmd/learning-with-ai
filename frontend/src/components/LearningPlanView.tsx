@@ -171,7 +171,8 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         </dl>
                         {user.id === plan.ownerId && <label className="mt-5 flex cursor-pointer items-start gap-3 border-t border-brand-border/60 pt-4 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.useSources} onChange={e => onSettings({ useSources: e.target.checked })} /><span>Check new lessons against the web<span className="block text-brand-text-muted">Adds sources, costs a few cents more each</span></span></label>}
                         {user.id === plan.ownerId && <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.autoWrite} onChange={e => onSettings({ autoWrite: e.target.checked })} /><span>Write one step ahead<span className="block text-brand-text-muted">Prepares the next lesson, quiz or module while you study</span></span></label>}
-                        <Link to={paths.book(plan.id)} className="btn-quiet mt-5 w-full"><BookOpenIcon className="h-4 w-4" />Course book</Link>
+                        {plan.modules.length > 0 && plan.modules.every(m => m.quizPassed) && <Link to={paths.myCertificate(plan.id)} className="btn-primary mt-5 w-full">Your certificate</Link>}
+                        <Link to={paths.book(plan.id)} className={`btn-quiet w-full ${plan.modules.length > 0 && plan.modules.every(m => m.quizPassed) ? 'mt-2' : 'mt-5'}`}><BookOpenIcon className="h-4 w-4" />Course book</Link>
                         {user.id === plan.ownerId && <button onClick={() => setInviteOpen(true)} className="btn-quiet mt-2 w-full"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
                     </aside>
                 </div>

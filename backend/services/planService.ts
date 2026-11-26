@@ -67,7 +67,10 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
     if (r) module.quizScore = r.bestScore;
     byPlan.set(m.planId, [...(byPlan.get(m.planId) || []), module]);
   }
+  const [mats]: any[] = planRows.length ? await pool.query('SELECT planId, name FROM plan_materials WHERE planId IN (?)', [planRows.map(p => p.id)]) : [[]];
+  const material = new Map<string, string>(mats.map((m: any) => [m.planId, m.name]));
   return planRows.map(p => ({
+    ...(material.has(p.id) ? { material: material.get(p.id) } : {}),
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
     ...(cleanPreferences(parse(p.preferences, null)) ? { preferences: cleanPreferences(parse(p.preferences, null))! } : {}),
     useSources: Boolean(p.useSources), autoWrite: Boolean(p.autoWrite), modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),

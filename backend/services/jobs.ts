@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { attachMaterial, overview, ownMaterial, planMaterial, relevant } from './materials';
 import { AiError, GENERATE, Research, assertBudget, findMedia, research, reviewLesson, runAs, toAiError } from './aiService';
 import { pool } from './database';
 import * as plans from './planService';
@@ -41,8 +42,11 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
   const planId = typeof body?.planId === 'string' ? body.planId : '';
   const targetId = typeof body?.targetId === 'string' ? body.targetId : '';
   let title = '';
+  let material: Awaited<ReturnType<typeof ownMaterial>> = null;
   if (kind === 'plan') {
+    material = await ownMaterial(body.materialId, userId).catch(e => { throw fail(e.status ?? 400, e.message); });
     title = typeof body.topic === 'string' ? body.topic.trim().slice(0, 300) : '';
+    if (!title && material) title = material.name.replace(/\.[a-z0-9]{1,5}$/i, '');
     if (!title) throw fail(400, 'Please enter a topic.');
   } else if (['lessons', 'content', 'exercises', 'quiz', 'refresh'].includes(kind)) {
     if (!(await canUse(planId, userId))) throw fail(404, 'Plan not found.');
@@ -64,7 +68,7 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
     await assertBudget(userId);
     try {
       await pool.query('INSERT INTO ai_jobs SET ?', [{ id, userId, kind, activeKey, status: 'running', step: 0, title: title.slice(0, 300), planId: planId || null, targetId: targetId || null, createdAt: Date.now(), updatedAt: Date.now() }]);
-      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead)).finally(() => running.delete(id));
+      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead, material)).finally(() => running.delete(id));
       running.set(id, work);
       return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
     } catch (error: any) {
@@ -97,27 +101,32 @@ export const prepareAhead = async (userId: string, planId: string, lessonId: str
   return writeAhead(userId, planId, lessonId ? await plans.aheadOfLesson(planId, lessonId) : await plans.aheadOfQuiz(planId, moduleId, userId));
 };
 
-const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean): Promise<void> => {
+// The passages of the learner's material that match some module or lesson.
+const excerpt = (m: { name: string; text: string } | null, about: string) => (m ? { name: m.name, text: relevant(m.text, about) } : undefined);
+
+const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean, material: { id: string; name: string; text: string } | null = null): Promise<void> => {
   let wrote = false;
   try {
     if (kind === 'plan') {
-      const outline = await GENERATE.plan({ topic, preferences });
+      const outline = await GENERATE.plan({ topic, preferences, material: material && { name: material.name, text: overview(material.text) } });
       await set(id, { step: 1 });
       const plan = await plans.createPlan(userId, { ...outline, topic, preferences, useSources });
+      if (material) await attachMaterial(material.id, plan.id);
       await set(id, { step: 2, planId: plan.id }); // saved from here on, whatever happens next
       const first = plan.modules[0];
       if (first) {
-        const lessons = await GENERATE.lessons({ title: first.title, description: first.description, preferences });
+        const lessons = await GENERATE.lessons({ title: first.title, description: first.description, preferences, material: excerpt(material, `${first.title} ${first.description}`) });
         await set(id, { step: 3 });
         await plans.addLessons(first.id, lessons);
       }
     } else {
       const meta = await plans.getTutorContext(planId);
       const prefs = meta?.preferences;
+      const own = await planMaterial(planId);
       if (kind === 'lessons') {
         const m = await plans.getModule(targetId, planId);
         if (m && !m.lessons.length) {
-          const lessons = await GENERATE.lessons({ title: m.title, description: m.description, preferences: prefs });
+          const lessons = await GENERATE.lessons({ title: m.title, description: m.description, preferences: prefs, material: excerpt(own, `${m.title} ${m.description}`) });
           await set(id, { step: 1 });
           await plans.addLessons(targetId, lessons);
           wrote = true;
@@ -132,7 +141,7 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
       } else {
         const l = await plans.getLesson(targetId, planId);
         if (l && ((kind === 'content' && !l.hasContent) || kind === 'refresh')) {
-          const about = { planTitle: meta?.title, title: l.title, description: l.description, concepts: l.concepts };
+          const about = { planTitle: meta?.title, title: l.title, description: l.description, concepts: l.concepts, material: excerpt(own, `${l.title} ${l.description} ${(l.concepts || []).join(' ')}`) };
           let found: Research | undefined;
           const media = findMedia(about); // pictures and videos, looked for while the research runs
           if (kind === 'refresh') found = await research(about); // the whole point, so a failure is an error

@@ -1,6 +1,7 @@
 
 import 'dotenv/config';
 import { fetchImage } from './services/media';
+import { MaterialError, saveMaterial } from './services/materials';
 import express from 'express';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
@@ -367,6 +368,15 @@ app.post('/api/jobs', authMiddleware, async (req: express.Request, res: express.
 });
 // Opening a lesson or a quiz prepares what comes after it.
 app.post('/api/plans/:planId/ahead', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await prepareAhead(req.user!.id, req.params.planId, text(req.body.lessonId, 100), text(req.body.moduleId, 100))));
+// A learner's own material for a new course: turned into text now, attached when the course is made.
+app.post('/api/materials', authMiddleware, async (req: express.Request, res: express.Response) => {
+  try {
+    res.json(await saveMaterial(req.user!.id, req.body));
+  } catch (error: any) {
+    if (error instanceof MaterialError) return res.status(error.status).json({ message: error.message });
+    throw error;
+  }
+});
 app.get('/api/jobs', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await listJobs(req.user!.id)));
 app.get('/api/jobs/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
     const job = await getJob(req.params.id, req.user!.id);

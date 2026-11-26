@@ -63,6 +63,7 @@ export interface PlanPreferences {
 
 export interface LearningPlan {
   id: string;
+  material?: string; // name of the learner's own material the course is built from
   ownerId: string;
   topic: string;
   title: string;

@@ -61,7 +61,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   // Every way of starting a course goes through the setup questions first.
   const setUpPlan = (topic: string) => navigate(paths.start(topic));
 
-  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean) => { jobs.start({ kind: 'plan', topic, preferences, useSources }); };
+  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => { jobs.start({ kind: 'plan', topic, preferences, useSources, ...(materialId ? { materialId } : {}) }); };
 
   const deletePlan = async (planId: string) => {
     if (!window.confirm('Delete this learning plan? This cannot be undone.')) return;

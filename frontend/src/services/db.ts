@@ -317,6 +317,10 @@ export const clearEntireDatabase = (): Promise<void> => {
 };
 
 
+// The learner's own material for a new course: a file (as base64) or pasted text.
+export interface MaterialInfo { id: string; name: string; chars: number }
+export const uploadMaterial = (m: { name: string; data?: string; text?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
+
 // --- Admin Functions ---
 
 export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean }
@@ -355,7 +359,7 @@ export const restoreLesson = (planId: string, lessonId: string): Promise<void> =
 // --- AI jobs ---
 export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz' | 'refresh';
 export interface Job { id: string; kind: JobKind; status: 'running' | 'done' | 'failed'; step: number; title: string; error: string | null; planId: string | null; targetId: string | null }
-export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences; useSources: boolean } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
+export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences; useSources: boolean; materialId?: string } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
 
 export const startJob = (request: JobRequest): Promise<Job> => apiFetch('/jobs', { method: 'POST', body: JSON.stringify(request) });
 export const prepareAhead = (planId: string, at: { lessonId?: string; moduleId?: string }): Promise<Job | null> => apiFetch(`/plans/${planId}/ahead`, { method: 'POST', body: JSON.stringify(at) });

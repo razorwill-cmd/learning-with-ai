@@ -118,6 +118,15 @@ const migrations: Migration[] = [
       await c.query('CREATE TABLE IF NOT EXISTS app_settings (name VARCHAR(64) PRIMARY KEY, value TEXT NOT NULL, updatedAt BIGINT NOT NULL)');
     },
   },
+  {
+    // A learner's own material a course is built from (see materials.ts). planId is empty until the course exists.
+    id: '010-plan-materials',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS plan_materials (
+        id VARCHAR(64) PRIMARY KEY, userId VARCHAR(255) NOT NULL, planId VARCHAR(255) NULL, name VARCHAR(200) NOT NULL, text MEDIUMTEXT NOT NULL, createdAt BIGINT NOT NULL,
+        INDEX idx_material_plan (planId), FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE, FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

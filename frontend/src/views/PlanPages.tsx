@@ -7,6 +7,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { QuizResultsView } from '../components/QuizResultsView';
 import { QuizView } from '../components/QuizView';
 import { ProjectView } from '../components/ProjectView';
+import { CourseBook } from '../components/CourseBook';
 import { Learning } from '../hooks/useLearning';
 import { isUnlocked, lessonsOf } from '../lib/progress';
 import { paths } from '../lib/paths';
@@ -36,6 +37,12 @@ const PrepareAhead: React.FC<{ learning: Learning; plan: LearningPlan; lessonId?
   const { ahead } = learning.jobs;
   useEffect(() => { if (plan.autoWrite) ahead(plan.id, lessonId ? { lessonId } : { moduleId }); }, [ahead, plan.id, plan.autoWrite, lessonId, moduleId]);
   return null;
+};
+
+export const BookPage: React.FC = () => {
+  const { plan, user } = useOutletContext<Context>();
+  const navigate = useNavigate();
+  return <CourseBook plan={plan} user={user} onBack={() => navigate(paths.plan(plan.id))} />;
 };
 
 export const ProjectPage: React.FC = () => {

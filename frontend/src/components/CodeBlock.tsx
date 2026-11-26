@@ -53,7 +53,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
     <div className="my-4 overflow-hidden rounded-3xl border border-brand-border bg-brand-well">
       <div className="flex items-center justify-between gap-3 border-b border-brand-border px-4 py-2">
         <span className="font-mono text-xs text-brand-text-muted">{lang || 'code'}</span>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 print:hidden">
           {runLang && (changed
             ? <button onClick={() => { setText(code); setEditing(false); }} className={button}>Reset</button>
             : !editing && <button onClick={() => setEditing(true)} className={button}>Edit</button>)}

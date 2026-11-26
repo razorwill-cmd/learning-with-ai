@@ -27,7 +27,7 @@ import { paths } from '../lib/paths';
 import { ForumPostPage } from './ForumPostPage';
 import { NewPlan } from './NewPlan';
 import { Notice } from './Notice';
-import { LessonPage, PlanLayout, PlanPage, QuizPage, ResultsPage, ProjectPage } from './PlanPages';
+import { LessonPage, PlanLayout, PlanPage, QuizPage, ResultsPage, ProjectPage, BookPage } from './PlanPages';
 
 interface Props {
   user: AppUser;
@@ -66,6 +66,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
         <Route path="modules/:moduleId/quiz" element={<QuizPage />} />
         <Route path="modules/:moduleId/results" element={<ResultsPage />} />
         <Route path="modules/:moduleId/project" element={<ProjectPage />} />
+        <Route path="book" element={<BookPage />} />
       </Route>
       <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
       <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} />} />

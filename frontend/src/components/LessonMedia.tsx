@@ -1,9 +1,9 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { FormattedCodePart } from '../types';
 
 // Theme colors as hex, which Mermaid needs for its own shading.
-const token = (name: string) => '#' + getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim().split(/\s+/).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+const token = (name: string, el: Element = document.documentElement) => '#' + getComputedStyle(el).getPropertyValue(`--${name}`).trim().split(/\s+/).map(n => Number(n).toString(16).padStart(2, '0')).join('');
 const themeKey = () => document.documentElement.dataset.theme || '';
 
 // Re-renders when the light or dark theme changes.
@@ -25,21 +25,23 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
   const theme = useThemeKey();
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const box = useRef<HTMLElement>(null);
   useEffect(() => {
     let live = true;
     (async () => {
       try {
         const mermaid = (await import('mermaid')).default;
+        const c = (name: string) => token(name, box.current ?? undefined); // the figure's own colors (light on the course book's paper)
         mermaid.initialize({
           startOnLoad: false, securityLevel: 'strict', theme: 'base', htmlLabels: false, // plain SVG text, which the sanitizer keeps fontFamily: 'Geist Variable, system-ui, sans-serif',
           flowchart: { htmlLabels: false, curve: 'basis' },
           themeVariables: {
-            background: token('surface'), primaryColor: token('surface-2'), primaryTextColor: token('text'), primaryBorderColor: token('accent'),
-            secondaryColor: token('well'), tertiaryColor: token('well'), lineColor: token('muted'), textColor: token('text'),
-            edgeLabelBackground: token('surface'), clusterBkg: token('well'), clusterBorder: token('border'), fontSize: '15px',
-            actorBkg: token('surface-2'), actorBorder: token('accent'), actorTextColor: token('text'), signalColor: token('muted'), signalTextColor: token('text'),
-            noteBkgColor: token('well'), noteTextColor: token('text'), noteBorderColor: token('amber'),
-            cScale0: token('accent'), cScaleLabel0: token('ink'), cScale1: token('amber'), cScaleLabel1: token('ink'), cScale2: token('surface-2'), cScaleLabel2: token('text'),
+            background: c('surface'), primaryColor: c('surface-2'), primaryTextColor: c('text'), primaryBorderColor: c('accent'),
+            secondaryColor: c('well'), tertiaryColor: c('well'), lineColor: c('muted'), textColor: c('text'),
+            edgeLabelBackground: c('surface'), clusterBkg: c('well'), clusterBorder: c('border'), fontSize: '15px',
+            actorBkg: c('surface-2'), actorBorder: c('accent'), actorTextColor: c('text'), signalColor: c('muted'), signalTextColor: c('text'),
+            noteBkgColor: c('well'), noteTextColor: c('text'), noteBorderColor: c('amber'),
+            cScale0: c('accent'), cScaleLabel0: c('ink'), cScale1: c('amber'), cScaleLabel1: c('ink'), cScale2: c('surface-2'), cScaleLabel2: c('text'),
           },
         });
         if (!(await mermaid.parse(code, { suppressErrors: true }))) throw new Error('bad diagram');
@@ -54,7 +56,7 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
   }, [code, theme, id]);
   if (failed) return null;
   return (
-    <figure className="rounded-3xl border border-brand-border bg-brand-surface p-5">
+    <figure ref={box} className="rounded-3xl border border-brand-border bg-brand-surface p-5">
       {svg ? <div role="img" aria-label={caption || 'Diagram'} className="flex justify-center overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
         : <div className="h-40 animate-pulse rounded-2xl bg-brand-well" aria-label="Loading diagram" />}
       {caption && <Caption>{caption}</Caption>}
@@ -65,12 +67,13 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
 const allowedImage = (src: string) => /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(src);
 const httpLink = (u: string) => /^https?:\/\//.test(u) ? u : undefined;
 
-export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image']> }> = ({ image }) => {
+// eager: load now rather than when scrolled into view (the course book is printed without scrolling).
+export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image']>; eager?: boolean }> = ({ image, eager = false }) => {
   const [broken, setBroken] = useState(false);
   if (broken || !allowedImage(image.src)) return null;
   return (
     <figure className="overflow-hidden rounded-3xl border border-brand-border bg-brand-surface">
-      <img src={`/api/media?u=${encodeURIComponent(image.src)}`} alt={image.caption} loading="lazy" onError={() => setBroken(true)} className="mx-auto max-h-[520px] w-auto max-w-full bg-white object-contain" />
+      <img src={`/api/media?u=${encodeURIComponent(image.src)}`} alt={image.caption} loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(true)} className="mx-auto max-h-[520px] w-auto max-w-full bg-white object-contain" />
       <div className="px-5 pb-4"><Caption>{image.caption} <span className="whitespace-nowrap">From Wikipedia: <a href={httpLink(image.page)} target="_blank" rel="noopener noreferrer" className="underline decoration-brand-border underline-offset-2 hover:text-brand-text">{image.article}</a></span></Caption></div>
     </figure>
   );

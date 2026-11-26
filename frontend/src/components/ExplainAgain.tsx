@@ -1,0 +1,45 @@
+import React, { useState } from 'react';
+import * as db from '../services/db';
+import { renderMarkdown } from '../lib/markdown';
+
+const WAYS = [
+  { way: 'simpler', label: 'Simpler' },
+  { way: 'example', label: 'With an example' },
+  { way: 'analogy', label: 'Another analogy' },
+] as const;
+
+// Under a lesson section: ask for the same idea explained another way. Not saved; about 1 cent each.
+export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; header?: string; content: string }> = ({ planTitle, lessonTitle, header, content }) => {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<{ way: string; text: string } | null>(null);
+  const [error, setError] = useState('');
+  const ask = async (way: string) => {
+    setBusy(way); setError('');
+    try {
+      const r = await db.aiTask<{ explanation: string }>('explain', { planTitle, lessonTitle, header, content, way });
+      setAnswer({ way, text: r.explanation });
+    } catch (e: any) {
+      setError(e?.message || 'That did not work. Please try again.');
+    } finally { setBusy(null); }
+  };
+  return (
+    <div className="mt-3 max-w-[75ch]">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-brand-text-muted">Explain it differently:</span>
+        {WAYS.map(w => (
+          <button key={w.way} onClick={() => ask(w.way)} disabled={!!busy} aria-pressed={answer?.way === w.way}
+            className={`chip py-1 transition hover:text-brand-text disabled:opacity-50 ${answer?.way === w.way ? 'bg-brand-gold/15 text-brand-text' : ''}`}>
+            {busy === w.way ? 'Thinking…' : w.label}
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-brand-bad">{error}</p>}
+      {answer && (
+        <div className="mt-3 rounded-2xl border border-brand-border border-l-4 border-l-brand-gold bg-brand-well p-5" aria-live="polite">
+          <div className="prose max-w-none text-[16px] leading-[1.7]" dangerouslySetInnerHTML={{ __html: renderMarkdown(answer.text) }} />
+          <button onClick={() => setAnswer(null)} className="mt-3 text-sm text-brand-text-muted hover:text-brand-text">Hide</button>
+        </div>
+      )}
+    </div>
+  );
+};

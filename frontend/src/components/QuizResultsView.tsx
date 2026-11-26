@@ -38,6 +38,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({ waitingFor, mo
             <ScoreGauge value={score} />
             <p className="mt-2">{correctAnswersCount} of {quiz.length} correct</p>
             <p className="mt-1 text-sm text-brand-text-muted">{passed ? 'The next module is open.' : 'Review the answers, then try again. You need 70%.'}</p>
+            {incorrectQuestions.length > 0 && <p className="mt-3 rounded-xl bg-brand-gold/10 px-3 py-2 text-sm">Your next lessons will revisit {incorrectQuestions.length === 1 ? 'the question' : `the ${incorrectQuestions.length} questions`} you missed, and they come back in Review.</p>}
             <div className="mt-5 space-y-2">{passed ? <button onClick={onContinue} disabled={Boolean(waitingFor)} className="btn-primary w-full py-3" aria-live="polite">{waitingFor || 'Continue'}</button> : <><button onClick={onRetakeQuiz} className="btn-primary w-full py-3"><RepeatIcon className="h-4 w-4" />Try again</button><button onClick={onBackToPlan} className="btn-quiet w-full">Back to plan</button></>}</div>
           </aside>
           <section className="space-y-4">

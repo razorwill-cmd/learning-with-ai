@@ -178,7 +178,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     
     return (
         <>
-            <FormattedCode parts={lesson.contentParts!} sources={lesson.sources} />
+            <FormattedCode parts={lesson.contentParts!} sources={lesson.sources} about={{ planTitle: plan.title, lessonTitle: lesson.title }} />
             {renderKnowledgeCheck()}
         </>
     );

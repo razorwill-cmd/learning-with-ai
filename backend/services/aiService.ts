@@ -96,6 +96,7 @@ const SCHEMAS = {
   }, ['options'])) }),
   review: obj({ issues: list(obj({ part: { type: 'integer', description: 'The part number.' }, problem: str(), fix: str('The exact correction.') }), 'Real errors only. Empty if none.') }),
   fixes: obj({ parts: list(obj({ part: { type: 'integer', description: 'The part number being replaced.' }, header: str(), content: str(), language: str(), caption: str() }, ['header', 'language', 'caption'])) }),
+  explain: obj({ explanation: str('Markdown.') }),
   check: obj({ isCorrect: { type: 'boolean' }, explanation: str('One sentence.') }),
   topic: obj({ topic: str(), funFact: str() }),
   faq: obj({ faqs: list(obj({ question: str(), answer: str() })) }),
@@ -347,7 +348,7 @@ ${r.notes}
 const wordsIn = (parts: any[]) => sl(parts, 200).filter((p: any) => p?.type === 'explanation' || p?.type === 'code').reduce((n: number, p: any) => n + String(p.content || '').split(/\s+/).filter(Boolean).length, 0);
 const writeLesson = async (i: any): Promise<any[]> => {
   const ask = async () => (await askJson('content', MAIN, 'medium', SCHEMAS.content, P.LESSON_CONTENT_INSTRUCTION,
-    `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}${materialBlock(i.material, 'Below are the parts that match this lesson. Teach from them first: follow their terms, definitions, notation and examples, and point out where the lesson goes beyond them. Do not contradict them; if they seem wrong or out of date, say so gently and explain.')}${sourceBlock(i.research)}${mediaBlock(i.media)}`, 32000)).parts;
+    `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}${weakBlock(i.weak)}${materialBlock(i.material, 'Below are the parts that match this lesson. Teach from them first: follow their terms, definitions, notation and examples, and point out where the lesson goes beyond them. Do not contradict them; if they seem wrong or out of date, say so gently and explain.')}${sourceBlock(i.research)}${mediaBlock(i.media)}`, 32000)).parts;
   const first = await ask();
   const want = lessonWords(i.preferences);
   if (process.env.RETRY_SHORT_LESSONS === 'off' || wordsIn(first) >= want * 0.4) return first;
@@ -390,6 +391,15 @@ export const reviewLesson = async (i: any, parts: any[]): Promise<any[]> => {
   }
 };
 
+// Quiz questions the learner recently got wrong in this course: new lessons revisit those ideas.
+const weakBlock = (weak?: { question: string; answer: string }[]) => !weak?.length ? '' : `
+
+<learner_struggles>
+In this course's quizzes the learner recently got these wrong:
+${weak.map(w => `- ${w.question} (right answer: ${w.answer})`).join('\n')}
+Where this lesson naturally connects to these ideas, revisit them briefly with a fresh explanation or example, and say so ("Earlier this tripped many people up..."). Do not turn the lesson into a review, and skip any that do not connect.
+</learner_struggles>`;
+
 // The learner's own material, when the course is built from it.
 const materialBlock = (m: { name: string; text: string } | undefined, use: string): string => !m?.text ? '' : `
 
@@ -416,8 +426,16 @@ export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'qu
     `The lesson is titled "${s(i.title)}" and is about "${s(i.description)}". Key concepts for this lesson include: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}.\n\nNow, generate exercises based on these concepts.${profile(i.preferences, 'practice')}`)).exercises)()),
 };
 
+const WAYS: Record<string, string> = {
+  simpler: 'More simply: short sentences, everyday words, no jargon, as if to a curious 12-year-old.',
+  example: 'Through one concrete example, worked through step by step.',
+  analogy: 'With a different everyday analogy, then connect the analogy back to the real idea and say where it stops fitting.',
+};
+
 // Short requests a browser may make directly.
 export const TASKS: Record<string, (i: any) => Promise<any>> = {
+  explain: i => askJson('explain', MAIN, 'low', SCHEMAS.explain, P.EXPLAIN_AGAIN_PROMPT,
+    `Course: "${s(i.planTitle, 300)}"\nLesson: "${s(i.lessonTitle, 300)}"\nSection: "${s(i.header, 300)}"\n\n<section>\n${s(i.content, 8000)}\n</section>\n\nExplain it again: ${WAYS[i.way] ?? WAYS.simpler}`),
   check: i => askJson('check', FAST, 'low', SCHEMAS.check, undefined,
     P.EXERCISE_CHECK_PROMPT.replace(/\{question\}|\{userAnswer\}/g, k => k === '{question}' ? s(i.question) : s(i.userAnswer))),
   topic: () => cached(`topic:${new Date().toISOString().slice(0, 10)}`, DAY,

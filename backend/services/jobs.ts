@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { weakSpots } from './reviewService';
 import { attachMaterial, overview, ownMaterial, planMaterial, relevant } from './materials';
 import { AiError, GENERATE, Research, assertBudget, findMedia, research, reviewLesson, runAs, toAiError } from './aiService';
 import { pool } from './database';
@@ -148,7 +149,8 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
           else if (meta?.useSources) found = await research(about).catch(e => { console.error('[job] research failed:', toAiError(e).message); return undefined; });
           if (kind === 'refresh' && !found?.sources.length) throw fail(502, 'No web sources were found. The lesson was not changed.');
           await set(id, { step: 1 });
-          const draft = await GENERATE.content({ ...about, preferences: prefs, research: found, media: await media });
+          const weak = await weakSpots(userId, planId).catch(() => []);
+          const draft = await GENERATE.content({ ...about, preferences: prefs, research: found, media: await media, weak });
           await set(id, { step: 2 });
           const parts = await reviewLesson({ ...about, research: found }, draft);
           await set(id, { step: 3 });

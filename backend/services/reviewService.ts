@@ -26,6 +26,13 @@ export const addCards = async (db: Db, userId: string, moduleId: string, results
   }
 };
 
+// Quiz questions this person answered wrong last time in this course, newest first: lessons revisit them.
+export const weakSpots = async (userId: string, planId: string, max = 6): Promise<{ question: string; answer: string }[]> => {
+  const [rows]: any[] = await pool.query(`SELECT c.position, m.quiz FROM review_cards c JOIN plan_modules m ON m.id = c.moduleId
+    WHERE c.userId = ? AND m.planId = ? AND c.stage = 0 ORDER BY c.dueAt DESC LIMIT ?`, [userId, planId, max]);
+  return rows.map((r: any) => parse(r.quiz)[r.position]).filter(Boolean).map((q: QuizQuestion) => ({ question: String(q.question).slice(0, 300), answer: String(q.options[q.correctOptionIndex] ?? '').slice(0, 200) }));
+};
+
 // Only courses the person is still part of.
 const MINE = `FROM review_cards c JOIN plan_modules m ON m.id = c.moduleId JOIN learning_plans p ON p.id = m.planId
   WHERE c.userId = ? AND (p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON))) AND c.position < JSON_LENGTH(m.quiz)`;

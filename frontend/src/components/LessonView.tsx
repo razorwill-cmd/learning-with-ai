@@ -182,6 +182,27 @@ export const LessonView: React.FC<LessonViewProps> = ({
   }
 
   const toc = (lesson.contentParts || []).map((p, i) => ({ i, title: p.header })).filter(p => p.title);
+  // The section being read: the last heading above the top third of the screen. Its entry stays in view in the list.
+  const [reading, setReading] = useState<number | null>(null);
+  const tocList = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const ids = toc.map(x => x.i);
+    if (ids.length < 2) return;
+    const update = () => {
+      let at = ids[0];
+      for (const i of ids) { const el = document.getElementById(`part-${i}`); if (el && el.getBoundingClientRect().top < window.innerHeight / 3) at = i; }
+      setReading(at);
+    };
+    update();
+    document.addEventListener('scroll', update, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', update, { capture: true });
+  }, [lesson.id, toc.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const list = tocList.current, item = list?.querySelector<HTMLElement>(`[data-toc="${reading}"]`);
+    if (!list || !item) return;
+    const top = item.offsetTop - list.offsetTop, bottom = top + item.offsetHeight;
+    if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTo({ top: top - list.clientHeight / 3 });
+  }, [reading]);
   const lessons = currentModule?.lessons || [];
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
   const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
@@ -219,9 +240,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-100px)]" aria-label="About this lesson">
           {finish && <div className="card flex-shrink-0 p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.id === lesson.id) + 1} of {lessons.length}</p></div>}
-          <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto">
-          {lesson.concepts && lesson.concepts.length > 0 && <div className="card p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
-          {toc.length > 1 && <nav className="card hidden p-4 lg:block" aria-label="On this page"><h2 className="text-sm text-brand-text-muted">On this page</h2><ul className="mt-3 space-y-1.5 border-l border-brand-border">{toc.map(x => <li key={x.i}><button onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className="-ml-px block border-l border-transparent pl-3 text-left text-sm leading-snug text-brand-text-muted hover:border-brand-gold hover:text-brand-text">{x.title}</button></li>)}</ul></nav>}
+          <div className="flex flex-col gap-4 lg:min-h-0">
+          {lesson.concepts && lesson.concepts.length > 0 && <div className="card flex-shrink-0 p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
+          {toc.length > 1 && <nav className="card hidden min-h-[160px] flex-col p-4 lg:flex lg:min-h-0" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 space-y-1.5 overflow-y-auto border-l border-brand-border py-1.5 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => <li key={x.i}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className={`-ml-px block border-l pl-3 text-left text-sm leading-snug hover:border-brand-gold hover:text-brand-text ${x.i === reading ? 'border-brand-gold text-brand-text' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>)}</ul></nav>}
           </div>
           <div className="card flex flex-shrink-0 gap-2 p-3"><button onClick={handlePrintToPdf} className="btn-quiet flex-1 px-3"><PrinterIcon className="h-4 w-4" />PDF</button><button onClick={handleExportMarkdown} className="btn-quiet flex-1 px-3"><DownloadIcon className="h-4 w-4" />Markdown</button></div>
         </aside>

@@ -34,7 +34,8 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
 - **Course book.** The whole course as a printable book or PDF, with a contents page and the quiz answer key. For example, a 12-module course on building and training AI models came out as a 139-page book.
 - **Certificates.** Pass every quiz in a course to earn one, with a public link anyone can use to check it.
 - **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
-- **Tutor chat, notes, a forum, and studying a course with others.**
+- **Study together.** Invite other users to your course and learn it side by side, sharing progress.
+- **Tutor chat, notes and a forum.**
 - **Invite-only sign-up** and daily spending limits, so a public copy can't run up your Claude bill.
 
 ## What you need
@@ -121,6 +122,7 @@ On the course page (owner only):
 
 - **Check new lessons against the web:** turn sources on or off for lessons not written yet.
 - **Write one step ahead:** prepares the next lesson, quiz or module while you study, so it's ready when you get there.
+- **Invite someone to study with you:** click *Invite someone* and enter the email of a person who already has an account on the app. The invite appears on their *Invitations* page to accept or decline; once they accept, you both see the course and share progress on it. (On an invite-only copy, send them a sign-up invite link from the Admin page first.)
 
 ### While you learn
 

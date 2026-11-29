@@ -3,6 +3,23 @@
 A self-hosted learning app. Name a topic, or upload your own notes, and Claude builds a full course:
 modules, in-depth lessons taught the way a teacher would, quizzes, hands-on projects, and a tutor you can ask questions.
 
+![A lesson with Python code that runs in the browser, and its output](docs/screenshots/lesson-code.png)
+
+| | |
+|---|---|
+| ![Dashboard with the course map](docs/screenshots/dashboard.png) | ![A lesson with an embedded video](docs/screenshots/lesson-video.png) |
+| **Dashboard.** Your courses, progress, streak and review queue, with the course drawn as a route of modules. | **Lessons with media.** Diagrams, pictures and videos appear only where a lesson calls for them. |
+| ![End-of-lesson quiz](docs/screenshots/lesson-quiz.png) | ![Course outline](docs/screenshots/course-outline.png) |
+| **Quizzes.** Each lesson ends with a check of what you learned; questions you miss come back later. | **Course outline.** Modules and lessons, with what's done and what's next. |
+
+<details>
+<summary>More screens</summary>
+
+![A lesson's text, with key concepts and an outline of the page](docs/screenshots/lesson-text.png)
+![The landing page](docs/screenshots/landing.png)
+
+</details>
+
 ## What it does
 
 - **Courses on any topic.** Each course has an outline of modules and lessons. Lessons are long and in depth, and are checked for mistakes before you see them.
@@ -14,7 +31,7 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
   - Quiz questions you miss come back in later lessons.
   - Spaced review keeps older material fresh.
 - **Projects with feedback.** Each module has a hands-on brief. Hand in your work and get teacher-style feedback as often as you like.
-- **Course book.** The whole course as a printable book or PDF, including the quiz answer key.
+- **Course book.** The whole course as a printable book or PDF, with a contents page and the quiz answer key. For example, a 12-module course on building and training AI models came out as a 139-page book.
 - **Certificates.** Pass every quiz in a course to earn one, with a public link anyone can use to check it.
 - **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
 - **Tutor chat, notes, a forum, and studying a course with others.**

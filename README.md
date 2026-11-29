@@ -101,11 +101,68 @@ HTTPS is required for:
 - browser reminders
 - running Python in lessons
 
-## Settings
+## Options
 
-All settings are in `.env`. [`.env.example`](.env.example) explains each one, including:
-- the daily spending limits per user and for the whole app (`AI_DAILY_LIMIT_*`)
-- the Claude models used
+### When you create a course
+
+| Option | Choices |
+|---|---|
+| Topic | Anything you want to learn |
+| Goal | Optional: what you want to be able to do by the end |
+| Your level | New to it · I know some basics · Experienced |
+| Lesson length | 10, 20 or 40 minutes |
+| Depth | Quick overview · Full course · In depth |
+| Your own material | Optional: upload a PDF, Word file or text, or paste notes, and the course is built from it |
+| Check lessons against the web | Adds sources to each lesson; costs a few cents more per lesson |
+
+### For each course
+
+On the course page (owner only):
+
+- **Check new lessons against the web:** turn sources on or off for lessons not written yet.
+- **Write one step ahead:** prepares the next lesson, quiz or module while you study, so it's ready when you get there.
+
+### While you learn
+
+- **Explain it differently:** rewrite any section simpler, with an example, or with another analogy.
+- **Run and edit code:** Python (with NumPy, pandas, Matplotlib and scikit-learn) and JavaScript run in the browser.
+- **Ask the tutor** about the lesson you're on.
+- **Save a lesson** as PDF or Markdown.
+- **Course book:** the whole course as one printable book with a contents page and the quiz answer key. Print it or save it as a PDF from the course's book page. A 12-module course on building and training AI models came out as a 139-page book; lessons not written yet are listed as such.
+- **Review:** spaced review of questions you missed, with a count on the dashboard.
+
+### Settings page (every user)
+
+- **Appearance:** System, Light or Dark theme.
+- **Reminders:** an optional daily browser reminder on days you haven't studied.
+- **AI models:** shows which Claude model does what.
+- **Backup:** save your plans and profile to a file, or bring them back (importing replaces your current plans).
+- **Your plans:** delete all your plans.
+- **Reset the app** (admins only): deletes every user, plan and post on the server, for everyone.
+
+### Admin page
+
+- **Claude API key:** save or replace it (stored encrypted); it takes the place of the one in `.env`.
+- **Invites:** make single-use invite links with a note for who they're for, valid for 1, 7 or 30 days; see which were used and by whom; cancel unused ones.
+- **Users, plans and posts:** see and remove them across the app.
+
+To make someone an admin: `scripts/make-admin.sh their@email` (or `--remove`).
+
+### Server settings (`.env`)
+
+All in `.env`. [`.env.example`](.env.example) explains each one.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `DB_PASSWORD` | — | Database password (any long random value) |
+| `JWT_SECRET` | — | Signs sign-ins and encrypts the saved API key; changing it signs everyone out |
+| `ANTHROPIC_API_KEY` | — | Optional; an admin can save one on the Admin page instead |
+| `APP_URL` | `http://localhost` | The address people use to reach the app |
+| `SIGNUP` | `invite` | `invite`: new accounts need an invite link. `open`: anyone can sign up |
+| `AI_DAILY_LIMIT_PER_USER_USD` | `1` | Daily Claude spending limit per user, in US dollars |
+| `AI_DAILY_LIMIT_TOTAL_USD` | `3` | Daily Claude spending limit for the whole app |
+| `CLAUDE_MODEL_MAIN` | `claude-sonnet-5-5` | Writes lessons, quizzes, projects and the tutor's replies |
+| `CLAUDE_MODEL_FAST` | `claude-haiku-5-5` | Research, video search, answer checks and the topic of the day |
 
 ## Backups
 

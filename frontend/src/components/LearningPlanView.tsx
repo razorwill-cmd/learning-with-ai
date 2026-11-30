@@ -201,7 +201,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                     </div>
                     <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none" aria-label="Progress">
                         <div className="flex items-center justify-between text-sm"><span className="text-brand-text-muted">Course progress</span><span className="font-medium tabular-nums">{percent}%</span></div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Course progress" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-brand-amber transition-all" style={{ width: `${percent}%` }} /></div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Course progress" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${percent}%` }} /></div>
                         <dl className="mt-5 space-y-2 text-sm">
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Modules passed</dt><dd>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length}</dd></div>
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Lessons finished</dt><dd>{lessonsOf(plan).filter(l => l.completed).length}</dd></div>

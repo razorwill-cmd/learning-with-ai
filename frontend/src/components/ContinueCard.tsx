@@ -38,13 +38,14 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWr
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
         <div className="flex min-w-[200px] flex-1 items-center gap-3">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Course progress" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-brand-amber transition-all" style={{ width: `${percent}%` }} />
+            <div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${percent}%` }} />
           </div>
           <span className="text-sm tabular-nums text-brand-text-muted">{percent}%</span>
         </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        {/* On narrow phones the main button takes its own line above "View full plan" rather than spilling out. */}
+        <div className="flex w-full flex-wrap-reverse items-center justify-end gap-2 sm:w-auto">
           <button onClick={() => onOpenPlan(plan)} className="btn whitespace-nowrap px-3 text-brand-text-muted hover:text-brand-text">View full plan</button>
-          <button onClick={action.run} className="btn-primary flex-1 whitespace-nowrap px-6 sm:flex-none">{action.label}<ArrowRightIcon className="h-4 w-4" /></button>
+          <button onClick={action.run} className="btn-primary min-w-[12rem] flex-1 whitespace-nowrap px-6 sm:flex-none">{action.label}<ArrowRightIcon className="h-4 w-4" /></button>
         </div>
       </div>
     </section>

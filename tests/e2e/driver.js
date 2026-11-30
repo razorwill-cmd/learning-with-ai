@@ -181,6 +181,9 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
       if (s.left !== 0 || s.top !== 0 || Math.round(s.height) !== F.clientHeight) throw new Error('sidebar not flush: ' + JSON.stringify(s));
       if (Math.abs(b.left - s.right) > 1 || Math.abs(b.right - F.clientWidth) > 1 || b.top !== 0) throw new Error('top bar does not span the content column'); };
     const root = doc().documentElement, keep = root.dataset.theme;
+    // Progress is drawn in the accent, as on a Mac.
+    const fillBar = doc().querySelector('main [role=progressbar] > div'), acc = 'rgb(' + F.contentWindow.getComputedStyle(root).getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
+    if (!fillBar || F.contentWindow.getComputedStyle(fillBar).backgroundColor !== acc) throw new Error('progress is not in the accent color');
     try { check(); F.style.width = '2200px'; await sleep(300); check();
       for (const m of ['light', 'dark']) { root.dataset.theme = m; await sleep(400); shows('[role=tab][aria-selected=true]'); } // let colour transitions finish
     } finally { F.style.width = ''; root.dataset.theme = keep; await sleep(200); }
@@ -194,7 +197,8 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   };
   await step('menus stay on screen on a phone', async () => {
     const back = at(); F.style.width = '390px'; await sleep(300);
-    try { await panelFits('Plan settings'); await visit('/'); await panelFits('in a row'); } finally { F.style.width = ''; await sleep(200); await visit(back); }
+    // fits(): nothing spills out of a card on a phone either.
+    try { await panelFits('Plan settings'); await visit('/'); fits(); await panelFits('in a row'); } finally { F.style.width = ''; await sleep(200); await visit(back); }
   });
   let tr = '', planPath = '';
   const api = async (m, p, b) => { const r = await fetch('/api' + p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + F.contentWindow.localStorage.getItem('authToken') }, body: b && JSON.stringify(b) }); return r.status === 204 ? null : r.json(); };

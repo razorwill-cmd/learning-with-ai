@@ -286,7 +286,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <div className="min-w-0"><button onClick={onBackToPlan} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
             <button ref={drawerClose} onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
           </div>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-amber" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-gold" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
           <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;

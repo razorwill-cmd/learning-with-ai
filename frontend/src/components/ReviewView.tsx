@@ -113,7 +113,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   return (
     <div className="page">
       <PageHeader title="Review" intro={missed.has(id(card)) && !result ? 'Try this one again' : `${plural(new Set(queue.map(id)).size, 'question')} left`} onBack={onBack} />
-      <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-amber/20" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={total} aria-label="Review progress"><div className="striped h-full rounded-full bg-brand-amber transition-all" style={{ width: `${(cleared / total) * 100}%` }} /></div>
+      <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={total} aria-label="Review progress"><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${(cleared / total) * 100}%` }} /></div>
       <div className="card p-6 sm:p-9">
         <p className="text-sm text-brand-text-muted"><Link to={paths.plan(card.planId)} className="hover:text-brand-text hover:underline">{shortTitle(card.planTitle)}</Link>, {card.moduleTitle}</p>
         <h2 className="mt-2 max-w-[60ch] break-words text-2xl font-medium leading-snug">{card.question}</h2>

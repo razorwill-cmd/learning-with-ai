@@ -1,5 +1,4 @@
-
-import React, { useState, useRef, useEffect } from 'react';
+import React from 'react';
 import { AppUser, LearningPlan, Lesson } from '../types';
 import { CurrentPlanDropdown } from './CurrentPlanDropdown';
 import { ThemeToggle } from './ThemeToggle';
@@ -14,9 +13,13 @@ import { Avatar } from './Avatar';
 import { ShieldCheckIcon } from './icons/ShieldCheckIcon';
 import { MenuIcon } from './icons/MenuIcon';
 import { BellIcon } from './icons/BellIcon';
+import { Menu, menuItem } from './Menu';
+
+export interface Crumb { label: string; to?: string }
 
 interface TopBarProps {
   user: AppUser;
+  crumbs: Crumb[];
   onLogout: () => void;
   onOpenSidebar: () => void;
   onToggleChat: () => void;
@@ -33,6 +36,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   user,
+  crumbs,
   onLogout,
   onOpenSidebar,
   onToggleChat,
@@ -46,31 +50,25 @@ export const TopBar: React.FC<TopBarProps> = ({
   lesson,
   onSelectLesson,
 }) => {
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsUserMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleMenuItemClick = (action: () => void) => {
-    action();
-    setIsUserMenuOpen(false);
-  };
-
-  const item = 'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium hover:bg-brand-surface-light';
+  const picker = Boolean(onSelectLesson && plan && lesson); // narrow lesson pages swap the trail for a lesson picker
   return (
     <header className="z-20 flex flex-shrink-0 items-center justify-between gap-3 px-3 py-3 sm:px-6 lg:pl-1 lg:pr-5">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-3">
         <button onClick={onOpenSidebar} className="icon-btn lg:hidden" aria-label="Open menu"><MenuIcon className="h-5 w-5" /></button>
+        {picker && <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}
+        {crumbs.length > 0 && (
+          <nav aria-label="You are here" className={`min-w-0 ${picker ? 'hidden xl:block' : 'hidden sm:block'}`}>
+            <ol className="flex min-w-0 items-center gap-2 text-sm">
+              {crumbs.map((c, i) => (
+                <li key={i} className="flex min-w-0 items-center gap-2">
+                  {i > 0 && <span className="text-brand-text-muted" aria-hidden="true">/</span>}
+                  {c.to ? <Link to={c.to} className="truncate text-brand-text-muted hover:text-brand-text">{c.label}</Link> : <span className="truncate font-medium" aria-current="page">{c.label}</span>}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
         {job && <Link to={jobPath(job)} className="pill min-w-0 max-w-[260px] px-3.5 py-2 hover:text-brand-text"><span className="h-2.5 w-2.5 flex-shrink-0 animate-pulse rounded-full bg-brand-gold" /><span className="truncate">{jobTitle(job)}</span></Link>}
-        {onSelectLesson && plan && lesson ? <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan} activeLesson={lesson} onSelectLesson={onSelectLesson} /></div> : <p className="hidden truncate text-sm sm:block text-brand-text-muted">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
         <button onClick={onToggleChat} className="btn-quiet px-4"><ChatBubbleIcon className="h-4 w-4" /><span>Ask the tutor</span></button>
@@ -79,18 +77,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           {pendingInvitationCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-bold text-brand-bg ring-2 ring-brand-bg">{pendingInvitationCount > 9 ? '9+' : pendingInvitationCount}</span>}
         </button>
         <ThemeToggle />
-        <div ref={menuRef} className="relative" onKeyDown={e => e.key === 'Escape' && setIsUserMenuOpen(false)}>
-          <button onClick={() => setIsUserMenuOpen(v => !v)} className="flex items-center gap-2 rounded-full p-1 hover:bg-brand-surface-light" aria-haspopup="true" aria-expanded={isUserMenuOpen} aria-label="Account menu"><Avatar avatar={user.avatar} className="h-9 w-9 rounded-full" /><span className="hidden max-w-[130px] truncate pr-2 text-sm md:block">{user.name}</span></button>
-          {isUserMenuOpen && (
-            <div className="card absolute right-0 top-full z-30 mt-2 w-60 p-2 shadow-float">
-              <p className="truncate px-3 pb-2 pt-1 font-semibold">{user.name}</p>
-              <button className={item} onClick={() => handleMenuItemClick(onViewProfile)}><UserCircleIcon className="h-5 w-5" />Profile</button>
-              <button className={item} onClick={() => handleMenuItemClick(onViewSettings)}><SettingsIcon className="h-5 w-5" />Settings</button>
-              {user.isAdmin && <button className={item} onClick={() => handleMenuItemClick(onViewAdmin)}><ShieldCheckIcon className="h-5 w-5" />Admin</button>}
-              <button className={`${item} text-brand-bad`} onClick={onLogout}><LogoutIcon className="h-5 w-5" />Sign out</button>
-            </div>
-          )}
-        </div>
+        <Menu
+          ariaLabel="Account menu"
+          buttonClassName="flex items-center gap-2 rounded-full p-1 hover:bg-brand-surface-light"
+          label={<><Avatar avatar={user.avatar} className="h-9 w-9 rounded-full" /><span className="hidden max-w-[130px] truncate pr-2 text-sm md:block">{user.name}</span></>}
+        >
+          <p className="truncate px-3 pb-2 pt-1 font-semibold">{user.name}</p>
+          <button className={menuItem} onClick={onViewProfile}><UserCircleIcon className="h-5 w-5" />Profile</button>
+          <button className={menuItem} onClick={onViewSettings}><SettingsIcon className="h-5 w-5" />Settings</button>
+          {user.isAdmin && <button className={menuItem} onClick={onViewAdmin}><ShieldCheckIcon className="h-5 w-5" />Admin</button>}
+          <button className={`${menuItem} text-brand-bad`} onClick={onLogout}><LogoutIcon className="h-5 w-5" />Sign out</button>
+        </Menu>
       </div>
     </header>
   );

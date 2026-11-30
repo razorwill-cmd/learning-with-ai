@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LearningPlan, AppUser } from '../types';
 import { FAQ_POST_ID, REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { paths } from '../lib/paths';
 import { planStatus } from '../lib/progress';
+import { Menu, menuItem } from './Menu';
 import { MyPlansModule } from './MyPlansModule';
+import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
+import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { BookOpenIcon } from './icons/BookOpenIcon';
 import { ChatBubbleLeftRightIcon } from './icons/ChatBubbleLeftRightIcon';
 import { DocumentTextIcon } from './icons/DocumentTextIcon';
@@ -27,53 +30,91 @@ interface SidebarProps {
   onSelectPlan: (plan: LearningPlan) => void;
 }
 
+// Remembered per browser: 'collapsed' shows only icons, 'open' (the default) shows names too.
+const KEY = 'sidebar';
+const wasCollapsed = () => { try { return localStorage.getItem(KEY) === 'collapsed'; } catch { return false; } };
+
+type Icon = React.FC<{ className?: string }>;
+type Item = [label: string, icon: Icon, to: string | undefined, active: boolean, count?: number];
+
 export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useState(wasCollapsed);
+  const toggle = () => setCollapsed(c => { try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ } return !c; });
+
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
-  type Item = [label: string, icon: React.FC<{ className?: string }>, to: string | undefined, active: boolean, count?: number];
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
-  const main: Item[] = [
-    ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
-    ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
-    ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
-    ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
-    ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
-    ['Live chat', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat],
+  const groups: [title: string, items: Item[]][] = [
+    ['Learn', [
+      ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
+      ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
+      ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
+      ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
+    ]],
+    ['Community', [
+      ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
+      ['Live chat', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat],
+    ]],
   ];
-  const extra: Item[] = [
-    ['Share a plan', ShareIcon, posts[0], pathname === posts[0]],
-    ['Request a feature', LightBulbIcon, posts[1], pathname === posts[1]],
-    ['Help', QuestionMarkCircleIcon, posts[2], pathname === posts[2]],
+  const help: [label: string, icon: Icon, to: string][] = [
+    ['Share a plan', ShareIcon, posts[0]],
+    ['Request a feature', LightBulbIcon, posts[1]],
+    ['Questions and answers', QuestionMarkCircleIcon, posts[2]],
   ];
-  const railStyle = (active: boolean) => `group relative grid h-11 w-11 place-items-center rounded-full transition ${active ? 'bg-brand-text text-brand-bg' : 'bg-brand-surface-light/70 text-brand-text-muted hover:text-brand-text'}`;
+
   const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-medium text-brand-bg ring-2 ring-brand-surface ${where}`}>{count > 99 ? '99+' : count}</span>;
-  const rail = ([label, Icon, to, active, count = 0]: Item) => to ? (
-    <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={railStyle(active)}>
-      <Icon className="h-5 w-5" />
-      {count > 0 && badge(count, 'absolute -right-1 -top-1')}
-      <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-full bg-brand-text px-3 py-1.5 text-xs text-brand-bg group-hover:block group-focus-visible:block">{label}</span>
+  const shape = (active: boolean) => `group relative flex h-10 items-center rounded-lg text-sm transition ${collapsed ? 'w-10 justify-center' : 'w-full gap-3 px-3'} ${active ? 'bg-brand-surface-light font-medium text-brand-text' : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'}`;
+  const tip = (label: string) => collapsed && <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-brand-text px-3 py-1.5 text-xs text-brand-bg group-hover:block group-focus-visible:block">{label}</span>;
+
+  // Desktop: names next to icons, or icons alone when collapsed. Every link keeps its name for screen readers.
+  const item = ([label, Icon, to, active, count = 0]: Item) => to ? (
+    <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={shape(active)}>
+      <Icon className="h-5 w-5 flex-shrink-0" />
+      {!collapsed && <span className="truncate">{label}</span>}
+      {count > 0 && badge(count, collapsed ? 'absolute -right-1.5 -top-1.5' : 'ml-auto')}
+      {tip(label)}
     </Link>
-  ) : <span key={label} className={`${railStyle(false)} opacity-30`} aria-hidden="true"><Icon className="h-5 w-5" /></span>;
-  const row = ([label, Icon, to, active, count = 0]: Item) => to && (
-    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-full px-4 py-3 ${active ? 'bg-brand-text text-brand-bg' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}><Icon className="h-5 w-5" />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
+  ) : (
+    <span key={label} aria-disabled="true" title="Start a plan first" className={`${shape(false)} pointer-events-none opacity-40`}><Icon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span className="truncate">{label}</span>}</span>
   );
+
+  // Phone and tablet drawer: always with names.
+  const row = ([label, Icon, to, active, count = 0]: Item) => to && (
+    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 ${active ? 'bg-brand-surface-light font-medium text-brand-text' : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'}`}><Icon className="h-5 w-5" />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
+  );
+  const heading = (title: string) => <p className="px-3 pb-1 pt-4 text-xs font-medium text-brand-text-muted">{title}</p>;
 
   return (
     <>
-      <aside className="z-30 m-3 mr-4 hidden w-[68px] flex-shrink-0 flex-col items-center rounded-xl border border-brand-border/50 bg-brand-surface py-5 lg:flex">
-        <Link to={paths.home} aria-label="Learning with AI, home"><SiteLogoIcon className="h-10 w-10 text-brand-gold" /></Link>
-        <span className="my-4 h-px w-9 bg-brand-border" />
-        <nav className="flex flex-1 flex-col items-center gap-2.5" aria-label="Main">{main.map(rail)}<span className="flex-1" />{extra.map(rail)}</nav>
+      <aside className={`z-30 m-3 mr-4 hidden flex-shrink-0 flex-col rounded-xl border border-brand-border/70 bg-brand-surface py-4 lg:flex ${collapsed ? 'w-[68px] items-center' : 'w-56 px-3'}`}>
+        <Link to={paths.home} aria-label="Learning with AI, home" className={`flex items-center gap-3 font-medium ${collapsed ? '' : 'px-1'}`}><SiteLogoIcon className="h-9 w-9 flex-shrink-0 text-brand-gold" />{!collapsed && <span className="truncate">Learning with AI</span>}</Link>
+        <nav className={`mt-3 flex flex-1 flex-col gap-1 ${collapsed ? 'items-center' : ''}`} aria-label="Main">
+          {groups.map(([title, items]) => (
+            <React.Fragment key={title}>
+              {collapsed ? <span className="my-3 h-px w-8 bg-brand-border" aria-hidden="true" /> : heading(title)}
+              {items.map(item)}
+            </React.Fragment>
+          ))}
+        </nav>
+        <div className={`flex flex-col gap-1 border-t border-brand-border/70 pt-3 ${collapsed ? 'items-center' : ''}`}>
+          <Menu place="above-start" ariaLabel="Help" buttonClassName={shape(false)} label={<><QuestionMarkCircleIcon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span>Help</span>}</>}>
+            {help.map(([label, Icon, to]) => <Link key={label} to={to} className={menuItem}><Icon className="h-4 w-4" />{label}</Link>)}
+          </Menu>
+          <button type="button" onClick={toggle} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={shape(false)}>
+            {collapsed ? <ArrowRightIcon className="h-5 w-5" /> : <><ArrowLeftIcon className="h-5 w-5 flex-shrink-0" /><span>Collapse</span></>}
+          </button>
+        </div>
       </aside>
 
       <div className={`fixed inset-0 z-30 bg-black/60 transition-opacity lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={onClose} aria-hidden="true" />
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-surface transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="flex h-16 flex-shrink-0 items-center justify-between px-5"><span className="flex items-center gap-3 font-medium"><SiteLogoIcon className="h-8 w-8 text-brand-gold" />Learning with AI</span><button onClick={onClose} className="icon-btn" aria-label="Close menu"><XIcon className="h-5 w-5" /></button></div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6" aria-label="Mobile">
-          {main.map(row)}
+          {groups.map(([title, items]) => <React.Fragment key={title}>{heading(title)}{items.map(row)}</React.Fragment>)}
           <div className="py-4"><MyPlansModule user={user} learningPlans={learningPlans} activePlan={activePlan} onSelectPlan={onSelectPlan} onStartNewPlan={() => navigate(paths.home)} onCloseSidebar={onClose} /></div>
-          {extra.map(row)}
+          {heading('Help')}
+          {help.map(([label, Icon, to]) => row([label, Icon, to, pathname === to]))}
         </nav>
       </aside>
     </>

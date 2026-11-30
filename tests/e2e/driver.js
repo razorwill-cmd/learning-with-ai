@@ -57,6 +57,25 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     for (const t of ['dark', 'light']) for (const bg of ['bg', 'surface'])
       if (ratio(tok(t, 'muted'), tok(t, bg)) < 4.5) throw new Error(`muted on ${bg} under 4.5:1 in ${t}`);
   });
+  await step('menu shows names', async () => {
+    const nav = doc().querySelector('nav[aria-label=Main]');
+    for (const s of ['Learn', 'Community', 'Home', 'Current plan', 'Review', 'Notes', 'Forum', 'Live chat']) if (!nav.innerText.includes(s)) throw new Error('missing ' + s);
+    if (text().includes(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))) throw new Error('date still shown');
+    const here = doc().querySelector('header nav[aria-label="You are here"]');
+    if (!here || here.innerText.trim() !== 'Dashboard') throw new Error('top bar does not say Dashboard: ' + (here && here.innerText));
+  });
+  await step('help menu opens and closes', async () => {
+    await click('Help');
+    for (const s of ['Share a plan', 'Request a feature', 'Questions and answers']) await see(s);
+    doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await gone('Request a feature');
+  });
+  await step('collapsed menu keeps names and survives reload', async () => {
+    await click('Collapse menu'); await visit('/');
+    const a = doc().querySelector('nav[aria-label=Main] a[aria-label^=Notes]');
+    if (!a || a.innerText.trim()) throw new Error('not collapsed or no name');
+    await click('Expand menu');
+  });
   await step('transcript needs progress',async () => { try { await click('Account menu'); await click('Settings'); await see('An official record of your courses'); await click('Issue transcript'); await see('Finish a lesson or take a quiz first'); } finally { await visit('/'); } });
   await step('create plan', async () => { await fill('#topic', 'Testing'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('Building your learning plan'); await until('plan page', () => btn('Invite someone')); await on(/^\/plans\/plan-[^/]+$/); if (!doc().title.includes('Learning with AI')) throw new Error('title'); });
   await step('start lesson', async () => { await click('Start'); await see('hello'); await see('Finish and take the quiz'); await on(/\/lessons\/les-/); });
@@ -70,7 +89,10 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('finish lesson opens quiz', async () => { await click('Finish and take the quiz'); await see('Question 1 of 1'); await on(/\/modules\/mod-.*\/quiz$/); });
   await step('quiz passes', async () => { const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim()))); o.click(); await see('Correct'); await click('Finish quiz'); await see('You passed'); await on(/\/results$/); });
   await step('results after refresh go to the plan', async () => { await visit(at()); await on(/^\/plans\/plan-[^/]+$/); await until('passed', () => text().includes('1 of 1')); });
-  await step('continue to plan', async () => { await until('100%', () => btn('Invite someone') && text().includes('1 of 1')); });
+  await step('continue to plan', async () => {
+    await until('100%', () => btn('Invite someone') && text().includes('1 of 1'));
+    await until('crumb', () => doc().querySelector('header nav[aria-label="You are here"]')?.innerText.trim() === 'T');
+  });
   let tr = '', planPath = '';
   const api = async (m, p, b) => { const r = await fetch('/api' + p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + F.contentWindow.localStorage.getItem('authToken') }, body: b && JSON.stringify(b) }); return r.status === 204 ? null : r.json(); };
   await step('transcript shows names literally', async () => { planPath = at(); const me = await api('GET', '/auth/me'); await api('PUT', '/users/' + (me.user || me).id, { name: '<b>Tester</b>' }); });
@@ -111,7 +133,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('back returns home', async () => { await click('Back'); await see('Dashboard'); });
   await step('forum post, vote, comment', async () => { await click('Forum'); await fill('#post-title', 'E2E post'); await fill('#post-content', 'body'); await click('Post'); await until('post', () => btn('E2E post')); await click('E2E post'); await see('Be the first to comment'); await click('Upvote'); await until('score', () => btn('Upvote').nextElementSibling.textContent === '1'); await click('Upvote'); await until('score 0', () => btn('Upvote').nextElementSibling.textContent === '0'); await click('Downvote'); await until('score -1', () => btn('Upvote').nextElementSibling.textContent === '-1'); await fill('#new-comment', 'First!'); await click('Post comment'); await see('1 comment'); });
   await step('back goes to forum then home', async () => { await click('Back'); await see('New post'); await click('Back'); await see('Dashboard'); });
-  await step('share a plan', async () => { await click('Share a plan'); const s = await until('select', () => doc().querySelector('#plan-select')); await until('options', () => s.options.length > 1); s.value = s.options[1].value; s.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true })); await sleep(100); const b = await until('share button', () => [...doc().querySelectorAll('form button')].find(x => x.textContent.includes('Share plan') && !x.disabled)); b.click(); await see('Build this plan'); await click('Home'); });
+  await step('share a plan', async () => { await click('Help'); await click('Share a plan'); const s = await until('select', () => doc().querySelector('#plan-select')); await until('options', () => s.options.length > 1); s.value = s.options[1].value; s.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true })); await sleep(100); const b = await until('share button', () => [...doc().querySelectorAll('form button')].find(x => x.textContent.includes('Share plan') && !x.disabled)); b.click(); await see('Build this plan'); await click('Home'); });
   await step('tutor answers', async () => { await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'hi'); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await until('answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'world')); await click('Expand chat'); await see('hi'); await click('Back'); });
   await step('tutor refusal is shown', async () => { if (!doc().querySelector('input[placeholder="Ask anything..."]')) await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
   await step('profile save stays on profile', async () => { await click('Account menu'); await click('Profile'); await fill('#name', 'Renamed'); await click('Save changes'); await see('updated'); await see('Avatar'); await click('Back'); await see('Dashboard'); });

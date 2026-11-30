@@ -11,11 +11,12 @@ import { useInvitations } from './hooks/useInvitations';
 import { useLearning } from './hooks/useLearning';
 import { jobPath } from './hooks/useJobs';
 import { useNotes } from './hooks/useNotes';
-import { usePageTitle } from './hooks/usePageTitle';
+import { pageName, usePageTitle } from './hooks/usePageTitle';
 import { useReview } from './hooks/useReview';
 import { useTutor } from './hooks/useTutor';
 import { paths } from './lib/paths';
-import { lessonsOf } from './lib/progress';
+import { lessonsOf, shortTitle } from './lib/progress';
+import { Crumb } from './components/TopBar';
 import * as db from './services/db';
 import { AuthScreens } from './views/AuthScreens';
 import { MainView } from './views/MainView';
@@ -52,6 +53,11 @@ const App: React.FC = () => {
   const invitations = useInvitations(user?.id, learning.refreshPlans);
   useAutoUpdate(pathname, tutor.messages.length === 0 && !/^\/start|\/results$|^\/review$/.test(pathname));
   usePageTitle(pathname, plan, lesson, forum.post);
+  // Top bar trail: the course (a link unless you're on its page), then the lesson; elsewhere the page's name.
+  const name = pageName(pathname, plan, lesson, forum.post);
+  const crumbs: Crumb[] = planInUrl && plan
+    ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(lesson ? [{ label: lesson.title }] : [])]
+    : name ? [{ label: name }] : [];
 
   const go = (path: string) => () => navigate(path);
   const goBack = () => (key === 'default' ? navigate(paths.home) : navigate(-1));
@@ -70,7 +76,7 @@ const App: React.FC = () => {
           <Sidebar reviewsDue={review.review?.due || 0} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
-              user={user} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
+              user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
               job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
               onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}

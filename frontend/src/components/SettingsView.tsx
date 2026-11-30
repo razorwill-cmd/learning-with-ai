@@ -8,6 +8,7 @@ import { ReminderSettings } from './Streak';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { UploadIcon } from './icons/UploadIcon';
 import { TrashIcon } from './icons/TrashIcon';
+import { TranscriptPanel } from './Transcript';
 
 interface SettingsViewProps {
   user: AppUser;
@@ -70,6 +71,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
           </Panel>
         </div>
         <div className="space-y-4">
+          <TranscriptPanel />
           <Panel title="Your plans">
             {learningPlans.length === 0 ? <p className="text-brand-text-muted">You have no plans yet.</p> : <ul className="max-h-[340px] space-y-2 overflow-y-auto">{learningPlans.map(plan => <li key={plan.id} className="row"><span className="min-w-0"><span className="block truncate">{shortTitle(plan.title)}</span><span className="block text-sm text-brand-text-muted">{planPercent(plan)}% complete</span></span><button onClick={() => onDeletePlan(plan.id)} className="icon-btn flex-shrink-0 hover:text-brand-bad" aria-label={`Delete ${plan.title}`}><TrashIcon className="h-4 w-4" /></button></li>)}</ul>}
             {learningPlans.length > 0 && <button onClick={onDeleteAllPlans} className="btn-danger mt-4">Delete all plans</button>}

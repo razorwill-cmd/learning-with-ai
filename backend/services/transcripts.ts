@@ -79,7 +79,8 @@ export const buildSnapshot = async (userId: string, planIds: string[]): Promise<
         const q = quiz.get(m.id);
         const attempts = q?.attempts || 0;
         return {
-          n: i + 1, title: m.title, started: m.lessons.length > 0 || attempts > 0 || Boolean(m.quizPassed),
+          // Locked modules (earlier quiz not passed, as isUnlocked in progress.ts) show as not started.
+          n: i + 1, title: m.title, started: Boolean(m.quizPassed) || ((i === 0 || Boolean(p.modules[i - 1].quizPassed)) && (m.lessons.length > 0 || attempts > 0)),
           bestScore: attempts > 0 || m.quizPassed ? (m.quizScore ?? null) : null, attempts, passed: Boolean(m.quizPassed),
           passedAt: m.quizPassed ? q?.passedAt ?? null : null,
           lessonsDone: m.lessons.filter(l => l.completed).length, lessonsTotal: m.lessons.length,

@@ -341,6 +341,24 @@ export const issueCertificate = (planId: string): Promise<CertificateInfo> => ap
 export const removeCertificate = (planId: string): Promise<void> => apiFetch(`/plans/${planId}/certificate`, { method: 'DELETE' });
 export const lookupCertificate = (code: string): Promise<CertificateInfo> => apiFetch(`/certificates/${encodeURIComponent(code)}`);
 
+// Transcripts: a frozen record of chosen courses, with a public link (see backend/services/transcripts.ts).
+export interface TranscriptModule { n: number; title: string; started: boolean; bestScore: number | null; attempts: number; passed: boolean; passedAt: number | null; lessonsDone: number; lessonsTotal: number }
+export interface TranscriptCourse { title: string; status: 'completed' | 'in_progress'; percent: number; quizAverage: number | null; certificate: string | null; projects: { count: number; latest: number | null }; modules: TranscriptModule[] }
+export interface TranscriptData {
+  name: string; issuedAt: number; learningSince: number | null;
+  summary: { courses: number; completed: number; lessonsFinished: number; modulesPassed: number; modulesTotal: number; quizAverage: number | null; projects: number };
+  habits: { reviewAnswered: number; reviewCorrectPct: number | null; studyDays: number; bestStreak: number };
+  courses: TranscriptCourse[];
+}
+export interface Transcript { code: string; issuedAt: number; data: TranscriptData; certificatesLive: Record<string, boolean> }
+export interface TranscriptListItem { code: string; issuedAt: number; courses: number }
+export const isSignedIn = (): boolean => Boolean(getToken());
+export const transcriptCourses = (): Promise<{ id: string; title: string; percent: number }[]> => apiFetch('/transcripts/courses');
+export const issueTranscript = (planIds: string[]): Promise<{ code: string; issuedAt: number }> => apiFetch('/transcripts', { method: 'POST', body: JSON.stringify({ planIds }) });
+export const myTranscripts = (): Promise<TranscriptListItem[]> => apiFetch('/transcripts');
+export const withdrawTranscript = (code: string): Promise<void> => apiFetch(`/transcripts/${encodeURIComponent(code)}`, { method: 'DELETE' });
+export const getTranscript = (code: string): Promise<Transcript> => apiFetch(`/transcripts/${encodeURIComponent(code)}`);
+
 // Learning streak and daily reminders.
 export interface Streak { current: number; best: number; today: boolean; total: number; week: { day: string; active: boolean }[] }
 export const getStreak = (): Promise<Streak> => apiFetch('/streak');

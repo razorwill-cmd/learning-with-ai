@@ -89,6 +89,14 @@
   .paper figure, .paper pre, .paper table, .paper li { break-inside: avoid; }
   .paper h1, .paper h2, .paper h3 { break-after: avoid; }
   .paper a { color: inherit; text-decoration: none; }
+  .book > main { padding: 0 !important; }
+  .transcript { page: transcript; max-width: none !important; padding: 0 !important; box-shadow: none !important; color: #000 !important; background: #fff !important; }
+  .transcript thead { display: table-header-group; } /* column names repeat on each page */
+  .transcript table { break-inside: auto; } /* long courses flow over pages; rows stay whole */
+  .transcript tr { break-inside: avoid; }
+  .transcript h2 { break-after: avoid; }
+  .transcript-course ~ .transcript-course { break-before: page; }
 }
 
 @page certificate { size: A4 landscape; margin: 12mm; }
+@page transcript { margin: 18mm 15mm; }

@@ -167,6 +167,11 @@ s,i=r('POST',f'/plans/{pd["id"]}/invitations',{'inviteeEmail':ee},td); r('PUT','
 r('POST',f'/plans/{pd["id"]}/lessons/{pd["modules"][0]["lessons"][0]["id"]}/complete',{},te)
 s,t3=r('POST','/transcripts',{'planIds':[pd['id']]},te); c3=r('GET','/transcripts/'+t3.get('code','x'))[1]
 ck('collaborator_gets_own_scores',s==201 and all(m['bestScore'] is None and not m['passed'] for m in c3['data']['courses'][0]['modules']) and c3['data']['name']==f'tr-e-{TAG}',c3)
+f,tf,_=reg('f')
+pk=course(tf,f,title='Locked',modules=[{'title':'A','description':'d','quiz':Q,'lessons':[{'title':'a'}]},{'title':'B','description':'d','lessons':[{'title':'b'}]},{'title':'C','description':'d','lessons':[{'title':'c'}]}])
+r('POST',f'/plans/{pk["id"]}/lessons/{pk["modules"][0]["lessons"][0]["id"]}/complete',{},tf)
+s,tk=r('POST','/transcripts',{'planIds':[pk['id']]},tf); km=r('GET','/transcripts/'+tk['code'])[1]['data']['courses'][0]['modules']
+ck('locked modules are not started',[m['started'] for m in km]==[True,False,False],km); r('DELETE','/transcripts/'+tk['code'],t=tf)
 codes=[r('POST','/transcripts',{'planIds':[pe['id']]},te)[0] for _ in range(20)]
 ck('transcript_rate_limited',codes[:19]==[201]*19 and codes[-1]==429,codes)
 codes=[r('POST','/auth/login',{'email':'rl-'+TAG+'@example.invalid','password':'x'})[0] for _ in range(12)]; ck('login limit',codes[0]==401 and codes[-1]==429,codes)

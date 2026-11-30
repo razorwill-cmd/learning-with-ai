@@ -12,6 +12,8 @@ export const paths = {
   book: (planId: string) => `/plans/${planId}/book`,
   myCertificate: (planId: string) => `/plans/${planId}/certificate`,
   certificate: (code: string) => `/certificates/${code}`,
+  transcript: (code: string) => `/transcripts/${code}`,
+  issueTranscript: '/settings/transcript',
   project: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/project`,
   review: '/review',
   notes: '/notes',

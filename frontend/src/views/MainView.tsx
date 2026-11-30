@@ -11,6 +11,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { NotesView } from '../components/NotesView';
 import { ProfileView } from '../components/ProfileView';
 import { SettingsView } from '../components/SettingsView';
+import { IssueTranscript } from '../components/IssueTranscript';
 import { StartPlan } from '../components/StartPlan';
 import { ReviewView } from '../components/ReviewView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
@@ -78,6 +79,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={goBack} />} />
       <Route path={paths.profile} element={<ProfileView user={user} learningPlans={learning.plans} onSave={auth.updateUser} onBack={goBack} />} />
       <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} />} />
+      <Route path={paths.issueTranscript} element={<IssueTranscript onBack={() => navigate(paths.settings)} />} />
       <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={goBack} /> : <Navigate to={paths.home} replace />} />
       <Route path="*" element={<Notice title="Page not found" text="Nothing lives at this address." />} />
     </Routes>

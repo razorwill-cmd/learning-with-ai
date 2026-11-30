@@ -10,6 +10,7 @@ const gone = s => until('gone ' + s, () => !text().includes(s));
 const at = () => F.contentWindow.location.pathname;
 const on = re => until('address ' + re, () => re.test(at()));
 const visit = async p => { F.contentWindow.location.href = p; await sleep(1500); await until('load', () => doc().readyState === 'complete' && doc().querySelector('main, form')); F.contentWindow.confirm = () => true; F.contentWindow.alert = m => errors.push('alert: ' + m); };
+const ACCENTS = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
 const errors = [];
 // Nothing may spill past the page or out of its card.
 const fits = () => { const w = F.clientWidth; const root = doc().documentElement; if (root.scrollWidth > w + 1) throw new Error('page is wider than the window'); for (const p of doc().querySelectorAll('.page')) if (p.scrollWidth > p.clientWidth + 1) throw new Error('sideways scroll'); for (const c of doc().querySelectorAll('.card')) { const r = c.getBoundingClientRect(); for (const x of c.querySelectorAll('a, p, h1, h2, h3, button, li, input')) { if (x.closest('.card') !== c || x.closest('pre, table, .overflow-hidden, .overflow-auto') && !x.closest('.card').contains(x)) continue; const q = x.getBoundingClientRect(); if (q.width && getComputedStyle(x).position !== 'absolute' && q.right > r.right + 2) throw new Error('spills out of its card: ' + x.textContent.slice(0, 40)); } } };
@@ -47,15 +48,19 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('register', async () => { await click('Create your first plan'); await fill('#name', 'Tester'); await fill('#email-register', mail); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your account is ready'); });
   await step('wrong password message', async () => { await fill('#email', mail); await fill('#password', 'nope12345'); doc().querySelector('form').requestSubmit(); await see('Invalid credentials'); });
   await step('sign in', async () => { await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Welcome, Tester'); });
-  await step('muted text is readable in both themes', async () => {
-    const css = await (await fetch(doc().querySelector('link[rel=stylesheet]').href)).text();
-    // Minified CSS drops the quotes: match [data-theme=dark] / [data-theme='light'] either way.
-    const block = t => css.match(new RegExp(`data-theme=['"]?${t}['"]?\\][^{]*\\{([^}]*)\\}`))[1];
-    const tok = (t, n) => block(t).match(new RegExp(`--${n}:\\s*([\\d ]+)`))[1].trim().split(/\s+/).map(Number);
+  await step('studio colors are readable', async () => {
+    const root = doc().documentElement, w = F.contentWindow, keep = [root.dataset.theme, root.dataset.accent];
+    const tok = n => w.getComputedStyle(root).getPropertyValue('--' + n).trim().split(/\s+/).map(Number);
     const lum = c => c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
     const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-    for (const t of ['dark', 'light']) for (const bg of ['bg', 'surface'])
-      if (ratio(tok(t, 'muted'), tok(t, bg)) < 4.5) throw new Error(`muted on ${bg} under 4.5:1 in ${t}`);
+    const need = (fg, bg, where) => { const r = ratio(tok(fg), tok(bg)); if (!(r >= 4.5)) throw new Error(`${fg} on ${bg} is ${r.toFixed(2)}:1 in ${where}`); };
+    try {
+      for (const mode of ['light', 'dark']) for (const accent of ACCENTS) {
+        root.dataset.theme = mode; root.dataset.accent = accent; const where = mode + '/' + accent;
+        for (const bg of ['bg', 'surface', 'sidebar']) { need('text', bg, where); need('muted', bg, where); }
+        need('ink', 'accent', where); need('accent-text', 'bg', where); need('accent-text', 'surface', where);
+      }
+    } finally { root.dataset.theme = keep[0]; if (keep[1]) root.dataset.accent = keep[1]; else delete root.dataset.accent; }
   });
   await step('menu shows names', async () => {
     const nav = doc().querySelector('nav[aria-label=Main]');

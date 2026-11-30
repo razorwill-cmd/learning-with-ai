@@ -1,6 +1,6 @@
 """A job survives the app being restarted while it runs."""
-import json,subprocess,sys,time,urllib.request,random
-U='http://127.0.0.1:8091/api'
+import json,os,subprocess,sys,time,urllib.request,random
+U=f"http://127.0.0.1:{os.environ.get('LWA_TEST_PORT','8091')}/api"
 def r(m,p,b=None,t=None):
     return json.loads(urllib.request.urlopen(urllib.request.Request(U+p,data=json.dumps(b).encode() if b else None,method=m,headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+t} if t else {})}),timeout=30).read())
 e=f'restart{random.randrange(10**9)}@example.invalid'; u=r('POST','/auth/register',{'name':'x','email':e,'password':'throwaway12'}); t=u['token']

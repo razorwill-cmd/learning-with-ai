@@ -33,6 +33,7 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
 - **Projects with feedback.** Each module has a hands-on brief. Hand in your work and get teacher-style feedback as often as you like.
 - **Course book.** The whole course as a printable book or PDF, with a contents page and the quiz answer key. For example, a 12-module course on building and training AI models came out as a 139-page book.
 - **Certificates you can share.** Pass every quiz in a course to earn one, then share its public link (anyone can open it to check it's real) or save it as a PDF.
+- **Transcripts.** An official, printable record of your chosen courses and quiz scores, with a link anyone can open to check it.
 - **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
 - **Study together.** Invite other users to your course and learn it side by side, sharing progress.
 - **Tutor chat, notes and a forum.**
@@ -146,6 +147,7 @@ On the course page (owner only):
 - **Reminders:** an optional daily browser reminder on days you haven't studied.
 - **AI models:** shows which Claude model does what.
 - **Backup:** save your plans and profile to a file, or bring them back (importing replaces your current plans).
+- **Transcript:** issue an official, printable record of chosen courses and scores with a verify link anyone can open; withdraw it any time. It's a snapshot: later progress needs a new one.
 - **Your plans:** delete all your plans.
 - **Reset the app** (admins only): deletes every user, plan and post on the server, for everyone.
 
@@ -202,7 +204,7 @@ gunzip -c BACKUP.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PAS
 ```bash
 npm install          # development tools only
 npm run check        # type checks, lint, shell script checks
-tests/e2e/run.sh     # full app test in a separate copy with a fake AI (no cost)
+tests/e2e/run.sh     # full app test in a separate copy with a fake AI (no cost); CHROME=brave-browser to use Brave
 tests/browser/run.sh # browser tests at desktop, laptop and phone sizes (no cost)
 ```
 

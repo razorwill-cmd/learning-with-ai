@@ -161,7 +161,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
             <button 
                 onClick={() => onGenerateExercises(lesson, plan)}
-                className="btn-primary"
+                className="btn-quiet"
             >
                 Generate Knowledge Check
             </button>

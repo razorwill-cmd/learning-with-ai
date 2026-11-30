@@ -47,7 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ['Help', QuestionMarkCircleIcon, posts[2], pathname === posts[2]],
   ];
   const railStyle = (active: boolean) => `group relative grid h-11 w-11 place-items-center rounded-full transition ${active ? 'bg-brand-text text-brand-bg' : 'bg-brand-surface-light/70 text-brand-text-muted hover:text-brand-text'}`;
-  const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-gold px-1 text-xs font-medium text-brand-ink ${where}`}>{count > 99 ? '99+' : count}</span>;
+  const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-medium text-brand-bg ring-2 ring-brand-surface ${where}`}>{count > 99 ? '99+' : count}</span>;
   const rail = ([label, Icon, to, active, count = 0]: Item) => to ? (
     <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={railStyle(active)}>
       <Icon className="h-5 w-5" />

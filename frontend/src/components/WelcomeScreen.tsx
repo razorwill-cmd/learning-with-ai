@@ -152,7 +152,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-full border border-brand-border/60 bg-brand-surface p-1.5 pl-5 focus-within:border-brand-gold lg:w-[400px]">
       <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
       <input id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
-      <button type="submit" disabled={!topic.trim()} className="btn-primary flex-shrink-0">Build plan</button>
+      <button type="submit" disabled={!topic.trim()} className={`${focus ? 'btn-quiet' : 'btn-primary'} flex-shrink-0`}>Build plan</button>
     </form>
   );
 
@@ -198,7 +198,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       {review && review.total > 0 && (
         <section className={`card flex flex-wrap items-center justify-between gap-4 px-5 py-4 ${review.due ? '!border-brand-gold/60' : ''}`} aria-label="Review">
           <div className="min-w-0"><h2 className="font-medium">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</h2><p className="text-sm text-brand-text-muted">{[review.due ? `About ${Math.max(1, Math.ceil((Math.min(20, review.due) * 20) / 60))} min` : `${review.total} in your review`, review.streak > 1 && `${review.streak} days in a row`].filter(Boolean).join(', ')}</p></div>
-          {review.due > 0 && <Link to={paths.review} className="btn-primary">Review now</Link>}
+          {review.due > 0 && <Link to={paths.review} className="btn-quiet">Review now</Link>}
         </section>
       )}
 

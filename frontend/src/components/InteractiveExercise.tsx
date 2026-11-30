@@ -91,7 +91,7 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
             <button
                 onClick={handleCheckAnswer}
                 disabled={!userAnswer.trim() || isChecking}
-                className="btn-primary"
+                className="btn-quiet"
             >
             {isChecking ? 'Checking...' : 'Check answer'}
             </button>

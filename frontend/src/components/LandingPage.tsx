@@ -67,7 +67,7 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => (
     <section className="border-t border-brand-border bg-brand-surface">
       <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-8 md:flex-row md:items-center">
         <h2 className="text-3xl font-semibold tracking-tight">What do you want to understand next?</h2>
-        <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create account</button>
+        <button onClick={() => onNavigate('REGISTER')} className="btn-quiet px-7 py-3.5 text-base">Create account</button>
       </div>
     </section>
     <footer className="px-4 py-8 text-center text-sm text-brand-text-muted">Designed by William McFarland</footer>

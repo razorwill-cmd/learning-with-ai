@@ -29,6 +29,10 @@ const looks = () => {
     if (parseFloat(s.borderTopLeftRadius) > 12) throw new Error('card corners over 12px');
   }
   if (w.getComputedStyle(d.body).backgroundImage !== 'none') throw new Error('page has a background glow');
+  // Lime marks the one main action on screen (the tutor chat panel has its own send button).
+  const accent = 'rgb(' + w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
+  const lime = [...d.querySelectorAll('#root button, #root a')].filter(b => b.getClientRects().length && !b.closest('[data-chat]') && w.getComputedStyle(b).backgroundColor === accent);
+  if (lime.length > 1) throw new Error('more than one lime action: ' + lime.map(b => b.textContent.trim().slice(0, 30)).join(' | '));
 };
 const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {

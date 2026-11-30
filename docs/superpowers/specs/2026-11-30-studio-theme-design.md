@@ -1,10 +1,12 @@
 # Studio look and Appearance pop-up — design
 
-Date: 2026-11-30 · Status: approved by the user ("Approve" on the short design and mockup). Calls marked *(builder's call)* are open to correction.
+Date: 2026-11-30 · Status: short design approved by the user; full design awaiting approval (builder check done). Calls marked *(builder's call)* are open to correction.
 
 ## Why
 
 The user wants a premium, polished look. After seeing six theme directions, they chose a macOS-inspired look ("Studio") as the app's one look, light with a blue accent by default. They want the theme switcher to be a pop-up window over a blurred app, offering only Light or Dark and an accent color. In their words: "this is the main theme options nothing else and the theme shown is the default."
+
+Reference: the user's screenshot of the approved Studio preview, [2026-11-30-studio-reference.png](2026-11-30-studio-reference.png). It shows light mode with the blue accent. Its search field, greeting, In progress/All plans switch and "Up next" list are mockup filler (see Non-goals). The shell shape, colors, type, corners, sidebar selection and buttons are the target.
 
 ## Decisions (the user's)
 
@@ -69,11 +71,18 @@ Each accent sets three variables:
 - **Fonts:**
   - Body and headings: `-apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, sans-serif`.
   - Inter ships with the app through `@fontsource-variable/inter`, so there are no outside font requests.
-  - Geist is removed. JetBrains Mono stays for code.
+  - JetBrains Mono stays for code.
+  - The printed documents keep Geist *(builder's call, following "documents unchanged")*. `.paper` gets its own `font-family: "Geist Variable", …`, so the course book, certificate and transcript render and paginate exactly as before. The Geist package stays for them; the app itself no longer uses it.
 - **Headings** use weight 600 and slightly tighter tracking.
 - **Corners:** cards and panels 10px, buttons and inputs 6px, the pop-up 14px. Tags, badges, avatars and swatches stay round.
-- **Sidebar:** `--sidebar` background, small gray section labels (Learn, Community), and icons in `--accent-text`. The selected item is filled with `--accent`, with `--ink` text and icon. It keeps the redesign's labels, collapse button and Help menu.
-- **Top bar:** `--bar` background with a hairline under it.
+- **Window shape (the user's, from the reference):** the shell becomes a Mac window layout instead of today's floating cards.
+  - **Sidebar:** a flush, full-height pane on the left edge of the window. No outer margin, no rounded card. It has a `--sidebar` background and a hairline on its right. It keeps the redesign's labels, groups, collapse button and Help menu, and its expanded and collapsed widths.
+  - **Top bar:** spans the whole content column (everything right of the sidebar), with a `--bar` background and a hairline beneath. It isn't rounded.
+  - **Content area:** the page area under the bar keeps today's padding and each page's own max widths.
+  - **Wide screens:** the 1720px cap on the shell is removed so the sidebar and bar reach the window edges. Each page's content stays within its own max width, centered in the content area *(builder's call)*.
+  - **Phones:** the mobile drawer and top bar keep their current behavior, recolored.
+- **Sidebar details:** small gray section labels (Learn, Community) and icons in `--accent-text`. The selected item is filled with `--accent`, with `--ink` text and icon.
+- **Segmented controls:** the plan page's Outline/Map tabs become a Mac-style segmented control, as in the reference's switch *(builder's call)*. The track is `--surface-2`. The selected segment is `--surface` with a hairline, a small shadow and bolder, full-color text; unselected segments have muted text.
 
 ### 4. Appearance pop-up
 
@@ -117,8 +126,14 @@ Each accent sets three variables:
   - Choosing Dark sets `data-theme="dark"`, and choosing an accent sets `data-accent`.
   - Escape closes it and returns focus.
   - A reload keeps both choices with no flash: `data-theme` and `data-accent` are set before the app script runs.
-- **Existing steps that touch the old picker** are updated: "settings: theme, delete a plan" and "selected options show in the light theme". The selected-option check moves to the pop-up's radios.
-- **The full-page sweep** (every page, phone/laptop/wide) runs in light and dark with the default accent, plus one pass with each other accent on the dashboard and a lesson.
+- **Existing steps that touch the old picker** are updated: "settings: theme, delete a plan" and "selected options show in the light theme". The selected-option check moves to the pop-up's radios and the Outline/Map segmented control.
+- **The selected-option rule is rewritten** *(builder's call)*. Today it requires the selected fill to differ from its group by 1.3:1, which a white segment on a light-gray track or a ringed card can't meet. Instead, a selected item must differ from its unselected siblings by at least one of these:
+  - a fill difference of at least 1.3:1
+  - a ring or border at least 2px wide whose color reaches 3:1 against the surrounding background (WCAG non-text contrast)
+  - a fill difference of at least 1.1:1 together with a different text weight
+
+  The rule runs in both modes.
+- **The full-page sweep** stays a separate headless-browser script, as in the redesign, not part of the click-through *(builder's call)*. It covers every page at phone, laptop and wide widths, in light and dark with the default accent, plus one pass with each other accent on the dashboard and a lesson. This keeps the click-through within its 400-second limit.
 
 ## Unchanged
 

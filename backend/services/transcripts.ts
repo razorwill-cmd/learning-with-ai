@@ -91,15 +91,16 @@ export const buildSnapshot = async (userId: string, planIds: string[]): Promise<
 
   const [[user]]: any[] = await pool.query('SELECT name FROM users WHERE id = ?', [userId]);
   const [[rev]]: any[] = await pool.query('SELECT COUNT(*) AS n, SUM(correct) AS ok FROM review_log WHERE userId = ?', [userId]);
-  const [[first]]: any[] = await pool.query(`SELECT LEAST(
-      COALESCE((SELECT UNIX_TIMESTAMP(MIN(day)) * 1000 FROM activity_days WHERE userId = ?), 9e15),
-      COALESCE((SELECT MIN(completedAt) FROM lesson_progress WHERE userId = ?), 9e15)) AS since`, [userId, userId]);
+  // Learning since: the earliest study day. Stored as a calendar day and shown at noon UTC, so it reads as
+  // the same date in every time zone (midnight would show the day before west of UTC).
+  const [[first]]: any[] = await pool.query(`SELECT (SELECT DATE_FORMAT(MIN(day), '%Y-%m-%d') FROM activity_days WHERE userId = ?) AS day,
+      (SELECT MIN(completedAt) FROM lesson_progress WHERE userId = ?) AS lesson`, [userId, userId]);
+  const days = [first?.day, first?.lesson != null ? new Date(Number(first.lesson)).toISOString().slice(0, 10) : null].filter((d): d is string => Boolean(d)).sort();
   const streak = await getStreak(userId, 0);
   const reviewAnswered = Number(rev?.n) || 0;
-  const since = Number(first?.since);
 
   return {
-    name: String(user?.name || 'Learner').slice(0, 120), issuedAt: Date.now(), learningSince: since && since < 9e15 ? Math.round(since) : null,
+    name: String(user?.name || 'Learner').slice(0, 120), issuedAt: Date.now(), learningSince: days.length ? Date.parse(days[0] + 'T12:00:00Z') : null,
     summary: {
       courses: courses.length, completed: courses.filter(c => c.status === 'completed').length,
       lessonsFinished: plans.reduce((n, p) => n + p.modules.reduce((k, m) => k + m.lessons.filter(l => l.completed).length, 0), 0),

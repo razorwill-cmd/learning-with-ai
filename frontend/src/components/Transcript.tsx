@@ -120,12 +120,14 @@ export const TranscriptDocument: React.FC<{ t: db.Transcript }> = ({ t }) => {
 export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
   const navigate = useNavigate();
   const [t, setT] = useState<db.Transcript | null | undefined>(undefined);
+  const [unreachable, setUnreachable] = useState(false);
   const [mine, setMine] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    setT(undefined);
-    db.getTranscript(code).then(setT).catch(() => setT(null));
+    setT(undefined); setUnreachable(false);
+    // Only a 404 means "no such transcript"; anything else must not look like a withdrawal.
+    db.getTranscript(code).then(setT).catch((e: any) => { if (e?.status === 404) setT(null); else { setUnreachable(true); setT(null); } });
     if (db.isSignedIn()) db.myTranscripts().then(list => setMine(list.some(x => x.code === code))).catch(() => setMine(false));
   }, [code]);
   useEffect(() => { // keep it out of search engines
@@ -151,7 +153,9 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
       </div>
       <main className="px-4 py-8 sm:px-8">
         {error && <p role="alert" className="mx-auto mb-4 max-w-[900px] rounded-2xl bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
-        {t === undefined ? <LoadingSpinner /> : t ? (
+        {t === undefined ? <LoadingSpinner /> : unreachable ? (
+          <div className="card mx-auto max-w-xl p-8 text-center"><p className="text-xl font-medium">Could not check this transcript right now</p><p className="mt-2 text-brand-text-muted">The server did not answer. Please try again in a minute.</p><button onClick={() => window.location.reload()} className="btn-quiet mt-4">Try again</button></div>
+        ) : t ? (
           <>
             <p className="book-toolbar mx-auto mb-4 flex max-w-[900px] items-center gap-2 text-sm text-brand-good"><span aria-hidden="true">✓</span>Verified record — issued by Learning with AI on {date(t.issuedAt)}</p>
             <TranscriptDocument t={t} />

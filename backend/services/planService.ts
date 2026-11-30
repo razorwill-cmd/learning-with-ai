@@ -260,9 +260,11 @@ export const gradeQuiz = async (userId: string, moduleId: string, answers: unkno
   const score = Math.round((correct / quiz.length) * 100);
   const passed = correct / quiz.length >= PASS_MARK;
   const now = Date.now();
-  // passedAt is set once, on the first pass (a transcript's "date passed").
+  // passedAt is set once, when a module goes from not passed to passed (a transcript's "date passed").
+  // Passes from before passedAt existed stay NULL: a later practice retake is not their pass date.
+  // MySQL applies these left to right, so `passed` here is still the old value.
   await pool.query(`INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt, passedAt) VALUES (?, ?, ?, ?, 1, ?, ?)
-    ON DUPLICATE KEY UPDATE passedAt = IF(VALUES(passed), COALESCE(passedAt, VALUES(updatedAt)), passedAt),
+    ON DUPLICATE KEY UPDATE passedAt = IF(VALUES(passed) AND NOT passed, VALUES(updatedAt), passedAt),
       passed = passed OR VALUES(passed), bestScore = GREATEST(bestScore, VALUES(bestScore)), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`, [userId, moduleId, passed, score, now, passed ? now : null]);
   await addCards(pool, userId, moduleId, results);
   return { score, passed, correct, total: quiz.length };

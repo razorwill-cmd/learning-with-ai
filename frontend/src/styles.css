@@ -12,7 +12,7 @@
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: 236 236 234; --well: 236 236 234; --surface: 252 252 251; --surface-2: 235 235 232; --border: 210 210 206;
+  --bg: 236 236 234; --well: 236 236 234; --surface: 252 252 251; --surface-2: 225 225 221; --border: 210 210 206;
   --text: 24 24 22; --muted: 88 88 84; --accent: 76 92 0; --accent-2: 56 68 0; --ink: 255 255 255;
   --good: 22 112 40; --bad: 180 35 35; --amber: 168 98 0;
   --shadow: 40 40 30;
@@ -74,6 +74,7 @@
   color: rgb(var(--text));
 }
 .paper pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper .text-sm { font-size: 0.875rem; line-height: 1.25rem; } /* the app's text-sm is 15px; documents keep 14px so they paginate as before */
 @media print {
   @page { margin: 16mm 15mm; }
   :root, :root[data-theme] { color-scheme: light !important; --bg: 255 255 255 !important; }

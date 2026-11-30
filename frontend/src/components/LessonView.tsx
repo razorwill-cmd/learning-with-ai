@@ -214,6 +214,17 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
   const [drawer, setDrawer] = useState(false);
+  // The drawer is a modal dialog: focus moves into it, the page behind can't be reached, and focus comes back to Lessons.
+  const lessonsButton = useRef<HTMLButtonElement>(null);
+  const drawerClose = useRef<HTMLButtonElement>(null);
+  const behind = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const page = behind.current;
+    if (drawer) { page?.setAttribute('inert', ''); drawerClose.current?.focus(); }
+    else { page?.removeAttribute('inert'); if (wasOpen.current) lessonsButton.current?.focus(); }
+    wasOpen.current = drawer;
+  }, [drawer]);
   useEffect(() => {
     if (!drawer) return;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
@@ -227,6 +238,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
   return (
     <div className="absolute inset-0 flex flex-col">
+      <div ref={behind} className="flex min-h-0 flex-1 flex-col">
       <div ref={contentRef} className="page !relative !inset-auto min-h-0 flex-1">
         <button onClick={onBackToPlan} className="mb-3 flex items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
         <div className="mx-auto grid max-w-[1180px] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
@@ -234,7 +246,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <article ref={pdfExportRef} className="card p-6 sm:p-10">
               <div>
                 <div className="mb-5 flex flex-wrap items-center gap-2" data-html2canvas-ignore>
-                  <button onClick={() => setDrawer(true)} className="btn-quiet px-3 py-1.5"><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</button>
+                  <button ref={lessonsButton} onClick={() => setDrawer(true)} className="btn-quiet px-3 py-1.5"><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</button>
                   <Menu place="below-start" panelClassName="w-48" buttonClassName="btn-quiet px-3 py-1.5" label={<><DownloadIcon className="h-4 w-4" />Export</>}>
                     <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
@@ -265,13 +277,14 @@ export const LessonView: React.FC<LessonViewProps> = ({
           {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button> : null)}
         </div>
       </nav>
+      </div>
 
       {drawer && <>
         <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setDrawer(false)} aria-hidden="true" />
-        <aside className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto border-r border-brand-border bg-brand-surface p-5 shadow-float" aria-label="Lessons in this module">
+        <div role="dialog" aria-modal="true" aria-label="Lessons in this module" className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto border-r border-brand-border bg-brand-surface p-5 shadow-float">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><button onClick={onBackToPlan} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
-            <button onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
+            <button ref={drawerClose} onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-amber" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
           <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
@@ -280,7 +293,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             return <li key={l.id}><button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
               <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
-        </aside>
+        </div>
       </>}
     </div>
   );

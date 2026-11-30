@@ -167,7 +167,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const finished = plan.modules.length > 0 && plan.modules.every(m => m.quizPassed);
     const percent = planPercent(plan);
     const avg = quizAverage([plan]);
-    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="plan-view" onClick={() => setTab(t)} className={`rounded-md px-4 py-1.5 text-sm transition ${tab === t ? 'bg-brand-surface-light font-medium text-brand-text' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
+    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="plan-view" onClick={() => setTab(t)} className={`rounded-md px-4 py-1.5 text-sm transition ${tab === t ? 'bg-brand-text font-medium text-brand-bg' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
     const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
         <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm hover:bg-brand-surface-light"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={checked} onChange={e => onChange(e.target.checked)} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
     );

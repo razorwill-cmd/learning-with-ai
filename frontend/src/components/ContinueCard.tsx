@@ -18,9 +18,10 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWr
   const ready = Boolean(here && hereLessons.length && hereLessons.every(l => l.completed));
   const started = lessonsOf(plan).some(l => l.completed);
   const percent = planPercent(plan);
-  const module = (next && plan.modules.find(m => m.lessons?.some(l => l.id === next.id))) || here;
+  // Ready for the quiz: the next module may already have lessons written ahead, but the step is this module's quiz.
+  const module = ready ? here : (next && plan.modules.find(m => m.lessons?.some(l => l.id === next.id))) || here;
   const where = [shortTitle(plan.title), module && `Module ${plan.modules.indexOf(module) + 1}`,
-    next && module && `Lesson ${module.lessons.findIndex(l => l.id === next.id) + 1} of ${module.lessons.length}`].filter(Boolean).join(' · ');
+    ready ? 'Quiz' : next && module && `Lesson ${module.lessons.findIndex(l => l.id === next.id) + 1} of ${module.lessons.length}`].filter(Boolean).join(' · ');
 
   const action = here && hereLessons.length === 0 ? { label: 'Write the lessons', run: () => onWriteLessons(here, plan) }
     : ready ? { label: 'Go to the quiz', run: () => onOpenPlan(plan) }

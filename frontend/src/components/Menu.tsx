@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 type Place = 'below-start' | 'below-end' | 'above-start';
 const PLACE: Record<Place, string> = { 'below-start': 'left-0 top-full mt-2', 'below-end': 'right-0 top-full mt-2', 'above-start': 'left-0 bottom-full mb-2' };
@@ -17,11 +17,23 @@ interface MenuProps {
 
 // A button that shows a small panel below or above it. Escape or a click outside closes it
 // and puts focus back on the button; choosing a link or button inside closes it too.
+// The panel never runs off the side of the window: it slides back in, and is never wider than the window.
 export const Menu: React.FC<MenuProps> = ({ label, ariaLabel, place = 'below-end', buttonClassName = 'btn-quiet', panelClassName = 'w-60', children }) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+
+  // Before it paints: slide the panel back inside the window if it would cross an edge.
+  useLayoutEffect(() => {
+    const p = panel.current;
+    if (!open || !p) return;
+    p.style.transform = '';
+    const r = p.getBoundingClientRect(), edge = 8, width = document.documentElement.clientWidth;
+    const dx = r.right > width - edge ? Math.max(edge - r.left, width - edge - r.right) : r.left < edge ? edge - r.left : 0;
+    if (dx) p.style.transform = `translateX(${dx}px)`;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -36,7 +48,7 @@ export const Menu: React.FC<MenuProps> = ({ label, ariaLabel, place = 'below-end
     <div ref={root} className="relative">
       <button ref={button} type="button" className={buttonClassName} aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
       {open && (
-        <div id={id} className={`card absolute z-40 p-2 shadow-float ${PLACE[place]} ${panelClassName}`} onClick={e => { if ((e.target as HTMLElement).closest('a, button')) setOpen(false); }}>
+        <div ref={panel} id={id} className={`card absolute z-40 max-w-[calc(100vw-1rem)] p-2 shadow-float ${PLACE[place]} ${panelClassName}`} onClick={e => { if ((e.target as HTMLElement).closest('a, button')) setOpen(false); }}>
           {children}
         </div>
       )}

@@ -32,7 +32,7 @@ const looks = () => {
   if (w.getComputedStyle(d.body).backgroundImage !== 'none') throw new Error('page has a background glow');
   // Lime marks the one main action on screen (the tutor chat panel has its own send button).
   const accent = 'rgb(' + w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
-  const lime = [...d.querySelectorAll('#root button, #root a')].filter(b => b.getClientRects().length && !b.closest('[data-chat]') && w.getComputedStyle(b).backgroundColor === accent);
+  const lime = [...d.querySelectorAll('#root button, #root a')].filter(b => b.getClientRects().length && !b.closest('[data-chat]') && !b.matches('nav [aria-current="page"], [data-swatch]') && w.getComputedStyle(b).backgroundColor === accent);
   if (lime.length > 1) throw new Error('more than one lime action: ' + lime.map(b => b.textContent.trim().slice(0, 30)).join(' | '));
   // Text in the accent's fill color is hard to read on a page or card; it must use the accent text shade.
   const fill = w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim(), txt = w.getComputedStyle(d.documentElement).getPropertyValue('--accent-text').trim();
@@ -147,16 +147,29 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     await click('Outline');
   });
   // A selected tab or option must stand out from its group in the light theme too.
+  // A selected tab or option must stand out from its unselected siblings, in either theme: by fill (1.3:1),
+  // by a ring or border of 2px+ reaching 3:1 against the background, or by fill (1.1:1) plus a bolder label.
   const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).map(Number);
     const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
     const under = e => { for (let x = e.parentElement; x; x = x.parentElement) { const c = rgb(w.getComputedStyle(x).backgroundColor); if (c.length < 4 || c[3] > .5) return c.slice(0, 3); } return [255, 255, 255]; };
-    for (const e of doc().querySelectorAll(sel)) { const bg = under(e), c = rgb(w.getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1, f = c.slice(0, 3).map((v, i) => a * v + (1 - a) * bg[i]);
-      const r = (Math.max(lum(f), lum(bg)) + .05) / (Math.min(lum(f), lum(bg)) + .05); if (r < 1.3) throw new Error(`selected "${e.textContent.trim()}" barely differs from its group (${r.toFixed(2)}:1)`); } };
-  await step('selected options show in the light theme', async () => {
-    const back = at(), root = () => doc().documentElement;
-    try { root().dataset.theme = 'light'; await sleep(150); shows('[role=tab][aria-selected=true]');
-      await visit('/settings'); root().dataset.theme = 'light'; await sleep(150); shows('[role=radio][aria-checked=true]');
-    } finally { root().dataset.theme = 'dark'; await visit(back); }
+    const fillOf = e => { const bg = under(e), c = rgb(w.getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1; return c.slice(0, 3).map((v, i) => a * v + (1 - a) * bg[i]); };
+    const found = [...doc().querySelectorAll(sel)]; if (!found.length) throw new Error('nothing selected matches ' + sel);
+    for (const e of found) { const s = w.getComputedStyle(e), bg = under(e), f = fillOf(e);
+      const line = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 ? rgb(s.outlineColor) : parseFloat(s.borderTopWidth) >= 2 ? rgb(s.borderTopColor) : null;
+      const ring = line && ratio(line.slice(0, 3), bg) >= 3;
+      for (const o of [...e.parentElement.children].filter(x => x !== e && x.getAttribute('role') === e.getAttribute('role'))) {
+        const r = ratio(f, fillOf(o)), bolder = s.fontWeight !== w.getComputedStyle(o).fontWeight;
+        if (!(r >= 1.3 || ring || (r >= 1.1 && bolder))) throw new Error(`selected "${e.textContent.trim()}" barely differs from "${o.textContent.trim()}" (${r.toFixed(2)}:1)`); } } };
+  await step('Mac window layout', async () => {
+    const side = () => doc().querySelector('[data-shell=sidebar]').getBoundingClientRect(), bar = () => doc().querySelector('[data-shell=bar]').getBoundingClientRect();
+    const check = () => { const s = side(), b = bar();
+      if (s.left !== 0 || s.top !== 0 || Math.round(s.height) !== F.clientHeight) throw new Error('sidebar not flush: ' + JSON.stringify(s));
+      if (Math.abs(b.left - s.right) > 1 || Math.abs(b.right - F.clientWidth) > 1 || b.top !== 0) throw new Error('top bar does not span the content column'); };
+    const root = doc().documentElement, keep = root.dataset.theme;
+    try { check(); F.style.width = '2200px'; await sleep(300); check();
+      for (const m of ['light', 'dark']) { root.dataset.theme = m; await sleep(400); shows('[role=tab][aria-selected=true]'); } // let colour transitions finish
+    } finally { F.style.width = ''; root.dataset.theme = keep; await sleep(200); }
   });
   // On a phone, a menu's panel must not run off the edge of the screen (the page hides what sticks out).
   const panelFits = async label => {

@@ -72,7 +72,7 @@ const App: React.FC = () => {
       {!user ? <AuthScreens auth={auth} /> : pathname === paths.reset && user.isAdmin ? (
         <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
       ) : (
-        <div className="mx-auto flex h-full w-full max-w-[1720px]">
+        <div className="flex h-full w-full">
           <Sidebar reviewsDue={review.review?.due || 0} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar

@@ -57,9 +57,11 @@
   .field { @apply block w-full rounded-md border border-brand-border bg-brand-well px-4 py-3 text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25; }
   .notice-bad { @apply rounded-md border border-brand-bad/40 bg-brand-bad/10 p-3 text-sm text-brand-bad; }
   .notice-good { @apply rounded-md border border-brand-good/40 bg-brand-good/10 p-3 text-sm text-brand-good; }
-  .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-2 sm:px-6 lg:pl-1 lg:pr-5; }
+  .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-5 sm:px-6 lg:px-8; }
+  /* Wide windows: the sidebar and top bar reach the edges; page content stays a readable width, centered. */
+  .page > * { margin-inline: auto; max-width: 1400px; }
   .icon-btn { @apply grid h-10 w-10 place-items-center rounded-md bg-brand-surface text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text; }
-  .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-2 sm:px-6 lg:pl-1 lg:pr-5; }
+  .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-5 sm:px-6 lg:px-8; }
   .field-sm { @apply block w-full rounded-md border border-brand-border bg-brand-well px-3.5 py-2.5 text-sm text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25; }
   .btn-danger { @apply btn bg-brand-bad/15 text-brand-bad hover:bg-brand-bad/25; }
   .row { @apply flex items-center justify-between gap-4 rounded-md bg-brand-text/[.045] px-4 py-3; }

@@ -167,7 +167,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const finished = plan.modules.length > 0 && plan.modules.every(m => m.quizPassed);
     const percent = planPercent(plan);
     const avg = quizAverage([plan]);
-    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="plan-view" onClick={() => setTab(t)} className={`rounded-md px-4 py-1.5 text-sm transition ${tab === t ? 'bg-brand-text font-medium text-brand-bg' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
+    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="plan-view" onClick={() => setTab(t)} className={`rounded-md px-4 py-1 text-sm transition ${tab === t ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
     const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
         <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm hover:bg-brand-surface-light"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={checked} onChange={e => onChange(e.target.checked)} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
     );
@@ -192,7 +192,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                 </header>
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="min-w-0">
-                        <div role="tablist" aria-label="Show the plan as" className="mb-4 inline-flex gap-1 rounded-lg border border-brand-border p-1">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</div>
+                        <div role="tablist" aria-label="Show the plan as" className="mb-4 inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</div>
                         <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
                             {tab === 'map'
                                 ? <RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} />

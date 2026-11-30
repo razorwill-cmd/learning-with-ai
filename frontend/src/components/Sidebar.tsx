@@ -64,13 +64,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   ];
 
   const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-medium text-brand-bg ring-2 ring-brand-surface ${where}`}>{count > 99 ? '99+' : count}</span>;
-  const shape = (active: boolean) => `group relative flex h-10 items-center rounded-lg text-sm transition ${collapsed ? 'w-10 justify-center' : 'w-full gap-3 px-3'} ${active ? 'bg-brand-surface-light font-medium text-brand-text' : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'}`;
+  // Mac sidebar: the selected item is filled with the accent; others show their icon in the accent's text shade.
+  const shape = (active: boolean) => `group relative flex h-9 items-center rounded-md text-sm transition ${collapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5'} ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`;
+  const iconTone = (active: boolean) => (active ? '' : 'text-brand-gold-text');
   const tip = (label: string) => collapsed && <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-brand-text px-3 py-1.5 text-xs text-brand-bg group-hover:block group-focus-visible:block">{label}</span>;
 
   // Desktop: names next to icons, or icons alone when collapsed. Every link keeps its name for screen readers.
   const item = ([label, Icon, to, active, count = 0]: Item) => to ? (
     <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={shape(active)}>
-      <Icon className="h-5 w-5 flex-shrink-0" />
+      <Icon className={`h-5 w-5 flex-shrink-0 ${iconTone(active)}`} />
       {!collapsed && <span className="truncate">{label}</span>}
       {count > 0 && badge(count, collapsed ? 'absolute -right-1.5 -top-1.5' : 'ml-auto')}
       {tip(label)}
@@ -81,13 +83,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
 
   // Phone and tablet drawer: always with names.
   const row = ([label, Icon, to, active, count = 0]: Item) => to && (
-    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 ${active ? 'bg-brand-surface-light font-medium text-brand-text' : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'}`}><Icon className="h-5 w-5" />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
+    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`}><Icon className={`h-5 w-5 ${iconTone(active)}`} />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
   );
   const heading = (title: string) => <p className="px-3 pb-1 pt-4 text-xs font-medium text-brand-text-muted">{title}</p>;
 
   return (
     <>
-      <aside className={`z-30 m-3 mr-4 hidden flex-shrink-0 flex-col rounded-xl border border-brand-border/70 bg-brand-surface py-4 lg:flex ${collapsed ? 'w-[68px] items-center' : 'w-56 px-3'}`}>
+      <aside data-shell="sidebar" className={`z-30 hidden h-full flex-shrink-0 flex-col border-r border-brand-border bg-brand-sidebar py-4 lg:flex ${collapsed ? 'w-[68px] items-center' : 'w-56 px-3'}`}>
         <Link to={paths.home} aria-label="Learning with AI, home" className={`flex items-center gap-3 font-medium ${collapsed ? '' : 'px-1'}`}><SiteLogoIcon className="h-9 w-9 flex-shrink-0 text-brand-gold" />{!collapsed && <span className="truncate">Learning with AI</span>}</Link>
         <nav className={`mt-3 flex flex-1 flex-col gap-1 ${collapsed ? 'items-center' : ''}`} aria-label="Main">
           {groups.map(([title, items]) => (
@@ -108,7 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       </aside>
 
       <div className={`fixed inset-0 z-30 bg-black/60 transition-opacity lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={onClose} aria-hidden="true" />
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-surface transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="flex h-16 flex-shrink-0 items-center justify-between px-5"><span className="flex items-center gap-3 font-medium"><SiteLogoIcon className="h-8 w-8 text-brand-gold" />Learning with AI</span><button onClick={onClose} className="icon-btn" aria-label="Close menu"><XIcon className="h-5 w-5" /></button></div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6" aria-label="Mobile">
           {groups.map(([title, items]) => <React.Fragment key={title}>{heading(title)}{items.map(row)}</React.Fragment>)}

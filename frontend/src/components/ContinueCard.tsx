@@ -41,9 +41,9 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWr
           </div>
           <span className="text-sm tabular-nums text-brand-text-muted">{percent}%</span>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => onOpenPlan(plan)} className="btn text-brand-text-muted hover:text-brand-text">View full plan</button>
-          <button onClick={action.run} className="btn-primary px-6">{action.label}<ArrowRightIcon className="h-4 w-4" /></button>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <button onClick={() => onOpenPlan(plan)} className="btn whitespace-nowrap px-3 text-brand-text-muted hover:text-brand-text">View full plan</button>
+          <button onClick={action.run} className="btn-primary flex-1 whitespace-nowrap px-6 sm:flex-none">{action.label}<ArrowRightIcon className="h-4 w-4" /></button>
         </div>
       </div>
     </section>

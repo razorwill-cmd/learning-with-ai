@@ -58,7 +58,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
   return (
     <div className="page">
       <PageHeader title="Settings" onBack={onBack} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Panel title="Appearance" intro="System follows your computer's theme."><ThemePicker /></Panel>
           <div id="reminders" className="scroll-mt-6"><Panel title="Reminders"><ReminderSettings /></Panel></div>

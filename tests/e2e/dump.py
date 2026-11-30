@@ -4,7 +4,7 @@ Stand-in for `--dump-dom`, which hangs in some Chromium builds (Brave).
 Usage: python3 -I dump.py BROWSER URL [--window-size=W,H]
 Stdlib only: a minimal WebSocket client for one DevTools connection.
 """
-import base64, json, os, shutil, socket, struct, subprocess, sys, tempfile, time, urllib.request
+import base64, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time, urllib.request
 
 def ws_connect(url):
     host, path = url[len('ws://'):].split('/', 1)
@@ -55,9 +55,12 @@ def main():
     extra = sys.argv[3:]
     prof = tempfile.mkdtemp()
     port = 9300 + os.getpid() % 500
+    # `timeout` stops us with SIGTERM: turn it into a normal exit so the browser is still cleaned up.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    # Own process group: brave-browser is a launcher script, so stopping only it would leave the real browser running.
     proc = subprocess.Popen([browser, '--headless=new', '--disable-gpu', '--password-store=basic', '--no-first-run',
                              f'--user-data-dir={prof}', f'--remote-debugging-port={port}', *extra, 'about:blank'],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         for _ in range(100):
             try:
@@ -89,9 +92,12 @@ def main():
         res = call('Runtime.evaluate', expression='document.documentElement.outerHTML', returnByValue=True)
         print(res['result']['value'])
     finally:
-        proc.terminate()
+        try: os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError: pass
         try: proc.wait(10)
-        except subprocess.TimeoutExpired: proc.kill()
+        except subprocess.TimeoutExpired: pass
+        try: os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError: pass
         shutil.rmtree(prof, ignore_errors=True)
 
 main()

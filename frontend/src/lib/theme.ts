@@ -1,24 +1,17 @@
-import { DefaultTheme } from '../types';
+// The look: light or dark, and one of six accent colors. Saved in this browser; public/theme.js applies
+// the same values before first paint, so keep the defaults (light, blue) in step with it.
+export type Mode = 'light' | 'dark';
+export const ACCENTS = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'] as const;
+export type Accent = typeof ACCENTS[number];
 
-const media = window.matchMedia('(prefers-color-scheme: dark)');
+const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
+const changed = () => window.dispatchEvent(new Event('themechange'));
 
-export const getTheme = (): DefaultTheme => {
-  try {
-    const t = localStorage.getItem('theme');
-    return t === 'light' || t === 'dark' ? t : 'system';
-  } catch { return 'system'; }
-};
+export const getMode = (): Mode => (read('theme') === 'dark' ? 'dark' : 'light');
+export const getAccent = (): Accent => { const a = read('accent'); return (ACCENTS as readonly string[]).includes(a || '') ? (a as Accent) : 'blue'; };
 
-const apply = () => {
-  const t = getTheme();
-  document.documentElement.dataset.theme = t === 'system' ? (media.matches ? 'dark' : 'light') : t;
-};
+export const setMode = (mode: Mode) => { write('theme', mode); document.documentElement.dataset.theme = mode; changed(); };
+export const setAccent = (accent: Accent) => { write('accent', accent); document.documentElement.dataset.accent = accent; changed(); };
 
-export const setTheme = (t: DefaultTheme) => {
-  try { localStorage.setItem('theme', t); } catch { /* private window */ }
-  apply();
-  window.dispatchEvent(new Event('themechange'));
-};
-
-export const isDark = () => document.documentElement.dataset.theme !== 'light';
-media.addEventListener('change', apply);
+export const isDark = () => document.documentElement.dataset.theme === 'dark';

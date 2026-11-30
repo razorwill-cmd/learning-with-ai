@@ -48,6 +48,18 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('register', async () => { await click('Create your first plan'); await fill('#name', 'Tester'); await fill('#email-register', mail); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your account is ready'); });
   await step('wrong password message', async () => { await fill('#email', mail); await fill('#password', 'nope12345'); doc().querySelector('form').requestSubmit(); await see('Invalid credentials'); });
   await step('sign in', async () => { await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Welcome, Tester'); });
+  await step('the look survives a reload', async () => {
+    const ls = () => F.contentWindow.localStorage, root = () => doc().documentElement, here = at(); // fresh after each reload
+    try {
+      ls().setItem('theme', 'dark'); ls().setItem('accent', 'green'); await visit(here);
+      if (root().dataset.theme !== 'dark' || root().dataset.accent !== 'green') throw new Error('not kept: ' + root().dataset.theme + '/' + root().dataset.accent);
+      ls().setItem('theme', 'system'); ls().setItem('accent', 'neon'); await visit(here);
+      if (root().dataset.theme !== 'light' || root().dataset.accent !== 'blue') throw new Error('bad values not reset: ' + root().dataset.theme + '/' + root().dataset.accent);
+      // A plain blocking script runs while the page is read, before any module script (the app), wherever the build puts them.
+      const html = await (await fetch('/')).text();
+      if (!/<script src="\/theme\.js"><\/script>/.test(html)) throw new Error('theme.js must be a plain blocking script');
+    } finally { ls().removeItem('theme'); ls().removeItem('accent'); await visit(here); }
+  });
   await step('studio colors are readable', async () => {
     const root = doc().documentElement, w = F.contentWindow, keep = [root.dataset.theme, root.dataset.accent];
     const tok = n => w.getComputedStyle(root).getPropertyValue('--' + n).trim().split(/\s+/).map(Number);

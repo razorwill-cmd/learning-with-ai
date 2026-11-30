@@ -11,7 +11,7 @@ const useThemeKey = () => {
   const [key, setKey] = useState(themeKey);
   useEffect(() => {
     const mo = new MutationObserver(() => setKey(themeKey()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
     return () => mo.disconnect();
   }, []);
   return key;

@@ -41,6 +41,21 @@ const looks = () => {
       if (!e.getClientRects().length || s.visibility === 'hidden' || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
       if (s.color === fillRgb) throw new Error('text in the accent fill color (use the accent text shade): ' + e.textContent.trim().slice(0, 30)); } }
 };
+// A selected tab or option must stand out from its group in the light theme too.
+// A selected tab or option must stand out from its unselected siblings, in either theme: by fill (1.3:1),
+// by a ring or border of 2px+ reaching 3:1 against the background, or by fill (1.1:1) plus a bolder label.
+const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).map(Number);
+  const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+  const under = e => { for (let x = e.parentElement; x; x = x.parentElement) { const c = rgb(w.getComputedStyle(x).backgroundColor); if (c.length < 4 || c[3] > .5) return c.slice(0, 3); } return [255, 255, 255]; };
+  const fillOf = e => { const bg = under(e), c = rgb(w.getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1; return c.slice(0, 3).map((v, i) => a * v + (1 - a) * bg[i]); };
+  const found = [...doc().querySelectorAll(sel)]; if (!found.length) throw new Error('nothing selected matches ' + sel);
+  for (const e of found) { const s = w.getComputedStyle(e), bg = under(e), f = fillOf(e);
+    const line = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 ? rgb(s.outlineColor) : parseFloat(s.borderTopWidth) >= 2 ? rgb(s.borderTopColor) : null;
+    const ring = line && ratio(line.slice(0, 3), bg) >= 3;
+    for (const o of [...e.parentElement.children].filter(x => x !== e && x.getAttribute('role') === e.getAttribute('role'))) {
+      const r = ratio(f, fillOf(o)), bolder = s.fontWeight !== w.getComputedStyle(o).fontWeight;
+      if (!(r >= 1.3 || ring || (r >= 1.1 && bolder))) throw new Error(`selected "${e.textContent.trim()}" barely differs from "${o.textContent.trim()}" (${r.toFixed(2)}:1)`); } } };
 const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {
   localStorage.clear();
@@ -65,6 +80,20 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
       const html = await (await fetch('/')).text();
       if (!/<script src="\/theme\.js"><\/script>/.test(html)) throw new Error('theme.js must be a plain blocking script');
     } finally { ls().removeItem('theme'); ls().removeItem('accent'); await visit(here); }
+  });
+  await step('appearance pop-up', async () => {
+    const root = () => doc().documentElement, esc = () => doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await click('Appearance'); const dlg = await until('dialog', () => doc().querySelector('[role=dialog][aria-label=Appearance]'));
+    if (dlg.getAttribute('aria-modal') !== 'true' || !dlg.contains(doc().activeElement)) throw new Error('not a modal with focus inside');
+    if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable');
+    [...dlg.querySelectorAll('[role=radio]')].find(r => r.textContent.trim() === 'Dark').click(); await sleep(100);
+    if (root().dataset.theme !== 'dark') throw new Error('Dark not applied');
+    dlg.querySelector('[data-swatch][aria-label=Purple]').click(); await sleep(100);
+    if (root().dataset.accent !== 'purple' || F.contentWindow.localStorage.getItem('accent') !== 'purple') throw new Error('accent not applied or saved');
+    for (const m of ['light', 'dark']) { root().dataset.theme = m; await sleep(400); shows('[role=dialog] [role=radio][aria-checked=true]'); }
+    esc(); await until('closed', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
+    await sleep(50); if (doc().activeElement.getAttribute('aria-label') !== 'Appearance') throw new Error('focus not returned');
+    F.contentWindow.localStorage.removeItem('theme'); F.contentWindow.localStorage.removeItem('accent'); await visit(at());
   });
   await step('studio colors are readable', async () => {
     const root = doc().documentElement, w = F.contentWindow, keep = [root.dataset.theme, root.dataset.accent];
@@ -146,21 +175,6 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     const m = doc().querySelector('[aria-label^="Module 1"]').closest('.card').getBoundingClientRect().height; if (m > 900) throw new Error('map too tall ' + m);
     await click('Outline');
   });
-  // A selected tab or option must stand out from its group in the light theme too.
-  // A selected tab or option must stand out from its unselected siblings, in either theme: by fill (1.3:1),
-  // by a ring or border of 2px+ reaching 3:1 against the background, or by fill (1.1:1) plus a bolder label.
-  const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).map(Number);
-    const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
-    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-    const under = e => { for (let x = e.parentElement; x; x = x.parentElement) { const c = rgb(w.getComputedStyle(x).backgroundColor); if (c.length < 4 || c[3] > .5) return c.slice(0, 3); } return [255, 255, 255]; };
-    const fillOf = e => { const bg = under(e), c = rgb(w.getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1; return c.slice(0, 3).map((v, i) => a * v + (1 - a) * bg[i]); };
-    const found = [...doc().querySelectorAll(sel)]; if (!found.length) throw new Error('nothing selected matches ' + sel);
-    for (const e of found) { const s = w.getComputedStyle(e), bg = under(e), f = fillOf(e);
-      const line = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 ? rgb(s.outlineColor) : parseFloat(s.borderTopWidth) >= 2 ? rgb(s.borderTopColor) : null;
-      const ring = line && ratio(line.slice(0, 3), bg) >= 3;
-      for (const o of [...e.parentElement.children].filter(x => x !== e && x.getAttribute('role') === e.getAttribute('role'))) {
-        const r = ratio(f, fillOf(o)), bolder = s.fontWeight !== w.getComputedStyle(o).fontWeight;
-        if (!(r >= 1.3 || ring || (r >= 1.1 && bolder))) throw new Error(`selected "${e.textContent.trim()}" barely differs from "${o.textContent.trim()}" (${r.toFixed(2)}:1)`); } } };
   await step('Mac window layout', async () => {
     const side = () => doc().querySelector('[data-shell=sidebar]').getBoundingClientRect(), bar = () => doc().querySelector('[data-shell=bar]').getBoundingClientRect();
     const check = () => { const s = side(), b = bar();
@@ -247,7 +261,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('tutor answers', async () => { await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'hi'); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await until('answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'world')); await click('Expand chat'); await see('hi'); await click('Back'); });
   await step('tutor refusal is shown', async () => { if (!doc().querySelector('input[placeholder="Ask anything..."]')) await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
   await step('profile save stays on profile', async () => { await click('Account menu'); await click('Profile'); await fill('#name', 'Renamed'); await click('Save changes'); await see('updated'); await see('Avatar'); await click('Back'); await see('Dashboard'); });
-  await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('light'); if (doc().documentElement.dataset.theme !== 'light') throw new Error('theme'); if (text().includes('Reset the app')) throw new Error('reset visible'); await click('Delete T'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
+  await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); if (text().includes('Reset the app')) throw new Error('reset visible'); await click('Delete T'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await see('hey'); F.contentWindow.confirm = () => true; });
   await step('expired session signs out', async () => { await click('Notes'); await see('kept private'); localStorage.setItem('authToken', 'bad'); await fill('input[placeholder="New note"]', 'x'); F.contentWindow.alert = () => 0; await click('Add note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('kept private'); });

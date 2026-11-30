@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 import { PageHeader, Panel } from './Page';
 import { shortTitle, planPercent } from '../lib/progress';
 import { AppUser, LearningPlan } from '../types';
-import { ThemePicker } from './ThemeToggle';
+import { AppearanceButton } from './Appearance';
 import { ReminderSettings } from './Streak';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { UploadIcon } from './icons/UploadIcon';
@@ -60,7 +60,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
       <PageHeader title="Settings" onBack={onBack} />
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
-          <Panel title="Appearance" intro="System follows your computer's theme."><ThemePicker /></Panel>
+          <Panel title="Appearance" intro="Light or dark, and an accent color."><AppearanceButton variant="text" /></Panel>
           <div id="reminders" className="scroll-mt-6"><Panel title="Reminders"><ReminderSettings /></Panel></div>
           <Panel title="AI models"><dl className="space-y-2"><div className="row"><dt>Lessons, quizzes and tutor</dt><dd className="chip">Claude Sonnet</dd></div><div className="row"><dt>Research, answer checks and topic of the day</dt><dd className="chip">Claude Haiku</dd></div></dl></Panel>
           <Panel title="Backup" intro="Save your plans and profile to a file, or bring them back.">

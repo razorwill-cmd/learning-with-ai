@@ -33,7 +33,7 @@ const VoteControls: React.FC<{
         <div className="flex items-center gap-2">
             <button 
                 onClick={() => onVote('up')}
-                className={`p-1 rounded-full transition-colors ${userVote === 'up' ? 'bg-brand-gold/20 text-brand-gold' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}
+                className={`p-1 rounded-full transition-colors ${userVote === 'up' ? 'bg-brand-gold/20 text-brand-gold-text' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}
                 aria-label="Upvote"
             >
                 <ArrowUpIcon className="w-4 h-4" />
@@ -100,7 +100,7 @@ const CommentCard: React.FC<{
                             onClick={() => onSetPlanOfTheWeek(comment.id)}
                             disabled={comment.isPlanOfTheWeek}
                             className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full transition-colors disabled:cursor-not-allowed
-                                    bg-brand-gold/10 text-brand-gold hover:bg-brand-gold/20
+                                    bg-brand-gold/10 text-brand-gold-text hover:bg-brand-gold/20
                                     disabled:bg-brand-good/20 disabled:text-brand-good"
                         >
                             <StarIcon className="w-4 h-4" />

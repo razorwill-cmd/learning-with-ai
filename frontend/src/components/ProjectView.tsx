@@ -6,7 +6,7 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { CheckIcon } from './icons/CheckIcon';
 
 const VERDICT: Record<db.ProjectFeedback['verdict'], { label: string; tone: string }> = {
-  great: { label: 'Great work', tone: 'bg-brand-gold/15 text-brand-gold' },
+  great: { label: 'Great work', tone: 'bg-brand-gold/15 text-brand-gold-text' },
   good: { label: 'Good, with a few gaps', tone: 'bg-brand-amber/15 text-brand-amber' },
   'not-yet': { label: 'Not there yet', tone: 'bg-brand-bad/15 text-brand-bad' },
 };
@@ -15,7 +15,7 @@ const md = (t: string) => ({ __html: renderMarkdown(t) });
 const Feedback: React.FC<{ f: db.ProjectFeedback }> = ({ f }) => (
   <div className="space-y-5">
     <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-sm font-medium ${VERDICT[f.verdict]?.tone ?? ''}`}>{VERDICT[f.verdict]?.label ?? f.verdict}</span><p className="text-brand-text-muted">{f.summary}</p></div>
-    {f.strengths.length > 0 && <div><h3 className="font-medium">What went well</h3><ul className="mt-2 space-y-1.5">{f.strengths.map((s, i) => <li key={i} className="flex gap-2"><CheckIcon className="mt-1 h-4 w-4 flex-shrink-0 text-brand-gold" /><span>{s}</span></li>)}</ul></div>}
+    {f.strengths.length > 0 && <div><h3 className="font-medium">What went well</h3><ul className="mt-2 space-y-1.5">{f.strengths.map((s, i) => <li key={i} className="flex gap-2"><CheckIcon className="mt-1 h-4 w-4 flex-shrink-0 text-brand-gold-text" /><span>{s}</span></li>)}</ul></div>}
     {f.improvements.length > 0 && <div><h3 className="font-medium">To improve</h3><ol className="mt-2 space-y-4">{f.improvements.map((x, i) => <li key={i} className="rounded-xl bg-brand-well p-4"><p className="font-medium">{x.point}</p><div className="prose mt-2 max-w-none text-[15px]" dangerouslySetInnerHTML={md(x.how)} /></li>)}</ol></div>}
     {f.nextStep && <p className="rounded-xl border border-brand-border p-4"><span className="font-medium">Next step: </span>{f.nextStep}</p>}
   </div>

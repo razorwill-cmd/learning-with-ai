@@ -75,7 +75,7 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
 .hljs-comment, .hljs-quote { color: rgb(var(--muted)); font-style: italic; }
-.hljs-keyword, .hljs-selector-tag, .hljs-section, .hljs-name, .hljs-literal { color: rgb(var(--accent)); }
+.hljs-keyword, .hljs-selector-tag, .hljs-section, .hljs-name, .hljs-literal { color: rgb(var(--accent-text)); }
 .hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute { color: rgb(var(--good)); }
 .hljs-number, .hljs-type, .hljs-variable, .hljs-template-variable, .hljs-built_in { color: #c9a227; }
 .hljs-title, .hljs-attr, .hljs-symbol, .hljs-meta { color: rgb(var(--amber)); }

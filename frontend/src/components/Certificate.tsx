@@ -17,7 +17,7 @@ export const CertificateCard: React.FC<{ cert: db.CertificateInfo }> = ({ cert }
     <div className="flex aspect-[1.414] flex-col items-center justify-between rounded-[18px] border-[3px] border-double border-brand-gold px-[6%] py-[5%] text-center">
       <div className="flex items-center gap-2 text-brand-text-muted"><SiteLogoIcon className="h-7 w-7 text-brand-gold" /><span className="font-medium">Learning with AI</span></div>
       <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.3em] text-brand-gold sm:text-base">Certificate of completion</p>
+        <p className="text-sm font-semibold uppercase tracking-[0.3em] text-brand-gold-text sm:text-base">Certificate of completion</p>
         <p className="mt-[4%] text-sm text-brand-text-muted sm:text-lg">This certifies that</p>
         <p className="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">{cert.name}</p>
         <p className="mt-[3%] text-sm text-brand-text-muted sm:text-lg">has completed the course</p>

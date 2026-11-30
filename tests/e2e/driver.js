@@ -34,6 +34,12 @@ const looks = () => {
   const accent = 'rgb(' + w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
   const lime = [...d.querySelectorAll('#root button, #root a')].filter(b => b.getClientRects().length && !b.closest('[data-chat]') && w.getComputedStyle(b).backgroundColor === accent);
   if (lime.length > 1) throw new Error('more than one lime action: ' + lime.map(b => b.textContent.trim().slice(0, 30)).join(' | '));
+  // Text in the accent's fill color is hard to read on a page or card; it must use the accent text shade.
+  const fill = w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim(), txt = w.getComputedStyle(d.documentElement).getPropertyValue('--accent-text').trim();
+  if (fill !== txt) { const fillRgb = 'rgb(' + fill.split(/\s+/).join(', ') + ')';
+    for (const e of d.querySelectorAll('#root *')) { const s = w.getComputedStyle(e);
+      if (!e.getClientRects().length || s.visibility === 'hidden' || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+      if (s.color === fillRgb) throw new Error('text in the accent fill color (use the accent text shade): ' + e.textContent.trim().slice(0, 30)); } }
 };
 const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {

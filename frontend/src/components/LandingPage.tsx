@@ -22,7 +22,7 @@ const PlanPreview: React.FC = () => (
       {PATH.map((m, i) => (
         <li key={m.title} className="flex gap-4">
           <div className="flex flex-col items-center">
-            <span className={`grid h-8 w-8 place-items-center rounded-full border-2 ${m.state === 'done' ? 'border-brand-gold bg-brand-gold/15 text-brand-gold' : m.state === 'now' ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
+            <span className={`grid h-8 w-8 place-items-center rounded-full border-2 ${m.state === 'done' ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text' : m.state === 'now' ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
               {m.state === 'done' ? <CheckIcon className="h-4 w-4" /> : m.state === 'locked' ? <LockClosedIcon className="h-4 w-4" /> : <span className="h-2.5 w-2.5 rounded-full bg-current" />}
             </span>
             {i < PATH.length - 1 && <span className={`w-0.5 flex-1 ${m.state === 'done' ? 'bg-brand-gold/60' : 'bg-brand-border'}`} />}

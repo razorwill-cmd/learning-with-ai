@@ -48,7 +48,7 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
 
       <article className="mx-auto max-w-[760px] px-6 pb-24 sm:px-10">
         <header className="flex min-h-[80vh] flex-col justify-center py-16">
-          <p className="text-sm font-semibold uppercase tracking-widest text-brand-gold">Course book</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-brand-gold-text">Course book</p>
           <h1 className="mt-4 text-5xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
           <p className="mt-6 text-lg text-brand-text-muted">{plan.modules.length} modules · {all.length} lessons{plan.material ? ` · built from ${plan.material}` : ''}</p>
           <p className="mt-16 text-brand-text-muted">Prepared for {user.name}<br />{new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Learning with AI</p>
@@ -66,7 +66,7 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
 
         {plan.modules.map((m, i) => m.lessons.some(l => l.contentParts?.length) && (
           <section key={m.id}>
-            <div className="book-page py-10"><p className="text-sm font-semibold uppercase tracking-widest text-brand-gold">Module {i + 1}</p><h2 className="mt-2 text-4xl font-semibold leading-tight">{m.title}</h2>{m.description && <p className="mt-4 text-lg text-brand-text-muted">{m.description}</p>}</div>
+            <div className="book-page py-10"><p className="text-sm font-semibold uppercase tracking-widest text-brand-gold-text">Module {i + 1}</p><h2 className="mt-2 text-4xl font-semibold leading-tight">{m.title}</h2>{m.description && <p className="mt-4 text-lg text-brand-text-muted">{m.description}</p>}</div>
             {m.lessons.filter(l => l.contentParts?.length).map(l => (
               <section key={l.id} className="book-page py-8">
                 <p className="text-sm text-brand-text-muted">Lesson {number.get(l.id)}</p>

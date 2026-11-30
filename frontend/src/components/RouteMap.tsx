@@ -87,7 +87,7 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: (index: number) =>
             <button key={m.id} onClick={() => onOpen(i)} title={m.title} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : 'locked'}`}
               className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%` }}>
               {now && <span className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-gold/10" />}
-              <span className={`relative grid h-11 w-11 place-items-center rounded-full border text-sm font-medium transition group-hover:scale-110 ${m.quizPassed ? 'border-brand-gold bg-brand-surface text-brand-gold' : now ? 'border-transparent bg-brand-gold text-brand-ink' : 'border-brand-border bg-brand-surface text-brand-text-muted'}`}>
+              <span className={`relative grid h-11 w-11 place-items-center rounded-full border text-sm font-medium transition group-hover:scale-110 ${m.quizPassed ? 'border-brand-gold bg-brand-surface text-brand-gold-text' : now ? 'border-transparent bg-brand-gold text-brand-ink' : 'border-brand-border bg-brand-surface text-brand-text-muted'}`}>
                 {m.quizPassed ? <CheckIcon className="h-5 w-5" /> : open ? i + 1 : <LockClosedIcon className="h-4 w-4" />}
               </span>
             </button>

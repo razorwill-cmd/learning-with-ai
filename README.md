@@ -32,7 +32,7 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
   - Spaced review keeps older material fresh.
 - **Projects with feedback.** Each module has a hands-on brief. Hand in your work and get teacher-style feedback as often as you like.
 - **Course book.** The whole course as a printable book or PDF, with a contents page and the quiz answer key. For example, a 12-module course on building and training AI models came out as a 139-page book.
-- **Certificates.** Pass every quiz in a course to earn one, with a public link anyone can use to check it.
+- **Certificates you can share.** Pass every quiz in a course to earn one, then share its public link (anyone can open it to check it's real) or save it as a PDF.
 - **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
 - **Study together.** Invite other users to your course and learn it side by side, sharing progress.
 - **Tutor chat, notes and a forum.**
@@ -132,6 +132,13 @@ On the course page (owner only):
 - **Save a lesson** as PDF or Markdown.
 - **Course book:** the whole course as one printable book with a contents page and the quiz answer key. Print it or save it as a PDF from the course's book page. A 12-module course on building and training AI models came out as a 139-page book; lessons not written yet are listed as such.
 - **Review:** spaced review of questions you missed, with a count on the dashboard.
+
+### Certificates
+
+- **Earn one** by passing every module's quiz in a course, then choosing *Get my certificate*.
+- It shows **your name, the course, the number of modules, your quiz average and the date**.
+- **Share it:** *Copy link* gives a public link anyone can open, no account needed, to check the certificate is real. The public page shows only those details. Or *Print or save as PDF*.
+- **Remove it** at any time: the certificate and its link stop working. You can earn it again later, with a new link.
 
 ### Settings page (every user)
 

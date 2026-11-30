@@ -133,6 +133,42 @@ s,i=r('POST',f'/plans/{pid}/invitations',{'inviteeEmail':'smoketest-b-'+TAG+'@ex
 ck('collaborator cannot change settings',r('PUT',f'/plans/{pid}/settings',{'useSources':True},tb)[0]==403); bl=r('GET','/plans/'+pid,t=tb)[1]['modules'][0]['lessons'][0]['id']; ck('collaborator cannot update a lesson',r('POST','/jobs',{'kind':'refresh','planId':pid,'targetId':bl},tb)[0]==403 and r('POST',f'/plans/{pid}/lessons/{bl}/restore',{},tb)[0]==403);
 s,ex=r('GET',f'/users/{b}/export',t=tb); ck('export has only own plans',[p['id'] for p in ex['plans']]==[pbid],ex);
 s,ex=r('GET',f'/users/{a}/export',t=ta); r('POST',f'/users/{a}/import',ex,ta); ip=[p for p in r('GET',f'/users/{a}/plans',t=ta)[1]][0]; ck('backup round trip',ip['id']!=pid and ip['modules'][0]['quizPassed'] and ip['modules'][0]['quizScore']==70 and len(ip['modules'][0]['quiz'])==10 and all(l['completed'] for l in ip['modules'][0]['lessons']) and ip['modules'][0]['lessons'][0]['contentParts'][0]['content']=='first',ip); pid=ip['id']; ck('import removed the old plan',r('GET',f'/plans/{pl["id"]}',t=tb)[0]==404); ck('B cannot delete',r('DELETE','/plans/'+pid,t=tb)[0]==404)
+# transcripts: a frozen record of chosen courses, with a public link the owner can withdraw
+def reg(k):
+    x=r('POST','/auth/register',{'name':f'tr-{k}-{TAG}','email':f'smoketest-tr{k}-{TAG}@example.invalid','password':P})[1]; return x['user']['id'],x['token'],x['user']['email']
+(d,td,de),(e,te,ee)=reg('d'),reg('e')
+ck('transcript_requires_auth',r('POST','/transcripts',{'planIds':[]})[0]==401 and r('GET','/transcripts')[0]==401 and r('DELETE','/transcripts/abcdefghijkl')[0]==401 and r('GET','/transcripts/courses')[0]==401)
+evil='<img src=x onerror=alert(1)>'
+pd=course(td,d,title=evil,modules=[{'title':'m1','description':'d','quiz':Q,'lessons':[{'title':'L','contentParts':[{'type':'explanation','content':'c'}]}]},{'title':'m2','description':'d','quiz':Q}])
+dm1,dm2=[m['id'] for m in pd['modules']]
+r('POST',f'/plans/{pd["id"]}/lessons/{pd["modules"][0]["lessons"][0]["id"]}/complete',{},td)
+r('POST',f'/plans/{pd["id"]}/modules/{dm1}/quiz/result',{'answers':[1]*8+[0]*2},td)
+pe=course(te,e,title='E course',modules=[{'title':'x','description':'d','quiz':Q}])
+ck('transcript_rejects_foreign_course',r('POST','/transcripts',{'planIds':[pe['id']]},td)[0]==403)
+ck('transcript_rejects_empty',r('POST','/transcripts',{'planIds':[]},td)[0]==400 and r('POST','/transcripts',{'planIds':'x'},td)[0]==400)
+s,el=r('GET','/transcripts/courses',t=td); ck('transcript courses listed',s==200 and [c['id'] for c in el]==[pd['id']] and el[0]['title']==evil,el)
+s,t1=r('POST','/transcripts',{'planIds':[pd['id']]},td); ck('transcript issued',s==201 and len(t1.get('code',''))==12,(s,t1))
+s,pub=r('GET','/transcripts/'+t1['code']); txt=json.dumps(pub)
+ck('transcript_public_has_no_ids',s==200 and de not in txt and d not in txt and 'plan-' not in txt and 'mod-' not in txt and 'les-' not in txt,txt[:400])
+c0=pub['data']['courses'][0]
+ck('transcript_escapes_html',c0['title']==evil,c0['title'])
+ck('transcript content',pub['data']['name']==f'tr-d-{TAG}' and c0['modules'][0]['bestScore']==80 and c0['modules'][0]['passed'] and c0['modules'][0]['passedAt'] and c0['modules'][1]['bestScore'] is None and pub['data']['summary']['quizAverage']==80 and pub['data']['summary']['modulesPassed']==1 and c0['status']=='in_progress' and c0['percent']==50,pub['data'])
+for bad_code in('..%2Fx','zzz','A'*12): ck('transcript_bad_code_404 '+bad_code,r('GET','/transcripts/'+bad_code)[0]==404)
+r('POST',f'/plans/{pd["id"]}/modules/{dm2}/quiz/result',{'answers':[1]*10},td)
+ck('snapshot_is_frozen',r('GET','/transcripts/'+t1['code'])[1]==pub)
+first=c0['modules'][0]['passedAt']
+r('POST',f'/plans/{pd["id"]}/modules/{dm1}/quiz/result',{'answers':[1]*10},td)
+s,t2=r('POST','/transcripts',{'planIds':[pd['id']]},td); c2=r('GET','/transcripts/'+t2['code'])[1]['data']['courses'][0]
+ck('pass_date_set_once',c2['modules'][0]['passedAt']==first and c2['modules'][0]['bestScore']==100 and c2['status']=='completed',c2)
+ck('transcripts listed',[x['code'] for x in r('GET','/transcripts',t=td)[1]]==[t2['code'],t1['code']] and r('GET','/transcripts',t=te)[1]==[])
+ck('other_user_cannot_withdraw',r('DELETE','/transcripts/'+t1['code'],t=te)[0]==404 and r('GET','/transcripts/'+t1['code'])[0]==200)
+ck('withdrawn_is_gone',r('DELETE','/transcripts/'+t1['code'],t=td)[0]==204 and r('GET','/transcripts/'+t1['code'])[0]==404 and t1['code'] not in json.dumps(r('GET','/transcripts',t=td)[1]))
+s,i=r('POST',f'/plans/{pd["id"]}/invitations',{'inviteeEmail':ee},td); r('PUT','/invitations/'+i['id'],{'status':'accepted'},te)
+r('POST',f'/plans/{pd["id"]}/lessons/{pd["modules"][0]["lessons"][0]["id"]}/complete',{},te)
+s,t3=r('POST','/transcripts',{'planIds':[pd['id']]},te); c3=r('GET','/transcripts/'+t3.get('code','x'))[1]
+ck('collaborator_gets_own_scores',s==201 and all(m['bestScore'] is None and not m['passed'] for m in c3['data']['courses'][0]['modules']) and c3['data']['name']==f'tr-e-{TAG}',c3)
+codes=[r('POST','/transcripts',{'planIds':[pe['id']]},te)[0] for _ in range(20)]
+ck('transcript_rate_limited',codes[:19]==[201]*19 and codes[-1]==429,codes)
 codes=[r('POST','/auth/login',{'email':'rl-'+TAG+'@example.invalid','password':'x'})[0] for _ in range(12)]; ck('login limit',codes[0]==401 and codes[-1]==429,codes)
 ck('alive',r('GET','')[0]==200)
 import os

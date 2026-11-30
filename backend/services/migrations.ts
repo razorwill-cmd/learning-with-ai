@@ -169,6 +169,18 @@ const migrations: Migration[] = [
         FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL, FOREIGN KEY (usedBy) REFERENCES users(id) ON DELETE SET NULL)`);
     },
   },
+  {
+    // Transcripts (transcripts.ts): a frozen record of chosen courses. passedAt is the first pass of a module's quiz;
+    // passes from before this have no reliable date and stay NULL.
+    id: '015-transcripts',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'quiz_progress' AND column_name = 'passedAt'");
+      if (!has.length) await c.query('ALTER TABLE quiz_progress ADD COLUMN passedAt BIGINT NULL');
+      await c.query(`CREATE TABLE IF NOT EXISTS transcripts (
+        code VARCHAR(32) PRIMARY KEY, userId VARCHAR(255) NOT NULL, issuedAt BIGINT NOT NULL, data JSON NOT NULL,
+        INDEX idx_tr_user (userId, issuedAt), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

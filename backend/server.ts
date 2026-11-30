@@ -4,6 +4,7 @@ import { fetchImage } from './services/media';
 import { MaterialError, saveMaterial } from './services/materials';
 import * as projects from './services/projectService';
 import * as certs from './services/certificates';
+import * as transcripts from './services/transcripts';
 import { getStreak, recordActivity, tzOf } from './services/activity';
 import { reminderKey, reminderSettings, sendTest, startReminders, subscribe, unsubscribe } from './services/reminders';
 import express from 'express';
@@ -421,6 +422,23 @@ app.delete('/api/plans/:planId/certificate', authMiddleware, planMember, async (
 app.get('/api/certificates/:code', async (req: express.Request, res: express.Response) => {
   const cert = await certs.lookupCertificate(req.params.code);
   return cert ? res.json(cert) : res.status(404).json({ message: 'No certificate has this code. It may have been removed.' });
+});
+// Transcripts: issue, list and withdraw your own; anyone can check one by its code.
+const DAY = 24 * 60 * 60 * 1000;
+const sendError = (res: express.Response, error: any) => { if (error?.status) return res.status(error.status).json({ message: error.message }); throw error; };
+app.get('/api/transcripts/courses', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await transcripts.eligibleCourses(req.user!.id)));
+app.get('/api/transcripts', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await transcripts.listTranscripts(req.user!.id)));
+app.post('/api/transcripts', authMiddleware, async (req: express.Request, res: express.Response) => {
+  const ids = req.body?.planIds;
+  if (!Array.isArray(ids) || ids.length > 200 || !ids.every(x => typeof x === 'string' && x.length <= 255)) return res.status(400).json({ message: 'Choose at least one course.' });
+  if (limited(`transcript:${req.user!.id}`, 20, DAY)) return res.status(429).json({ message: 'You have issued many transcripts today. Please try again tomorrow.' });
+  try { res.status(201).json(await transcripts.issueTranscript(req.user!.id, ids)); } catch (error: any) { sendError(res, error); }
+});
+app.delete('/api/transcripts/:code', authMiddleware, async (req: express.Request, res: express.Response) =>
+  (await transcripts.withdrawTranscript(req.user!.id, req.params.code)) ? res.status(204).send() : res.status(404).json({ message: 'Transcript not found.' }));
+app.get('/api/transcripts/:code', async (req: express.Request, res: express.Response) => {
+  const t = await transcripts.lookupTranscript(req.params.code);
+  return t ? res.json(t) : res.status(404).json({ message: 'No transcript has this code. It may have been withdrawn by its owner.' });
 });
 // Streaks and daily reminders.
 app.get('/api/streak', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));

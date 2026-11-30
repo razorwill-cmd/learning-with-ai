@@ -2,23 +2,24 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
+import { Menu, menuItem } from './Menu';
 
 const weekday = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'narrow', timeZone: 'UTC' });
 
-// Dashboard: days in a row with some learning, and the last 7 days.
-export const StreakCard: React.FC = () => {
+// Dashboard: a small tag with the days in a row (never a big zero); it opens the last 7 days and the reminder setting.
+export const StreakTag: React.FC = () => {
   const [s, setS] = useState<db.Streak | null>(null);
   useEffect(() => { db.getStreak().then(setS).catch(() => undefined); }, []);
   if (!s) return null;
+  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  const label = s.current ? `${days(s.current)} in a row` : 'Start a streak today';
   const line = s.today ? 'Done for today. Nice work.' : s.current ? 'Learn something today to keep it going.' : 'Finish a lesson or a review to start one.';
   return (
-    <section className="card flex flex-wrap items-center justify-between gap-4 px-5 py-4" aria-label="Learning streak">
-      <div className="flex items-center gap-4">
-        <p className="text-4xl font-semibold tabular-nums text-brand-gold">{s.current}</p>
-        <div><h2 className="font-medium">{s.current === 1 ? 'day in a row' : 'days in a row'}</h2><p className="text-sm text-brand-text-muted">{line}{s.best > s.current ? ` Best: ${s.best} days.` : ''}</p></div>
-      </div>
-      <div className="flex items-center gap-4">
-        <ol className="flex gap-1.5" aria-label="The last 7 days">
+    <Menu place="below-start" panelClassName="w-72" buttonClassName={`pill px-3.5 py-1.5 hover:text-brand-text ${s.today ? 'text-brand-text' : ''}`}
+      label={<><span className={`h-2 w-2 rounded-full ${s.today ? 'bg-brand-gold' : 'border border-brand-text-muted'}`} aria-hidden="true" />{label}</>}>
+      <div className="space-y-4 p-2">
+        <p className="text-sm">{line}{s.best > s.current ? ` Best: ${days(s.best)}.` : ''}</p>
+        <ol className="flex justify-between" aria-label="The last 7 days">
           {s.week.map((d, i) => (
             <li key={d.day} className="flex flex-col items-center gap-1" title={new Date(d.day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}>
               <span className={`h-6 w-6 rounded-full border ${d.active ? 'border-brand-gold bg-brand-gold' : i === 6 ? 'border-dashed border-brand-gold/70' : 'border-brand-border'}`} aria-label={d.active ? 'learned' : 'no learning'} />
@@ -26,9 +27,9 @@ export const StreakCard: React.FC = () => {
             </li>
           ))}
         </ol>
-        <Link to={paths.settings + '#reminders'} className="hidden text-sm text-brand-text-muted underline-offset-2 hover:text-brand-text hover:underline sm:block">Reminders</Link>
+        <Link to={paths.settings + '#reminders'} className={menuItem}>Reminders</Link>
       </div>
-    </section>
+    </Menu>
   );
 };
 

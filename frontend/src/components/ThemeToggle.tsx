@@ -25,7 +25,7 @@ export const ThemePicker: React.FC = () => {
     return () => window.removeEventListener('themechange', sync);
   }, []);
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-3xl border border-brand-border bg-brand-well p-1">
+    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-xl border border-brand-border bg-brand-well p-1">
       {(['system', 'light', 'dark'] as const).map(t => (
         <button key={t} role="radio" aria-checked={value === t} onClick={() => setTheme(t)}
           className={`rounded-lg px-4 py-2 text-sm font-semibold capitalize transition ${value === t ? 'bg-brand-gold text-brand-ink' : 'text-brand-text-muted hover:text-brand-text'}`}>{t}</button>

@@ -76,7 +76,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button onClick={onToggleChat} className="btn-primary px-4"><ChatBubbleIcon className="h-4 w-4" /><span>Ask the tutor</span></button>
         <button onClick={onViewInvitations} className="icon-btn relative" aria-label={`Invitations, ${pendingInvitationCount} waiting`} title="Invitations">
           <BellIcon className="h-5 w-5" />
-          {pendingInvitationCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-brand-gold px-1 text-[10px] font-bold text-brand-ink">{pendingInvitationCount > 9 ? '9+' : pendingInvitationCount}</span>}
+          {pendingInvitationCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-brand-gold px-1 text-xs font-bold text-brand-ink">{pendingInvitationCount > 9 ? '9+' : pendingInvitationCount}</span>}
         </button>
         <ThemeToggle />
         <div ref={menuRef} className="relative" onKeyDown={e => e.key === 'Escape' && setIsUserMenuOpen(false)}>

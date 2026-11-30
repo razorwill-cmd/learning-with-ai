@@ -15,7 +15,22 @@ const errors = [];
 const fits = () => { const w = F.clientWidth; const root = doc().documentElement; if (root.scrollWidth > w + 1) throw new Error('page is wider than the window'); for (const p of doc().querySelectorAll('.page')) if (p.scrollWidth > p.clientWidth + 1) throw new Error('sideways scroll'); for (const c of doc().querySelectorAll('.card')) { const r = c.getBoundingClientRect(); for (const x of c.querySelectorAll('a, p, h1, h2, h3, button, li, input')) { if (x.closest('.card') !== c || x.closest('pre, table, .overflow-hidden, .overflow-auto') && !x.closest('.card').contains(x)) continue; const q = x.getBoundingClientRect(); if (q.width && getComputedStyle(x).position !== 'absolute' && q.right > r.right + 2) throw new Error('spills out of its card: ' + x.textContent.slice(0, 40)); } } };
 // A column that stays in place must never reach below the window, or its end cannot be seen.
 const sticks = () => { for (const x of doc().querySelectorAll('aside')) { const c = F.contentWindow.getComputedStyle(x); const r = x.getBoundingClientRect(); if (r.width && c.position === 'sticky' && r.bottom > F.clientHeight) throw new Error('column is cut off at the bottom: ' + Math.round(r.bottom) + ' of ' + F.clientHeight); } };
-const step = async (name, fn) => { try { await fn(); fits(); out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
+// Design rules: no text under 12px, plain cards with 12px corners, no page glow.
+const looks = () => {
+  const w = F.contentWindow, d = doc();
+  for (const e of d.querySelectorAll('#root *')) {
+    const s = w.getComputedStyle(e);
+    if (!e.getClientRects().length || s.visibility === 'hidden' || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (parseFloat(s.fontSize) < 12) throw new Error(`text under 12px (${s.fontSize}): ${e.textContent.trim().slice(0, 40)}`);
+  }
+  for (const c of d.querySelectorAll('.card')) {
+    const s = w.getComputedStyle(c);
+    if (s.backgroundImage !== 'none') throw new Error('card has a shine');
+    if (parseFloat(s.borderTopLeftRadius) > 12) throw new Error('card corners over 12px');
+  }
+  if (w.getComputedStyle(d.body).backgroundImage !== 'none') throw new Error('page has a background glow');
+};
+const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {
   localStorage.clear();
   F.src = '/';
@@ -28,7 +43,17 @@ const step = async (name, fn) => { try { await fn(); fits(); out.push('PASS ' + 
   await step('register', async () => { await click('Create your first plan'); await fill('#name', 'Tester'); await fill('#email-register', mail); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your account is ready'); });
   await step('wrong password message', async () => { await fill('#email', mail); await fill('#password', 'nope12345'); doc().querySelector('form').requestSubmit(); await see('Invalid credentials'); });
   await step('sign in', async () => { await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Welcome, Tester'); });
-  await step('transcript needs progress', async () => { try { await click('Account menu'); await click('Settings'); await see('An official record of your courses'); await click('Issue transcript'); await see('Finish a lesson or take a quiz first'); } finally { await visit('/'); } });
+  await step('muted text is readable in both themes', async () => {
+    const css = await (await fetch(doc().querySelector('link[rel=stylesheet]').href)).text();
+    // Minified CSS drops the quotes: match [data-theme=dark] / [data-theme='light'] either way.
+    const block = t => css.match(new RegExp(`data-theme=['"]?${t}['"]?\\][^{]*\\{([^}]*)\\}`))[1];
+    const tok = (t, n) => block(t).match(new RegExp(`--${n}:\\s*([\\d ]+)`))[1].trim().split(/\s+/).map(Number);
+    const lum = c => c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+    for (const t of ['dark', 'light']) for (const bg of ['bg', 'surface'])
+      if (ratio(tok(t, 'muted'), tok(t, bg)) < 4.5) throw new Error(`muted on ${bg} under 4.5:1 in ${t}`);
+  });
+  await step('transcript needs progress',async () => { try { await click('Account menu'); await click('Settings'); await see('An official record of your courses'); await click('Issue transcript'); await see('Finish a lesson or take a quiz first'); } finally { await visit('/'); } });
   await step('create plan', async () => { await fill('#topic', 'Testing'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('Building your learning plan'); await until('plan page', () => btn('Invite someone')); await on(/^\/plans\/plan-[^/]+$/); if (!doc().title.includes('Learning with AI')) throw new Error('title'); });
   await step('start lesson', async () => { await click('Start'); await see('hello'); await see('Finish and take the quiz'); await on(/\/lessons\/les-/); });
   await step('lesson shows its sources', async () => { await see('hello researched'); await see('Checked '); const links = [...doc().querySelectorAll('section[aria-label=Sources] a')]; if (links.length !== 6 || !links.every(a => a.href.startsWith('https://example.com/') && a.rel.includes('noopener'))) throw new Error('links ' + links.length); const cites = [...doc().querySelectorAll('article a[aria-label^="Source "]')].map(a => a.textContent).join(); if (cites !== '1') throw new Error('cites ' + cites); });

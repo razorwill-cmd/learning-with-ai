@@ -55,7 +55,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
   };
   
   const getOptionClasses = (optionIndex: number) => {
-    const baseClasses = 'w-full rounded-2xl border p-4 text-left transition';
+    const baseClasses = 'w-full rounded-lg border p-4 text-left transition';
     if (!isAnswered) {
         return `${baseClasses} bg-brand-text/[.04] border-brand-border hover:border-brand-gold hover:bg-brand-gold/10`;
     }
@@ -77,7 +77,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
           <div className="mt-6 grid gap-3 md:grid-cols-2">
             {currentQuestion.options.map((option, index) => <button key={index} onClick={() => handleOptionSelect(index)} className={getOptionClasses(index)} disabled={isAnswered}><span className="mr-3 inline-grid h-7 w-7 place-items-center rounded-full bg-brand-text/10 text-sm">{String.fromCharCode(65 + index)}</span>{option}</button>)}
           </div>
-          {isAnswered && <div className={`mt-5 rounded-2xl p-5 ${isCorrect ? 'bg-brand-good/10' : 'bg-brand-bad/10'}`} aria-live="polite"><p className={`flex items-center gap-2 font-medium ${isCorrect ? 'text-brand-good' : 'text-brand-bad'}`}>{isCorrect ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}{isCorrect ? 'Correct' : 'Not quite'}</p><p className="mt-2 max-w-[75ch]">{currentQuestion.explanation}</p></div>}
+          {isAnswered && <div className={`mt-5 rounded-xl p-5 ${isCorrect ? 'bg-brand-good/10' : 'bg-brand-bad/10'}`} aria-live="polite"><p className={`flex items-center gap-2 font-medium ${isCorrect ? 'text-brand-good' : 'text-brand-bad'}`}>{isCorrect ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}{isCorrect ? 'Correct' : 'Not quite'}</p><p className="mt-2 max-w-[75ch]">{currentQuestion.explanation}</p></div>}
           <div className="mt-7 flex justify-end"><button onClick={handleNext} disabled={!isAnswered || submitting} className="btn-primary px-7 py-3">{currentQuestionIndex < quiz.length - 1 ? 'Next question' : 'Finish quiz'}</button></div>
         </div>
         <aside className="card p-5">

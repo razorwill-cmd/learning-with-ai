@@ -18,7 +18,7 @@ export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmRes
   };
 
   return (
-    <div className="ruled h-dvh w-full flex flex-col items-center justify-center p-6 relative">
+    <div className="h-dvh w-full flex flex-col items-center justify-center p-6 relative">
       <div className="relative z-10 w-full max-w-md">
         <div className="card p-8">
           <div className="flex flex-col items-center mb-6">

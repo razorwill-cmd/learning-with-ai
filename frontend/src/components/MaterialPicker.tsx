@@ -33,7 +33,7 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
   };
 
   if (value) return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl border border-brand-gold bg-brand-gold/10 p-4">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-gold bg-brand-gold/10 p-4">
       <div className="min-w-0"><p className="truncate font-medium">{value.name}</p><p className="text-sm text-brand-text-muted">About {Math.max(1, Math.round(value.chars / 6 / 100) * 100).toLocaleString()} words. The course will be built from this.</p></div>
       <button type="button" onClick={() => onChange(null)} className="icon-btn flex-shrink-0" aria-label="Remove the material"><XMarkIcon className="h-5 w-5" /></button>
     </div>
@@ -46,7 +46,7 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
       </div>
       {mode === 'file'
         ? <label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}
-            className={`mt-3 flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed border-brand-border p-6 text-center hover:bg-brand-text/[.03] focus-within:ring-2 focus-within:ring-brand-gold ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+            className={`mt-3 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-brand-border p-6 text-center hover:bg-brand-text/[.03] focus-within:ring-2 focus-within:ring-brand-gold ${busy ? 'pointer-events-none opacity-60' : ''}`}>
             <UploadIcon className="h-6 w-6 text-brand-text-muted" />
             <span className="font-medium">{busy ? 'Reading it…' : 'Choose a file or drop it here'}</span>
             <span className="text-sm text-brand-text-muted">PDF, Word (.docx), text or Markdown, up to 7 MB</span>

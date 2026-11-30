@@ -25,7 +25,7 @@ const ChatMessageItem: React.FC<{ message: LiveChatMessage; isCurrentUser: boole
             )}
             <div className={`max-w-xs md:max-w-md ${isCurrentUser ? 'order-1' : ''}`}>
                 {!isCurrentUser && <p className="text-xs text-brand-text-muted mb-1 ml-2">{message.userName}</p>}
-                <div className={`px-4 py-2 rounded-2xl ${bubbleRadius} ${messageBg}`}>
+                <div className={`px-4 py-2 rounded-xl ${bubbleRadius} ${messageBg}`}>
                     <p className="text-sm whitespace-pre-wrap break-words">{message.content}</p>
                 </div>
             </div>

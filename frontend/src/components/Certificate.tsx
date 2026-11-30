@@ -51,7 +51,7 @@ export const CertificatePage: React.FC<{ planId: string; eligible: boolean; onBa
         </div>}
       </div>
       <div className="cert-wrap px-4 py-8 sm:px-8">
-        {error && <p role="alert" className="mx-auto mb-4 max-w-[960px] rounded-2xl bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
+        {error && <p role="alert" className="mx-auto mb-4 max-w-[960px] rounded-lg bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
         {cert === undefined ? (!error && <LoadingSpinner />) : cert ? (
           <>
             <CertificateCard cert={cert} />

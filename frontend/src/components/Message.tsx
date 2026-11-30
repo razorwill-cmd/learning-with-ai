@@ -12,7 +12,7 @@ export const Message: React.FC<{ message: ChatMessage }> = ({ message }) => {
   if (message.role !== 'model') {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-gold px-4 py-3 text-brand-ink">
+        <div className="max-w-[85%] rounded-xl rounded-br-md bg-brand-gold px-4 py-3 text-brand-ink">
           {message.image && <img src={message.image} alt="Attached" className="mb-2 max-h-56 rounded-lg object-contain" />}
           {message.content && <p className="whitespace-pre-wrap break-words text-[15px]">{message.content}</p>}
         </div>

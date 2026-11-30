@@ -16,8 +16,8 @@ const Feedback: React.FC<{ f: db.ProjectFeedback }> = ({ f }) => (
   <div className="space-y-5">
     <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-sm font-medium ${VERDICT[f.verdict]?.tone ?? ''}`}>{VERDICT[f.verdict]?.label ?? f.verdict}</span><p className="text-brand-text-muted">{f.summary}</p></div>
     {f.strengths.length > 0 && <div><h3 className="font-medium">What went well</h3><ul className="mt-2 space-y-1.5">{f.strengths.map((s, i) => <li key={i} className="flex gap-2"><CheckIcon className="mt-1 h-4 w-4 flex-shrink-0 text-brand-gold" /><span>{s}</span></li>)}</ul></div>}
-    {f.improvements.length > 0 && <div><h3 className="font-medium">To improve</h3><ol className="mt-2 space-y-4">{f.improvements.map((x, i) => <li key={i} className="rounded-2xl bg-brand-well p-4"><p className="font-medium">{x.point}</p><div className="prose mt-2 max-w-none text-[15px]" dangerouslySetInnerHTML={md(x.how)} /></li>)}</ol></div>}
-    {f.nextStep && <p className="rounded-2xl border border-brand-border p-4"><span className="font-medium">Next step: </span>{f.nextStep}</p>}
+    {f.improvements.length > 0 && <div><h3 className="font-medium">To improve</h3><ol className="mt-2 space-y-4">{f.improvements.map((x, i) => <li key={i} className="rounded-xl bg-brand-well p-4"><p className="font-medium">{x.point}</p><div className="prose mt-2 max-w-none text-[15px]" dangerouslySetInnerHTML={md(x.how)} /></li>)}</ol></div>}
+    {f.nextStep && <p className="rounded-xl border border-brand-border p-4"><span className="font-medium">Next step: </span>{f.nextStep}</p>}
   </div>
 );
 
@@ -37,7 +37,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
   return (
     <div className="page">
       <PageHeader title={p?.title || 'Module project'} intro={moduleTitle} onBack={onBack} />
-      {error && <p role="alert" className="mb-4 rounded-2xl bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
+      {error && <p role="alert" className="mb-4 rounded-lg bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
       {!state ? (!error && <LoadingSpinner />) : !p ? (
         <div className="card p-8 text-center">
           <p className="text-lg font-medium">Put this module into practice</p>
@@ -49,7 +49,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
           <section className="card space-y-6 p-6 sm:p-8">
             <div className="prose max-w-none text-[17px] leading-[1.75]" dangerouslySetInnerHTML={md(p.brief)} />
             <div><h2 className="text-lg font-medium">Steps</h2><ol className="mt-3 list-decimal space-y-2 pl-5">{p.steps.map((s, i) => <li key={i} className="pl-1"><span dangerouslySetInnerHTML={md(s)} className="[&>p]:inline" /></li>)}</ol></div>
-            <div className="rounded-2xl bg-brand-well p-4"><h2 className="font-medium">What to hand in</h2><p className="mt-1 text-brand-text-muted">{p.deliverable}</p></div>
+            <div className="rounded-xl bg-brand-well p-4"><h2 className="font-medium">What to hand in</h2><p className="mt-1 text-brand-text-muted">{p.deliverable}</p></div>
             <div><h2 className="text-lg font-medium">How it will be checked</h2><ul className="mt-3 space-y-2">{p.criteria.map((c, i) => <li key={i} className="flex gap-2"><CheckIcon className="mt-1 h-4 w-4 flex-shrink-0 text-brand-text-muted" /><span>{c}</span></li>)}</ul></div>
           </section>
           <div className="space-y-4">

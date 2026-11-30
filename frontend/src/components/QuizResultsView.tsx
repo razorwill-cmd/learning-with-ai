@@ -45,7 +45,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({ waitingFor, mo
             {incorrectQuestions.length === 0 ? <div className="card p-8"><p className="text-lg font-medium">Every answer was right.</p></div> : incorrectQuestions.map((q, i) => (
               <article key={i} className="card p-6">
                 <h2 className="text-lg font-medium leading-snug">{q.question}</h2>
-                <div className="mt-4 grid gap-3 text-sm md:grid-cols-2"><div className="rounded-2xl bg-brand-bad/10 p-4"><p className="flex items-center gap-2 text-brand-bad"><XMarkIcon className="h-4 w-4" />Your answer</p><p className="mt-1">{q.options[q.userAnswerIndex]}</p></div><div className="rounded-2xl bg-brand-good/10 p-4"><p className="flex items-center gap-2 text-brand-good"><CheckIcon className="h-4 w-4" />Correct answer</p><p className="mt-1">{q.options[q.correctOptionIndex]}</p></div></div>
+                <div className="mt-4 grid gap-3 text-sm md:grid-cols-2"><div className="rounded-xl bg-brand-bad/10 p-4"><p className="flex items-center gap-2 text-brand-bad"><XMarkIcon className="h-4 w-4" />Your answer</p><p className="mt-1">{q.options[q.userAnswerIndex]}</p></div><div className="rounded-xl bg-brand-good/10 p-4"><p className="flex items-center gap-2 text-brand-good"><CheckIcon className="h-4 w-4" />Correct answer</p><p className="mt-1">{q.options[q.correctOptionIndex]}</p></div></div>
                 <p className="mt-4 max-w-[80ch] text-brand-text-muted">{q.explanation}</p>
               </article>
             ))}

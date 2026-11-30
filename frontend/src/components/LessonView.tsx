@@ -156,7 +156,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
     return (
         <div className="mt-10 pt-6 border-t border-brand-border text-center">
-             <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-gold/15 text-brand-gold"><ClipboardCheckIcon className="h-7 w-7" /></span>
+             <span className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-brand-gold/15 text-brand-gold"><ClipboardCheckIcon className="h-7 w-7" /></span>
             <h3 className="text-2xl font-medium text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
             <button 
@@ -221,7 +221,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
           <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;
-            return <li key={l.id}><button disabled={!open || now} onClick={() => onSelectLesson(l)} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
+            return <li key={l.id}><button disabled={!open || now} onClick={() => onSelectLesson(l)} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
               <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
         </aside>

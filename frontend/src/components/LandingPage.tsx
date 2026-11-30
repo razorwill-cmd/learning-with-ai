@@ -45,7 +45,7 @@ const FEATURES = [
 
 export const LandingPage: React.FC<Props> = ({ onNavigate }) => (
   <div className="h-full overflow-y-auto scroll-smooth pt-16">
-    <section className="ruled border-b border-brand-border">
+    <section className="border-b border-brand-border">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-8 lg:grid-cols-[1.1fr_.9fr] lg:py-24">
         <div className="rise">
           <h1 className="text-5xl font-medium leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">Pick a subject. Climb it one lesson at a time.</h1>

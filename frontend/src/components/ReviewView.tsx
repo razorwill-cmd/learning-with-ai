@@ -121,7 +121,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
           {card.options.map((option, i) => {
             const right = result && option === result.correctOption, wrong = result && option === chosen && !result.correct;
             return (
-              <button key={i} disabled={Boolean(result) || isBusy} onClick={() => answer(option)} className={`flex min-w-0 items-start rounded-2xl border p-4 text-left transition ${right ? 'border-brand-good bg-brand-good/20' : wrong ? 'border-brand-bad bg-brand-bad/20' : result ? 'border-brand-border opacity-60' : 'border-brand-border bg-brand-text/[.04] hover:border-brand-gold hover:bg-brand-gold/10'}`}>
+              <button key={i} disabled={Boolean(result) || isBusy} onClick={() => answer(option)} className={`flex min-w-0 items-start rounded-lg border p-4 text-left transition ${right ? 'border-brand-good bg-brand-good/20' : wrong ? 'border-brand-bad bg-brand-bad/20' : result ? 'border-brand-border opacity-60' : 'border-brand-border bg-brand-text/[.04] hover:border-brand-gold hover:bg-brand-gold/10'}`}>
                 <span className="mr-3 grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-brand-text/10 text-sm">{right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}</span><span className="min-w-0 break-words">{option}</span>
               </button>
             );
@@ -129,7 +129,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
         </div>
         {error && <div className="mt-5 flex flex-wrap items-center gap-3"><p className="notice-bad" role="alert">{error}</p><button className="btn-quiet" onClick={skip}>Skip this one</button></div>}
         {result && (
-          <div className={`mt-5 rounded-2xl p-5 ${result.correct ? 'bg-brand-good/10' : 'bg-brand-bad/10'}`} aria-live="polite">
+          <div className={`mt-5 rounded-xl p-5 ${result.correct ? 'bg-brand-good/10' : 'bg-brand-bad/10'}`} aria-live="polite">
             <p className={`flex items-center gap-2 font-medium ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>{result.correct ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}{result.correct ? `Correct. Back ${when(result.nextAt)}.` : 'Not quite. You will see it again shortly.'}</p>
             {result.explanation && <p className="mt-2 max-w-[75ch] break-words">{result.explanation}</p>}
           </div>

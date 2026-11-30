@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const AuthLayout: React.FC<{ title: string; intro: string; children: React.ReactNode }> = ({ title, intro, children }) => (
-  <div className="ruled h-full overflow-y-auto px-4 pb-10 pt-24">
+  <div className="h-full overflow-y-auto px-4 pb-10 pt-24">
     <div className="card rise mx-auto w-full max-w-md p-7 sm:p-9">
       <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
       <p className="mt-2 text-brand-text-muted">{intro}</p>

@@ -22,7 +22,7 @@ export const StreakCard: React.FC = () => {
           {s.week.map((d, i) => (
             <li key={d.day} className="flex flex-col items-center gap-1" title={new Date(d.day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}>
               <span className={`h-6 w-6 rounded-full border ${d.active ? 'border-brand-gold bg-brand-gold' : i === 6 ? 'border-dashed border-brand-gold/70' : 'border-brand-border'}`} aria-label={d.active ? 'learned' : 'no learning'} />
-              <span className="text-[11px] text-brand-text-muted">{weekday(d.day)}</span>
+              <span className="text-xs text-brand-text-muted">{weekday(d.day)}</span>
             </li>
           ))}
         </ol>

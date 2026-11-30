@@ -123,7 +123,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
     return (
         <div 
             ref={widgetRef}
-            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-[calc(100%-2rem)] max-w-lg h-[70vh] max-h-[600px] z-50 flex flex-col shadow-float rounded-3xl border border-brand-border bg-brand-surface overflow-hidden"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-[calc(100%-2rem)] max-w-lg h-[70vh] max-h-[600px] z-50 flex flex-col shadow-float rounded-xl border border-brand-border bg-brand-surface overflow-hidden"
             style={{ transform: `translate(${position.x}px, ${position.y}px)`, right: 'max(1rem, calc((100vw - 1720px) / 2 + 1.25rem))' }}
         >
             {/* Header */}

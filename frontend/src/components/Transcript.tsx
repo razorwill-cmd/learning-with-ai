@@ -152,7 +152,7 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
         </div>}
       </div>
       <main className="px-4 py-8 sm:px-8">
-        {error && <p role="alert" className="mx-auto mb-4 max-w-[900px] rounded-2xl bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
+        {error && <p role="alert" className="mx-auto mb-4 max-w-[900px] rounded-lg bg-brand-bad/10 p-4 text-brand-bad">{error}</p>}
         {t === undefined ? <LoadingSpinner /> : unreachable ? (
           <div className="card mx-auto max-w-xl p-8 text-center"><p className="text-xl font-medium">Could not check this transcript right now</p><p className="mt-2 text-brand-text-muted">The server did not answer. Please try again in a minute.</p><button onClick={() => window.location.reload()} className="btn-quiet mt-4">Try again</button></div>
         ) : t ? (

@@ -15,7 +15,7 @@ export const ScoreGauge: React.FC<{ value: number | null }> = ({ value }) => (
       const big = i % 8 === 0, d = -135 + i * 6.75, [x1, y1] = polar(d, 70), [x2, y2] = polar(d, big ? 62 : 66);
       return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgb(var(--muted))" strokeWidth={big ? 1.6 : 0.8} opacity={big ? 0.9 : 0.5} />;
     })}
-    {[0, 20, 40, 60, 80, 100].map(n => { const [x, y] = polar(angle(n), 51); return <text key={n} x={x} y={y + 3.5} textAnchor="middle" fontSize="10" fill="rgb(var(--muted))">{n}</text>; })}
+    {[0, 20, 40, 60, 80, 100].map(n => { const [x, y] = polar(angle(n), 51); return <text key={n} x={x} y={y + 3.5} textAnchor="middle" fontSize="12" fill="rgb(var(--muted))">{n}</text>; })}
     {(() => { const [x1, y1] = polar(angle(70), 75), [x2, y2] = polar(angle(70), 92); return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgb(var(--text))" strokeWidth="2.5"><title>Pass mark: 70</title></line>; })()}
     {value !== null && <g transform={`rotate(${angle(value)} 100 100)`} style={{ transition: 'transform .6s' }}><path d="M100 58l4.5 42h-9z" fill="rgb(var(--accent))" /></g>}
     <circle cx="100" cy="100" r="6" fill="rgb(var(--text))" />
@@ -33,7 +33,7 @@ export const FillGauge: React.FC<{ percent: number; caption: string }> = ({ perc
       <circle cx="100" cy="100" r="78" fill="rgb(var(--text) / .06)" />
       {percent > 0 && <g clipPath={`url(#${id})`}><path d={wave(-6, 10)} fill="rgb(var(--amber) / .35)" /><path d={wave(0, -10)} fill="rgb(var(--amber))" /></g>}
       <circle cx="100" cy="100" r="85" fill="none" stroke="rgb(var(--muted))" strokeOpacity=".6" strokeWidth="4" strokeDasharray="1 6" />
-      <g><rect x="52" y="76" width="96" height="50" rx="16" fill="rgb(var(--surface) / .88)" /><text x="100" y="101" textAnchor="middle" fontSize="22" fontWeight="500" fill="rgb(var(--text))">{percent}%</text><text x="100" y="117" textAnchor="middle" fontSize="11" fill="rgb(var(--muted))">{caption}</text></g>
+      <g><rect x="52" y="76" width="96" height="50" rx="16" fill="rgb(var(--surface) / .88)" /><text x="100" y="101" textAnchor="middle" fontSize="22" fontWeight="500" fill="rgb(var(--text))">{percent}%</text><text x="100" y="117" textAnchor="middle" fontSize="12" fill="rgb(var(--muted))">{caption}</text></g>
     </svg>
   );
 };
@@ -42,8 +42,8 @@ export const FillGauge: React.FC<{ percent: number; caption: string }> = ({ perc
 export const ScoreBars: React.FC<{ scores: { label: string; score: number }[] }> = ({ scores }) => (
   <div>
     <div className="relative flex h-40 items-end gap-[2px] border-b border-brand-border pl-8">
-      {[0, 25, 50, 75, 100].map(n => <span key={n} className="absolute left-0 translate-y-1/2 text-[11px] text-brand-text-muted" style={{ bottom: `${n}%` }}>{n}</span>)}
-      <span className="pointer-events-none absolute left-8 right-0 border-t border-dashed border-brand-text-muted/60" style={{ bottom: '70%' }}><span className="absolute -top-4 right-0 text-[11px] text-brand-text-muted">Pass 70</span></span>
+      {[0, 25, 50, 75, 100].map(n => <span key={n} className="absolute left-0 translate-y-1/2 text-xs text-brand-text-muted" style={{ bottom: `${n}%` }}>{n}</span>)}
+      <span className="pointer-events-none absolute left-8 right-0 border-t border-dashed border-brand-text-muted/60" style={{ bottom: '70%' }}><span className="absolute -top-4 right-0 text-xs text-brand-text-muted">Pass 70</span></span>
       {scores.map((s, i) => (
         <button key={i} type="button" className="group relative flex h-full max-w-[26px] flex-1 items-end" aria-label={`${s.label}: ${s.score}%`}>
           <span className="block w-full rounded-t bg-brand-gold transition group-hover:brightness-125" style={{ height: `${Math.max(2, s.score)}%` }} />

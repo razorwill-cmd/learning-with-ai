@@ -50,7 +50,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
   const button = 'flex items-center gap-1.5 text-xs text-brand-text-muted hover:text-brand-text disabled:opacity-40';
 
   return (
-    <div className="my-4 overflow-hidden rounded-3xl border border-brand-border bg-brand-well">
+    <div className="my-4 overflow-hidden rounded-xl border border-brand-border bg-brand-well">
       <div className="flex items-center justify-between gap-3 border-b border-brand-border px-4 py-2">
         <span className="font-mono text-xs text-brand-text-muted">{lang || 'code'}</span>
         <div className="flex items-center gap-4 print:hidden">

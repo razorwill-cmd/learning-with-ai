@@ -47,7 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ['Help', QuestionMarkCircleIcon, posts[2], pathname === posts[2]],
   ];
   const railStyle = (active: boolean) => `group relative grid h-11 w-11 place-items-center rounded-full transition ${active ? 'bg-brand-text text-brand-bg' : 'bg-brand-surface-light/70 text-brand-text-muted hover:text-brand-text'}`;
-  const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-gold px-1 text-[11px] font-medium text-brand-ink ${where}`}>{count > 99 ? '99+' : count}</span>;
+  const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-gold px-1 text-xs font-medium text-brand-ink ${where}`}>{count > 99 ? '99+' : count}</span>;
   const rail = ([label, Icon, to, active, count = 0]: Item) => to ? (
     <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={railStyle(active)}>
       <Icon className="h-5 w-5" />
@@ -61,7 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
 
   return (
     <>
-      <aside className="z-30 m-3 mr-4 hidden w-[68px] flex-shrink-0 flex-col items-center rounded-[34px] border border-brand-border/50 bg-brand-surface py-5 lg:flex" style={{ backgroundImage: 'linear-gradient(180deg, rgb(var(--sheen) / .05), transparent)' }}>
+      <aside className="z-30 m-3 mr-4 hidden w-[68px] flex-shrink-0 flex-col items-center rounded-xl border border-brand-border/50 bg-brand-surface py-5 lg:flex">
         <Link to={paths.home} aria-label="Learning with AI, home"><SiteLogoIcon className="h-10 w-10 text-brand-gold" /></Link>
         <span className="my-4 h-px w-9 bg-brand-border" />
         <nav className="flex flex-1 flex-col items-center gap-2.5" aria-label="Main">{main.map(rail)}<span className="flex-1" />{extra.map(rail)}</nav>

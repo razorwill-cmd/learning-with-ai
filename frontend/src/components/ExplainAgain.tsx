@@ -35,7 +35,7 @@ export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; he
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-brand-bad">{error}</p>}
       {answer && (
-        <div className="mt-3 rounded-2xl border border-brand-border border-l-4 border-l-brand-gold bg-brand-well p-5" aria-live="polite">
+        <div className="mt-3 rounded-xl border border-brand-border border-l-4 border-l-brand-gold bg-brand-well p-5" aria-live="polite">
           <div className="prose max-w-none text-[16px] leading-[1.7]" dangerouslySetInnerHTML={{ __html: renderMarkdown(answer.text) }} />
           <button onClick={() => setAnswer(null)} className="mt-3 text-sm text-brand-text-muted hover:text-brand-text">Hide</button>
         </div>

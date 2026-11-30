@@ -252,7 +252,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
               {counts.length > 1 && <select aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-full border border-brand-border bg-brand-surface px-3 py-1 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</select>}
             </div>
             <ul className="-mx-2 mt-3 max-h-[340px] space-y-1 overflow-y-auto">{listed.map(p => (
-              <li key={p.id}><button onClick={() => (p.id === focus.id ? onSelectPlan(p) : setFocusId(p.id))} aria-current={p.id === focus.id ? 'true' : undefined} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition ${p.id === focus.id ? 'bg-brand-text/[.07]' : 'hover:bg-brand-text/[.04]'}`}>
+              <li key={p.id}><button onClick={() => (p.id === focus.id ? onSelectPlan(p) : setFocusId(p.id))} aria-current={p.id === focus.id ? 'true' : undefined} className={`flex w-full items-center gap-3 rounded-lg p-2.5 text-left transition ${p.id === focus.id ? 'bg-brand-text/[.07]' : 'hover:bg-brand-text/[.04]'}`}>
                 <Ring percent={planPercent(p)} size={44} />
                 <span className="min-w-0"><span className="line-clamp-2 font-medium leading-snug">{shortTitle(p.title)}</span><span className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-text-muted"><span className="h-2.5 w-2 rounded-[80%_0_80%_0]" style={{ background: `rgb(var(--${STATUS[planStatus(p)].color}))` }} />{STATUS[planStatus(p)].label}</span></span>
               </button></li>

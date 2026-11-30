@@ -31,7 +31,7 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
   };
 
   const getOptionClasses = (option: string) => {
-    const baseClasses = 'w-full rounded-2xl border p-3.5 text-left text-[15px] transition';
+    const baseClasses = 'w-full rounded-lg border p-3.5 text-left text-[15px] transition';
     
     if (!isAnswered) {
         if (userAnswer === option) {
@@ -80,7 +80,7 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
   };
 
   return (
-    <div className="my-4 rounded-2xl border border-brand-border bg-brand-well p-6">
+    <div className="my-4 rounded-xl border border-brand-border bg-brand-well p-6">
       <p className="text-lg font-semibold">{part.question}</p>
 
       {renderInput()}

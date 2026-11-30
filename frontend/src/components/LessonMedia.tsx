@@ -56,9 +56,9 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
   }, [code, theme, id]);
   if (failed) return null;
   return (
-    <figure ref={box} className="rounded-3xl border border-brand-border bg-brand-surface p-5">
+    <figure ref={box} className="rounded-xl border border-brand-border bg-brand-surface p-5">
       {svg ? <div role="img" aria-label={caption || 'Diagram'} className="flex justify-center overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
-        : <div className="h-40 animate-pulse rounded-2xl bg-brand-well" aria-label="Loading diagram" />}
+        : <div className="h-40 animate-pulse rounded-xl bg-brand-well" aria-label="Loading diagram" />}
       {caption && <Caption>{caption}</Caption>}
     </figure>
   );
@@ -72,7 +72,7 @@ export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image
   const [broken, setBroken] = useState(false);
   if (broken || !allowedImage(image.src)) return null;
   return (
-    <figure className="overflow-hidden rounded-3xl border border-brand-border bg-brand-surface">
+    <figure className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface">
       <img src={`/api/media?u=${encodeURIComponent(image.src)}`} alt={image.caption} loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(true)} className="mx-auto max-h-[520px] w-auto max-w-full bg-white object-contain" />
       <div className="px-5 pb-4"><Caption>{image.caption} <span className="whitespace-nowrap">From Wikipedia: <a href={httpLink(image.page)} target="_blank" rel="noopener noreferrer" className="underline decoration-brand-border underline-offset-2 hover:text-brand-text">{image.article}</a></span></Caption></div>
     </figure>
@@ -82,7 +82,7 @@ export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image
 export const LessonVideo: React.FC<{ video: NonNullable<FormattedCodePart['video']>; note?: string }> = ({ video, note }) => {
   if (!/^[\w-]{11}$/.test(video.id)) return null;
   return (
-    <figure className="overflow-hidden rounded-3xl border border-brand-border bg-brand-surface">
+    <figure className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface">
       <div className="aspect-video w-full bg-black">
         <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.id}?rel=0`} title={video.title} loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen />

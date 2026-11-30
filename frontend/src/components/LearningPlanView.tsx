@@ -2,9 +2,11 @@ import { BookOpenIcon } from './icons/BookOpenIcon';
 import { paths } from '../lib/paths';
 import { Link } from 'react-router-dom';
 import { LESSON_MINUTES } from '../lib/progress';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LearningPlan, Lesson, Module, AppUser } from '../types';
-import { FillGauge, ScoreGauge } from './Gauges';
+import { Menu } from './Menu';
+import { RouteMap } from './RouteMap';
+import { SettingsIcon } from './icons/SettingsIcon';
 import { CheckIcon } from './icons/CheckIcon';
 import { isUnlocked, planPercent, quizAverage, lessonsOf } from '../lib/progress';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
@@ -94,18 +96,21 @@ const InviteModal: React.FC<{
 };
 
 
-interface ModuleProps { plan: LearningPlan; module: Module; index: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void }
+interface ModuleProps { plan: LearningPlan; module: Module; index: number; focusAt: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void }
 
-const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, onStartLesson, onStartModuleQuiz, onGenerateLessons }) => {
+const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onStartLesson, onStartModuleQuiz, onGenerateLessons }) => {
     const unlocked = isUnlocked(plan, index);
     const current = unlocked && !module.quizPassed;
     const [open, setOpen] = useState(current);
+    // Chosen on the map: open it (if it is unlocked) and bring it into view.
+    const row = useRef<HTMLLIElement>(null);
+    useEffect(() => { if (!focusAt) return; if (unlocked) setOpen(true); row.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [focusAt, unlocked]);
     const lessons = module.lessons || [];
     const allDone = lessons.length > 0 && lessons.every(l => l.completed);
     const last = index === plan.modules.length - 1;
 
     return (
-        <li className="flex gap-4 sm:gap-6">
+        <li ref={row} className="flex scroll-mt-4 gap-4 sm:gap-6">
             <div className="flex flex-col items-center">
                 <span className={`grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border-2 font-display font-semibold ${module.quizPassed ? 'border-brand-gold bg-brand-gold/15 text-brand-gold' : current ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
                     {module.quizPassed ? <CheckIcon className="h-5 w-5" /> : unlocked ? index + 1 : <LockClosedIcon className="h-4 w-4" />}
@@ -149,31 +154,60 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, onStartLesson,
     );
 };
 
+const TAB_KEY = 'planTab';
+type Tab = 'outline' | 'map';
+const savedTab = (): Tab => { try { return localStorage.getItem(TAB_KEY) === 'map' ? 'map' : 'outline'; } catch { return 'outline'; } };
+
 export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onInviteUser, onSettings }) => {
     const [inviteOpen, setInviteOpen] = useState(false);
+    const [tab, setTabState] = useState<Tab>(savedTab);
+    const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* private window */ } };
+    const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
+    const owner = user.id === plan.ownerId;
+    const finished = plan.modules.length > 0 && plan.modules.every(m => m.quizPassed);
+    const percent = planPercent(plan);
+    const avg = quizAverage([plan]);
+    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="plan-view" onClick={() => setTab(t)} className={`rounded-md px-4 py-1.5 text-sm transition ${tab === t ? 'bg-brand-surface-light font-medium text-brand-text' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
+    const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm hover:bg-brand-surface-light"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={checked} onChange={e => onChange(e.target.checked)} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
+    );
+
     return (
         <>
             <InviteModal isOpen={inviteOpen} onClose={() => setInviteOpen(false)} onInvite={email => onInviteUser(plan.id, email)} />
             <div className="page">
-                <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-                    <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} />)}</ol></div>
-                    <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none lg:max-h-[calc(100dvh-100px)] lg:overflow-y-auto">
-                        <p className="text-sm text-brand-text-muted">{plan.topic}</p>
-                        <h1 className="mt-1 text-2xl font-medium leading-tight tracking-tight">{plan.title}</h1>
-                        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-1">
-                            <div className="inset-card"><p className="text-sm text-brand-text-muted">Course</p><FillGauge percent={planPercent(plan)} caption="complete" /></div>
-                            {quizAverage([plan]) !== null && <div className="inset-card"><p className="text-sm text-brand-text-muted">Quiz average</p><ScoreGauge value={quizAverage([plan])} /></div>}
+                <header className="mb-6 flex flex-col gap-4 pt-2 xl:flex-row xl:items-end xl:justify-between">
+                    <h1 className="max-w-3xl text-3xl font-medium leading-tight tracking-tight">{plan.title}</h1>
+                    <div className="flex flex-shrink-0 flex-wrap gap-2">
+                        {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
+                        <Link to={paths.book(plan.id)} className="btn-quiet"><BookOpenIcon className="h-4 w-4" />Course book</Link>
+                        {owner && <button onClick={() => setInviteOpen(true)} className="btn-quiet"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
+                        {owner && (
+                            <Menu label={<><SettingsIcon className="h-4 w-4" />Plan settings</>} panelClassName="w-80">
+                                {toggle(plan.useSources, v => onSettings({ useSources: v }), 'Check new lessons against the web', 'Adds sources, costs a few cents more each')}
+                                {toggle(plan.autoWrite, v => onSettings({ autoWrite: v }), 'Write one step ahead', 'Prepares the next lesson, quiz or module while you study')}
+                            </Menu>
+                        )}
+                    </div>
+                </header>
+                <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+                    <div className="min-w-0">
+                        <div role="tablist" aria-label="Show the plan as" className="mb-4 inline-flex gap-1 rounded-lg border border-brand-border p-1">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</div>
+                        <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+                            {tab === 'map'
+                                ? <RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} />
+                                : <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} focusAt={focus?.id === m.id ? focus.at : 0} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} />)}</ol></div>}
                         </div>
-                        {plan.preferences && <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Course setup">{[{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level], `${LESSON_MINUTES[plan.preferences.minutes]} minute lessons`, plan.preferences.goal && `Goal: ${plan.preferences.goal}`, plan.material && `Built from: ${plan.material}`].filter(Boolean).map(x => <li key={String(x)} className="chip py-1">{x}</li>)}</ul>}
-                        <dl className="mt-4 space-y-2 text-sm">
+                    </div>
+                    <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none" aria-label="Progress">
+                        <div className="flex items-center justify-between text-sm"><span className="text-brand-text-muted">Course progress</span><span className="font-medium tabular-nums">{percent}%</span></div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Course progress" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-brand-amber transition-all" style={{ width: `${percent}%` }} /></div>
+                        <dl className="mt-5 space-y-2 text-sm">
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Modules passed</dt><dd>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length}</dd></div>
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Lessons finished</dt><dd>{lessonsOf(plan).filter(l => l.completed).length}</dd></div>
+                            {avg !== null && <div className="flex justify-between"><dt className="text-brand-text-muted">Quiz average</dt><dd>{avg}%</dd></div>}
                         </dl>
-                        {user.id === plan.ownerId && <label className="mt-5 flex cursor-pointer items-start gap-3 border-t border-brand-border/60 pt-4 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.useSources} onChange={e => onSettings({ useSources: e.target.checked })} /><span>Check new lessons against the web<span className="block text-brand-text-muted">Adds sources, costs a few cents more each</span></span></label>}
-                        {user.id === plan.ownerId && <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={plan.autoWrite} onChange={e => onSettings({ autoWrite: e.target.checked })} /><span>Write one step ahead<span className="block text-brand-text-muted">Prepares the next lesson, quiz or module while you study</span></span></label>}
-                        {plan.modules.length > 0 && plan.modules.every(m => m.quizPassed) && <Link to={paths.myCertificate(plan.id)} className="btn-primary mt-5 w-full">Your certificate</Link>}
-                        <Link to={paths.book(plan.id)} className={`btn-quiet w-full ${plan.modules.length > 0 && plan.modules.every(m => m.quizPassed) ? 'mt-2' : 'mt-5'}`}><BookOpenIcon className="h-4 w-4" />Course book</Link>
-                        {user.id === plan.ownerId && <button onClick={() => setInviteOpen(true)} className="btn-quiet mt-2 w-full"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
+                        {plan.preferences && <ul className="mt-5 flex flex-wrap gap-1.5 border-t border-brand-border/60 pt-4" aria-label="Course setup">{[{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level], `${LESSON_MINUTES[plan.preferences.minutes]} minute lessons`, plan.preferences.goal && `Goal: ${plan.preferences.goal}`, plan.material && `Built from: ${plan.material}`].filter(Boolean).map(x => <li key={String(x)} className="chip py-1">{x}</li>)}</ul>}
                     </aside>
                 </div>
             </div>

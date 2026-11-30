@@ -9,7 +9,8 @@ const W = 1000, H = 520;
 // Small seeded generator, so each plan always gets the same map.
 const seeded = (text: string) => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }; };
 
-export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({ plan, onOpen }) => {
+// onOpen gets the index of the module whose stop was chosen.
+export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: (index: number) => void; hint?: string }> = ({ plan, onOpen, hint = 'Select a stop to see its lessons' }) => {
   const n = plan.modules.length;
   const { streets, stops } = useMemo(() => {
     const rnd = seeded(plan.id);
@@ -83,7 +84,7 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({
         {plan.modules.map((m, i) => {
           const s = stops[i], now = i === here, open = isUnlocked(plan, i);
           return (
-            <button key={m.id} onClick={onOpen} title={m.title} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : 'locked'}`}
+            <button key={m.id} onClick={() => onOpen(i)} title={m.title} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : 'locked'}`}
               className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%` }}>
               {now && <span className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-gold/10" />}
               <span className={`relative grid h-11 w-11 place-items-center rounded-full border text-sm font-medium transition group-hover:scale-110 ${m.quizPassed ? 'border-brand-gold bg-brand-surface text-brand-gold' : now ? 'border-transparent bg-brand-gold text-brand-ink' : 'border-brand-border bg-brand-surface text-brand-text-muted'}`}>
@@ -100,7 +101,7 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: () => void }> = ({
           </span>
         ))}
       </div>
-      <p className="flex items-center justify-between gap-4 border-t border-brand-border/60 px-6 py-4 text-sm text-brand-text-muted"><span>Select a stop to open the plan</span><span>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length} modules passed</span></p>
+      <p className="flex items-center justify-between gap-4 border-t border-brand-border/60 px-6 py-4 text-sm text-brand-text-muted"><span>{hint}</span><span>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length} modules passed</span></p>
     </div>
   );
 };

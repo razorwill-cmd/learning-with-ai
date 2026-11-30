@@ -87,7 +87,18 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   });
   await step('start lesson', async () => { await click('Start'); await see('hello'); await see('Finish and take the quiz'); await on(/\/lessons\/les-/); });
   await step('lesson shows its sources', async () => { await see('hello researched'); await see('Checked '); const links = [...doc().querySelectorAll('section[aria-label=Sources] a')]; if (links.length !== 6 || !links.every(a => a.href.startsWith('https://example.com/') && a.rel.includes('noopener'))) throw new Error('links ' + links.length); const cites = [...doc().querySelectorAll('article a[aria-label^="Source "]')].map(a => a.textContent).join(); if (cites !== '1') throw new Error('cites ' + cites); });
-  await step('side columns fit the window', async () => { const ul = [...doc().querySelectorAll('aside h2')].find(h => h.textContent === 'Key concepts').nextElementSibling; const before = ul.innerHTML; for (let i = 0; i < 60; i++) ul.insertAdjacentHTML('beforeend', '<li class="rounded-full px-3 py-1">A long concept ' + i + '</li>'); for (const [w, h] of [[1720, 1300], [1720, 700], [1100, 700]]) { F.style.width = w + 'px'; F.style.height = h + 'px'; await sleep(250); sticks(); fits(); const f = [...doc().querySelectorAll('aside button')].find(b => /^(Finding|Writing|Saving|Finish)/.test(b.textContent)); if (f.getBoundingClientRect().bottom > h) throw new Error('finish hidden'); if (ul.parentElement.parentElement.scrollHeight <= ul.parentElement.parentElement.clientHeight) throw new Error('middle does not scroll'); } ul.innerHTML = before; F.style.width = F.style.height = ''; await sleep(250); });
+  await step('lesson reads cleanly', async () => {
+    const bar = doc().querySelector('[aria-label="Lesson navigation"]');
+    if (!bar || !/Lesson 1 of \d/.test(bar.innerText)) throw new Error('no lesson bar');
+    const h1 = doc().querySelector('article h1'); if (!h1.parentElement.innerText.includes('Key concepts')) throw new Error('concepts not under title');
+    // The finish button stays on screen however tall or narrow the window is.
+    for (const [w, h] of [[1720, 1300], [1720, 700], [1100, 700]]) { F.style.width = w + 'px'; F.style.height = h + 'px'; await sleep(250); sticks(); fits(); const f = bar.querySelector('button'); if (!f || f.getBoundingClientRect().bottom > h) throw new Error('finish hidden at ' + w + 'x' + h); }
+    F.style.width = ''; F.style.height = ''; await sleep(250);
+    await click('Lessons'); await until('drawer', () => doc().querySelector('aside[aria-label="Lessons in this module"]')?.getClientRects().length);
+    doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await click('Export'); await see('Markdown');
+    doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
   await step('check again keeps the old version', async () => { F.contentWindow.confirm = () => true; await click('Check again'); await see('Updating'); await until('switch', () => btn('Switch to the other version')); await see('hello researched'); await click('Switch to the other version'); await see('hello researched'); });
   await step('refresh stays on the lesson', async () => { const p = at(); await visit(p); await see('hello'); if (at() !== p) throw new Error(at()); });
   await step('browser back and forward', async () => { const p = at(); await click('Notes'); await on(/^\/notes$/); F.contentWindow.history.back(); await see('hello'); await sleep(400); F.contentWindow.history.forward(); await until('forward, at ' + at(), () => at() === '/notes'); await see('kept private'); await sleep(400); F.contentWindow.history.back(); await see('hello'); if (at() !== p) throw new Error(at()); });
@@ -127,7 +138,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('only the first lesson has a wait screen', async () => {
     await fill('#topic', 'CHAINTOPIC'); await click('Build plan'); await see('Check lessons against the web'); await click('Create my course'); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Lesson One')); await click('Lesson One'); await see('You can leave this page'); await see('hello');
     let waits = 0; const labels = new Set(); const look = new F.contentWindow.MutationObserver(() => { const b = fin(); if (b) labels.add(b.textContent); if (/You can leave this page/.test(doc().body.innerText)) waits++; }); look.observe(doc().body, { childList: true, subtree: true, characterData: true });
-    const fin = () => [...doc().querySelectorAll('aside button')].find(b => /^(Finding sources|Writing the|Saving|Finish and)/.test(b.textContent));
+    const fin = () => [...doc().querySelectorAll('[aria-label="Lesson navigation"] button')].find(b => /^(Finding sources|Writing the|Saving|Finish and)/.test(b.textContent));
     const title = async s => until('lesson ' + s, () => doc().querySelector('article h1')?.textContent === s);
     const lesson = async (name, waitText) => { await title(name); await see('hello'); await until('waits: ' + waitText, () => fin().disabled && waitText.test(fin().textContent)); const p = at(); fin().click(); await sleep(150); if (at() !== p) throw new Error('moved while waiting'); await until('button back', () => !fin().disabled); fin().click(); };
     for (const mod of ['A', 'B']) {

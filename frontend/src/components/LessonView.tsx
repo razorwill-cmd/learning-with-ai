@@ -12,6 +12,10 @@ import { FormattedCode } from './FormattedCode';
 import { InteractiveExercise } from './InteractiveExercise';
 import { ClipboardCheckIcon } from './icons/ClipboardCheckIcon';
 import { PrinterIcon } from './icons/PrinterIcon';
+import { BookOpenIcon } from './icons/BookOpenIcon';
+import { ArrowRightIcon } from './icons/ArrowRightIcon';
+import { XIcon } from './icons/XIcon';
+import { Menu, menuItem } from './Menu';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -207,49 +211,77 @@ export const LessonView: React.FC<LessonViewProps> = ({
     if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTo({ top: top - list.clientHeight / 3 });
   }, [reading]);
   const lessons = currentModule?.lessons || [];
+  const at = lessons.findIndex(l => l.id === lesson.id);
+  const nextUp = lessons[at + 1];
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    if (!drawer) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [drawer]);
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
   const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
-    ? <button disabled={isCompleting || Boolean(waitingFor)} onClick={complete} className="btn-primary w-full py-3" aria-live="polite">{waitingFor || completionButtonText}</button> : null;
+    ? <button disabled={isCompleting || Boolean(waitingFor)} onClick={complete} className="btn-primary flex-shrink-0 px-6" aria-live="polite">{waitingFor || completionButtonText}</button> : null;
+  const done = lessons.filter(l => l.completed).length;
 
   return (
-    <div ref={contentRef} className="page">
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_270px] xl:grid-cols-[290px_minmax(0,1fr)_270px]">
-        <aside className="card sticky top-0 hidden max-h-[calc(100dvh-100px)] overflow-y-auto p-4 xl:block" aria-label="Lessons in this module">
-          <button onClick={onBackToPlan} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
-          <p className="mt-4 font-medium leading-snug">{currentModule?.title}</p>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-amber/20"><div className="striped h-full rounded-full bg-brand-amber" style={{ width: `${lessons.length ? (lessons.filter(l => l.completed).length / lessons.length) * 100 : 0}%` }} /></div>
+    <div className="absolute inset-0 flex flex-col">
+      <div ref={contentRef} className="page !relative !inset-auto min-h-0 flex-1">
+        <button onClick={onBackToPlan} className="mb-3 flex items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
+        <div className="mx-auto grid max-w-[1180px] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+          <div className="min-w-0">
+            <article ref={pdfExportRef} className="card p-6 sm:p-10">
+              <div>
+                <div className="mb-5 flex flex-wrap items-center gap-2" data-html2canvas-ignore>
+                  <button onClick={() => setDrawer(true)} className="btn-quiet px-3 py-1.5"><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</button>
+                  <Menu place="below-start" panelClassName="w-48" buttonClassName="btn-quiet px-3 py-1.5" label={<><DownloadIcon className="h-4 w-4" />Export</>}>
+                    <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
+                    <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
+                  </Menu>
+                </div>
+                <h1 className="text-3xl font-medium leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
+                <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
+                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c} className="chip py-1 text-sm">{c}</li>)}</ul></div>}
+              </div>
+              <hr className="my-7 border-brand-border" />
+              <div className="max-w-[70ch]">{renderContent()}</div>
+            </article>
+            <section className="card mt-4 p-6 sm:px-10" aria-label="Sources">
+              <h2 className="text-sm text-brand-text-muted">Sources</h2>
+              {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
+              {isOwner && <div className="mt-5 flex flex-wrap gap-2"><button onClick={onUpdate} className="btn-quiet px-4 py-2">{lesson.sources?.length ? 'Check again' : 'Check against the web'}</button>{lesson.canRestore && <button onClick={onRestore} className="btn px-4 py-2 text-brand-text-muted hover:text-brand-text">Switch to the other version</button>}</div>}
+            </section>
+          </div>
+
+          {toc.length > 1 && <nav className="hidden max-h-[calc(100dvh-190px)] flex-col lg:sticky lg:top-0 lg:flex" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 overflow-y-auto border-l border-brand-border py-2 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => { const practice = PRACTICE.test(x.title || ''); return <li key={x.i} className={practice ? '' : 'mt-2 first:mt-0'}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className={`-ml-px block w-full border-l py-1 text-left leading-snug hover:border-brand-gold hover:text-brand-text ${practice ? 'pl-6 text-[13px]' : 'pl-3 text-sm'} ${x.i === reading ? 'border-brand-gold text-brand-text' : practice ? 'border-transparent text-brand-text-muted/75' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>; })}</ul></nav>}
+        </div>
+      </div>
+
+      {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
+      <nav aria-label="Lesson navigation" className="flex-shrink-0 border-t border-brand-border/70 bg-brand-bg px-4 py-3 sm:px-6 lg:pl-1 lg:pr-5">
+        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4">
+          <p className="min-w-0 truncate text-sm text-brand-text-muted">Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
+          {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button> : null)}
+        </div>
+      </nav>
+
+      {drawer && <>
+        <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setDrawer(false)} aria-hidden="true" />
+        <aside className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto border-r border-brand-border bg-brand-surface p-5 shadow-float" aria-label="Lessons in this module">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0"><button onClick={onBackToPlan} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
+            <button onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-amber" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
           <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;
-            return <li key={l.id}><button disabled={!open || now} onClick={() => onSelectLesson(l)} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
+            return <li key={l.id}><button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
               <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
         </aside>
-
-        <div className="min-w-0">
-          <button onClick={onBackToPlan} className="mb-3 flex items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
-          <article ref={pdfExportRef} className="card p-6 sm:p-9">
-            <h1 className="text-3xl font-medium leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
-            <p className="mt-2 text-lg text-brand-text-muted">{lesson.description}</p>
-            <hr className="my-7 border-brand-border" />
-            {renderContent()}
-          </article>
-          <section className="card mt-4 p-6 sm:px-9" aria-label="Sources">
-            <h2 className="text-sm text-brand-text-muted">Sources</h2>
-            {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
-            {isOwner && <div className="mt-5 flex flex-wrap gap-2"><button onClick={onUpdate} className="btn-quiet px-4 py-2">{lesson.sources?.length ? 'Check again' : 'Check against the web'}</button>{lesson.canRestore && <button onClick={onRestore} className="btn px-4 py-2 text-brand-text-muted hover:text-brand-text">Switch to the other version</button>}</div>}
-          </section>
-        </div>
-
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-100px)]" aria-label="About this lesson">
-          {finish && <div className="card flex-shrink-0 p-4">{finish}<p className="mt-3 text-center text-sm text-brand-text-muted">Lesson {lessons.findIndex(l => l.id === lesson.id) + 1} of {lessons.length}</p></div>}
-          <div className="flex flex-col gap-4 lg:min-h-0">
-          {lesson.concepts && lesson.concepts.length > 0 && <div className="card flex-shrink-0 p-4"><h2 className="text-sm text-brand-text-muted">Key concepts</h2><ul className="mt-3 flex flex-wrap gap-1.5">{lesson.concepts.map(c => <li key={c} className="rounded-full bg-brand-text/10 px-3 py-1 text-sm">{c}</li>)}</ul></div>}
-          {toc.length > 1 && <nav className="card hidden min-h-[160px] flex-col p-4 lg:flex lg:min-h-0" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 overflow-y-auto border-l border-brand-border py-2 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => { const practice = PRACTICE.test(x.title || ''); return <li key={x.i} className={practice ? '' : 'mt-2 first:mt-0'}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className={`-ml-px block w-full border-l py-1 text-left leading-snug hover:border-brand-gold hover:text-brand-text ${practice ? 'pl-6 text-[13px]' : 'pl-3 text-sm'} ${x.i === reading ? 'border-brand-gold text-brand-text' : practice ? 'border-transparent text-brand-text-muted/75' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>; })}</ul></nav>}
-          </div>
-          <div className="card flex flex-shrink-0 gap-2 p-3"><button onClick={handlePrintToPdf} className="btn-quiet flex-1 px-3"><PrinterIcon className="h-4 w-4" />PDF</button><button onClick={handleExportMarkdown} className="btn-quiet flex-1 px-3"><DownloadIcon className="h-4 w-4" />Markdown</button></div>
-        </aside>
-      </div>
+      </>}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// A long lesson: nothing cut off, no sideways scroll, no page errors.
+// A long lesson: nothing cut off or hidden under the lesson bar, no sideways scroll, no page errors.
 test('a long lesson fits the screen', async ({ page, request }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -19,13 +19,15 @@ test('a long lesson fits the screen', async ({ page, request }) => {
   const { width, height } = page.viewportSize();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   const finish = page.getByRole('button', { name: 'Finish and continue' });
+  await expect(finish).toBeInViewport(); // pinned to the bottom at every size
   if (width >= 1024) {
-    await expect(finish).toBeInViewport();
-    const column = await page.getByLabel('About this lesson').boundingBox();
-    expect(column.y + column.height).toBeLessThanOrEqual(height);
+    const toc = await page.getByRole('navigation', { name: 'On this page' }).boundingBox();
+    expect(toc.y + toc.height).toBeLessThanOrEqual(height);
   }
   const last = page.getByRole('region', { name: 'Sources' }).getByRole('link').last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
+  // ...and not hidden under the pinned lesson bar.
+  expect(await last.evaluate(a => { const r = a.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a === top || a.contains(top); })).toBe(true);
   expect(errors).toEqual([]);
 });

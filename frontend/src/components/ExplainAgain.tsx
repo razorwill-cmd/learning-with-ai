@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import * as db from '../services/db';
 import { renderMarkdown } from '../lib/markdown';
+import { Menu, menuItem } from './Menu';
+import { LightBulbIcon } from './icons/LightBulbIcon';
 
 const WAYS = [
   { way: 'simpler', label: 'Simpler' },
@@ -8,7 +10,7 @@ const WAYS = [
   { way: 'analogy', label: 'Another analogy' },
 ] as const;
 
-// Under a lesson section: ask for the same idea explained another way. Not saved; about 1 cent each.
+// Under a lesson section: one small menu to ask for the same idea explained another way. Not saved; about 1 cent each.
 export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; header?: string; content: string }> = ({ planTitle, lessonTitle, header, content }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ way: string; text: string } | null>(null);
@@ -24,15 +26,10 @@ export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; he
   };
   return (
     <div className="mt-3 max-w-[75ch]">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-brand-text-muted">Explain it differently:</span>
-        {WAYS.map(w => (
-          <button key={w.way} onClick={() => ask(w.way)} disabled={!!busy} aria-pressed={answer?.way === w.way}
-            className={`chip py-1 transition hover:text-brand-text disabled:opacity-50 ${answer?.way === w.way ? 'bg-brand-gold/15 text-brand-text' : ''}`}>
-            {busy === w.way ? 'Thinking…' : w.label}
-          </button>
-        ))}
-      </div>
+      <Menu place="below-start" panelClassName="w-56" buttonClassName="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+        label={busy ? 'Thinking…' : <><LightBulbIcon className="h-4 w-4" />Explain differently</>}>
+        {WAYS.map(w => <button key={w.way} onClick={() => ask(w.way)} disabled={!!busy} aria-pressed={answer?.way === w.way} className={menuItem}>{w.label}</button>)}
+      </Menu>
       {error && <p role="alert" className="mt-2 text-sm text-brand-bad">{error}</p>}
       {answer && (
         <div className="mt-3 rounded-xl border border-brand-border border-l-4 border-l-brand-gold bg-brand-well p-5" aria-live="polite">

@@ -1,6 +1,6 @@
 # Studio look and Appearance pop-up — design
 
-Date: 2026-11-30 · Status: short design approved by the user; full design awaiting approval (builder check done). Calls marked *(builder's call)* are open to correction.
+Date: 2026-11-30 · Status: approved by the user (short design, mockup and full doc). Calls marked *(builder's call)* are open to correction.
 
 ## Why
 

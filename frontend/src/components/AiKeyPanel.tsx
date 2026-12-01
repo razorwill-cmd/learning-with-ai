@@ -46,7 +46,7 @@ export const AiKeyPanel: React.FC = () => {
       <form onSubmit={save} className="mt-4 flex flex-wrap gap-2">
         <label htmlFor="ai-key" className="sr-only">New API key</label>
         <input id="ai-key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={e => setKey(e.target.value)} className="field-sm min-w-0 flex-1 font-mono" />
-        <button type="submit" disabled={busy || !key.trim()} className="btn-primary">{busy ? 'Checking…' : status?.source === 'admin' ? 'Replace key' : 'Save key'}</button>
+        <button type="submit" disabled={busy || !key.trim()} className={status?.configured ? 'btn-quiet' : 'btn-primary'}>{busy ? 'Checking…' : status?.source === 'admin' ? 'Replace key' : 'Save key'}</button>
         {status?.source === 'admin' && <button type="button" onClick={remove} disabled={busy} className="btn-danger">Remove</button>}
       </form>
       {message && <p role="status" className={`mt-3 text-sm ${message.ok ? 'text-brand-text-muted' : 'text-brand-bad'}`}>{message.text}</p>}

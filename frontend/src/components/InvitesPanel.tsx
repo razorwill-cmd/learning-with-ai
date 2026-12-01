@@ -41,12 +41,12 @@ export const InvitesPanel: React.FC = () => {
     <Panel title="Invites" intro={data && !data.inviteOnly ? 'Sign-up is open to anyone right now (SIGNUP=open on the server), so invites are not needed.' : 'New accounts need an invite link. Each link works once.'}>
       <form onSubmit={create} className="flex flex-wrap gap-2">
         <label htmlFor="invite-note" className="sr-only">Who it is for</label>
-        <input id="invite-note" maxLength={120} placeholder="Who it is for (only you see this)" value={note} onChange={e => setNote(e.target.value)} className="field-sm min-w-0 flex-1" />
+        <input id="invite-note" maxLength={120} placeholder="Who it is for (only you see this)" value={note} onChange={e => setNote(e.target.value)} className="field-sm min-w-[12rem] flex-1" />
         <label htmlFor="invite-days" className="sr-only">Link works for</label>
         <select id="invite-days" value={days} onChange={e => setDays(Number(e.target.value))} className="field-sm w-auto">
           <option value={1}>1 day</option><option value={7}>7 days</option><option value={30}>30 days</option>
         </select>
-        <button type="submit" disabled={busy} className="btn-primary">{busy ? 'Making…' : 'Make invite link'}</button>
+        <button type="submit" disabled={busy} className="btn-quiet">{busy ? 'Making…' : 'Make invite link'}</button>
       </form>
       {message && <p role="status" className={`mt-3 text-sm ${message.ok ? 'text-brand-text-muted' : 'text-brand-bad'}`}>{message.text}</p>}
       {data && data.invites.length > 0 && (

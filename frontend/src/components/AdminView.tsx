@@ -69,7 +69,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
 
     const table = (title: string, head: string[], rows: { key: string; cells: React.ReactNode[]; onDelete: () => void; disabled?: boolean }[]) => (
         <Panel title={`${title} (${rows.length})`}>
-            <div className="max-h-[50vh] overflow-auto"><table className="w-full text-left text-sm">
+            <div className="relative max-h-[50vh] overflow-auto"><table className="w-full text-left text-sm">
                 <thead className="text-brand-text-muted"><tr>{head.map(h => <th key={h} scope="col" className="px-3 py-2 font-normal">{h}</th>)}<th scope="col"><span className="sr-only">Delete</span></th></tr></thead>
                 <tbody>{rows.map(r => <tr key={r.key} className="border-t border-brand-border">{r.cells.map((c, k) => <td key={k} className={`px-3 py-2.5 ${k ? 'text-brand-text-muted' : ''}`}>{c}</td>)}<td className="py-1.5 text-right"><button onClick={r.onDelete} disabled={r.disabled} className="icon-btn ml-auto hover:text-brand-bad disabled:opacity-30" aria-label={`Delete from ${title}`}><TrashIcon className="h-4 w-4" /></button></td></tr>)}</tbody>
             </table></div>
@@ -79,8 +79,8 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
     return (
         <div className="page">
             <PageHeader title="Admin" intro="AI settings, invites, users, plans and posts across the app." onBack={onBack} />
-            <div className="mb-4 grid items-start gap-4 xl:grid-cols-2"><AiKeyPanel /><InvitesPanel /></div>
-            {isLoading ? <LoadingSpinner /> : <div className="grid items-start gap-4 xl:grid-cols-2">
+            <div className="mb-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2"><AiKeyPanel /><InvitesPanel /></div>
+            {isLoading ? <LoadingSpinner /> : <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                 {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id), disabled: u.id === user.id })))}
                 {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id) })))}
                 {table('Forum posts', ['Title', 'Author', 'Comments'], posts.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.userId)?.name || p.userName, p.commentCount], onDelete: () => handleDeletePost(p.id) })))}

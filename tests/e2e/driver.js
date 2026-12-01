@@ -551,6 +551,41 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       // Picking the same note again takes you to it again.
       doc().querySelector('main').scrollTop = 0; searchBtn().focus();
       await open(); await query('zebra facts'); rows('Notes')[0].click(); await until('focus on the note again', () => doc().activeElement === doc().getElementById('note-' + note.id));
+      // The lesson's "On this page" sidebar: main sections on a rail, practice items only under the one being read.
+      const words = n => Array.from({ length: n }, (_, i) => `Sentence ${i} about memory and how it fades over time.`).join('\n\n');
+      const P = (header, n) => ({ type: 'explanation', header, content: words(n) });
+      await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'memory', title: 'Sidebar Course', autoWrite: false, modules: [{ title: 'Memory', lessons: [{ title: 'Why we forget', concepts: ['c'], contentParts: [
+        P('Why forgetting is normal', 30), P('The forgetting curve', 30), P('Worked Example: Forgetting a phone number', 20), P('Pause and Think: What did you forget this week?', 20),
+        P('What makes memories stick, and why some of them fade much faster than others do over the years and decades', 30), P('Worked Example: Linking a name to a face', 20), P('Key takeaways', 60)] }] }] }] }) });
+      const sp = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(x => x.title === 'Sidebar Course');
+      await visit(`/plans/${sp.id}/lessons/${sp.modules[0].lessons[0].id}`); await see('Why forgetting is normal');
+      const toc = () => doc().querySelector('nav[aria-label="On this page"]');
+      const entries = () => [...toc().querySelectorAll('button')], named = t => entries().find(b => b.textContent.includes(t));
+      const seen = b => { const c = b.cloneNode(true); c.querySelectorAll('.sr-only').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); }; // what's on screen
+      const shown = () => entries().map(seen);
+      await until('sidebar', () => toc());
+      const first = shown();
+      if (first.length !== 4 || !first[0].startsWith('Why forgetting') || !first[3].startsWith('Key takeaways') || first.some(t => /Worked Example|Pause and Think/i.test(t))) throw new Error('main sections only: ' + first.join(' | '));
+      if (!/1 of 4/.test(toc().textContent)) throw new Error('no "1 of 4": ' + toc().innerText.slice(0, 60));
+      if (!named('The forgetting curve').textContent.includes('2 activities')) throw new Error('no practice count on a folded section: ' + named('The forgetting curve').textContent);
+      const list = toc().querySelector('ul'); if (list.scrollHeight > list.clientHeight + 1) throw new Error('the sidebar scrolls for a 4-section lesson');
+      const long = [...named('What makes memories').querySelectorAll('span')].find(e => e.textContent.startsWith('What makes memories'));
+      if (!long || long.getBoundingClientRect().height > 2 * parseFloat(F.contentWindow.getComputedStyle(long).lineHeight) + 2) throw new Error('a long title takes more than two lines');
+      named('The forgetting curve').click();
+      await until('reading the curve', () => named('The forgetting curve')?.getAttribute('aria-current') === 'location');
+      await until('its practice items show', () => named('Forgetting a phone number') && named('What did you forget'));
+      const ex = named('Forgetting a phone number');
+      if (/Worked Example/i.test(seen(ex))) throw new Error('the prefix is still shown: ' + seen(ex));
+      if (!/Worked Example/i.test(ex.textContent)) throw new Error('screen readers lose the prefix: ' + ex.textContent);
+      if (!ex.querySelector('svg')) throw new Error('no icon on a practice item');
+      if (named('Linking a name to a face')) throw new Error("another section's practice items show");
+      if (!/2 of 4/.test(toc().textContent)) throw new Error('no "2 of 4": ' + toc().innerText.slice(0, 60));
+      if (!named('Why forgetting is normal').textContent.includes(', read')) throw new Error('a section scrolled past is not marked read');
+      if (named('Key takeaways').textContent.includes(', read')) throw new Error('a section ahead is marked read');
+      ex.click(); await until('reading the example', () => named('Forgetting a phone number')?.getAttribute('aria-current') === 'location');
+      if (!named('What did you forget')) throw new Error('the section folded while reading its example');
+      named('Key takeaways').click(); await until('reading the end', () => named('Key takeaways')?.getAttribute('aria-current') === 'location');
+      if (!/4 of 4/.test(toc().textContent) || named('Forgetting a phone number')) throw new Error('the end: ' + toc().innerText.slice(0, 80));
     } finally { localStorage.setItem('authToken', tester); await visit('/'); }
   });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });

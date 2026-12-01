@@ -19,7 +19,7 @@ import { XIcon } from './icons/XIcon';
 import { Menu, menuItem } from './Menu';
 import { holdInert } from '../lib/inert';
 import { notify } from './Toast';
-import { scrollBehavior } from '../lib/motion';
+import { LessonContents } from './LessonContents';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -35,9 +35,6 @@ interface LessonViewProps {
   onGenerateExercises: (lesson: Lesson, plan: LearningPlan) => void;
   model: string;
 }
-
-export // Practice and example headings are shown smaller, under the section they belong to.
-const PRACTICE = /^(pause and think|try it( yourself)?|worked example|check your understanding|quick check|your turn)\b/i;
 
 export const LessonView: React.FC<LessonViewProps> = ({
   plan,
@@ -194,28 +191,6 @@ export const LessonView: React.FC<LessonViewProps> = ({
     );
   }
 
-  const toc = (lesson.contentParts || []).map((p, i) => ({ i, title: p.header })).filter(p => p.title);
-  // The section being read: the last heading above the top third of the screen. Its entry stays in view in the list.
-  const [reading, setReading] = useState<number | null>(null);
-  const tocList = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    const ids = toc.map(x => x.i);
-    if (ids.length < 2) return;
-    const update = () => {
-      let at = ids[0];
-      for (const i of ids) { const el = document.getElementById(`part-${i}`); if (el && el.getBoundingClientRect().top < window.innerHeight / 3) at = i; }
-      setReading(at);
-    };
-    update();
-    document.addEventListener('scroll', update, { capture: true, passive: true });
-    return () => document.removeEventListener('scroll', update, { capture: true });
-  }, [lesson.id, toc.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const list = tocList.current, item = list?.querySelector<HTMLElement>(`[data-toc="${reading}"]`);
-    if (!list || !item) return;
-    const top = item.offsetTop - list.offsetTop, bottom = top + item.offsetHeight;
-    if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTo({ top: top - list.clientHeight / 3 });
-  }, [reading]);
   const lessons = currentModule?.lessons || [];
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
@@ -274,7 +249,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             </section>
           </div>
 
-          {toc.length > 1 && <nav className="hidden max-h-[calc(100dvh-190px)] flex-col lg:sticky lg:top-0 lg:flex" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 overflow-y-auto border-l border-brand-border py-2 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => { const practice = PRACTICE.test(x.title || ''); return <li key={x.i} className={practice ? '' : 'mt-2 first:mt-0'}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: scrollBehavior() })} className={`-ml-px block w-full border-l py-1 text-left leading-snug hover:border-brand-gold hover:text-brand-text ${practice ? 'pl-6 text-[13px]' : 'pl-3 text-sm'} ${x.i === reading ? 'border-brand-gold text-brand-text' : practice ? 'border-transparent text-brand-text-muted/75' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>; })}</ul></nav>}
+          <LessonContents parts={lesson.contentParts || []} lessonId={lesson.id} />
         </div>
       </div>
 

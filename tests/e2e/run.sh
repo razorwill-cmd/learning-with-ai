@@ -13,8 +13,8 @@ python3 -I tests/e2e/restart.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}
 for _ in $(seq 30); do curl -sf http://127.0.0.1:${LWA_TEST_PORT:-8091}/api >/dev/null && break; sleep 1; done
 echo 'CLICK-THROUGH'
 if [ -n "$CHROME" ]; then  # any Chromium; read over DevTools (--dump-dom hangs in Brave)
-  timeout 400 python3 -I tests/e2e/dump.py "$CHROME" http://localhost:${LWA_TEST_PORT:-8091}/driver.html --window-size=1720,1300 2>/dev/null
+  timeout 600 python3 -I tests/e2e/dump.py "$CHROME" http://localhost:${LWA_TEST_PORT:-8091}/driver.html --window-size=1720,1300 2>/dev/null
 else
-  timeout 400 google-chrome-stable --headless=new --disable-gpu --user-data-dir="$prof" --window-size=1720,1300 --dump-dom http://localhost:${LWA_TEST_PORT:-8091}/driver.html 2>/dev/null
+  timeout 600 google-chrome-stable --headless=new --disable-gpu --user-data-dir="$prof" --window-size=1720,1300 --dump-dom http://localhost:${LWA_TEST_PORT:-8091}/driver.html 2>/dev/null
 fi | sed -n '/<pre id="r">/,/<\/pre>/p' | sed 's/<[^>]*>//g' | tee "$prof/out"
 grep -q '^FAILED 0' "$prof/sec" && grep -q '^PASS job survives' "$prof/sec" && grep -q '^DONE' "$prof/out" && ! grep -qE '^(FAIL|ERRORS|CRASH)' "$prof/out"

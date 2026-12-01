@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ACCENTS, Accent, Mode, getAccent, getMode, setAccent, setMode } from '../lib/theme';
 import { AppearanceIcon } from './icons/AppearanceIcon';
 import { XIcon } from './icons/XIcon';
+import { holdInert } from '../lib/inert';
 
 const NAMES: Record<Accent, string> = { blue: 'Blue', purple: 'Purple', pink: 'Pink', orange: 'Orange', green: 'Green', graphite: 'Graphite' };
 // The swatch colors people pick from (light, dark). Buttons may use a slightly deeper shade; see styles.css.
@@ -45,20 +46,20 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [mode, setM] = useState<Mode>(shown.theme === 'dark' || shown.theme === 'light' ? shown.theme : getMode());
   const [accent, setA] = useState<Accent>((ACCENTS as readonly string[]).includes(shown.accent || '') ? (shown.accent as Accent) : getAccent());
   const panel = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const chooseMode = (m: Mode) => { setM(m); setMode(m); };
   const chooseAccent = (a: Accent) => { setA(a); setAccent(a); };
 
   useEffect(() => {
-    const app = document.getElementById('root');
-    app?.setAttribute('inert', '');
+    const release = overlay.current ? holdInert(overlay.current) : () => {};
     panel.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', key);
-    return () => { app?.removeAttribute('inert'); document.removeEventListener('keydown', key); };
+    return () => { release(); document.removeEventListener('keydown', key); };
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={overlay} className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={panel} role="dialog" aria-modal="true" aria-label="Appearance" className="appear w-full rounded-t-[14px] sm:max-w-sm border border-brand-border bg-brand-surface p-5 text-brand-text shadow-float sm:rounded-[14px]">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Appearance</h2>

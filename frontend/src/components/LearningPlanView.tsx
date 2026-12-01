@@ -133,8 +133,8 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                                     <li key={lesson.id}>
                                         <button disabled={!enabled} onClick={() => onStartLesson(lesson)} className="flex w-full items-center gap-4 p-4 text-left transition enabled:hover:bg-brand-surface-light disabled:cursor-default">
                                             <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-2 ${lesson.completed ? 'border-brand-good text-brand-good' : 'border-brand-border'}`}>{lesson.completed && <CheckIcon className="h-3.5 w-3.5" />}</span>
-                                            <span className="min-w-0 flex-1"><span className={`block font-semibold ${enabled ? '' : 'text-brand-text-muted'}`}>{lesson.title}</span><span className="block text-sm text-brand-text-muted">{lesson.description}</span></span>
-                                            {enabled ? <span className="text-sm font-semibold text-brand-gold-text">{lesson.completed ? 'Review' : 'Start'}</span> : <span className="text-right text-sm text-brand-text-muted">Opens after the lesson before</span>}
+                                            <span className="min-w-0 flex-1"><span className={`block font-semibold ${enabled ? '' : 'text-brand-text-muted'}`}>{lesson.title}</span><span className="block text-sm text-brand-text-muted">{lesson.description}</span>{!enabled && <span className="mt-1 block text-sm text-brand-text-muted sm:hidden">Opens after the lesson before</span>}</span>
+                                            {enabled ? <span className="text-sm font-semibold text-brand-gold-text">{lesson.completed ? 'Review' : 'Start'}</span> : <span className="hidden text-right text-sm text-brand-text-muted sm:block">Opens after the lesson before</span>}
                                         </button>
                                     </li>
                                 );

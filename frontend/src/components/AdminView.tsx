@@ -44,22 +44,22 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
         fetchData();
     }, [fetchData]);
 
-    const handleDeleteUser = async (userId: string) => {
-        if (await confirm({ title: 'Delete this user?', body: 'Their account, plans, notes and posts are deleted for good. This can’t be undone.', action: 'Delete user', danger: true })) {
+    const handleDeleteUser = async (userId: string, name: string) => {
+        if (await confirm({ title: `Delete “${name}”?`, body: 'Their account, plans, notes and posts are deleted for good. This can’t be undone.', action: 'Delete user', danger: true })) {
             try { await db.deleteUser(userId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
             fetchData();
         }
     };
 
-    const handleDeletePlan = async (planId: string) => {
-        if (await confirm({ title: 'Delete this plan?', body: 'Its lessons, quizzes and everyone’s progress on it are deleted for good. This can’t be undone.', action: 'Delete plan', danger: true })) {
+    const handleDeletePlan = async (planId: string, name: string) => {
+        if (await confirm({ title: `Delete “${name}”?`, body: 'Its lessons, quizzes and everyone’s progress on it are deleted for good. This can’t be undone.', action: 'Delete plan', danger: true })) {
             try { await db.deletePlan(planId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
             fetchData();
         }
     };
     
-    const handleDeletePost = async (postId: string) => {
-        if (await confirm({ title: 'Delete this post?', body: 'The post and all its comments are deleted for good. This can’t be undone.', action: 'Delete post', danger: true })) {
+    const handleDeletePost = async (postId: string, name: string) => {
+        if (await confirm({ title: `Delete “${name}”?`, body: 'The post and all its comments are deleted for good. This can’t be undone.', action: 'Delete post', danger: true })) {
             try { await db.deletePostAndComments(postId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
             fetchData();
         }
@@ -67,11 +67,11 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
 
     const getUserForPlan = (userId: string) => users.find(u => u.id === userId);
 
-    const table = (title: string, head: string[], rows: { key: string; cells: React.ReactNode[]; onDelete: () => void; disabled?: boolean }[]) => (
+    const table = (title: string, head: string[], rows: { key: string; label: string; cells: React.ReactNode[]; onDelete: () => void; disabled?: boolean }[]) => (
         <Panel title={`${title} (${rows.length})`}>
             <div className="relative max-h-[50vh] overflow-auto"><table className="w-full text-left text-sm">
                 <thead className="text-brand-text-muted"><tr>{head.map(h => <th key={h} scope="col" className="px-3 py-2 font-normal">{h}</th>)}<th scope="col"><span className="sr-only">Delete</span></th></tr></thead>
-                <tbody>{rows.map(r => <tr key={r.key} className="border-t border-brand-border">{r.cells.map((c, k) => <td key={k} className={`px-3 py-2.5 ${k ? 'text-brand-text-muted' : ''}`}>{c}</td>)}<td className="py-1.5 text-right"><button onClick={r.onDelete} disabled={r.disabled} className="icon-btn ml-auto hover:text-brand-bad disabled:opacity-30" aria-label={`Delete from ${title}`}><TrashIcon className="h-4 w-4" /></button></td></tr>)}</tbody>
+                <tbody>{rows.map(r => <tr key={r.key} className="border-t border-brand-border">{r.cells.map((c, k) => <td key={k} className={`px-3 py-2.5 ${k ? 'text-brand-text-muted' : ''}`}>{c}</td>)}<td className="py-1.5 text-right"><button onClick={r.onDelete} disabled={r.disabled} className="icon-btn ml-auto hover:text-brand-bad disabled:opacity-30" aria-label={`Delete ${r.label}`}><TrashIcon className="h-4 w-4" /></button></td></tr>)}</tbody>
             </table></div>
         </Panel>
     );
@@ -81,9 +81,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack }) => {
             <PageHeader title="Admin" intro="AI settings, invites, users, plans and posts across the app." onBack={onBack} />
             <div className="mb-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2"><AiKeyPanel /><InvitesPanel /></div>
             {isLoading ? <LoadingSpinner /> : <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id), disabled: u.id === user.id })))}
-                {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id) })))}
-                {table('Forum posts', ['Title', 'Author', 'Comments'], posts.map(p => ({ key: p.id, cells: [p.title, getUserForPlan(p.userId)?.name || p.userName, p.commentCount], onDelete: () => handleDeletePost(p.id) })))}
+                {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, label: u.name, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id, u.name), disabled: u.id === user.id })))}
+                {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, label: p.title, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id, p.title) })))}
+                {table('Forum posts', ['Title', 'Author', 'Comments'], posts.map(p => ({ key: p.id, label: p.title, cells: [p.title, getUserForPlan(p.userId)?.name || p.userName, p.commentCount], onDelete: () => handleDeletePost(p.id, p.title) })))}
             </div>}
         </div>
     );

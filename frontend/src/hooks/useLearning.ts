@@ -4,6 +4,7 @@ import { AppUser, LearningPlan, Lesson, Module, PlanPreferences } from '../types
 import * as db from '../services/db';
 import { attempt, messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
+import { shortTitle } from '../lib/progress';
 import { useConfirm } from '../components/Confirm';
 import { exportBackup } from '../lib/backup';
 import { useJobs } from './useJobs';
@@ -67,13 +68,15 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => { jobs.start({ kind: 'plan', topic, preferences, useSources, ...(materialId ? { materialId } : {}) }); };
 
   const deletePlan = async (planId: string) => {
-    if (!(await confirm({ title: 'Delete this plan?', body: 'Its lessons, quizzes and your progress are deleted for good. This can’t be undone.', action: 'Delete plan', danger: true }))) return;
+    const doomed = plans.find(p => p.id === planId);
+    if (!(await confirm({ title: doomed ? `Delete “${shortTitle(doomed.title)}”?` : 'Delete this plan?', body: 'Its lessons, quizzes and your progress are deleted for good. This can’t be undone.', action: 'Delete plan', danger: true }))) return;
     await attempt('Deleting the plan', async () => { await db.deletePlan(planId); await refreshPlans(); });
   };
 
   const deleteAllPlans = async () => {
     if (!user) return;
-    const n = plans.length;
+    const n = plans.filter(p => p.ownerId === user.id).length; // the server only deletes plans you own
+    if (!n) return;
     if (!(await confirm({ title: 'Delete all your plans?', body: `All ${n} ${n === 1 ? 'plan' : 'plans'}, with their lessons, quizzes and your progress, are deleted for good. This can’t be undone.`, action: n === 1 ? 'Delete 1 plan' : `Delete ${n} plans`, danger: true, backup: () => exportBackup(user.id) }))) return;
     await attempt('Deleting all plans', async () => { await db.deleteAllPlansForUser(user.id); await refreshPlans(); });
   };

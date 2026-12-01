@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { holdInert } from '../lib/inert';
 
 export interface ConfirmOptions {
   title: string;
@@ -20,16 +21,16 @@ export const useConfirm = () => useContext(Ctx);
 const Dialog: React.FC<{ o: ConfirmOptions; onDone: (ok: boolean) => void }> = ({ o, onDone }) => {
   const id = useId();
   const cancel = useRef<HTMLButtonElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const app = document.getElementById('root');
-    app?.setAttribute('inert', '');
+    const release = overlay.current ? holdInert(overlay.current) : () => {};
     cancel.current?.focus();
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(false); };
     document.addEventListener('keydown', key);
-    return () => { app?.removeAttribute('inert'); document.removeEventListener('keydown', key); };
+    return () => { release(); document.removeEventListener('keydown', key); };
   }, [onDone]);
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onDone(false); }}>
+    <div ref={overlay} className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onDone(false); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-b`} className="appear w-full rounded-t-[14px] border border-brand-border bg-brand-surface p-5 text-brand-text shadow-float sm:max-w-md sm:rounded-[14px]">
         <h2 id={`${id}-t`} className="text-base font-semibold">{o.title}</h2>
         <p id={`${id}-b`} className="mt-2 text-sm text-brand-text-muted">{o.body}</p>

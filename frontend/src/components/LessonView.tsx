@@ -17,6 +17,7 @@ import { BookOpenIcon } from './icons/BookOpenIcon';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { XIcon } from './icons/XIcon';
 import { Menu, menuItem } from './Menu';
+import { holdInert } from '../lib/inert';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -216,15 +217,17 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const nextUp = lessons[at + 1];
   const [drawer, setDrawer] = useState(false);
   // The drawer is a modal dialog, rendered outside the app: focus moves into it, nothing behind it can be reached
-  // (so one Escape closes only the drawer), and focus comes back to Lessons.
+  // (so one Escape closes only the drawer), and focus comes back to Lessons. The hold is released in the cleanup,
+  // so closing the drawer or leaving the page (Back, the course link, another lesson) always frees the app.
   const lessonsButton = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const drawerRoot = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const page = document.getElementById('root');
-    if (drawer) { page?.setAttribute('inert', ''); drawerClose.current?.focus(); }
-    else { page?.removeAttribute('inert'); if (wasOpen.current) lessonsButton.current?.focus(); }
-    wasOpen.current = drawer;
+    if (!drawer || !drawerRoot.current) return;
+    const release = holdInert(drawerRoot.current);
+    drawerClose.current?.focus();
+    const back = lessonsButton.current;
+    return () => { release(); back?.focus(); };
   }, [drawer]);
   useEffect(() => {
     if (!drawer) return;
@@ -280,11 +283,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
       </nav>
       </div>
 
-      {drawer && createPortal(<>
+      {drawer && createPortal(<div ref={drawerRoot}>
         <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setDrawer(false)} aria-hidden="true" />
         <div role="dialog" aria-modal="true" aria-label="Lessons in this module" className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto border-r border-brand-border bg-brand-surface p-5 shadow-float">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0"><button onClick={onBackToPlan} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
+            <div className="min-w-0"><button onClick={() => { setDrawer(false); onBackToPlan(); }} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
             <button ref={drawerClose} onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-gold" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
@@ -295,7 +298,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
               <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold-text' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
         </div>
-      </>, document.body)}
+      </div>, document.body)}
     </div>
   );
 };

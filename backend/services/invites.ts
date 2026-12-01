@@ -10,7 +10,10 @@ export type SignupMode = 'invite' | 'open';
 const FROM_ENV: SignupMode = (process.env.SIGNUP || 'invite') === 'open' ? 'open' : 'invite';
 let mode: SignupMode | null = null; // read once, then kept in step by setSignupMode
 export const signupMode = async (): Promise<SignupMode> => {
-  if (!mode) { const saved = await getSetting('signup_mode').catch(() => null); mode = saved === 'open' || saved === 'invite' ? saved : FROM_ENV; }
+  if (mode) return mode;
+  // A database error is not "nothing saved": it propagates, so sign-up fails closed instead of falling back to .env.
+  const saved = await getSetting('signup_mode');
+  mode ??= saved === 'open' || saved === 'invite' ? saved : FROM_ENV; // a switch made meanwhile wins
   return mode;
 };
 export const setSignupMode = async (next: SignupMode): Promise<void> => { await setSetting('signup_mode', next); mode = next; };
@@ -33,21 +36,27 @@ export const signupStatus = async (code?: unknown): Promise<{ inviteOnly: boolea
 
 // Takes the invite before the account is made, so two people cannot use the same link.
 // Returns a function that hands it back if the account then cannot be made.
+// While sign-up is open, a valid invite link is still used up (each link works once), but a used or broken
+// one doesn't stop the sign-up.
 export const claimInvite = async (code: unknown): Promise<{ release: () => Promise<void>; finish: (userId: string) => Promise<void> }> => {
   const none = { release: async () => undefined, finish: async () => undefined };
-  if (!(await isInviteOnly())) return none;
+  const take = async () => {
+    const now = Date.now();
+    const [r]: any = await pool.query('UPDATE signup_invites SET usedAt = ? WHERE code = ? AND usedAt IS NULL AND expiresAt > ?', [now, code, now]);
+    return r.affectedRows === 1;
+  };
+  const claimed = {
+    release: async () => { await pool.query('UPDATE signup_invites SET usedAt = NULL WHERE code = ? AND usedBy IS NULL', [code]); },
+    finish: async (userId: string) => { await pool.query('UPDATE signup_invites SET usedBy = ? WHERE code = ?', [userId, code]); },
+  };
+  if (!(await isInviteOnly())) return shape(code) && await take() ? claimed : none;
   const fail = (m: string) => Object.assign(new Error(m), { status: 403 });
   if (!shape(code)) throw fail('Sign-up is by invitation. Ask the person who runs this site for an invite link.');
-  const now = Date.now();
-  const [r]: any = await pool.query('UPDATE signup_invites SET usedAt = ? WHERE code = ? AND usedAt IS NULL AND expiresAt > ?', [now, code, now]);
-  if (r.affectedRows !== 1) {
+  if (!(await take())) {
     const { invite } = await signupStatus(code);
     throw fail(invite === 'used' ? 'That invite link has already been used.' : invite === 'expired' ? 'That invite link has expired. Ask for a new one.' : 'That invite link is not valid.');
   }
-  return {
-    release: async () => { await pool.query('UPDATE signup_invites SET usedAt = NULL WHERE code = ? AND usedBy IS NULL', [code]); },
-    finish: async userId => { await pool.query('UPDATE signup_invites SET usedBy = ? WHERE code = ?', [userId, code]); },
-  };
+  return claimed;
 };
 
 export const listInvites = async (): Promise<Invite[]> => {

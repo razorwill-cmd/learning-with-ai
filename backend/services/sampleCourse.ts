@@ -14,7 +14,6 @@ export const SAMPLE_COURSE = {
   title: 'Learn How to Learn: The Science of Remembering What You Study',
   autoWrite: false,
   useSources: true,
-  preferences: { level: 'new', minutes: 10, depth: 'standard', goal: 'Remember more of what I study, with less effort' },
   modules: [
     {
       title: 'How Memory Works',
@@ -31,7 +30,7 @@ In the 1880s the German psychologist **Hermann Ebbinghaus** tried something nobo
 
 The pattern he found has held up ever since. Forgetting is **fast at first and slow later**. In his experiments a large share of a list was gone within the first hour, most of it within a day, and what was left after that faded only slowly. Plotted on a graph, it makes a steep slide that flattens out: the **forgetting curve**.
 
-Real material, like a lesson that makes sense to you, fades more slowly than nonsense syllables. But the shape is the same: if you learn something once and never come back to it, most of it slips away within days.
+Real material, like a lesson that makes sense to you, fades more slowly than nonsense syllables. But the shape is the same: if you learn something once and never come back to it, much of it slips away within days.
 `, [1, 2]),
             say('Why rereading tricks you', `
 When you reread your notes, everything looks familiar. The words flow, you nod along, and it *feels* like learning. Psychologists call this the **illusion of fluency**: recognising something is much easier than recalling it.
@@ -70,7 +69,7 @@ If one of them was hard, good: that small struggle is exactly what makes it stic
             say('The testing effect', `
 Here is one of the most reliable findings in the science of learning: **trying to remember something strengthens it more than studying it again**. It's called the **testing effect**, or retrieval practice.
 
-In a well-known experiment, two groups of students read the same short text. One group then reread it several times; the other read it once and practised writing down what they could remember. Asked straight away, the rereaders did slightly better. Asked a week later, the group that had practised recalling remembered clearly more.
+In a well-known experiment (Roediger and Karpicke, 2006), students read short texts. Some reread them several times; others read them once and practised writing down what they could remember. Tested a few minutes later, the rereaders did better. Tested a week later, the students who had practised recalling remembered clearly more.
 
 That's the trap of rereading in a nutshell: it wins today and loses next week.
 `, [1]),
@@ -81,7 +80,7 @@ Recall also shows you **what you don't know yet**. A question you can't answer i
 `),
             say('How to use it', `
 - **Close the book, then explain.** After a section, say or write the main idea in your own words before looking back.
-- **Answer first, then check.** Even a wrong guess helps, as long as you see the right answer straight after.
+- **Answer first, then check.** Even a wrong guess helps, as long as you find out the right answer soon after.
 - **Keep it low-stakes.** The quiz is for learning, not for judging you. Getting things wrong in practice is how you get them right later.
 
 In this app, every module ends with a **quiz** of ten questions. Each answer comes with an explanation, so a wrong answer still teaches you something. Pass it with 7 out of 10 and the next module opens.
@@ -108,14 +107,14 @@ Imagine two students who each spend one hour on the same material. One does the 
 This is the **spacing effect**: practice spread out over time beats the same practice crammed together. It was first noticed by Ebbinghaus himself, and it has been confirmed in hundreds of studies since.
 `, [1]),
             say('Why spacing works', `
-When you review something you have just seen, it's still fresh, so recalling it takes no effort and changes little. When you wait until it has **started to fade**, recalling it is harder, and that harder recall strengthens the memory much more.
+Researchers still debate exactly why spacing works, but one leading explanation goes like this. When you review something you have just seen, it's still fresh, so recalling it takes no effort and changes little. When you wait until it has **started to fade**, recalling it is harder, and that harder recall strengthens the memory much more.
 
 Researchers call this a **desirable difficulty**: a little struggle during practice that pays off later. It feels less smooth than cramming, which is exactly why people don't do it on their own.
 `, [3]),
             say('Spaced repetition', `
 **Spaced repetition** turns the idea into a schedule. Each time you get a question right, the gap before you see it again grows: a day, then a few days, then a week, then longer. When you get one wrong, it comes back soon. Your effort goes to what you are about to forget, not to what you already know.
 
-That is what **Review** in this app does. After you pass a module quiz, its questions join your Review. Answer one correctly and it waits longer before coming back; miss one and it returns sooner. A few minutes a day keeps everything you've learned within reach.
+That is what **Review** in this app does. After you take a module quiz, its questions join your Review. Answer one correctly and it waits longer before coming back; miss one and it returns sooner. A few minutes a day keeps everything you've learned within reach.
 `, [2]),
             say('Try it now', `
 Write down one thing from the first lesson of this course, from memory. Notice that it's a little harder than it was then. That small effort, at the right moment, is spacing at work.
@@ -126,16 +125,16 @@ Next up is this module's **quiz**: the first chance to put both ideas into pract
         },
       ],
       quiz: [
-        q('Who first measured the forgetting curve?', ['Hermann Ebbinghaus', 'Sigmund Freud', 'Jean Piaget', 'B. F. Skinner'], 0, 'Ebbinghaus tested his own memory of nonsense syllables in the 1880s and plotted how fast it faded.'),
-        q('What shape does the forgetting curve have?', ['Steady, the same loss every day', 'Fast loss at first, then slower', 'Slow at first, then sudden loss', 'No loss for a week, then a drop'], 1, 'Most forgetting happens soon after learning; what survives fades more slowly.'),
-        q('Why does rereading feel more effective than it is?', ['It takes longer', 'Familiar text feels like knowledge, but recognising isn’t recalling', 'It uses more of the brain', 'It is always done too late'], 1, 'This is the illusion of fluency: recognising something is much easier than producing it from memory.'),
-        q('What is the testing effect?', ['Tests make people anxious', 'Trying to recall something strengthens it more than restudying it', 'Tests measure but do not change memory', 'Only graded tests improve memory'], 1, 'Retrieval practice strengthens memory; it is a learning tool, not only a measurement.'),
-        q('In the classic experiment, which group remembered more a week later?', ['Students who reread the text several times', 'Students who practised recalling it', 'Both the same', 'Students who highlighted it'], 1, 'Rereading did slightly better right away, but recall practice won clearly a week later.'),
-        q('You get a practice question wrong. What helps most?', ['Skip it so you don’t remember the error', 'See the right answer and its explanation straight after', 'Reread the whole chapter', 'Avoid practice questions until you are sure'], 1, 'A wrong answer followed by feedback still strengthens learning, and shows you exactly what to fix.'),
-        q('What is the spacing effect?', ['Study is best done in one long session', 'The same practice spread over time beats cramming it together', 'Leaving space between lines of notes', 'Studying different subjects at once'], 1, 'Spread-out practice leads to much better long-term memory than the same amount crammed together.'),
-        q('Why is reviewing something you have just seen not very useful?', ['It is too easy, so it strengthens the memory very little', 'The brain blocks repeats', 'It erases the first memory', 'It takes too long'], 0, 'Recall that takes no effort changes little; recall when the memory has started to fade strengthens it more.'),
-        q('In spaced repetition, what happens after you answer a question correctly?', ['It comes back tomorrow, every time', 'The gap before you see it again grows', 'It is removed for good', 'It comes back sooner'], 1, 'Correct answers wait longer each time; missed ones come back sooner.'),
-        q('A “desirable difficulty” is…', ['Any hard exam', 'A small struggle during practice that improves long-term learning', 'A topic you dislike', 'A mistake you should avoid'], 1, 'Effortful recall and spacing feel harder in the moment but lead to stronger memories.'),
+        q('Who first measured the forgetting curve?', ['Hermann Ebbinghaus', 'Sigmund Freud', 'Jean Piaget', 'William James'], 0, 'Ebbinghaus tested his own memory of nonsense syllables in the 1880s and plotted how fast it faded.'),
+        q('What shape does the forgetting curve have?', ['A steady loss, the same every day', 'Slow at first, then a sudden drop', 'Fast loss at first, then slower', 'No loss for a week, then a drop'], 2, 'Most forgetting happens soon after learning; what survives fades more slowly.'),
+        q('Why does rereading feel more effective than it is?', ['It takes longer, so it feels like work', 'Familiar text feels known, but recognising isn’t recalling', 'It uses more parts of the brain at once', 'It is usually done too late to help'], 1, 'This is the illusion of fluency: recognising something is much easier than producing it from memory.'),
+        q('What is the testing effect?', ['Tests make people anxious and slow them down', 'Tests measure memory but don’t change it', 'Only graded tests improve what you remember', 'Trying to recall something strengthens it more than restudying'], 3, 'Retrieval practice strengthens memory; it is a learning tool, not only a measurement.'),
+        q('In the classic experiment, who remembered more a week later?', ['The students who reread the texts several times', 'Both groups remembered about the same', 'The students who practised recalling the texts', 'The students who highlighted the texts'], 2, 'Rereading did better a few minutes later, but recall practice won clearly a week later.'),
+        q('You get a practice question wrong. What helps most?', ['Finding out the right answer soon after', 'Skipping it so the error doesn’t stick', 'Rereading the whole chapter straight away', 'Avoiding questions until you feel sure'], 0, 'A wrong answer followed by feedback still strengthens learning, and shows you exactly what to fix.'),
+        q('What is the spacing effect?', ['Study works best in one long session', 'Leaving space between lines in your notes', 'Studying several subjects at the same time', 'Practice spread over time beats cramming it'], 3, 'Spread-out practice leads to much better long-term memory than the same amount crammed together.'),
+        q('Why is reviewing something you have just seen not very useful?', ['The brain refuses to store repeats', 'It is too easy, so it changes little', 'It erases what you learned the first time', 'It takes much longer than a later review'], 1, 'Recall that takes no effort changes little; recall when the memory has started to fade strengthens it more.'),
+        q('In spaced repetition, what happens after a correct answer?', ['It comes back the next day, every time', 'It is removed from practice for good', 'The gap before it comes back grows', 'It comes back sooner than before'], 2, 'Correct answers wait longer each time; missed ones come back sooner.'),
+        q('A “desirable difficulty” is…', ['A small struggle in practice that improves learning', 'Any exam that feels hard while you take it', 'A topic you find dull but have to learn', 'A mistake you should try hard to avoid'], 0, 'Effortful recall and spacing feel harder in the moment but lead to stronger memories.'),
       ],
     },
     {
@@ -146,13 +145,13 @@ Next up is this module's **quiz**: the first chance to put both ideas into pract
           title: 'Explain It Like You’re Teaching',
           description: 'Find the gaps in your understanding by explaining an idea simply.',
           concepts: ['Explaining to learn', 'Finding gaps', 'Plain language'],
-          sources: [WIKI('Learning_by_teaching', 'Learning by teaching'), WIKI('Richard_Feynman', 'Richard Feynman')],
+          sources: [WIKI('Learning_by_teaching', 'Learning by teaching')],
           contentParts: [
             say('Understanding versus recognising', `
 You can follow an explanation and still not understand it well enough to give it. The quickest way to find out is to try. Explaining forces you to put ideas in order, connect them, and fill in the steps you skipped while reading.
 
-The physicist **Richard Feynman** was famous for this. He believed that if you couldn't explain something in plain words, you didn't really understand it yet. Many learners now use a simple routine inspired by him.
-`, [2]),
+The physicist **Richard Feynman** was known for explaining hard ideas in plain language, and a popular study routine carries his name. Its idea: if you can't explain something simply, you don't understand it well enough yet.
+`),
             say('The explain-it-simply routine', `
 1. **Pick one idea** and write its name at the top of a page.
 2. **Explain it as if to a curious 12-year-old.** Short sentences, everyday words, an example.
@@ -162,7 +161,7 @@ The physicist **Richard Feynman** was famous for this. He believed that if you c
 The places you stumble are the most useful part. They show you precisely what to learn next.
 `),
             say('Teaching helps the teacher', `
-Studies of **learning by teaching** find that people who prepare to teach something, or actually teach it, often understand it better than people who only study it for themselves. Expecting to explain makes you organise the material and look for the main ideas.
+Research on **learning by teaching** finds that explaining material to others helps the explainer learn it too. One study even found that simply expecting to teach made people organise what they learned better (Nestojko and colleagues, 2014).
 
 You don't need a student. A friend, a rubber duck on your desk, or a blank page all work.
 `, [1]),
@@ -202,17 +201,20 @@ def remembered(days, strength):
     """The forgetting curve as a formula: R = e^(-t/S)."""
     return math.exp(-days / strength)
 
-# No review: one weak memory, fading on its own.
+start = 2   # how strong the memory is after you first study it
+gap = 7     # days from your last review to when you need it
+
+# No review: the memory fades on its own.
 for day in [1, 3, 7, 14]:
-    print(f"Day {day:>2}: {remembered(day, 2):.0%} remembered")
+    print(f"Day {day:>2}: {remembered(day, start):.0%} remembered")
 
 print()
 
 # With review: each successful recall makes the memory about 2.5 times stronger.
-strength = 2
+strength = start
 for review in range(1, 5):
     strength *= 2.5
-    print(f"After review {review}: {remembered(7, strength):.0%} still there a week later")
+    print(f"After review {review}: {remembered(gap, strength):.0%} still there {gap} days later")
 ` },
             say('What the numbers show', `
 Without review, the model's memory drops below a quarter by day 3 and is almost gone by day 7. With each review, the same week-long gap costs less and less: after a few reviews, most of it is still there a week later.
@@ -220,8 +222,8 @@ Without review, the model's memory drops below a quarter by day 3 and is almost 
 **Try changing things** and run it again:
 
 - Change \`2.5\` to \`1.5\`: reviews that strengthen less, like rereading instead of recalling.
-- Change the starting \`strength\` to \`5\`: material you understood well the first time.
-- Change \`7\` to \`30\`: what's left after a month.
+- Change \`start = 2\` to \`start = 5\`: material you understood well the first time.
+- Change \`gap = 7\` to \`gap = 30\`: what's left a month after your last review.
 
 Experimenting like this is a great way to learn anything that can be modelled. The tutor can help you write more of these.
 `),
@@ -239,7 +241,7 @@ Everything in this course points the same way: **short, regular sessions beat ra
 A good target is ten to twenty minutes on most days: one lesson, or a few Review questions.
 `),
             say('Build the habit loop', `
-Habits tend to follow a loop: a **cue** that starts it, the **routine** itself, and a **reward** that makes you want to repeat it.
+A popular way to describe habits, from Charles Duhigg's book *The Power of Habit*, is a loop: a **cue** that starts it, the **routine** itself, and a **reward** that makes you want to repeat it.
 
 - **Cue:** tie studying to something you already do every day, like after morning coffee or on the train home.
 - **Routine:** keep it small enough that you never have a reason to skip it.
@@ -263,16 +265,16 @@ Then it's your turn: go to the dashboard, type any topic you want to learn, and 
         },
       ],
       quiz: [
-        q('What does trying to explain an idea simply mostly reveal?', ['How fast you can type', 'The gaps in your understanding', 'Whether the source is reliable', 'Nothing you didn’t know'], 1, 'The spots where you get stuck or reach for jargon are the parts you don’t yet understand.'),
-        q('In the explain-it-simply routine, what do you do after finding a gap?', ['Move on to a new topic', 'Go back to the source for that gap, then explain again more simply', 'Memorise the jargon', 'Start the whole topic over'], 1, 'Target the gap, then explain again; each round gets clearer.'),
-        q('What do studies of learning by teaching suggest?', ['Teachers forget faster', 'Preparing to teach something helps you understand it better', 'Only experts should teach', 'Teaching wastes study time'], 1, 'Expecting to explain makes you organise the material and look for its main ideas.'),
-        q('In the model R = e^(−t/S), what does a bigger S mean?', ['You forget faster', 'You forget more slowly', 'More time has passed', 'You have studied less'], 1, 'S is memory strength: the larger it is, the flatter the curve.'),
-        q('In the model, what does a successful review do?', ['Makes S smaller', 'Makes S bigger, so the memory fades more slowly', 'Resets t to a week', 'Nothing'], 1, 'Each successful recall strengthens the memory, which is modelled as a larger S.'),
-        q('Changing 2.5 to 1.5 in the code models…', ['Better reviews', 'Reviews that strengthen memory less, like rereading', 'Longer gaps', 'Starting with a stronger memory'], 1, 'A smaller multiplier means each review adds less strength.'),
-        q('Which study plan fits this course best?', ['One long session each weekend', '10 to 20 minutes on most days', 'Only before tests', 'Two hours whenever you feel motivated'], 1, 'Short, regular sessions suit spacing and recall, and are easier to keep up.'),
-        q('In the habit loop, what is a good cue?', ['Waiting until you feel motivated', 'Tying study to something you already do every day', 'A long to-do list', 'Studying only when you have a free afternoon'], 1, 'Anchoring the habit to an existing daily routine makes starting automatic.'),
-        q('You missed three days. What does the course suggest?', ['Do a three-day marathon to catch up', 'Just do today’s short session', 'Start the course over', 'Wait until next week'], 1, 'Restart small; the knowledge you built is still there, and the habit matters more than catching up.'),
-        q('What happens to the questions from a quiz you pass?', ['They are deleted', 'They join Review and come back at growing intervals', 'They come back every day forever', 'They only appear on the certificate'], 1, 'Passed quizzes feed Review, which brings questions back just as you would start to forget.'),
+        q('What does trying to explain an idea simply mostly reveal?', ['How quickly you can type it out', 'Whether the source you used is reliable', 'Which words sound the most impressive', 'The gaps in your own understanding'], 3, 'The spots where you get stuck or reach for jargon are the parts you don’t yet understand.'),
+        q('After finding a gap while explaining, what should you do?', ['Move on and come back to it next week', 'Check the source for that gap, then explain again', 'Memorise the technical terms for that part', 'Start the whole topic over from the beginning'], 1, 'Target the gap, then explain again; each round gets clearer.'),
+        q('What does research on learning by teaching suggest?', ['Explaining to others helps you learn it too', 'Teachers forget material faster than students', 'Only experts gain anything from teaching', 'Teaching takes time away from real study'], 0, 'Explaining material to others helps the explainer learn it as well.'),
+        q('In the model R = e^(−t/S), what does a bigger S mean?', ['You forget faster', 'More days have passed', 'You forget more slowly', 'You studied less at first'], 2, 'S is memory strength: the larger it is, the flatter the curve.'),
+        q('In the model, what does a successful review do?', ['Makes S smaller, so you forget faster', 'Makes S bigger, so the memory fades slower', 'Resets the time t back to a week', 'Leaves S exactly as it was before'], 1, 'Each successful recall strengthens the memory, which is modelled as a larger S.'),
+        q('In the code, changing 2.5 to 1.5 models…', ['Reviews that make memories much stronger', 'Longer gaps between your reviews', 'Starting with a stronger first memory', 'Reviews that strengthen memory less'], 3, 'A smaller multiplier means each review adds less strength, like rereading instead of recalling.'),
+        q('Which study plan fits this course best?', ['10 to 20 minutes on most days', 'One long session every weekend', 'Only in the days before a test', 'Two hours whenever you feel motivated'], 0, 'Short, regular sessions suit spacing and recall, and are easier to keep up.'),
+        q('In the habit loop, what makes a good cue?', ['Waiting until you feel motivated', 'Writing a long to-do list first', 'Something you already do every day', 'Only studying on free afternoons'], 2, 'Anchoring the habit to an existing daily routine makes starting automatic.'),
+        q('You missed three days. What does the course suggest?', ['A three-day marathon to catch up', 'Starting the whole course again', 'Waiting until next week to restart', 'Just doing today’s short session'], 3, 'Restart small; the knowledge you built is still there, and the habit matters more than catching up.'),
+        q('What happens to the questions from a quiz you take?', ['They are deleted once you finish', 'They join Review and return at growing gaps', 'They come back every day forever', 'They only appear on your certificate'], 1, 'Taken quizzes feed Review, which brings questions back just as you would start to forget.'),
       ],
     },
   ],

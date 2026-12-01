@@ -1,5 +1,6 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { PageHeader } from './Page';
 import { Note } from '../types';
 import { TrashIcon } from './icons/TrashIcon';
@@ -75,7 +76,8 @@ const NoteCard: React.FC<{
     note: Note; 
     onUpdateNote: (noteId: string, updates: Partial<Note>) => void;
     onDeleteNote: (noteId: string) => void;
-}> = ({ note, onUpdateNote, onDeleteNote }) => {
+    picked?: boolean; // opened from search: outlined for a moment
+}> = ({ note, onUpdateNote, onDeleteNote, picked }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [editedTitle, setEditedTitle] = useState(note.title);
     const [editedContent, setEditedContent] = useState(note.content);
@@ -113,7 +115,7 @@ const NoteCard: React.FC<{
     }); // every render, so it always saves the latest text
 
     return (
-        <div ref={cardRef} className="card flex h-full min-h-[200px] flex-col p-5">
+        <div ref={cardRef} id={`note-${note.id}`} className={`card flex h-full min-h-[200px] flex-col p-5 transition-shadow ${picked ? 'ring-2 ring-brand-gold-text' : ''}`}>
             {isEditing ? (
                 <>
                     <input
@@ -162,6 +164,17 @@ const NoteCard: React.FC<{
 
 
 export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdateNote, onDeleteNote, onBack }) => {
+    // Opened from search (/notes?note=<id>): scroll to that note and outline it for a moment.
+    const want = new URLSearchParams(useLocation().search).get('note');
+    const [picked, setPicked] = useState<string | null>(null);
+    const ready = notes.some(n => n.id === want);
+    useEffect(() => {
+        if (!want || !ready) return;
+        document.getElementById(`note-${want}`)?.scrollIntoView({ block: 'center' });
+        setPicked(want);
+        const t = setTimeout(() => setPicked(null), 2500);
+        return () => clearTimeout(t);
+    }, [want, ready]);
 
     const sortedNotes = useMemo(() => {
         return [...notes].sort((a, b) => b.createdAt - a.createdAt);
@@ -175,7 +188,7 @@ export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdate
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     <NewNoteCard onAddNote={onAddNote} />
                     {sortedNotes.map(note => (
-                        <NoteCard key={note.id} note={note} onUpdateNote={onUpdateNote} onDeleteNote={onDeleteNote} />
+                        <NoteCard key={note.id} note={note} onUpdateNote={onUpdateNote} onDeleteNote={onDeleteNote} picked={note.id === picked} />
                     ))}
                 </div>
             </div>

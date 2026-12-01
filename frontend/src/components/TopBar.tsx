@@ -32,6 +32,7 @@ interface TopBarProps {
   plan?: LearningPlan | null;
   lesson?: Lesson | null;
   onSelectLesson?: (lesson: Lesson) => void;
+  search?: React.ReactNode; // the Search button
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -49,6 +50,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   plan,
   lesson,
   onSelectLesson,
+  search,
 }) => {
   const picker = Boolean(onSelectLesson && plan && lesson); // narrow lesson pages swap the trail for a lesson picker
   return (
@@ -71,6 +73,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {job && <Link to={jobPath(job)} className="pill min-w-0 max-w-[260px] px-3.5 py-2 hover:text-brand-text"><span className="h-2.5 w-2.5 flex-shrink-0 animate-pulse rounded-full bg-brand-gold" /><span className="truncate">{jobTitle(job)}</span></Link>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
+        {search}
         <button onClick={onToggleChat} className="btn-quiet px-3 sm:px-4" aria-label="Ask the tutor"><ChatBubbleIcon className="h-4 w-4" /><span className="hidden sm:inline">Ask the tutor</span></button>
         <button onClick={onViewInvitations} className="icon-btn relative" aria-label={`Invitations, ${pendingInvitationCount} waiting`} title="Invitations">
           <BellIcon className="h-5 w-5" />

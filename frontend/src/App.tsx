@@ -24,6 +24,7 @@ import { AuthScreens } from './views/AuthScreens';
 import { MainView } from './views/MainView';
 import { PublicCertificate } from './components/Certificate';
 import { PublicTranscript } from './components/Transcript';
+import { Search } from './components/Search';
 
 const App: React.FC = () => {
   const { pathname, key } = useLocation();
@@ -92,6 +93,7 @@ const App: React.FC = () => {
               job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
               onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
+              search={<Search plans={learning.plans} notes={notes.notes} onOpenCourse={learning.openPlan} onOpenLesson={learning.startLesson} onOpenNote={n => navigate(`${paths.notes}?note=${encodeURIComponent(n.id)}`)} />}
             />
             <main className="relative min-h-0 flex-1">
               <MainView {...{ user, auth, learning, tutor, notes, forum, invitations, review, setup, plan, goBack }} />

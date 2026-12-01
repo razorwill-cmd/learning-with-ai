@@ -1,0 +1,95 @@
+// Search across what the app already has in the browser: courses, every lesson's text, and notes.
+// The index is built once per change to the plans or notes; each keystroke only scans it.
+import { LearningPlan, Lesson, Note } from '../types';
+import { isUnlocked, planPercent, shortTitle } from './progress';
+
+export type Kind = 'course' | 'lesson' | 'note';
+export interface Entry {
+  kind: Kind;
+  key: string;
+  title: string;
+  text: string; // what is searched besides the title, as plain text
+  sub: string; // the line under the title: "Course · Module 2", "40% complete", a date
+  low: string; // title and text, lower case, for matching
+  lowTitle: string;
+  lock: string | null; // why a lesson can't be opened yet (the course page's wording)
+  plan?: LearningPlan;
+  lesson?: Lesson;
+  note?: Note;
+}
+export interface Hit { entry: Entry; titleMatch: boolean; snippet: string }
+export interface Results { courses: Hit[]; lessons: Hit[]; notes: Hit[]; more: { courses: number; lessons: number; notes: number } }
+
+export const LIMITS = { courses: 5, lessons: 8, notes: 5 };
+export const MIN_QUERY = 2;
+
+// Markdown marks and link targets would match nonsense ("http", "**"), so only the words a reader sees count.
+const plain = (s = '') => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_>#~|]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Title aside: description, section headers, explanation text, code, and exercise questions and options.
+export const lessonText = (lesson: Lesson): string => [
+  lesson.description,
+  ...(lesson.contentParts || []).flatMap(p => [
+    p.header,
+    p.type === 'explanation' || p.type === 'exercise' ? plain(p.content) : p.type === 'code' ? p.content : '',
+    p.question,
+    ...(p.options || []),
+  ]),
+].filter(Boolean).join(' · ');
+
+// The course page's rule: the module opens when the one before passes its quiz; a lesson opens when it is the
+// first, the one before is finished, or it was finished itself.
+export const lessonLock = (plan: LearningPlan, moduleIndex: number, lessonIndex: number): string | null => {
+  if (!isUnlocked(plan, moduleIndex)) return `Opens when you pass Module ${moduleIndex}'s quiz`;
+  const lessons = plan.modules[moduleIndex].lessons || [];
+  return lessonIndex === 0 || lessons[lessonIndex - 1]?.completed || lessons[lessonIndex]?.completed ? null : 'Opens after the lesson before';
+};
+
+const entry = (e: Omit<Entry, 'low' | 'lowTitle'>): Entry => ({ ...e, lowTitle: e.title.toLowerCase(), low: `${e.title}\n${e.text}`.toLowerCase() });
+
+export const buildIndex = (plans: LearningPlan[], notes: Note[]): Entry[] => {
+  const out: Entry[] = [];
+  for (const plan of plans) out.push(entry({ kind: 'course', key: plan.id, title: plan.title, text: plan.topic || '', sub: `${planPercent(plan)}% complete`, lock: null, plan }));
+  for (const plan of plans) plan.modules.forEach((m, mi) => (m.lessons || []).forEach((lesson, li) =>
+    out.push(entry({ kind: 'lesson', key: lesson.id, title: lesson.title, text: lessonText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}`, lock: lessonLock(plan, mi, li), plan, lesson }))));
+  for (const note of [...notes].sort((a, b) => b.createdAt - a.createdAt))
+    out.push(entry({ kind: 'note', key: note.id, title: note.title, text: note.content || '', sub: new Date(note.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), lock: null, note }));
+  return out;
+};
+
+export const termsOf = (query: string): string[] => [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
+
+// A short piece of text around the first match, cut at word edges.
+export const snippet = (text: string, terms: string[], width = 140): string => {
+  const low = text.toLowerCase();
+  const at = Math.min(...terms.map(t => low.indexOf(t)).filter(i => i >= 0), Infinity);
+  let start = at === Infinity ? 0 : Math.max(0, at - 40);
+  let end = Math.min(text.length, start + width);
+  if (start > 0) { const sp = text.indexOf(' ', start); if (sp > -1 && sp < (at === Infinity ? end : at)) start = sp + 1; }
+  if (end < text.length) { const sp = text.lastIndexOf(' ', end); if (sp > start + 40) end = sp; }
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
+};
+
+// Every word must appear (in the title or the text); results whose title has every word come first.
+export const searchIndex = (index: Entry[], query: string): Results | null => {
+  const terms = termsOf(query);
+  if (query.trim().length < MIN_QUERY || !terms.length) return null;
+  const found: Record<Kind, Hit[]> = { course: [], lesson: [], note: [] };
+  for (const e of index) {
+    if (!terms.every(t => e.low.includes(t))) continue;
+    const titleMatch = terms.every(t => e.lowTitle.includes(t));
+    found[e.kind].push({ entry: e, titleMatch, snippet: e.kind === 'note' || !titleMatch ? snippet(e.text, terms) : '' });
+  }
+  const take = (hits: Hit[], n: number) => [...hits].sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch)).slice(0, n);
+  return {
+    courses: take(found.course, LIMITS.courses), lessons: take(found.lesson, LIMITS.lessons), notes: take(found.note, LIMITS.notes),
+    more: { courses: Math.max(0, found.course.length - LIMITS.courses), lessons: Math.max(0, found.lesson.length - LIMITS.lessons), notes: Math.max(0, found.note.length - LIMITS.notes) },
+  };
+};
+
+// Splits text into plain and matched pieces for highlighting; the words are used as plain text, never as patterns.
+export const pieces = (text: string, terms: string[]): { text: string; hit: boolean }[] => {
+  if (!terms.length || !text) return [{ text, hit: false }];
+  const escaped = [...terms].sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return text.split(new RegExp(`(${escaped.join('|')})`, 'gi')).filter(Boolean).map(p => ({ text: p, hit: terms.includes(p.toLowerCase()) }));
+};

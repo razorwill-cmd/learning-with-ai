@@ -394,6 +394,47 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     let back = await me(tester); for (let i = 0; i < 30 && back.accent !== 'blue'; i++) { await sleep(200); back = await me(tester); }
     if (back.accent !== 'blue' || back.defaultTheme !== 'light') throw new Error('could not put the look back');
   });
+  await step('search finds courses, lessons and notes', async () => {
+    const tester = localStorage.getItem('authToken');
+    const r = await (await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Sam', email: 'sam' + Date.now() + '@example.invalid', password: 'longenough1' }) })).json();
+    if (!r.token) throw new Error('Sam could not sign up: ' + JSON.stringify(r));
+    const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token };
+    const L = (t, x) => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'Part', content: x }] });
+    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), L('Beta', 'plain words')] }, { title: 'Later', lessons: [L('Gamma', 'zebra again')] }] }] }) });
+    const note = await (await fetch(`/api/users/${r.user.id}/notes`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Zebra facts', content: 'stripes (black)' }) })).json();
+    localStorage.setItem('authToken', r.token);
+    const dlg = () => doc().querySelector('[role=dialog][aria-label="Search"]'), input = () => dlg().querySelector('input');
+    const searchBtn = () => doc().querySelector('header button[aria-label^="Search"]');
+    const open = async () => { doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); await until('search dialog', () => dlg()); await until('focus in the box', () => doc().activeElement === input()); };
+    const query = async q => { await fill('[role=dialog][aria-label="Search"] input', q); await sleep(150); };
+    const rows = group => [...dlg().querySelectorAll(`[data-group="${group}"] li`)];
+    try {
+      await visit('/'); await until('signed in as Sam', () => btn('Account menu') && text().includes('Sam'));
+      if (!searchBtn()) throw new Error('no Search button in the top bar');
+      await open(); await query('zebra');
+      const lessons = rows('Lessons'), names = lessons.map(li => li.innerText.replace(/\s+/g, ' ').trim());
+      if (lessons.length !== 2 || !names[0].startsWith('Alpha') || !names[1].startsWith('Gamma')) throw new Error('lessons: ' + names.join(' | '));
+      if (!names[0].includes('zebra crossing') || !lessons[0].querySelector('mark')) throw new Error('no highlighted snippet: ' + names[0]);
+      if (!names[1].includes("Opens when you pass Module 1's quiz") || lessons[1].querySelector('button')) throw new Error('a locked lesson can be chosen: ' + names[1]);
+      if (!rows('Notes').some(li => li.innerText.includes('Zebra facts'))) throw new Error('note not found');
+      await query('stripes ('); if (!rows('Notes').some(li => li.innerText.includes('Zebra facts'))) throw new Error('special characters break search');
+      await query('search course'); if (!rows('Courses').some(li => li.innerText.includes('Search Course'))) throw new Error('course not found');
+      await query('qqqq'); if (!dlg().innerText.includes('No matches for “qqqq”.')) throw new Error('no-match message: ' + dlg().innerText.slice(0, 120));
+      // On a phone the sheet fits the screen.
+      F.style.width = '360px'; await sleep(300); const right = dlg().getBoundingClientRect().right, wide = doc().documentElement.scrollWidth; F.style.width = ''; await sleep(300);
+      if (right > 361 || wide > 361) throw new Error('search sheet does not fit a phone: ' + Math.round(right) + 'px');
+      // Escape closes it and focus goes back to the Search button.
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed', () => !dlg());
+      await until('focus back on Search', () => doc().activeElement === searchBtn());
+      // Enter opens the first result.
+      await open(); await query('zebra'); input().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await on(/\/lessons\//); await see('zebra crossing');
+      // A note opens Notes at that note.
+      await open(); await query('zebra facts'); rows('Notes')[0].querySelector('button').click(); await on(/^\/notes$/);
+      if (!F.contentWindow.location.search.includes(note.id)) throw new Error('note address: ' + F.contentWindow.location.search);
+      const card = await until('note card', () => doc().getElementById('note-' + note.id)); await sleep(600);
+      const cr = card.getBoundingClientRect(); if (cr.top < 0 || cr.bottom > F.clientHeight + 1) throw new Error('note not scrolled into view');
+    } finally { localStorage.setItem('authToken', tester); await visit('/'); }
+  });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await see('hey'); F.contentWindow.confirm = noConfirm; });
   await step('expired session signs out', async () => { await click('Notes'); await see('kept private'); localStorage.setItem('authToken', 'bad'); await fill('input[placeholder="New note"]', 'x'); F.contentWindow.alert = () => 0; await click('Add note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('kept private'); });

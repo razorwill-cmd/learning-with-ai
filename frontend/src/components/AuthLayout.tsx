@@ -10,7 +10,7 @@ export const AuthLayout: React.FC<{ title: string; intro: string; children: Reac
   </div>
 );
 
-export const Field: React.FC<{ id: string; label: string; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>> = ({ id, label, hint, ...rest }) => (
+export const Field: React.FC<{ id: string; label: string; hint?: React.ReactNode } & React.InputHTMLAttributes<HTMLInputElement>> = ({ id, label, hint, ...rest }) => (
   <div>
     <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">{label}</label>
     <input id={id} className="field" aria-describedby={hint ? `${id}-hint` : undefined} {...rest} />

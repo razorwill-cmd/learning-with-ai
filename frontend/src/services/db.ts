@@ -111,13 +111,14 @@ export const onAuthStateChanged = (callback: (user: AppUser | null) => void): Un
     };
 };
 
-export interface SignupStatus { inviteOnly: boolean; invite: 'none' | 'valid' | 'used' | 'expired' | 'unknown' }
+// setup: the site has no admin yet, so the sign-up page offers the setup code from the server log.
+export interface SignupStatus { inviteOnly: boolean; invite: 'none' | 'valid' | 'used' | 'expired' | 'unknown'; setup: boolean }
 export const getSignupStatus = (invite?: string): Promise<SignupStatus> => apiFetch(`/auth/signup${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`);
 
-export const registerUser = async (name: string, email: string, password_plaintext: string, invite?: string): Promise<AppUser> => {
+export const registerUser = async (name: string, email: string, password_plaintext: string, invite?: string, setupCode?: string): Promise<AppUser> => {
     const { user } = await apiFetch('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password: password_plaintext, invite }),
+        body: JSON.stringify({ name, email, password: password_plaintext, invite, setupCode }),
     });
     return user;
 };

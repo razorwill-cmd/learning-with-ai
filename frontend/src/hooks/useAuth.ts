@@ -21,10 +21,10 @@ export const useAuth = () => {
       return { success: false, message: messageOf(error, 'Could not sign in.') };
     }
   };
-  const register = async (name: string, email: string, password: string, invite?: string): Promise<Result> => {
+  const register = async (name: string, email: string, password: string, invite?: string, setupCode?: string): Promise<Result> => {
     try {
-      await db.registerUser(name, email, password, invite);
-      setNotice('Your account is ready. Sign in to start.');
+      const made = await db.registerUser(name, email, password, invite, setupCode);
+      setNotice(made.isAdmin ? 'Your admin account is ready. Sign in to finish setting up.' : 'Your account is ready. Sign in to start.');
       return { success: true, message: '' };
     } catch (error) {
       return { success: false, message: messageOf(error, 'Could not create the account.') };

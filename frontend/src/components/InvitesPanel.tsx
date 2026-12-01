@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Panel } from './Page';
 import { TrashIcon } from './icons/TrashIcon';
+import { useConfirm } from './Confirm';
 import * as db from '../services/db';
 
 const link = (code: string) => `${window.location.origin}/register?invite=${code}`;
@@ -9,6 +10,7 @@ const stateOf = (i: db.Invite) => i.usedAt ? `Used by ${i.usedByName ?? 'a remov
 
 // Admin: single-use invite links. With invite-only sign-up, these are the only way to make a new account.
 export const InvitesPanel: React.FC = () => {
+  const confirm = useConfirm();
   const [data, setData] = useState<{ inviteOnly: boolean; invites: db.Invite[] } | null>(null);
   const [note, setNote] = useState('');
   const [days, setDays] = useState(7);
@@ -31,7 +33,7 @@ export const InvitesPanel: React.FC = () => {
     finally { setBusy(false); }
   };
   const remove = async (i: db.Invite) => {
-    if (!i.usedAt && i.expiresAt > Date.now() && !window.confirm('Cancel this invite? The link will stop working.')) return;
+    if (!i.usedAt && i.expiresAt > Date.now() && !(await confirm({ title: 'Revoke this invite?', body: 'The link stops working, so nobody can sign up with it.', action: 'Revoke invite', danger: true }))) return;
     try { await db.deleteInvite(i.code); await load(); } catch (err: any) { setMessage({ ok: false, text: err?.message || 'That could not be removed.' }); }
   };
 

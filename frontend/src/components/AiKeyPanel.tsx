@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Panel } from './Page';
+import { useConfirm } from './Confirm';
 import * as db from '../services/db';
 
 // Admin: the Claude API key the whole app uses. The saved key is never sent back, only its last 4 characters.
 export const AiKeyPanel: React.FC = () => {
+  const confirm = useConfirm();
   const [status, setStatus] = useState<db.AiStatus | null>(null);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,7 +25,7 @@ export const AiKeyPanel: React.FC = () => {
     } finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!window.confirm(status?.envKey ? 'Remove the saved key? The app will go back to the key in the server\'s .env file.' : 'Remove the saved key? AI features will stop working until a new key is added.')) return;
+    if (!(await confirm({ title: 'Remove the saved key?', body: status?.envKey ? 'The app goes back to the key in the server’s .env file.' : 'Lessons, quizzes and the tutor stop working until a new key is added.', action: 'Remove key', danger: true }))) return;
     setBusy(true); setMessage(null);
     try { setStatus(await db.removeAiKey()); setMessage({ ok: true, text: 'Saved key removed.' }); }
     catch (err: any) { setMessage({ ok: false, text: err?.message || 'The key could not be removed.' }); }

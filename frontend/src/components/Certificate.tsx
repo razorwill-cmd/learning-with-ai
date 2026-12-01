@@ -6,6 +6,7 @@ import { paths } from '../lib/paths';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { PrinterIcon } from './icons/PrinterIcon';
+import { useConfirm } from './Confirm';
 import { LoadingSpinner } from './LoadingSpinner';
 
 const publicUrl = (code: string) => `${window.location.origin}${paths.certificate(code)}`;
@@ -34,6 +35,7 @@ export const CertificateCard: React.FC<{ cert: db.CertificateInfo }> = ({ cert }
 
 // Your certificate for a course: earn it, share the link, print it, or remove the link.
 export const CertificatePage: React.FC<{ planId: string; eligible: boolean; onBack: () => void }> = ({ planId, eligible, onBack }) => {
+  const confirm = useConfirm();
   const [cert, setCert] = useState<db.CertificateInfo | null | undefined>(undefined);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -57,7 +59,7 @@ export const CertificatePage: React.FC<{ planId: string; eligible: boolean; onBa
             <CertificateCard cert={cert} />
             <p className="book-toolbar mx-auto mt-6 max-w-[960px] text-center text-sm text-brand-text-muted">
               Anyone with the link can see your name, the course, the date and your score.{' '}
-              <button onClick={() => { if (window.confirm('Remove this certificate and its public link? You can earn it again here, with a new link.')) act(async () => { await db.removeCertificate(planId); return null; }); }} className="underline hover:text-brand-text">Remove it</button>
+              <button onClick={async () => { if (await confirm({ title: 'Remove this certificate?', body: 'Its public link stops working. You can earn it again here, with a new link.', action: 'Remove certificate', danger: true })) act(async () => { await db.removeCertificate(planId); return null; }); }} className="underline hover:text-brand-text">Remove it</button>
             </p>
           </>
         ) : (

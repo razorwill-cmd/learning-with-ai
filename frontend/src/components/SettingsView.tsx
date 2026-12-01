@@ -8,6 +8,7 @@ import { ReminderSettings } from './Streak';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { UploadIcon } from './icons/UploadIcon';
 import { TrashIcon } from './icons/TrashIcon';
+import { useConfirm } from './Confirm';
 import { TranscriptPanel } from './Transcript';
 
 interface SettingsViewProps {
@@ -22,6 +23,7 @@ interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans, onBack, onDeleteAllPlans, onDeletePlan, onExportData, onImportData, onClearDatabase }) => {
+  const confirm = useConfirm();
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -36,7 +38,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
       setImportError('');
       setImportMessage('Importing...');
 
-      const confirmation = window.confirm("Importing data will overwrite all your current learning plans and progress. This action cannot be undone. Are you sure you want to continue?");
+      const confirmation = await confirm({ title: 'Replace your plans with this backup?', body: 'Importing overwrites all your current plans and progress with what’s in the file. This can’t be undone.', action: 'Import and replace', danger: true, backup: onExportData });
 
       if (confirmation) {
           const result = await onImportData(file);

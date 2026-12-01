@@ -4,11 +4,14 @@ import { AppUser, LearningPlan, Lesson, Module, PlanPreferences } from '../types
 import * as db from '../services/db';
 import { attempt, messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
+import { useConfirm } from '../components/Confirm';
+import { exportBackup } from '../lib/backup';
 import { useJobs } from './useJobs';
 import { Result } from './useAuth';
 
 // Plans, lessons and quizzes: everything about studying a course.
 export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
+  const confirm = useConfirm();
   const [plans, setPlans] = useState<LearningPlan[]>([]);
   const [isLoaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -64,12 +67,14 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => { jobs.start({ kind: 'plan', topic, preferences, useSources, ...(materialId ? { materialId } : {}) }); };
 
   const deletePlan = async (planId: string) => {
-    if (!window.confirm('Delete this learning plan? This cannot be undone.')) return;
+    if (!(await confirm({ title: 'Delete this plan?', body: 'Its lessons, quizzes and your progress are deleted for good. This can’t be undone.', action: 'Delete plan', danger: true }))) return;
     await attempt('Deleting the plan', async () => { await db.deletePlan(planId); await refreshPlans(); });
   };
 
   const deleteAllPlans = async () => {
-    if (!user || !window.confirm('Delete ALL of your learning plans? This cannot be undone.')) return;
+    if (!user) return;
+    const n = plans.length;
+    if (!(await confirm({ title: 'Delete all your plans?', body: `All ${n} ${n === 1 ? 'plan' : 'plans'}, with their lessons, quizzes and your progress, are deleted for good. This can’t be undone.`, action: n === 1 ? 'Delete 1 plan' : `Delete ${n} plans`, danger: true, backup: () => exportBackup(user.id) }))) return;
     await attempt('Deleting all plans', async () => { await db.deleteAllPlansForUser(user.id); await refreshPlans(); });
   };
 
@@ -90,8 +95,8 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const writeLessons = (module: Module, plan: LearningPlan) => { jobs.start({ kind: 'lessons', planId: plan.id, targetId: module.id }); };
   const writeExercises = (lesson: Lesson, plan: LearningPlan) => { jobs.start({ kind: 'exercises', planId: plan.id, targetId: lesson.id }); };
 
-  const updateLesson = (lesson: Lesson, plan: LearningPlan) => {
-    if (window.confirm('Rewrite this lesson using current web sources? The version you have now is kept, so you can switch back.')) jobs.start({ kind: 'refresh', planId: plan.id, targetId: lesson.id });
+  const updateLesson = async (lesson: Lesson, plan: LearningPlan) => {
+    if (await confirm({ title: 'Rewrite this lesson?', body: 'It’s rewritten using current web sources. The version you have now is kept, so you can switch back.', action: 'Rewrite lesson' })) jobs.start({ kind: 'refresh', planId: plan.id, targetId: lesson.id });
   };
   const restoreLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Switching versions', async () => { await db.restoreLesson(plan.id, lesson.id); await reload(plan.id); });
   const saveSettings = (plan: LearningPlan, settings: { useSources?: boolean; autoWrite?: boolean }) => attempt('Saving the setting', async () => { await db.setPlanSettings(plan.id, settings); await reload(plan.id); });

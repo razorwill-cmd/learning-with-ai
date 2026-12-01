@@ -7,6 +7,7 @@ import { Panel } from './Page';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { PrinterIcon } from './icons/PrinterIcon';
+import { useConfirm } from './Confirm';
 import { LoadingSpinner } from './LoadingSpinner';
 
 const verifyUrl = (code: string) => `${window.location.origin}${paths.transcript(code)}`;
@@ -118,6 +119,7 @@ export const TranscriptDocument: React.FC<{ t: db.Transcript }> = ({ t }) => {
 
 // The link anyone can open, signed in or not. Its owner also gets Copy link and Withdraw.
 export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const [t, setT] = useState<db.Transcript | null | undefined>(undefined);
   const [unreachable, setUnreachable] = useState(false);
@@ -135,7 +137,7 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
     return () => m.remove();
   }, []);
   const withdraw = async () => {
-    if (!window.confirm('Withdraw this transcript? Its link will stop working for everyone. You can issue a new one any time.')) return;
+    if (!(await confirm({ title: 'Withdraw this transcript?', body: 'Its link stops working for everyone who has it. You can issue a new one any time.', action: 'Withdraw transcript', danger: true }))) return;
     try { await db.withdrawTranscript(code); navigate(paths.settings); } catch (e: any) { setError(e?.message || 'That did not work.'); }
   };
 
@@ -171,6 +173,7 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
 
 // Settings: issued transcripts and the way to issue one.
 export const TranscriptPanel: React.FC = () => {
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const [list, setList] = useState<db.TranscriptListItem[] | null>(null);
   const [copied, setCopied] = useState('');
@@ -178,7 +181,7 @@ export const TranscriptPanel: React.FC = () => {
   const load = () => db.myTranscripts().then(setList).catch((e: any) => setError(e?.message || 'Could not load your transcripts.'));
   useEffect(() => { load(); }, []);
   const withdraw = async (code: string) => {
-    if (!window.confirm('Withdraw this transcript? Its link will stop working for everyone.')) return;
+    if (!(await confirm({ title: 'Withdraw this transcript?', body: 'Its link stops working for everyone who has it. You can issue a new one any time.', action: 'Withdraw transcript', danger: true }))) return;
     try { await db.withdrawTranscript(code); await load(); } catch (e: any) { setError(e?.message || 'That did not work.'); }
   };
   return (

@@ -28,7 +28,7 @@ ck('admin blocked',r('GET','/admin/users',t=ta)[0]==403)
 s,j=r('PUT','/users/'+a,{'defaultTheme':'dark','accent':'green'},ta); ck('look saved',s==200 and j.get('defaultTheme')=='dark' and j.get('accent')=='green',(s,j))
 s,j=r('PUT','/users/'+a,{'accent':'neon'},ta); ck('bad accent ignored',s==200 and j.get('accent')=='green',(s,j))
 ck('look in export',r('GET',f'/users/{a}/export',t=ta)[1].get('user',{}).get('accent')=='green')
-r('POST',f'/users/{a}/import',{'user':{'name':'New'},'plans':[]},ta); ck('old backup keeps the look',r('GET','/auth/me',t=ta)[1].get('accent')=='green' and r('GET','/auth/me',t=ta)[1].get('defaultTheme')=='dark')
+r('POST',f'/users/{a}/import',{'user':{'name':'New','avatar':ua['avatar'],'defaultTheme':'system','accent':None},'plans':[]},ta); ck('old backup keeps the look',r('GET','/auth/me',t=ta)[1].get('accent')=='green' and r('GET','/auth/me',t=ta)[1].get('defaultTheme')=='dark')
 ck('edit other user',r('PUT','/users/'+b,{'name':'h'},ta)[0]==403)
 def course(tok,uid,**extra):
     """Adds one course through a backup file (the AI is not needed)."""

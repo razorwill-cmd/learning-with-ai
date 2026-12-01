@@ -382,7 +382,9 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await until('account look applied', () => root().dataset.theme === 'dark' && root().dataset.accent === 'green');
       // A new account with nothing saved keeps this browser's look; switching back in the same tab applies Tester's.
       const r = await (await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Robin', email: 'robin' + Date.now() + '@example.invalid', password: 'longenough1' }) })).json();
-      localStorage.setItem('theme', 'dark'); localStorage.setItem('accent', 'pink'); localStorage.setItem('authToken', r.token); await visit('/'); await sleep(800);
+      if (!r.token) throw new Error('Robin could not sign up: ' + JSON.stringify(r));
+      localStorage.setItem('theme', 'dark'); localStorage.setItem('accent', 'pink'); localStorage.setItem('authToken', r.token); await visit('/');
+      await until('signed in as Robin', () => btn('Account menu') && text().includes('Robin')); await sleep(800);
       if (root().dataset.theme !== 'dark' || root().dataset.accent !== 'pink') throw new Error('a new account changed the look to ' + root().dataset.theme + ' ' + root().dataset.accent);
       localStorage.setItem('authToken', tester); await visit('/');
       await until('Tester look again', () => root().dataset.theme === 'dark' && root().dataset.accent === 'green');

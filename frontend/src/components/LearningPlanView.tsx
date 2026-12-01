@@ -117,9 +117,9 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                 </span>
                 {!last && <span className={`w-0.5 flex-1 ${module.quizPassed ? 'bg-brand-gold/60' : 'bg-brand-border'}`} />}
             </div>
-            <div className={`min-w-0 flex-1 pb-8 ${unlocked ? '' : 'opacity-60'}`}>
+            <div className="min-w-0 flex-1 pb-8">
                 <button className="flex w-full items-start justify-between gap-4 pt-1.5 text-left" disabled={!unlocked} aria-expanded={open} onClick={() => setOpen(!open)}>
-                    <span><span className="block font-display text-xl font-semibold leading-snug">{module.title}</span><span className="mt-1 block text-brand-text-muted">{module.description}</span></span>
+                    <span><span className={`block font-display text-xl font-semibold leading-snug ${unlocked ? '' : 'text-brand-text-muted'}`}>{module.title}</span><span className="mt-1 block text-brand-text-muted">{module.description}</span>{!unlocked && <span className="mt-2 flex items-center gap-1.5 text-sm text-brand-text-muted"><LockClosedIcon className="h-3.5 w-3.5" />Opens when you pass Module {index}&apos;s quiz</span>}</span>
                     {unlocked && <ChevronDownIcon className={`mt-1 h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
                 </button>
                 {open && unlocked && (lessons.length === 0 ? (
@@ -131,10 +131,10 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                                 const enabled = i === 0 || Boolean(lessons[i - 1].completed) || Boolean(lesson.completed);
                                 return (
                                     <li key={lesson.id}>
-                                        <button disabled={!enabled} onClick={() => onStartLesson(lesson)} className="flex w-full items-center gap-4 p-4 text-left transition enabled:hover:bg-brand-surface-light disabled:opacity-50">
+                                        <button disabled={!enabled} onClick={() => onStartLesson(lesson)} className="flex w-full items-center gap-4 p-4 text-left transition enabled:hover:bg-brand-surface-light disabled:cursor-default">
                                             <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-2 ${lesson.completed ? 'border-brand-good text-brand-good' : 'border-brand-border'}`}>{lesson.completed && <CheckIcon className="h-3.5 w-3.5" />}</span>
-                                            <span className="min-w-0 flex-1"><span className="block font-semibold">{lesson.title}</span><span className="block text-sm text-brand-text-muted">{lesson.description}</span></span>
-                                            <span className="text-sm font-semibold text-brand-gold-text">{lesson.completed ? 'Review' : enabled ? 'Start' : ''}</span>
+                                            <span className="min-w-0 flex-1"><span className={`block font-semibold ${enabled ? '' : 'text-brand-text-muted'}`}>{lesson.title}</span><span className="block text-sm text-brand-text-muted">{lesson.description}</span></span>
+                                            {enabled ? <span className="text-sm font-semibold text-brand-gold-text">{lesson.completed ? 'Review' : 'Start'}</span> : <span className="text-right text-sm text-brand-text-muted">Opens after the lesson before</span>}
                                         </button>
                                     </li>
                                 );

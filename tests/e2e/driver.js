@@ -267,9 +267,14 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     const L = t => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'h', content: 'x' }] });
     await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'q', title: 'Quiz Plan', autoWrite: false, modules: [{ title: 'First', lessons: [L('A'), L('B')] }, { title: 'Second', lessons: [L('C')] }] }] }) });
     const [p] = await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json();
-    for (const l of p.modules[0].lessons) await fetch(`/api/plans/${p.id}/lessons/${l.id}/complete`, { method: 'POST', headers: H });
     F.contentWindow.localStorage.setItem('authToken', r.token);
     try {
+      // Locks say how to open them: the second lesson, the second module, and its map stop.
+      await visit('/plans/' + p.id); await see('Opens after the lesson before'); await see("Opens when you pass Module 1's quiz");
+      await click('Map'); const stop = await until('stop', () => doc().querySelector('[aria-label^="Module 2"]'));
+      if (!/Opens when you pass Module 1's quiz/.test(stop.title + ' ' + stop.getAttribute('aria-label'))) throw new Error('locked map stop does not say how to open it');
+      await click('Outline');
+      for (const l of p.modules[0].lessons) await fetch(`/api/plans/${p.id}/lessons/${l.id}/complete`, { method: 'POST', headers: H });
       await visit('/');
       const card = await until('card', () => [...doc().querySelectorAll('section[aria-label="Current plan"]')].find(x => x.innerText.includes('Go to the quiz')));
       const t = card.innerText.replace(/\s+/g, ' ');

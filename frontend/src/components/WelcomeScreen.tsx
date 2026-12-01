@@ -4,6 +4,7 @@ import { ScoreBars } from './Gauges';
 import { Ring } from './Ring';
 import { LoadingSpinner } from './LoadingSpinner';
 import { ContinueCard } from './ContinueCard';
+import { UpNext } from './UpNext';
 import { StreakTag } from './Streak';
 import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
 import { AppUser, LearningPlan, Lesson, Module, TopicOfTheDay, FurtherReadingResource, ForumComment } from '../types';
@@ -23,10 +24,15 @@ interface WelcomeScreenProps {
   onSelectPlan: (plan: LearningPlan) => void;
   onGenerateLessons: (module: Module, plan: LearningPlan) => void;
   onResumeLesson: (lesson: Lesson, plan: LearningPlan) => void;
+  onStartQuiz: (module: Module, plan: LearningPlan) => void;
   notice?: React.ReactNode; // shown above everything, e.g. "Finish setting up" for an admin
 }
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, notice }) => {
+// "Good morning, Alex" by the viewer's local hour: 5–11 morning, 12–17 afternoon, otherwise evening.
+const greeting = (name: string, hour = new Date().getHours()) =>
+  `Good ${hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'evening'}, ${name.trim().split(/\s+/)[0] || name}`;
+
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, notice }) => {
   const [topic, setTopic] = useState('');
   const [topicOfTheDay, setTopicOfTheDay] = useState<TopicOfTheDay | null>(null);
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
@@ -155,7 +161,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       {notice}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{greeting(user.name)}</h1>
           <StreakTag />
         </div>
         {builder}
@@ -163,9 +169,12 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
 
       {/* What to do now */}
       <div className={`grid gap-4 ${review && review.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
-        <ContinueCard plan={focus} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <ContinueCard plan={focus} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} />
+          <UpNext plan={focus} onOpenLesson={onResumeLesson} onStartQuiz={onStartQuiz} onShowAll={onSelectPlan} />
+        </div>
         {review && review.total > 0 && (
-          <section className="card flex flex-col justify-between gap-4 p-6" aria-label="Review">
+          <section className="card flex flex-col justify-between gap-4 p-6 lg:self-start" aria-label="Review">
             <div>
               <h2 className={label}>Review</h2>
               <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>

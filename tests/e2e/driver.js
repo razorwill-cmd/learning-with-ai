@@ -177,10 +177,13 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   await step('create plan', async () => { await fill('#topic', 'Testing'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('Building your learning plan'); await until('plan page', () => btn('Invite someone')); await on(/^\/plans\/plan-[^/]+$/); if (!doc().title.includes('Learning with AI')) throw new Error('title'); });
   await step('dashboard says what to do next', async () => {
     const plan = at();
-    await click('Home'); await see('Start here'); await see('Start a streak today');
-    if (doc().querySelector('[data-map-label]')) throw new Error('map still on the dashboard');
-    if (/\b0\s*days in a row/.test(text())) throw new Error('big zero streak');
-    await visit(plan); // the next step clicks Start on the plan page
+    try {
+      await click('Home'); await see('Start here'); await see('Start a streak today');
+      const hr = new F.contentWindow.Date().getHours(), part = hr >= 5 && hr < 12 ? 'morning' : hr >= 12 && hr < 18 ? 'afternoon' : 'evening';
+      const h1 = doc().querySelector('main h1'); if (!h1 || h1.innerText.trim() !== `Good ${part}, Tester`) throw new Error('greeting: ' + (h1 && h1.innerText));
+      if (doc().querySelector('[data-map-label]')) throw new Error('map still on the dashboard');
+      if (/\b0\s*days in a row/.test(text())) throw new Error('big zero streak');
+    } finally { await visit(plan); } // the next step clicks Start on the plan page
   });
   await step('learners see no talk of costs', async () => {
     const back = at(), money = /\b(cents?|costs?)\b/i;
@@ -290,10 +293,27 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const r = await (await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Quinn', email: 'q' + Date.now() + '@example.invalid', password: 'longenough1' }) })).json();
     const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token };
     const L = t => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'h', content: 'x' }] });
-    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'q', title: 'Quiz Plan', autoWrite: false, modules: [{ title: 'First', lessons: [L('A'), L('B')] }, { title: 'Second', lessons: [L('C')] }] }] }) });
-    const [p] = await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json();
+    const imp = plans => fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans }) }); // replaces the account's plans
+    const empty = { topic: 'e', title: 'Empty Start', autoWrite: false, modules: [{ title: 'Nothing yet', description: 'd' }] };
+    const rows = () => [...doc().querySelectorAll('section[aria-label="Up next"] li')].map(li => li.innerText.replace(/\s+/g, ' ').trim());
+    const current = () => doc().querySelector('section[aria-label="Up next"] li[aria-current="step"]');
+    const want = exp => { if (rows().join(' | ') !== exp.join(' | ')) throw new Error('Up next reads: ' + rows().join(' | ')); };
+    await imp([empty]);
     F.contentWindow.localStorage.setItem('authToken', r.token);
     try {
+      // A course whose first module has no lessons yet: the card says to write them, and there is no Up next list.
+      await visit('/'); await see('Write the lessons'); if (doc().querySelector('section[aria-label="Up next"]')) throw new Error('Up next shown with no lessons');
+      // The list stops before a module whose lessons aren't written yet (no "Quiz: Later" row).
+      const prefs = { level: 'new', minutes: 10, depth: 'standard', goal: '' };
+      await imp([{ topic: 'h', title: 'Half Written', autoWrite: false, preferences: prefs, modules: [{ title: 'Start', lessons: [L('X')] }, { title: 'Later', description: 'not written yet' }] }]);
+      await visit('/'); await until('Up next', () => rows().length); want(['X 20 min', 'Quiz: Start']);
+      await imp([empty, { topic: 'q', title: 'Quiz Plan', autoWrite: false, preferences: prefs, modules: [{ title: 'First', lessons: [L('A'), L('B')] }, { title: 'Second', lessons: [L('C')] }] }]);
+      const p = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(x => x.title === 'Quiz Plan');
+      // Up next: the current lesson, then what follows (later steps are locked, so they are not buttons).
+      await visit('/'); await until('Up next', () => rows().length); want(['A 20 min', 'B 20 min', 'Quiz: First']);
+      if (!current() || !current().innerText.startsWith('A')) throw new Error('current row is not A');
+      if (doc().querySelectorAll('section[aria-label="Up next"] li button').length !== 1) throw new Error('locked steps can be clicked');
+      current().querySelector('button').click(); await on(/\/lessons\//);
       // Locks say how to open them: the second lesson, the second module, and its map stop.
       await visit('/plans/' + p.id); await see('Opens after the lesson before'); await see("Opens when you pass Module 1's quiz");
       F.style.width = '360px'; await sleep(300);
@@ -308,6 +328,10 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       const card = await until('card', () => [...doc().querySelectorAll('section[aria-label="Current plan"]')].find(x => x.innerText.includes('Go to the quiz')));
       const t = card.innerText.replace(/\s+/g, ' ');
       if (/Lesson \d+ of \d+/.test(t) || !t.includes('Module 1 · Quiz')) throw new Error('card mixes up the quiz and the next module: ' + t);
+      // Up next: the lesson just finished, the quiz, then the next module's lesson and quiz.
+      want(['B Done', 'Quiz: First', 'C 20 min', 'Quiz: Second']); if (!current() || !current().innerText.startsWith('Quiz: First')) throw new Error('the quiz is not the current step');
+      [...doc().querySelectorAll('section[aria-label="Up next"] button')].find(b => b.textContent.trim() === 'Show all').click(); await on(new RegExp('^/plans/' + p.id + '$'));
+      await visit('/'); await until('Up next', () => current()); current().querySelector('button').click(); await see('Building your quiz'); // not written yet: it is written first
     } finally { F.contentWindow.localStorage.setItem('authToken', old); await visit('/'); }
   });
   await step('home shows finished plan', async () => { await click('Home'); await see('Dashboard'); await see('Finished'); });

@@ -54,7 +54,7 @@ Tests: 1, 2 and 3 are pinned in the click-through step. 4 is covered by the swee
 - [ ] **Step 1: Write the failing tests** in `driver.js`.
   - In `dashboard says what to do next`, the main `h1` equals `Good <part>, Tester`, where `<part>` is worked out from the iframe's `Date` with the same hours.
   - In `dashboard at the end of a module points to its quiz`, Quinn first imports only "Empty Start", a plan whose first module has no lessons. On `/` the continue card says "Write the lessons" and there is no Up next card (Review Focus 3).
-  - Then Quinn imports "Empty Start" again plus "Quiz Plan". Importing replaces the account's plans, and the dashboard focuses Quiz Plan because it has lessons left. Quiz Plan gains `preferences: { level: 'new', minutes: 10, depth: 'standard', goal: '' }` and a third module with no lessons.
+  - Then Quinn imports "Empty Start" again plus "Quiz Plan". Importing replaces the account's plans, and the dashboard focuses Quiz Plan because it has lessons left. Before that, Quinn imports "Half Written" (module Start: lesson X; module Later: no lessons). Its rows read `X 20 min`, `Quiz: Start` and stop there (Review Focus 2). Quiz Plan gains `preferences: { level: 'new', minutes: 10, depth: 'standard', goal: '' }`.
 
   **Before** the lessons are completed:
   - the rows read `A · 20 min` (current, `aria-current="step"`), `B · 20 min`, `Quiz: First`
@@ -62,8 +62,7 @@ Tests: 1, 2 and 3 are pinned in the click-through step. 4 is covered by the swee
   - clicking the current row opens lesson A
 
   **After** completing A and B:
-  - the rows read `B · Done`, `Quiz: First` (current), `C · 20 min`
-  - module 3 adds no row, so there are exactly 3 rows (Review Focus 2)
+  - the rows read `B · Done`, `Quiz: First` (current), `C · 20 min`, `Quiz: Second`
   - clicking the quiz row starts writing the quiz, since it isn't written yet, so the page shows "Building your quiz" (Review Focus 1)
   - **Show all** opens `/plans/<id>`
 - [ ] **Step 2:** Run the E2E. Expected: FAIL on the greeting and the missing Up next card.

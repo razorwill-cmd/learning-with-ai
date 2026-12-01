@@ -16,6 +16,7 @@ import { pageName, usePageTitle } from './hooks/usePageTitle';
 import { useReview } from './hooks/useReview';
 import { useTutor } from './hooks/useTutor';
 import { paths } from './lib/paths';
+import { applyAccountLook, saveLookWith } from './lib/theme';
 import { lessonsOf, shortTitle } from './lib/progress';
 import { Crumb } from './components/TopBar';
 import * as db from './services/db';
@@ -31,6 +32,15 @@ const App: React.FC = () => {
   const { user } = auth;
   const review = useReview(user?.id);
   const setup = useAiSetup(user);
+  // Your look follows your account: what it saved is applied when you sign in or the app opens, and what you
+  // choose in the Appearance pop-up is saved to it. Once per signed-in account, not on every profile change.
+  useEffect(() => {
+    if (!user) return;
+    applyAccountLook(user);
+    saveLookWith(look => { db.updateUser(user.id, look).catch(() => undefined); });
+    return () => saveLookWith(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
   const learning = useLearning(user, review.refresh);
   const [isMenuOpen, setMenuOpen] = useState(false);
 

@@ -368,6 +368,30 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   await step('tutor refusal is shown', async () => { if (!doc().querySelector('input[placeholder="Ask anything..."]')) await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
   await step('profile save stays on profile', async () => { await click('Account menu'); await click('Profile'); await fill('#name', 'Renamed'); await click('Save changes'); await see('updated'); await see('Avatar'); await click('Back'); await see('Dashboard'); });
   await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); if (text().includes('Reset the app')) throw new Error('reset visible'); const dlg = () => doc().querySelector('[role=alertdialog]'); await click('Delete all plans'); await until('dialog', dlg); await see('Export a backup first'); if (!/Cancel/.test(doc().activeElement.textContent)) throw new Error('focus is not on Cancel'); await answer('Cancel'); (await until('button Delete T', () => doc().querySelector('button[aria-label="Delete T"]'))).click(); await until('dialog', dlg); if (!dlg().textContent.includes('“T”')) throw new Error('delete dialog does not name the plan'); if (!dlg().getAttribute('aria-modal')) throw new Error('not modal'); if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable'); await answer('Delete plan'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
+  await step('the look follows the account', async () => {
+    const root = () => doc().documentElement, me = async t => (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + t } })).json();
+    const pick = async (mode, accent) => { await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); doc().querySelector(`[role=radio][data-value="${mode}"]`).click(); doc().querySelector(`[data-swatch][data-value="${accent}"]`).click(); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); };
+    const tester = localStorage.getItem('authToken');
+    try {
+      // Chosen while signed in: saved to the account.
+      await click('Account menu'); await click('Settings'); await pick('dark', 'green');
+      let u = await me(tester); for (let i = 0; i < 30 && !(u.defaultTheme === 'dark' && u.accent === 'green'); i++) { await sleep(200); u = await me(tester); }
+      if (u.defaultTheme !== 'dark' || u.accent !== 'green') throw new Error('not saved to the account: ' + u.defaultTheme + ' ' + u.accent);
+      // Another device: this browser forgets the look, and the account brings it back.
+      localStorage.removeItem('theme'); localStorage.removeItem('accent'); await visit('/');
+      await until('account look applied', () => root().dataset.theme === 'dark' && root().dataset.accent === 'green');
+      // A new account with nothing saved keeps this browser's look; switching back in the same tab applies Tester's.
+      const r = await (await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Robin', email: 'robin' + Date.now() + '@example.invalid', password: 'longenough1' }) })).json();
+      localStorage.setItem('theme', 'dark'); localStorage.setItem('accent', 'pink'); localStorage.setItem('authToken', r.token); await visit('/'); await sleep(800);
+      if (root().dataset.theme !== 'dark' || root().dataset.accent !== 'pink') throw new Error('a new account changed the look to ' + root().dataset.theme + ' ' + root().dataset.accent);
+      localStorage.setItem('authToken', tester); await visit('/');
+      await until('Tester look again', () => root().dataset.theme === 'dark' && root().dataset.accent === 'green');
+    } finally {
+      localStorage.setItem('authToken', tester); await visit('/settings'); await pick('light', 'blue'); await visit('/');
+    }
+    let back = await me(tester); for (let i = 0; i < 30 && back.accent !== 'blue'; i++) { await sleep(200); back = await me(tester); }
+    if (back.accent !== 'blue' || back.defaultTheme !== 'light') throw new Error('could not put the look back');
+  });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await see('hey'); F.contentWindow.confirm = noConfirm; });
   await step('expired session signs out', async () => { await click('Notes'); await see('kept private'); localStorage.setItem('authToken', 'bad'); await fill('input[placeholder="New note"]', 'x'); F.contentWindow.alert = () => 0; await click('Add note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('kept private'); });

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ACCENTS, Accent, Mode, getAccent, getMode, setAccent, setMode } from '../lib/theme';
+import { ACCENTS, Accent, Mode, chooseAccent as saveAccent, chooseMode as saveMode, getAccent, getMode } from '../lib/theme';
 import { AppearanceIcon } from './icons/AppearanceIcon';
 import { XIcon } from './icons/XIcon';
 import { holdInert } from '../lib/inert';
@@ -47,8 +47,18 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [accent, setA] = useState<Accent>((ACCENTS as readonly string[]).includes(shown.accent || '') ? (shown.accent as Accent) : getAccent());
   const panel = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
-  const chooseMode = (m: Mode) => { setM(m); setMode(m); };
-  const chooseAccent = (a: Accent) => { setA(a); setAccent(a); };
+  const chooseMode = (m: Mode) => { setM(m); saveMode(m); };
+  const chooseAccent = (a: Accent) => { setA(a); saveAccent(a); };
+  // The account's look can arrive while this is open (just signed in): keep the choices in step with the page.
+  useEffect(() => {
+    const sync = () => {
+      const d = document.documentElement.dataset;
+      setM(d.theme === 'dark' ? 'dark' : 'light');
+      if ((ACCENTS as readonly string[]).includes(d.accent || '')) setA(d.accent as Accent);
+    };
+    window.addEventListener('themechange', sync);
+    return () => window.removeEventListener('themechange', sync);
+  }, []);
 
   useEffect(() => {
     const release = overlay.current ? holdInert(overlay.current) : () => {};

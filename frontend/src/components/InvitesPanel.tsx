@@ -32,13 +32,30 @@ export const InvitesPanel: React.FC = () => {
     catch (err: any) { setMessage({ ok: false, text: err?.message || 'The invite could not be made.' }); }
     finally { setBusy(false); }
   };
+  // Who can sign up. Opening it asks first: every new account can use the Claude key (within the daily limits).
+  const setOpen = async (open: boolean) => {
+    if (!data || busy || open === !data.inviteOnly) return;
+    if (open && !(await confirm({ title: 'Let anyone sign up?', body: 'Anyone who finds this site can make an account and use your Claude key, up to the daily limits. You can switch back any time.', action: 'Open sign-up' }))) return;
+    setBusy(true); setMessage(null);
+    try { const r = await db.setSignupMode(open ? 'open' : 'invite'); setData(d => d && { ...d, inviteOnly: r.inviteOnly }); setMessage({ ok: true, text: r.inviteOnly ? 'Sign-up is by invite only now.' : 'Anyone can sign up now.' }); }
+    catch (err: any) { setMessage({ ok: false, text: err?.message || 'That could not be changed.' }); }
+    finally { setBusy(false); }
+  };
   const remove = async (i: db.Invite) => {
     if (!i.usedAt && i.expiresAt > Date.now() && !(await confirm({ title: 'Revoke this invite?', body: 'The link stops working, so nobody can sign up with it.', action: 'Revoke invite', danger: true }))) return;
     try { await db.deleteInvite(i.code); await load(); } catch (err: any) { setMessage({ ok: false, text: err?.message || 'That could not be removed.' }); }
   };
 
   return (
-    <Panel title="Invites" intro={data && !data.inviteOnly ? 'Sign-up is open to anyone right now (SIGNUP=open on the server), so invites are not needed.' : 'New accounts need an invite link. Each link works once.'}>
+    <Panel title="Sign-up and invites" intro={data && !data.inviteOnly ? 'Anyone can make an account. Invite links still work, but nobody needs one.' : 'New accounts need an invite link. Each link works once.'}>
+      <p id="signup-mode" className="text-sm font-semibold">Who can sign up</p>
+      <div role="radiogroup" aria-labelledby="signup-mode" className="mb-5 mt-2 inline-flex rounded-lg bg-brand-text/[.06] p-1">
+        {([['Invite only', false], ['Anyone', true]] as const).map(([label, open]) => {
+          const on = Boolean(data) && open === !data!.inviteOnly;
+          return <button key={label} type="button" role="radio" aria-checked={on} disabled={!data || busy} onClick={() => setOpen(open)}
+            className={`rounded-md px-3 py-1.5 text-sm transition ${on ? 'bg-brand-surface font-medium text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
+        })}
+      </div>
       <form onSubmit={create} className="flex flex-wrap gap-2">
         <label htmlFor="invite-note" className="sr-only">Who it is for</label>
         <input id="invite-note" maxLength={120} placeholder="Who it is for (only you see this)" value={note} onChange={e => setNote(e.target.value)} className="field-sm min-w-[12rem] flex-1" />

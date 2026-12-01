@@ -1,11 +1,20 @@
-// Invite-only sign-up. With SIGNUP=invite (the default) a new account needs a single-use invite
-// link that an admin made. A new copy of the app is set up with the setup code from the server
-// log instead (see setup.ts). SIGNUP=open lets anyone sign up (the test copy uses it).
+// Who may sign up. Invite only (the default): a new account needs a single-use invite link that an admin made.
+// Open: anyone can sign up. An admin switches between them on the Admin page; until they do, SIGNUP in .env decides.
+// A new copy of the app is set up with the setup code from the server log instead (see setup.ts).
 import crypto from 'node:crypto';
 import { pool } from './database';
 import { announceSetup } from './setup';
+import { getSetting, setSetting } from './settings';
 
-export const INVITE_ONLY = (process.env.SIGNUP || 'invite') !== 'open';
+export type SignupMode = 'invite' | 'open';
+const FROM_ENV: SignupMode = (process.env.SIGNUP || 'invite') === 'open' ? 'open' : 'invite';
+let mode: SignupMode | null = null; // read once, then kept in step by setSignupMode
+export const signupMode = async (): Promise<SignupMode> => {
+  if (!mode) { const saved = await getSetting('signup_mode').catch(() => null); mode = saved === 'open' || saved === 'invite' ? saved : FROM_ENV; }
+  return mode;
+};
+export const setSignupMode = async (next: SignupMode): Promise<void> => { await setSetting('signup_mode', next); mode = next; };
+export const isInviteOnly = async (): Promise<boolean> => (await signupMode()) === 'invite';
 const DAY = 86_400_000;
 const LIFETIME_DAYS = [1, 7, 30];
 const shape = (code: unknown) => typeof code === 'string' && /^[\w-]{16}$/.test(code);
@@ -15,7 +24,7 @@ export interface Invite { code: string; note: string; createdAt: number; expires
 // Whether sign-up needs an invite, whether a given invite can be used, and whether the site still
 // needs its first admin (then the sign-up page asks for the setup code).
 export const signupStatus = async (code?: unknown): Promise<{ inviteOnly: boolean; invite: 'none' | 'valid' | 'used' | 'expired' | 'unknown'; setup: boolean }> => {
-  const inviteOnly = INVITE_ONLY, setup = await announceSetup();
+  const inviteOnly = await isInviteOnly(), setup = await announceSetup();
   if (!code) return { inviteOnly, invite: 'none', setup };
   if (!shape(code)) return { inviteOnly, invite: 'unknown', setup };
   const [[row]]: any[] = await pool.query('SELECT usedAt, expiresAt FROM signup_invites WHERE code = ?', [code]);
@@ -26,7 +35,7 @@ export const signupStatus = async (code?: unknown): Promise<{ inviteOnly: boolea
 // Returns a function that hands it back if the account then cannot be made.
 export const claimInvite = async (code: unknown): Promise<{ release: () => Promise<void>; finish: (userId: string) => Promise<void> }> => {
   const none = { release: async () => undefined, finish: async () => undefined };
-  if (!INVITE_ONLY) return none;
+  if (!(await isInviteOnly())) return none;
   const fail = (m: string) => Object.assign(new Error(m), { status: 403 });
   if (!shape(code)) throw fail('Sign-up is by invitation. Ask the person who runs this site for an invite link.');
   const now = Date.now();

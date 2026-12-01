@@ -35,3 +35,12 @@ export const setSecret = async (name: string, value: string): Promise<void> => {
   await pool.query('INSERT INTO app_settings (name, value, updatedAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updatedAt = VALUES(updatedAt)', [name, seal(value), Date.now()]);
 };
 export const deleteSetting = async (name: string): Promise<void> => { await pool.query('DELETE FROM app_settings WHERE name = ?', [name]); };
+
+// Plain settings (not secret), such as who may sign up.
+export const getSetting = async (name: string): Promise<string | null> => {
+  const [rows]: any[] = await pool.query('SELECT value FROM app_settings WHERE name = ?', [name]);
+  return rows.length ? String(rows[0].value) : null;
+};
+export const setSetting = async (name: string, value: string): Promise<void> => {
+  await pool.query('INSERT INTO app_settings (name, value, updatedAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updatedAt = VALUES(updatedAt)', [name, value, Date.now()]);
+};

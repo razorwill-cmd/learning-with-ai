@@ -14,6 +14,7 @@ import { dismissJob, drainJobs, getJob, listJobs, prepareAfterFinishing, prepare
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
+import { announceSetup, claimSetup } from './services/setup';
 import { INVITE_ONLY, claimInvite, createInvite, deleteInvite, listInvites, signupStatus } from './services/invites';
 import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey } from './services/aiService';
 import { AppUser, UserAvatar } from './types';
@@ -121,12 +122,18 @@ app.post('/api/auth/register', async (req: express.Request, res: express.Respons
     if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
       return res.status(400).json({ message: 'A name, a valid email, and a password of 8 to 72 characters are required.' });
     }
+    // The setup code (new site, no admin yet) makes this account the admin and stands in for an invite.
+    let setup: Awaited<ReturnType<typeof claimSetup>>;
     let invite: Awaited<ReturnType<typeof claimInvite>>;
-    try { invite = await claimInvite(req.body.invite); }
-    catch (e: any) { return res.status(e.status || 403).json({ message: e.message }); }
+    try {
+      setup = await claimSetup(req.body.setupCode);
+      try { invite = setup ? { release: async () => undefined, finish: async () => undefined } : await claimInvite(req.body.invite); }
+      catch (e) { setup?.release(); throw e; }
+    } catch (e: any) { return res.status(e.status || 403).json({ message: e.message }); }
     let result;
-    try { result = await mysql.createUserWithEmailAndPassword(name, email, password); }
-    catch (e) { await invite.release(); throw e; }
+    try { result = await mysql.createUserWithEmailAndPassword(name, email, password, Boolean(setup)); }
+    catch (e) { setup?.release(); await invite.release(); throw e; }
+    setup?.finish();
     await invite.finish(result.user.id);
     res.status(201).json(result);
   } catch (error: any) {
@@ -518,6 +525,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 connectToDatabase().then(async () => {
     await runMigrations();
     await loadApiKey();
+    await announceSetup(); // prints the setup code while the site has no admin
     await startReminders();
     await recoverJobs();
     await mysql.seedStaticPosts(); // Ensure static posts exist on startup

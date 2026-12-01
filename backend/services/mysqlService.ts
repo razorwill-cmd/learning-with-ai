@@ -63,7 +63,7 @@ const rowToLiveChatMessage = (row: any): LiveChatMessage => ({
 const SALT_ROUNDS = 10;
 const JWT_SECRET = process.env.JWT_SECRET as string; // checked at startup
 
-export const createUserWithEmailAndPassword = async (name: string, email: string, password_plaintext: string) => {
+export const createUserWithEmailAndPassword = async (name: string, email: string, password_plaintext: string, isAdmin = false) => {
     const lowerEmail = email.toLowerCase();
     const passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);
     const id = `user-${uuidv4()}`;
@@ -76,7 +76,7 @@ export const createUserWithEmailAndPassword = async (name: string, email: string
         avatar: `avatar${String(1 + Math.floor(Math.random() * 12)).padStart(2, '0')}` as UserAvatar,
         defaultTheme: 'system' as DefaultTheme,
         model: 'claude-sonnet-5-5',
-        isAdmin: false, // admins are granted from the command line only
+        isAdmin, // only through the setup code on a new site, or scripts/make-admin.sh
     };
     
     await pool.query('INSERT INTO users SET ?', [userForDb]);

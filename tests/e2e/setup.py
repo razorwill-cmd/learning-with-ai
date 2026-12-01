@@ -1,5 +1,5 @@
 """First-run setup on an empty test copy: the owner becomes admin with the setup code from the server log,
-then saves the Claude key. Run by run.sh before anything else signs up (sign-ups are rate limited)."""
+then saves the Claude key. Run by run.sh right after invite-only.py (sign-ups are rate limited: this makes 8 of the 10 allowed)."""
 import json, os, random, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 U = os.environ['BASE'] + '/api'
@@ -23,6 +23,11 @@ mail = lambda k: f'smoketest-{k}-{TAG}@example.invalid'
 
 ck('setup code in the log', len(CODE.replace('-', '')) == 12, repr(CODE))
 ck('status asks for setup', r('GET', '/auth/signup')[1].get('setup') is True, r('GET', '/auth/signup'))
+# A sign-up with the right code that fails (the email is taken) must leave the code usable.
+s, j = r('POST', '/auth/register', {'name': 'p', 'email': mail('p'), 'password': P})
+ck('ordinary sign-up before setup', s == 201 and j['user']['isAdmin'] is False, (s, j))
+s, j = r('POST', '/auth/register', {'name': 'p2', 'email': mail('p'), 'password': P, 'setupCode': CODE})
+ck('taken email with the code: refused', s == 409, (s, j))
 s, j = r('POST', '/auth/register', {'name': 'w', 'email': mail('w'), 'password': P, 'setupCode': 'AAAA-BBBB-CCCC'})
 ck('wrong setup code refused', s == 403 and "isn't right" in msg(j), (s, j))
 ck('no account from a wrong code', r('POST', '/auth/login', {'email': mail('w'), 'password': P})[0] == 401)
@@ -38,5 +43,6 @@ ck('code stops working', s == 403 and 'already set up' in msg(j), (s, j))
 admin = made[0]['token'] if made else ''
 s, j = r('PUT', '/admin/ai/key', {'key': 'sk-ant-test-' + '0' * 24}, admin)
 ck('admin saves the AI key', s == 200 and isinstance(j, dict) and j.get('configured') is True, (s, j))
+ck("test copy ignores the host's ANTHROPIC_API_KEY", isinstance(j, dict) and j.get('envKey') is False, (s, j))
 print('SETUP FAILED', bad)
 sys.exit(1 if bad else 0)

@@ -62,7 +62,10 @@ const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).
     for (const o of [...e.parentElement.children].filter(x => x !== e && x.getAttribute('role') === e.getAttribute('role'))) {
       const r = ratio(f, fillOf(o)), bolder = s.fontWeight !== w.getComputedStyle(o).fontWeight;
       if (!(r >= 1.3 || ring || (r >= 1.1 && bolder))) throw new Error(`selected "${e.textContent.trim()}" barely differs from "${o.textContent.trim()}" (${r.toFixed(2)}:1)`); } } } finally { still.remove(); } };
-const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
+// Waits for running CSS transitions to end (spinners and other endless animations aside), so the design checks see the
+// settled page and not, say, a sidebar link still fading out of its accent background.
+const settle = () => until('transitions settle', () => !doc().getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.getTiming().iterations !== Infinity)).catch(() => undefined);
+const step = async (name, fn) => { try { await fn(); await settle(); fits(); looks(); out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {
   localStorage.clear();
   F.src = '/';
@@ -353,7 +356,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   const signUp = async c => { await fill('#setup-code', c); await fill('#name', 'Owner'); await fill('#email-register', owner); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); };
   await step('first-run setup: sign-up', async () => {
     if (!setupCode) throw new Error('run.sh gave no setup code');
-    localStorage.removeItem('authToken'); await visit('/register'); await see('Setup code (only if you run this site)'); looks(); fits();
+    localStorage.removeItem('authToken'); await visit('/register'); await see('Setup code (only if you run this site)'); await see('tail -n 1'); looks(); fits();
     await signUp('WRON-GCOD-E234'); await see("isn't right");
     await signUp(setupCode.replace(/-/g, '').toLowerCase()); await see('Your admin account is ready. Sign in to finish setting up.'); if (at() !== '/login') throw new Error('not on sign-in: ' + at());
   });

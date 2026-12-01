@@ -46,7 +46,7 @@ export const claimSetup = async (given: unknown): Promise<null | { release: () =
   busy = true;
   try {
     if (!(await announceSetup())) throw fail(403, 'This site is already set up. Ask its admin for an invite link.');
-    if (!code || !same(plain(given), code)) throw fail(403, "That setup code isn't right. Copy it again from the server log.");
+    if (!code || !same(plain(given), code)) throw fail(403, "That setup code isn't right. Copy the newest one from the server log.");
   } catch (e) { busy = false; throw e; }
   return {
     release: () => { busy = false; },

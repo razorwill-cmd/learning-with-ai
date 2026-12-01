@@ -11,7 +11,9 @@ services:
       - ./db:/docker-entrypoint-initdb.d:ro,z
   backend:
     restart: "no"
-    environment: { REVIEW_DAY_MS: "2000", ANTHROPIC_BASE_URL: "http://fake-ai:9000", WIKIPEDIA_ONLINE: "off", RETRY_SHORT_LESSONS: "off", SIGNUP: open }
+    # ANTHROPIC_API_KEY is pinned empty so a key in your shell or .env never reaches the test copy; its fake key
+    # is saved through first-run setup instead.
+    environment: { ANTHROPIC_API_KEY: "", REVIEW_DAY_MS: "2000", ANTHROPIC_BASE_URL: "http://fake-ai:9000", WIKIPEDIA_ONLINE: "off", RETRY_SHORT_LESSONS: "off", SIGNUP: "${LWA_TEST_SIGNUP:-open}" }
   frontend:
     restart: "no"
     ports: !override ["127.0.0.1:${LWA_TEST_PORT:-8091}:80"]

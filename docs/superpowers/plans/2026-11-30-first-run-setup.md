@@ -18,7 +18,7 @@
 - **Code alphabet:** `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. The code has 12 characters, shown as `XXXX-XXXX-XXXX`.
 - **Log line:** `Setup code: XXXX-XXXX-XXXX`. `run.sh` reads it with `sed -n 's/.*Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -1`.
 - **Messages:**
-  - wrong code: `That setup code isn't right. Copy it again from the server log.`
+  - wrong code: `That setup code isn't right. Copy the newest one from the server log.`
   - setup already done: `This site is already set up. Ask its admin for an invite link.`
   - someone else is using the code: `Someone is setting up this site right now. Try again in a moment.` (409)
 - **Studio rules:** one accent-filled action per screen; nothing under 12px; no sideways scroll at 390px.

@@ -119,6 +119,15 @@ const cleanParts = (parts: unknown, exercises = false): any[] => list(parts).fla
   const out: any = { ...p };
   for (const k of ['content', 'header', 'question', 'caption', 'language']) if (k in out) { const t = asText(out[k]); if (t === undefined) delete out[k]; else out[k] = t; }
   if ('options' in out && !(Array.isArray(out.options) && out.options.every((o: unknown) => typeof o === 'string'))) delete out.options;
+  if ('sources' in out && !(Array.isArray(out.sources) && out.sources.every((n: unknown) => Number.isInteger(n) && (n as number) > 0))) delete out.sources;
+  const media = (v: any, need: string, also: string[]) => {
+    if (!v || typeof v !== 'object' || typeof v[need] !== 'string') return null;
+    const m: any = { ...v };
+    for (const k of also) if (k in m && typeof m[k] !== 'string') delete m[k];
+    return m;
+  };
+  if (out.type === 'image') { out.image = media(out.image, 'src', ['caption', 'article', 'page']); if (!out.image) return []; }
+  if (out.type === 'video') { out.video = media(out.video, 'id', ['title', 'channel']); if (!out.video) return []; }
   if (exercises && typeof out.question !== 'string') return [];
   return [out];
 });

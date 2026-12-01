@@ -12,7 +12,8 @@ export interface Entry {
   title: string;
   text: string; // what is searched besides the title, as plain text
   sub: string; // the line under the title: "Course · Module 2", "40% complete", a date
-  low: string; // title and text, lower case, for matching
+  low: string; // title, text and context, lower case, for matching
+  lowOwn: string; // title and text only: at least one word must be here
   lowTitle: string;
   lock: string | null; // why a lesson can't be opened yet (the course page's wording)
   plan?: LearningPlan;
@@ -30,7 +31,7 @@ export const MIN_QUERY = 2;
 const plain = (s = '') => s
   .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images keep their text
   .replace(/^[ \t]{0,3}(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '') // header, quote and list marks at line starts
-  .replace(/(\*\*|__|~~|`|\*|_)(?=\S)([^\n]*?\S)\1(?!\w)/g, '$2') // emphasis and inline code around words
+  .replace(/(^|[^\w])(\*\*|__|~~|`|\*|_)(?=\S)([^\n]*?\S)\2(?!\w)/gm, '$1$3') // emphasis and inline code around words (not __init__)
   .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Lessons can come from hand-edited backups, so nothing here trusts a part's shape: anything that isn't text
@@ -54,7 +55,10 @@ export const lessonText = (lesson: Lesson): string => {
 const safeText = (lesson: Lesson): string => { try { return lessonText(lesson); } catch { return ''; } };
 
 // `context` is searched but never shown in a snippet: a lesson's course and module names, so "rust ownership" narrows.
-const entry = (e: Omit<Entry, 'low' | 'lowTitle'>, context = ''): Entry => ({ ...e, lowTitle: e.title.toLowerCase(), low: `${e.title}\n${e.text}\n${context}`.toLowerCase() });
+const entry = (e: Omit<Entry, 'low' | 'lowOwn' | 'lowTitle'>, context = ''): Entry => {
+  const lowOwn = `${e.title}\n${e.text}`.toLowerCase();
+  return { ...e, lowTitle: e.title.toLowerCase(), lowOwn, low: context ? `${lowOwn}\n${context.toLowerCase()}` : lowOwn };
+};
 
 export const buildIndex = (plans: LearningPlan[], notes: Note[]): Entry[] => {
   const out: Entry[] = [];
@@ -85,7 +89,7 @@ export const searchIndex = (index: Entry[], query: string): Results | null => {
   if (query.trim().length < MIN_QUERY || !terms.length) return null;
   const found: Record<Kind, Hit[]> = { course: [], lesson: [], note: [] };
   for (const e of index) {
-    if (!terms.every(t => e.low.includes(t))) continue;
+    if (!terms.every(t => e.low.includes(t)) || !terms.some(t => e.lowOwn.includes(t))) continue; // a course name alone lists the course, not every lesson in it
     const titleMatch = terms.every(t => e.lowTitle.includes(t));
     found[e.kind].push({ entry: e, titleMatch, snippet: '' });
   }

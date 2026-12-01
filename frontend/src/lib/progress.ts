@@ -48,7 +48,8 @@ export const courseSteps = (plan: LearningPlan): CourseStep[] => {
   for (const module of plan.modules) {
     const lessons = module.lessons || [];
     if (!lessons.length) break;
-    for (const lesson of lessons) steps.push({ kind: 'lesson', module, lesson, done: Boolean(lesson.completed) });
+    // A passed module is done as far as "what's next" goes, even with a lesson left unread.
+    for (const lesson of lessons) steps.push({ kind: 'lesson', module, lesson, done: Boolean(lesson.completed || module.quizPassed) });
     steps.push({ kind: 'quiz', module, done: Boolean(module.quizPassed) });
   }
   return steps;

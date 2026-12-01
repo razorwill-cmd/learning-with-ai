@@ -5,7 +5,8 @@
 const holds = new Map<Element, number>();
 
 export const holdInert = (overlay: Element): (() => void) => {
-  const others = [...document.body.children].filter(e => !e.contains(overlay) && e.tagName !== 'SCRIPT');
+  // Notices (data-live-layer) stay live: an error raised inside a dialog must still be heard and dismissable.
+  const others = [...document.body.children].filter(e => !e.contains(overlay) && e.tagName !== 'SCRIPT' && !e.hasAttribute('data-live-layer'));
   for (const e of others) {
     const n = holds.get(e) || 0;
     if (!n) e.setAttribute('inert', '');

@@ -124,3 +124,8 @@
 
 @page certificate { size: A4 landscape; margin: 12mm; }
 @page transcript { margin: 18mm 15mm; }
+
+/* Reduced motion: no smooth scrolling anywhere (scrollIntoView calls with behavior 'smooth' included). */
+@media (prefers-reduced-motion: reduce) {
+  html, html * { scroll-behavior: auto !important; }
+}

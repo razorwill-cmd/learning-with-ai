@@ -23,6 +23,7 @@ REHEARSAL=""
 cleanup() { # the rehearsal is removed with its own compose files, never whatever is in the current folder
   [ -n "$REHEARSAL" ] && docker compose -p "$REHEARSAL" --project-directory "$SRC" -f "$SRC/compose.yaml" -f "$TMP/rehearse.yaml" down -v >/dev/null 2>&1
   rm -rf "$TMP"
+  release_lock
 }
 trap cleanup EXIT
 
@@ -46,6 +47,8 @@ BACKUP="$BACKUP_DIR/before-update/db-$(date +%Y%m%d-%H%M%S).sql.gz"
 gunzip -c "$BACKUP.part" 2>/dev/null | tail -1 | grep -q 'Dump completed' || { rm -f "$BACKUP.part"; stop "the backup did not complete"; }
 mv "$BACKUP.part" "$BACKUP"
 say "Saved $BACKUP"
+# Keep the newest 5 (the names sort by date).
+printf '%s\n' "$BACKUP_DIR"/before-update/db-*.sql.gz | sort -r | tail -n +6 | while IFS= read -r f; do rm -f -- "$f"; done
 
 step "3. Counting rows"
 BEFORE=$(count_rows)
@@ -105,7 +108,7 @@ YAML
   applied=$(rc logs --no-log-prefix backend 2>/dev/null | grep -c 'Database migration')
   [ "$(rcount)" = "$restored" ] || stop "the rehearsal changed row counts ($restored -> $(rcount))"
   rc restart backend >> "$TMP/rehearse.log" 2>&1
-  wait_started 2 || stop "the new version did not start again after a restart on the copy"
+  wait_started 2 || { rc logs --no-log-prefix --tail 20 backend; stop "the new version did not start again after a restart on the copy"; }
   [ "$(rc logs --no-log-prefix backend 2>/dev/null | grep -c 'Database migration')" = "$applied" ] || stop "a database change ran again after a restart"
   changes=$(rc logs --no-log-prefix backend 2>/dev/null | sed -n 's/.*Database migration \(.*\) applied.*/\1/p' | paste -sd, - | sed 's/,/, /g')
   rc down -v > /dev/null 2>&1; REHEARSAL=""
@@ -117,7 +120,6 @@ confirm "Switch the app to ${SHA:0:7} now?"
 # From here on an interrupt (Ctrl+C, a dropped SSH session) must not stop half way: this script ignores it, and
 # docker compose runs in its own session so the terminal's signals don't reach it.
 trap '' INT HUP TERM
-detached() { if command -v setsid > /dev/null; then setsid -w "$@"; else "$@"; fi; }
 say "Switching now. Please don't interrupt: running AI jobs get up to about 2 minutes to finish, then the new"
 say "version is checked (up to ${UPDATE_WAIT:-180} seconds)."
 # Counted again now, just before the switch: people kept using the app during the build, and a note deleted
@@ -134,7 +136,7 @@ for s in "${SERVICES[@]}"; do
     && docker tag "${BASE_[$s]}:next" "${REF_[$s]}" || WHY="the new $s could not be tagged"
 done
 # Only the app's own services: a database setting changed in compose.yaml is never applied as a side effect.
-[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it ($(tail -1 "$TMP/up.log"))"; }
+[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it"; }
 
 step "7. Checking the new version"
 verify() {
@@ -142,10 +144,10 @@ verify() {
   wait_for_app "$URL" "${UPDATE_WAIT:-180}" || { WHY="it did not answer at $URL"; return 1; }
   local s cid r1 r2
   for s in "${SERVICES[@]}"; do # really the new version, not the old one still answering
-    cid=$(dca ps -q "$s" | head -1)
+    cid=$(container_of "$s")
     [ "$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" = "${NEXT_[$s]}" ] || { WHY="the $s is not running the new version"; return 1; }
   done
-  cid=$(dca ps -q backend | head -1)
+  cid=$(container_of backend)
   r1=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null); sleep 8; r2=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null)
   [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] && [ "$r1" = "$r2" ] || { WHY="its backend keeps restarting"; return 1; }
   local t b a after; after=$(count_rows)
@@ -173,6 +175,7 @@ if verify; then
 fi
 
 say "The new version is not healthy: $WHY. Switching back."
+[ -s "$TMP/up.log" ] && { say "docker compose said:"; tail -15 "$TMP/up.log" | sed 's/^/  | /'; }
 # Kept before switching back: recreating the backend container deletes the failed one and its log.
 FAILED_LOG=$(dca logs --no-log-prefix --since "$SINCE" --tail 15 backend 2>/dev/null)
 FAILED_RAN=$(sed -n 's/.*Database migration \(.*\) applied.*/\1/p' <<<"$FAILED_LOG" | paste -sd, - | sed 's/,/, /g')
@@ -192,5 +195,6 @@ if wait_for_app "$URL" 180; then
 fi
 say ""
 say "URGENT: switching back also failed. The app may be down. Look at: docker compose --project-directory $APP_DIR logs backend"
+[ -s "$TMP/back.log" ] && { say "docker compose said:"; tail -15 "$TMP/back.log" | sed 's/^/  | /'; }
 backup_restore_hint "$BACKUP"
 exit 3

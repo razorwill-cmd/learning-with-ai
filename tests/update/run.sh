@@ -64,9 +64,25 @@ ck 'a failed backup stops the update' [ "$code" = 1 ]
 ck 'says the backup failed' has "$out" 'backup did not complete'
 ck 'and builds nothing' [ -z "$(docker images -q lwa-uptest-backend:next)" ]
 dca start db >/dev/null 2>&1; dca up -d --wait >/dev/null 2>&1; for _ in $(seq 60); do answers && break; sleep 2; done
+# Where flock is missing (macOS), a lock folder stops a second run instead, and goes when the run ends.
+mkdir "$T/lockapp"
+cat > "$T/noflock.sh" <<'SH'
+command() { if [ "$1" = -v ] && [ "$2" = flock ]; then return 1; fi; builtin command "$@"; }
+. "$1/scripts/update-lib.sh"; APP_DIR=$2; take_lock; sleep "$3"
+SH
+bash "$T/noflock.sh" "$REPO" "$T/lockapp" 4 & lpid=$!; sleep 1
+out=$(bash "$T/noflock.sh" "$REPO" "$T/lockapp" 0 2>&1); code=$?
+ck 'without flock a second run is refused too' [ "$code" = 1 ]
+ck 'and says why' has "$out" 'already running'
+wait "$lpid"
+ck 'the lock goes when the run ends' [ ! -e "$T/lockapp/.update.lock.d" ]
+ck 'so the next run can start' bash "$T/noflock.sh" "$REPO" "$T/lockapp" 0
+# A one-off container of the old backend (docker compose run) must not be taken for the app's own.
+ONEOFF=$(dca run -d --no-deps --entrypoint sleep backend 900 2>/dev/null)
 # Old rollback tags, to see that only the newest few are kept.
 for d in 20200101 20200102 20200103 20200104; do docker tag "$OLD_ID" "lwa-uptest-backend:before-$d-000000"; done
 DB_ID=$(dca ps -q db)
+mkdir -p "$BACKUP_DIR/before-update"; for n in 1 2 3 4 5 6; do echo old | gzip > "$BACKUP_DIR/before-update/db-20200101-00000$n.sql.gz"; done
 
 echo '--- (b) update to this checkout while the app is in use, with Ctrl+C pressed during the switch'
 waitfor() { local i; for ((i = 0; i < 600; i++)); do grep -q -- "$2" "$1" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
@@ -84,7 +100,7 @@ wait "$pid"; code=$?; out=$(cat "$T/b.out"); all+=$out; show "$code" 0 "$out"
 ck 'Ctrl+C was pressed during the switch' [ "$sent" = yes ]
 BEFORE='1 1 1 0'
 ck 'update succeeds' [ "$code" = 0 ]
-b=$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' 2>/dev/null | head -1)
+b=$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' ! -name 'db-2020*' 2>/dev/null | head -1)
 ck 'a backup was made' [ -n "$b" ]
 ck 'the backup is complete' bash -c "gunzip -c '$b' | tail -1 | grep -q 'Dump completed'"
 ck 'the database change was rehearsed' has "$out" 'Rehearsal passed'
@@ -96,11 +112,14 @@ ck 'it is labelled with this commit' [ "$(docker image inspect -f '{{index .Conf
 ck ':previous is the old version' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'no rows lost' [ "$(counts)" = "$BEFORE" ]
 ck 'the app answers' answers
+ck 'only the newest 5 update backups are kept' [ "$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' | wc -l)" = 5 ]
+ck "this update's backup is among them" [ -n "$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' ! -name 'db-2020*')" ]
 ck 'only the newest 3 rollback tags are kept' [ "$(docker images --format '{{.Tag}}' lwa-uptest-backend | grep -c '^before-')" = 3 ]
 ck "this update's rollback tag is among them" [ -n "$(docker images --format '{{.Tag}}' lwa-uptest-backend | grep '^before-' | grep -v '^before-2020')" ]
 ck 'the database container was left alone' [ "$(dca ps -q db)" = "$DB_ID" ]
 no_leftovers() { [ -z "$(docker ps -aq --filter name=lwa-rehearse)" ] && [ -z "$(docker volume ls -q --filter name=lwa-rehearse)" ]; }
 ck 'no rehearsal leftovers' no_leftovers
+[ -n "$ONEOFF" ] && docker rm -f "$ONEOFF" >/dev/null 2>&1
 
 echo '--- (c) a broken release switches back on its own'
 # A clone whose backend exits as it starts; it carries this checkout's scripts, committed or not.
@@ -117,7 +136,8 @@ ck ':previous still means the version before it' [ "$(docker image inspect -f '{
 ck 'the app answers after the rollback' answers
 ck 'no rows lost after the rollback' [ "$(counts)" = "$BEFORE" ]
 
-echo '--- (d) rollback.sh goes back one version'
+echo '--- (d) rollback.sh goes back one version, even with the database stopped'
+dca stop db >/dev/null 2>&1
 out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'rollback succeeds' [ "$code" = 0 ]
 ck 'it says what it goes back to' has "$out" 'Going back to'

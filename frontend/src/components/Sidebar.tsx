@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       {tip(label)}
     </Link>
   ) : (
-    <span key={label} aria-disabled="true" aria-label={`${label} (start a plan first)`} title="Start a plan first" className={`${shape(false)} pointer-events-none opacity-40`}><Icon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span className="truncate">{label}</span>}</span>
+    <span key={label} role="link" aria-disabled="true" aria-label={`${label} (start a plan first)`} title="Start a plan first" className={`${shape(false)} cursor-default opacity-40 hover:bg-transparent`}><Icon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span className="truncate">{label}</span>}</span>
   );
 
   // Phone and tablet drawer: always with names.
@@ -102,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
           ))}
         </nav>
         <div className={`flex flex-col gap-1 border-t border-brand-border/70 pt-3 ${collapsed ? 'items-center' : ''}`}>
-          <Menu place="above-start" ariaLabel="Help" buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`} label={<><QuestionMarkCircleIcon className={`h-5 w-5 flex-shrink-0 ${iconTone(false)}`} />{!collapsed && <span>Help</span>}{tip('Help')}</>}>
+          <Menu place="above-start" ariaLabel="Help" buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`} label={<><QuestionMarkCircleIcon className={`h-5 w-5 flex-shrink-0 ${iconTone(false)}`} />{!collapsed && <span>Help</span>}{helpActive && <span className="sr-only"> (you are on a Help page)</span>}{tip('Help')}</>}>
             {help.map(([label, Icon, to]) => <Link key={label} to={to} className={menuItem}><Icon className="h-4 w-4" />{label}</Link>)}
           </Menu>
           <button type="button" onClick={toggle} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={shape(false)}>

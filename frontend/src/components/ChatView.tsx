@@ -9,6 +9,7 @@ import { PaperclipIcon } from './icons/PaperclipIcon';
 import { TutorIntro } from './TutorIntro';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
+import { scrollBehavior } from '../lib/motion';
 
 interface ChatViewProps {
     subject: string | null;
@@ -28,7 +29,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
 
     // Auto-scroll to bottom of messages
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        messagesEndRef.current?.scrollIntoView({ behavior: scrollBehavior() });
     }, [messages, isSending]);
 
     const handleSend = (e: React.FormEvent) => {

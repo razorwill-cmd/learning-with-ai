@@ -14,6 +14,7 @@ import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
 import { XIcon } from './icons/XIcon';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
+import { scrollBehavior } from '../lib/motion';
 
 interface LearningPlanViewProps {
   plan: LearningPlan;
@@ -107,8 +108,8 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
     useEffect(() => {
         if (!focusAt) return;
         if (unlocked) setOpen(true);
-        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        row.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+        row.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+        row.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // the map is gone: focus lands here, not on the page
     }, [focusAt, unlocked]);
     const lessons = module.lessons || [];
     const allDone = lessons.length > 0 && lessons.every(l => l.completed);

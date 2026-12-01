@@ -34,20 +34,20 @@ export const InvitesPanel: React.FC = () => {
   };
   // Who can sign up. Opening it asks first: every new account can use the Claude key (within the daily limits).
   const [switching, setSwitching] = useState(false); // its own busy state, so the invite form isn't affected
-  const setOpen = async (open: boolean) => {
-    if (!data || switching || open === !data.inviteOnly) return;
-    if (open && !(await confirm({ title: 'Let anyone sign up?', body: 'Anyone who finds this site can make an account and use your Claude key, up to the daily limits. You can switch back any time.', action: 'Open sign-up' }))) return;
+  const setOpen = async (open: boolean): Promise<boolean> => {
+    if (!data || switching || open === !data.inviteOnly) return false;
+    if (open && !(await confirm({ title: 'Let anyone sign up?', body: 'Anyone who finds this site can make an account and use your Claude key, up to the daily limits. You can switch back any time.', action: 'Open sign-up' }))) return false;
     setSwitching(true); setMessage(null);
-    try { const r = await db.setSignupMode(open ? 'open' : 'invite'); setData(d => d && { ...d, inviteOnly: r.inviteOnly }); setMessage({ ok: true, text: r.inviteOnly ? 'Sign-up is by invite only now.' : 'Anyone can sign up now.' }); }
-    catch (err: any) { setMessage({ ok: false, text: err?.message || 'That could not be changed.' }); }
+    try { const r = await db.setSignupMode(open ? 'open' : 'invite'); setData(d => d && { ...d, inviteOnly: r.inviteOnly }); setMessage({ ok: true, text: r.inviteOnly ? 'Sign-up is by invite only now.' : 'Anyone can sign up now.' }); return true; }
+    catch (err: any) { setMessage({ ok: false, text: err?.message || 'That could not be changed.' }); return false; }
     finally { setSwitching(false); }
   };
   // A radio group: one tab stop (the chosen option), and the arrow keys move the choice and the focus.
   const radioKeys = (e: React.KeyboardEvent<HTMLButtonElement>, open: boolean) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
-    e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-open="${!open}"]`)?.focus();
-    setOpen(!open);
+    const group = e.currentTarget.parentElement; // read now: React clears currentTarget after the handler
+    setOpen(!open).then(ok => group?.querySelector<HTMLElement>(`[data-open="${ok ? !open : open}"]`)?.focus());
   };
   const remove = async (i: db.Invite) => {
     if (!i.usedAt && i.expiresAt > Date.now() && !(await confirm({ title: 'Revoke this invite?', body: 'The link stops working, so nobody can sign up with it.', action: 'Revoke invite', danger: true }))) return;

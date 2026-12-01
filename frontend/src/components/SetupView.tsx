@@ -20,6 +20,8 @@ export const SetupView: React.FC<{ setup: AiSetup; onLater: () => void; onStart:
   const [saved, setSaved] = useState(false);
   const [inviteOnly, setInviteOnly] = useState(false);
   useEffect(() => { db.getSignupStatus().then(r => setInviteOnly(r.inviteOnly)).catch(() => undefined); }, []);
+  // The tab title follows the heading once the key is in.
+  useEffect(() => { if (saved) document.title = 'You’re all set · Learning with AI'; }, [saved]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();

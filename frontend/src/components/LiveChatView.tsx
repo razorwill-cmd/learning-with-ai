@@ -6,6 +6,7 @@ import * as db from '../services/db';
 import { Avatar } from './Avatar';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { notify } from './Toast';
+import { scrollBehavior } from '../lib/motion';
 
 interface LiveChatViewProps {
     user: AppUser;
@@ -47,7 +48,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        messagesEndRef.current?.scrollIntoView({ behavior: scrollBehavior() });
     };
 
     useEffect(() => {

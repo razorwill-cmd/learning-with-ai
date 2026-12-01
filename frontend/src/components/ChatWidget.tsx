@@ -9,6 +9,7 @@ import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { ExpandIcon } from './icons/ExpandIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
 import { notify } from './Toast';
+import { scrollBehavior } from '../lib/motion';
 
 interface ChatWidgetProps {
     subject: string | null;
@@ -44,7 +45,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
     }, [isOpen]);
 
     const scrollToBottom = () => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        messagesEndRef.current?.scrollIntoView({ behavior: scrollBehavior() });
     };
 
     useEffect(() => {

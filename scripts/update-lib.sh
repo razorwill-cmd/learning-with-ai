@@ -32,23 +32,40 @@ parse_args() {
   [ -n "$YES" ] || [ -t 0 ] || stop "add --yes to go ahead without being asked" # before any work, not after it
 }
 
-# One update or rollback at a time per app folder.
+# One update or rollback at a time per app folder. Where flock is missing (macOS), a lock folder does the same job.
+LOCK_DIR=""
 take_lock() {
-  exec 9> "$APP_DIR/.update.lock" || stop "can't write $APP_DIR/.update.lock"
-  if command -v flock > /dev/null; then flock -n 9 || stop "another update or rollback is already running for $APP_DIR"; fi
+  if command -v flock > /dev/null; then
+    exec 9> "$APP_DIR/.update.lock" || stop "can't write $APP_DIR/.update.lock"
+    flock -n 9 || stop "another update or rollback is already running for $APP_DIR"
+  else
+    mkdir "$APP_DIR/.update.lock.d" 2> /dev/null \
+      || stop "another update or rollback is already running for $APP_DIR (if none is, remove the folder $APP_DIR/.update.lock.d)"
+    LOCK_DIR=$APP_DIR/.update.lock.d
+    trap release_lock EXIT
+  fi
+}
+release_lock() { [ -n "$LOCK_DIR" ] && rmdir "$LOCK_DIR" 2> /dev/null; LOCK_DIR=""; }
+
+# Runs a command in its own session, so a terminal's Ctrl+C or hang-up doesn't reach it.
+detached() { if command -v setsid > /dev/null; then setsid -w "$@"; else "$@"; fi; }
+
+# The service's own container (any state), never a one-off from 'docker compose run'.
+container_of() {
+  local c
+  for c in $(dca ps -a -q "$1" 2>/dev/null); do
+    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.oneoff"}}' "$c")" = True ] && continue
+    printf '%s' "$c"; return 0
+  done
+  return 1
 }
 
 # The image each service's container was made from: its name:tag and its id. With "running", the containers must
 # also be up; without, a stopped or restarting container still counts (rollback needs that).
 read_images() {
-  local s cid r c
+  local s cid r
   for s in "${SERVICES[@]}"; do
-    cid=""
-    for c in $(dca ps -a -q "$s" 2>/dev/null); do # skip one-off containers from 'docker compose run'
-      [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.oneoff"}}' "$c")" = True ] && continue
-      cid=$c; break
-    done
-    [ -n "$cid" ] || return 1
+    cid=$(container_of "$s") || return 1
     if [ "${1:-}" = running ] && [ "$(docker inspect -f '{{.State.Running}}' "$cid")" != true ]; then return 1; fi
     r=$(docker inspect -f '{{.Config.Image}}' "$cid")
     [[ $r == *@sha256:* ]] && stop "$s runs an image pinned by digest ($r); this script updates tagged images only"

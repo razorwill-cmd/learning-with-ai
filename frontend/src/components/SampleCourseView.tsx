@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LearningPlan } from '../types';
 import { isSample } from '../lib/sample';
+import { shortTitle } from '../lib/progress';
 import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PageHeader } from './Page';
@@ -19,9 +20,11 @@ interface Props {
 // Its outline comes from the server, where the course itself is written.
 export const SampleCourseView: React.FC<Props> = ({ userId, plans, isLoaded, onAdd, onRefresh, onOpen, onBack }) => {
   const [outline, setOutline] = useState<db.SampleOutline | null>(null);
+  const [outlineFailed, setOutlineFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { db.getSampleOutline().then(setOutline).catch(() => setOutline(null)); }, []);
+  useEffect(() => { db.getSampleOutline().then(setOutline).catch(() => setOutlineFailed(true)); }, []);
+  const lessons = outline ? outline.modules.reduce((n, m) => n + m.lessons.length, 0) : 0;
   const have = plans.find(p => isSample(p) && p.ownerId === userId); // a sample someone shared with you isn't yours
   const add = async () => {
     if (busy) return;
@@ -36,8 +39,9 @@ export const SampleCourseView: React.FC<Props> = ({ userId, plans, isLoaded, onA
     <div className="page">
       <PageHeader title="Sample course" intro="A short, ready-made course that also shows you around the app." onBack={onBack} />
       <section className="card max-w-2xl p-6 sm:p-7">
-        <h2 className="text-2xl font-semibold tracking-tight">Learn How to Learn</h2>
-        <p className="mt-2 text-brand-text-muted">The science of remembering what you study, in six short lessons and two quizzes. Each lesson puts one idea into practice with a part of the app: quizzes, Review, the tutor, a code example you can run, streaks and the certificate. It costs no AI credit.</p>
+        <h2 className="text-2xl font-semibold tracking-tight">{outline ? shortTitle(outline.title) : 'Learn How to Learn'}</h2>
+        <p className="mt-2 text-brand-text-muted">The science of remembering what you study{outline ? `, in ${lessons} short lessons and ${outline.modules.length} quizzes` : ''}. Each lesson puts one idea into practice with a part of the app: quizzes, Review, the tutor, a code example you can run, streaks and the certificate. It costs no AI credit.</p>
+        {outlineFailed && <p className="mt-3 text-sm text-brand-text-muted">The list of lessons couldn’t load just now; you can still add the course.</p>}
         {outline && <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {outline.modules.map((m, i) => (
             <div key={m.title}>

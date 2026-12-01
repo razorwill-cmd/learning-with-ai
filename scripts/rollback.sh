@@ -25,11 +25,13 @@ describe() {
 say "Running now:   $(describe "${ID_[backend]}")"
 say "Going back to: $(describe "${PREV_[backend]}")"
 confirm "Go back to that version now?"
+# The switch below leaves the database alone (--no-deps), so a stopped one is started first, as it is.
+dca up -d --no-recreate --wait db > /dev/null 2>&1 || stop "the database is not running and did not start. Look at: docker compose --project-directory $APP_DIR logs db"
 trap '' INT HUP TERM # don't stop half way
 for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${PREV_[$s]}" "${REF_[$s]}"
 done
-if command -v setsid > /dev/null; then setsid -w docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > /dev/null 2>&1; else dca up -d --no-deps backend frontend > /dev/null 2>&1; fi
+detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > /dev/null 2>&1
 URL=$(app_url)
 if [ -n "$URL" ] && wait_for_app "$URL" 180; then
   say "Back on the previous version, and the app answers. The version you left is now :previous (run this again to"

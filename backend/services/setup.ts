@@ -41,14 +41,14 @@ const fail = (status: number, message: string) => Object.assign(new Error(messag
 // Checks a setup code given at sign-up. No code given: null (an ordinary sign-up).
 // Right code: the caller makes the account an admin, then calls finish() (or release() if that failed).
 export const claimSetup = async (given: unknown): Promise<null | { release: () => void; finish: () => void }> => {
-  if (typeof given !== 'string' || !plain(given)) return null;
-  const typed = plain(given.slice(0, 64)); // a code is 12 characters; anything longer is cut before comparing
+  if (typeof given !== 'string') return null;
+  const typed = plain(given.slice(0, 64)); // a code is 12 characters; anything longer is cut before any work
+  if (!typed) return null;
   if (!(await announceSetup())) throw fail(403, 'This site is already set up. Ask its admin for an invite link.');
   // A wrong code is turned away before the lock, so a guess can never make the owner wait.
   if (!code || !same(typed, code)) throw fail(403, "That setup code isn't right. Copy the newest one from the server log.");
   if (busy) throw fail(409, 'Someone is setting up this site right now. Try again in a moment.');
-  busy = true;
-  if (!code) { busy = false; throw fail(403, 'This site is already set up. Ask its admin for an invite link.'); } // used just now
+  busy = true; // no await between the checks above and this line, so nothing can slip in between
   return {
     release: () => { busy = false; },
     finish: () => { code = null; busy = false; console.log('  Setup finished: the new admin can sign in.'); },

@@ -339,6 +339,8 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await until('Map chosen by keyboard', () => doc().querySelector('[role=tab][aria-selected=true]')?.textContent.includes('Map') && doc().activeElement?.textContent.includes('Map'));
       await click('Outline'); await click('Map'); const stop = await until('stop', () => doc().querySelector('[aria-label^="Module 2"]'));
       if (!/Opens when you pass Module 1's quiz/.test(stop.title + ' ' + stop.getAttribute('aria-label'))) throw new Error('locked map stop does not say how to open it');
+      doc().querySelector('[aria-label^="Module 1"]').click(); await until('outline', () => doc().querySelector('[role=tab][aria-selected=true]')?.textContent.includes('Outline'));
+      await until('focus on the chosen module', () => doc().activeElement?.closest('li')?.textContent.includes('First'));
       await click('Outline');
       for (const l of p.modules[0].lessons) await fetch(`/api/plans/${p.id}/lessons/${l.id}/complete`, { method: 'POST', headers: H });
       await visit('/');
@@ -364,6 +366,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await visit('/'); const odd = await until('card', () => doc().querySelector('section[aria-label="Current plan"]'));
       await until('card says Write the lessons', () => odd.innerText.includes('Write the lessons'));
       if (!odd.innerText.includes('Next Module') || odd.innerText.includes('P2')) throw new Error('the card names a different step than its button: ' + odd.innerText.replace(/\s+/g, ' ').slice(0, 160));
+      if (doc().querySelector('section[aria-label="Up next"]')) throw new Error('Up next points somewhere else than the card');
     } finally { F.contentWindow.localStorage.setItem('authToken', old); await visit('/'); }
   });
   await step('home shows finished plan', async () => { await click('Home'); await see('Dashboard'); await see('Finished'); });
@@ -408,6 +411,17 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   await step('tutor refusal is shown', async () => { if (!doc().querySelector('input[placeholder="Ask anything..."]')) await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
   await step('profile save stays on profile', async () => { await click('Account menu'); await click('Profile'); await fill('#name', 'Renamed'); await click('Save changes'); await see('updated'); await see('Avatar'); await click('Back'); await see('Dashboard'); });
   await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); if (text().includes('Reset the app')) throw new Error('reset visible'); const dlg = () => doc().querySelector('[role=alertdialog]'); await click('Delete all plans'); await until('dialog', dlg); await see('Export a backup first'); if (!/Cancel/.test(doc().activeElement.textContent)) throw new Error('focus is not on Cancel'); await answer('Cancel');
+    { // a failed "Export a backup first" inside the dialog: its notice must be heard and dismissable
+      const w = F.contentWindow, real = w.fetch;
+      await click('Delete all plans'); await until('dialog', dlg);
+      w.fetch = (u, o) => /\/export$/.test(String(u)) ? Promise.resolve(new w.Response(JSON.stringify({ message: 'Export is resting' }), { status: 500, headers: { 'Content-Type': 'application/json' } })) : real(u, o);
+      try {
+        await click('Export a backup first');
+        const note = await until('notice', () => [...doc().querySelectorAll('[role=alert]')].find(e => e.textContent.includes('Export is resting')));
+        if (note.closest('[inert]')) throw new Error('the notice is inert behind the dialog');
+      } finally { w.fetch = real; }
+      await answer('Cancel');
+    }
     await click('Delete all plans'); await until('dialog', dlg); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed by Escape', () => !dlg());
     await click('Delete all plans'); await until('dialog', dlg); dlg().parentElement.dispatchEvent(new F.contentWindow.MouseEvent('mousedown', { bubbles: true })); await until('closed by a click outside', () => !dlg()); (await until('button Delete T', () => doc().querySelector('button[aria-label="Delete T"]'))).click(); await until('dialog', dlg); if (!dlg().textContent.includes('“T”')) throw new Error('delete dialog does not name the plan'); if (!dlg().getAttribute('aria-modal')) throw new Error('not modal'); if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable'); await answer('Delete plan'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
   await step('the look follows the account', async () => {
@@ -466,11 +480,11 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (!r.token) throw new Error('Sam could not sign up: ' + JSON.stringify(r));
     const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token };
     const L = (t, x) => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'Part', content: x }] });
-    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course: Okavango Edition', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), { ...L('Beta', 'plain words with snake_case names'), exercises: [{ type: 'exercise', exerciseType: 'multiple-choice', question: 'What color is a flamingo?', options: ['pink', 'blue'] }] }] },
-      { title: 'Later', lessons: [{ ...L('Gamma', 'zebra again'), contentParts: [{ type: 'explanation', header: 'Part', content: 'zebra again' }, { type: 'image', caption: 'An okapi in the forest' }] }] }] },
+    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course: Okavango Edition', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), { ...L('Beta', 'plain words with snake_case names and `__init__`'), exercises: [{ type: 'exercise', exerciseType: 'multiple-choice', question: 'What color is a flamingo?', options: ['pink', 'blue'] }] }] },
+      { title: 'Later', lessons: [{ ...L('Gamma', 'zebra again'), contentParts: [{ type: 'explanation', header: 'Part', content: 'zebra again' }, { type: 'image', image: { src: 'https://upload.wikimedia.org/okapi.png', caption: 'An okapi in the forest' } }] }] }] },
       { topic: 'draft', title: 'Draft Course', autoWrite: false, modules: [{ title: 'Drafts', lessons: [{ title: 'Epsilon', concepts: ['c'] }] }] },
       // A damaged lesson (a hand-edited backup) in a course of its own: search must cope, and the app must keep working.
-      { topic: 'odd', title: 'Damaged Course', autoWrite: false, modules: [{ title: 'Odd', lessons: [{ title: 'Broken', concepts: ['c'], contentParts: [null, { type: 'explanation', content: 5 }, { type: 'exercise', question: 7, options: { a: 1 } }], exercises: [null, { question: 'x', options: 3 }] }] }] }] }) });
+      { topic: 'odd', title: 'Damaged Course', autoWrite: false, modules: [{ title: 'Odd', lessons: [{ title: 'Broken', concepts: ['c'], contentParts: [null, { type: 'explanation', content: 5 }, { type: 'exercise', question: 7, options: { a: 1 } }, { type: 'explanation', content: 'cited', sources: 'x' }, { type: 'image', image: { src: 'https://upload.wikimedia.org/x.png', caption: { x: 1 } } }, { type: 'video', video: 5 }], exercises: [null, { question: 'x', options: 3 }] }] }] }] }) });
     const plan = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(p => p.title.startsWith('Search Course'));
     const note = await (await fetch(`/api/users/${r.user.id}/notes`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Zebra facts', content: 'stripes (black)' }) })).json();
     localStorage.setItem('authToken', r.token);
@@ -498,6 +512,8 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await query('okapi'); if (!rows('Lessons').some(li => li.innerText.startsWith('Gamma'))) throw new Error('captions are not searched');
       await query('epsilon'); if (!rows('Lessons').some(li => /Not written yet/.test(li.innerText))) throw new Error('an unwritten lesson does not say so');
       await query('okavango'); if (!rows('Courses').some(li => li.innerText.includes('Okavango Edition'))) throw new Error('the matched part of the title is hidden');
+      if (rows('Lessons').length) throw new Error('a word from the course title alone lists its lessons: ' + rows('Lessons').length);
+      await query('__init__'); if (!rows('Lessons').some(li => li.innerText.startsWith('Beta'))) throw new Error('__init__ not found');
       await query('zebra'); key(input(), { key: 'Enter', isComposing: true }); await sleep(300); if (!dlg() || /\/lessons\//.test(at())) throw new Error('Enter while composing picked a result');
       if (!rows('Notes').some(li => li.innerText.includes('Zebra facts'))) throw new Error('note not found');
       await query('stripes ('); if (!rows('Notes').some(li => li.innerText.includes('Zebra facts') && li.querySelector('mark'))) throw new Error('special characters break search');

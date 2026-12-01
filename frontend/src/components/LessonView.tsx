@@ -19,6 +19,7 @@ import { XIcon } from './icons/XIcon';
 import { Menu, menuItem } from './Menu';
 import { holdInert } from '../lib/inert';
 import { notify } from './Toast';
+import { scrollBehavior } from '../lib/motion';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -273,7 +274,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             </section>
           </div>
 
-          {toc.length > 1 && <nav className="hidden max-h-[calc(100dvh-190px)] flex-col lg:sticky lg:top-0 lg:flex" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 overflow-y-auto border-l border-brand-border py-2 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => { const practice = PRACTICE.test(x.title || ''); return <li key={x.i} className={practice ? '' : 'mt-2 first:mt-0'}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: 'smooth' })} className={`-ml-px block w-full border-l py-1 text-left leading-snug hover:border-brand-gold hover:text-brand-text ${practice ? 'pl-6 text-[13px]' : 'pl-3 text-sm'} ${x.i === reading ? 'border-brand-gold text-brand-text' : practice ? 'border-transparent text-brand-text-muted/75' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>; })}</ul></nav>}
+          {toc.length > 1 && <nav className="hidden max-h-[calc(100dvh-190px)] flex-col lg:sticky lg:top-0 lg:flex" aria-label="On this page"><h2 className="flex-shrink-0 text-sm text-brand-text-muted">On this page</h2><ul ref={tocList} className="-mr-2 mt-2 min-h-0 overflow-y-auto border-l border-brand-border py-2 pr-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]">{toc.map(x => { const practice = PRACTICE.test(x.title || ''); return <li key={x.i} className={practice ? '' : 'mt-2 first:mt-0'}><button data-toc={x.i} aria-current={x.i === reading ? 'location' : undefined} onClick={() => document.getElementById(`part-${x.i}`)?.scrollIntoView({ behavior: scrollBehavior() })} className={`-ml-px block w-full border-l py-1 text-left leading-snug hover:border-brand-gold hover:text-brand-text ${practice ? 'pl-6 text-[13px]' : 'pl-3 text-sm'} ${x.i === reading ? 'border-brand-gold text-brand-text' : practice ? 'border-transparent text-brand-text-muted/75' : 'border-transparent text-brand-text-muted'}`}>{x.title}</button></li>; })}</ul></nav>}
         </div>
       </div>
 

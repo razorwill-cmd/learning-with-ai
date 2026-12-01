@@ -77,7 +77,7 @@ const Dialog: React.FC<{ plans: LearningPlan[]; notes: Note[]; onClose: () => vo
           <button type="button" onClick={onClose} aria-label="Close search" className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-brand-surface-light text-brand-text-muted hover:text-brand-text"><XIcon className="h-4 w-4" /></button>
         </div>
         {/* Read out to screen readers as the results change. */}
-        <p role="status" className="sr-only">{!results ? '' : total ? count(total, 'result') : 'No matches'}</p>
+        <p role="status" className="sr-only">{!results ? '' : total ? `${count(total + results.more.courses + results.more.lessons + results.more.notes, 'result')}${results.more.courses + results.more.lessons + results.more.notes ? `, ${total} shown; add a word to narrow it down` : ''}` : 'No matches'}</p>
         {!results ? <p className="px-3 py-6 text-center text-sm text-brand-text-muted">Search your courses, lessons and notes.</p>
           : !total ? <p className="px-3 py-6 text-center text-sm text-brand-text-muted">No matches for “{query.trim()}”.</p>
           : <div ref={list} id={`${id}-list`} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -129,7 +129,9 @@ export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOp
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey; // Ctrl+K stays the system's on a Mac
-      if (!mod || e.altKey || e.shiftKey || e.repeat || !(e.code === 'KeyK' || e.key.toLowerCase() === 'k')) return;
+      // The letter K on Latin layouts (Dvorak and Colemak put it elsewhere); the K key's position on others (Cyrillic, Greek).
+      const isK = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'k' : e.code === 'KeyK';
+      if (!mod || e.altKey || e.shiftKey || e.repeat || !isK) return;
       if (!isOpen.current && opener.current?.closest('[inert]')) return; // another pop-up holds the page
       e.preventDefault();
       if (isOpen.current) close(); else show(document.activeElement as HTMLElement | null);

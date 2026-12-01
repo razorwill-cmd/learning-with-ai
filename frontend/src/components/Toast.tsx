@@ -21,7 +21,7 @@ export const ToastHost: React.FC = () => {
   }, []);
   const close = (id: number) => setItems(xs => xs.filter(x => x.id !== id));
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex flex-col items-center gap-2 px-4">
+    <div data-live-layer className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex flex-col items-center gap-2 px-4">
       {items.map(t => (
         <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className="appear pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-[12px] border border-brand-border bg-brand-surface px-4 py-3 text-sm text-brand-text shadow-float">
           <span className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${t.kind === 'error' ? 'bg-brand-bad' : 'bg-brand-gold'}`} aria-hidden="true" />

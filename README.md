@@ -112,6 +112,32 @@ HTTPS is required for:
 - browser reminders
 - running Python in lessons
 
+## Updating
+
+```bash
+git pull
+scripts/update.sh
+```
+
+`scripts/update.sh` moves the running app to the version you just pulled, carefully:
+1. Backs up the database to `~/learning-with-ai-backups` (or `BACKUP_DIR`) and checks the backup is complete.
+2. Counts the rows in the main tables.
+3. Builds the new version while the app keeps running.
+4. If the update changes the database, rehearses it first on a throwaway copy of your data.
+5. Asks before switching, and keeps the running version as `:previous`.
+6. Checks the new version: it answers, its back end stays up, and no rows are missing.
+
+If the new version isn't healthy, it switches back to the one that was running on its own and says so.
+- Add `--yes` to skip the question.
+- If the app runs from another folder than this checkout, add `--app-dir /path/to/that/folder`.
+- The first update after installing always rehearses, because older builds don't record their version.
+
+### Rolling back
+
+`scripts/rollback.sh` goes back to the version that ran before the last update. Run it again to go forward.
+
+It doesn't change the database: database changes are kept, and older versions work with them. To put the data back exactly as it was, restore the backup the update made (see [Backups](#backups)).
+
 ## Options
 
 ### When you create a course
@@ -215,9 +241,12 @@ npm install          # development tools only
 npm run check        # type checks, lint, shell script checks
 tests/e2e/run.sh     # full app test in a separate copy with a fake AI (no cost); CHROME=brave-browser to use Brave
 tests/browser/run.sh # browser tests at desktop, laptop and phone sizes (no cost)
+tests/update/run.sh  # the update and rollback scripts, on a throwaway copy of the app (port 8094)
 ```
 
 The tests run in their own copy of the app on port 8091. They never touch your data or spend Claude credit.
+
+The browser tests need only Docker. If Playwright isn't installed, they run inside Microsoft's Playwright image, which is about 3.7 GB and downloaded once.
 
 ## License
 

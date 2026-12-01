@@ -21,7 +21,9 @@ const Marked: React.FC<{ text: string; terms: string[] }> = ({ text, terms }) =>
 
 const GROUPS = [['courses', 'Courses'], ['lessons', 'Lessons'], ['notes', 'Notes']] as const;
 
-const Dialog: React.FC<{ index: Entry[]; onClose: () => void; onPick: (e: Entry) => void }> = ({ index, onClose, onPick }) => {
+const Dialog: React.FC<{ plans: LearningPlan[]; notes: Note[]; onClose: () => void; onPick: (e: Entry) => void }> = ({ plans, notes, onClose, onPick }) => {
+  // Built only while search is open, so navigating and finishing lessons never pay for it.
+  const index = useMemo(() => buildIndex(plans, notes), [plans, notes]);
   const id = useId();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -35,9 +37,10 @@ const Dialog: React.FC<{ index: Entry[]; onClose: () => void; onPick: (e: Entry)
 
   useEffect(() => {
     const release = overlay.current ? holdInert(overlay.current) : () => {};
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', key);
-    return () => { release(); document.removeEventListener('keydown', key); };
+    // Escape closes search and nothing else: caught first and kept from pages that also listen for it (the book).
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', key, true);
+    return () => { release(); window.removeEventListener('keydown', key, true); };
   }, [onClose]);
 
   const keys = (e: React.KeyboardEvent) => {
@@ -52,7 +55,7 @@ const Dialog: React.FC<{ index: Entry[]; onClose: () => void; onPick: (e: Entry)
 
   return createPortal(
     <div ref={overlay} className="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 backdrop-blur-md sm:p-4 sm:pt-[12vh]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Search" className="appear flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-b-[14px] border border-brand-border bg-brand-surface text-brand-text shadow-float sm:max-w-xl sm:rounded-[14px]">
+      <div role="dialog" aria-modal="true" aria-label="Search" onMouseDown={e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); }} className="appear flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-b-[14px] border border-brand-border bg-brand-surface text-brand-text shadow-float sm:max-w-xl sm:rounded-[14px]">
         <div className="flex items-center gap-3 border-b border-brand-border px-4 py-3">
           <SearchIcon className="h-5 w-5 flex-shrink-0 text-brand-text-muted" />
           <input autoFocus type="search" role="combobox" aria-expanded={total > 0} aria-controls={`${id}-list`} aria-activedescendant={current ? optionId(current) : undefined} aria-autocomplete="list"
@@ -102,8 +105,6 @@ export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOp
   const isOpen = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLElement | null>(null);
-  const index = useMemo(() => buildIndex(plans, notes), [plans, notes]);
-
   const show = useCallback((from: HTMLElement | null) => { back.current = from; isOpen.current = true; setOpen(true); }, []);
   const close = useCallback((restore = true) => {
     isOpen.current = false; setOpen(false);
@@ -114,6 +115,7 @@ export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOp
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+      if (!isOpen.current && opener.current?.closest('[inert]')) return; // another pop-up holds the page
       e.preventDefault();
       if (isOpen.current) close(); else show(document.activeElement as HTMLElement | null);
     };
@@ -136,7 +138,7 @@ export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOp
         <SearchIcon className="h-5 w-5 md:h-4 md:w-4" /><span className="hidden md:inline">Search</span>
         <kbd className="hidden rounded border border-brand-border px-1.5 font-sans text-xs text-brand-text-muted lg:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      {open && <Dialog index={index} onClose={onClose} onPick={pick} />}
+      {open && <Dialog plans={plans} notes={notes} onClose={onClose} onPick={pick} />}
     </>
   );
 };

@@ -1,5 +1,6 @@
 // Search across what the app already has in the browser: courses, every lesson's text, and notes.
-// The index is built once per change to the plans or notes; each keystroke only scans it.
+// The index is built when search opens (and again only if the plans or notes change while it is open); each
+// keystroke only scans it.
 import { LearningPlan, Lesson, Note } from '../types';
 import { isUnlocked, planPercent, shortTitle } from './progress';
 
@@ -26,16 +27,24 @@ export const MIN_QUERY = 2;
 // Markdown marks and link targets would match nonsense ("http", "**"), so only the words a reader sees count.
 const plain = (s = '') => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_>#~|]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-// Title aside: description, section headers, explanation text, code, and exercise questions and options.
-export const lessonText = (lesson: Lesson): string => [
-  lesson.description,
-  ...(lesson.contentParts || []).flatMap(p => [
-    p.header,
-    p.type === 'explanation' || p.type === 'exercise' ? plain(p.content) : p.type === 'code' ? p.content : '',
-    p.question,
-    ...(p.options || []),
-  ]),
-].filter(Boolean).join(' · ');
+// Lessons can come from hand-edited backups, so nothing here trusts a part's shape: anything that isn't text
+// is skipped, and one odd lesson can never break search (or the page around it).
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((o): o is string => typeof o === 'string') : []);
+const partText = (p: unknown): string[] => {
+  if (!p || typeof p !== 'object') return [];
+  const x = p as Record<string, unknown>;
+  const body = x.type === 'explanation' || x.type === 'exercise' ? plain(str(x.content)) : x.type === 'code' ? str(x.content) : '';
+  return [str(x.header), body, str(x.question), ...strings(x.options)];
+};
+
+// Title aside: description, section headers, explanation text, code, and the questions and options of exercises
+// (in the lesson's text and its separate knowledge-check exercises).
+export const lessonText = (lesson: Lesson): string => {
+  const parts: unknown[] = [...(Array.isArray(lesson.contentParts) ? lesson.contentParts : []), ...(Array.isArray(lesson.exercises) ? lesson.exercises : [])];
+  return [str(lesson.description), ...parts.flatMap(partText)].filter(Boolean).join(' · ');
+};
+const safeText = (lesson: Lesson): string => { try { return lessonText(lesson); } catch { return ''; } };
 
 // The course page's rule: the module opens when the one before passes its quiz; a lesson opens when it is the
 // first, the one before is finished, or it was finished itself.
@@ -51,9 +60,9 @@ export const buildIndex = (plans: LearningPlan[], notes: Note[]): Entry[] => {
   const out: Entry[] = [];
   for (const plan of plans) out.push(entry({ kind: 'course', key: plan.id, title: plan.title, text: plan.topic || '', sub: `${planPercent(plan)}% complete`, lock: null, plan }));
   for (const plan of plans) plan.modules.forEach((m, mi) => (m.lessons || []).forEach((lesson, li) =>
-    out.push(entry({ kind: 'lesson', key: lesson.id, title: lesson.title, text: lessonText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}`, lock: lessonLock(plan, mi, li), plan, lesson }))));
+    out.push(entry({ kind: 'lesson', key: lesson.id, title: str(lesson.title), text: safeText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}`, lock: lessonLock(plan, mi, li), plan, lesson }))));
   for (const note of [...notes].sort((a, b) => b.createdAt - a.createdAt))
-    out.push(entry({ kind: 'note', key: note.id, title: note.title, text: note.content || '', sub: new Date(note.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), lock: null, note }));
+    out.push(entry({ kind: 'note', key: note.id, title: str(note.title), text: str(note.content), sub: new Date(note.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), lock: null, note }));
   return out;
 };
 
@@ -78,9 +87,11 @@ export const searchIndex = (index: Entry[], query: string): Results | null => {
   for (const e of index) {
     if (!terms.every(t => e.low.includes(t))) continue;
     const titleMatch = terms.every(t => e.lowTitle.includes(t));
-    found[e.kind].push({ entry: e, titleMatch, snippet: e.kind === 'note' || !titleMatch ? snippet(e.text, terms) : '' });
+    found[e.kind].push({ entry: e, titleMatch, snippet: '' });
   }
-  const take = (hits: Hit[], n: number) => [...hits].sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch)).slice(0, n);
+  // Snippets only for what is shown: a common word can match most of a large library.
+  const take = (hits: Hit[], n: number) => [...hits].sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch)).slice(0, n)
+    .map(h => ({ ...h, snippet: h.entry.kind === 'note' || !h.titleMatch ? snippet(h.entry.text, terms) : '' }));
   return {
     courses: take(found.course, LIMITS.courses), lessons: take(found.lesson, LIMITS.lessons), notes: take(found.note, LIMITS.notes),
     more: { courses: Math.max(0, found.course.length - LIMITS.courses), lessons: Math.max(0, found.lesson.length - LIMITS.lessons), notes: Math.max(0, found.note.length - LIMITS.notes) },

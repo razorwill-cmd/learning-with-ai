@@ -400,7 +400,11 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (!r.token) throw new Error('Sam could not sign up: ' + JSON.stringify(r));
     const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token };
     const L = (t, x) => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'Part', content: x }] });
-    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), L('Beta', 'plain words')] }, { title: 'Later', lessons: [L('Gamma', 'zebra again')] }] }] }) });
+    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), { ...L('Beta', 'plain words'), exercises: [{ type: 'exercise', exerciseType: 'multiple-choice', question: 'What color is a flamingo?', options: ['pink', 'blue'] }] }] },
+      { title: 'Later', lessons: [L('Gamma', 'zebra again')] }] },
+      // A damaged lesson (a hand-edited backup) in a course of its own: search must cope, and the app must keep working.
+      { topic: 'odd', title: 'Damaged Course', autoWrite: false, modules: [{ title: 'Odd', lessons: [{ title: 'Broken', concepts: ['c'], contentParts: [null, { type: 'explanation', content: 5 }, { type: 'exercise', question: 7, options: { a: 1 } }], exercises: [null, { question: 'x', options: 3 }] }] }] }] }) });
+    const plan = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(p => p.title === 'Search Course');
     const note = await (await fetch(`/api/users/${r.user.id}/notes`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Zebra facts', content: 'stripes (black)' }) })).json();
     localStorage.setItem('authToken', r.token);
     const dlg = () => doc().querySelector('[role=dialog][aria-label="Search"]'), input = () => dlg().querySelector('input');
@@ -417,7 +421,8 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       if (!names[0].includes('zebra crossing') || !lessons[0].querySelector('mark')) throw new Error('no highlighted snippet: ' + names[0]);
       if (!names[1].includes("Opens when you pass Module 1's quiz") || lessons[1].querySelector('button')) throw new Error('a locked lesson can be chosen: ' + names[1]);
       if (!rows('Notes').some(li => li.innerText.includes('Zebra facts'))) throw new Error('note not found');
-      await query('stripes ('); if (!rows('Notes').some(li => li.innerText.includes('Zebra facts'))) throw new Error('special characters break search');
+      await query('stripes ('); if (!rows('Notes').some(li => li.innerText.includes('Zebra facts') && li.querySelector('mark'))) throw new Error('special characters break search');
+      await query('flamingo'); if (!rows('Lessons').some(li => li.innerText.startsWith('Beta'))) throw new Error('exercise questions are not searched');
       await query('search course'); if (!rows('Courses').some(li => li.innerText.includes('Search Course'))) throw new Error('course not found');
       await query('qqqq'); if (!dlg().innerText.includes('No matches for “qqqq”.')) throw new Error('no-match message: ' + dlg().innerText.slice(0, 120));
       // On a phone the sheet fits the screen.
@@ -428,6 +433,12 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await until('focus back on Search', () => doc().activeElement === searchBtn());
       // Enter opens the first result.
       await open(); await query('zebra'); input().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await on(/\/lessons\//); await see('zebra crossing');
+      // Search never opens over another pop-up, and its Escape closes only search (the book page stays).
+      await visit('/settings'); await click('Delete all plans'); await until('confirm', () => doc().querySelector('[role=alertdialog]'));
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); await sleep(400);
+      if (dlg()) throw new Error('search opened over the confirm dialog'); await answer('Cancel');
+      await visit(`/plans/${plan.id}/book`); await open(); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await until('closed', () => !dlg()); await sleep(400); if (!/\/book$/.test(at())) throw new Error('Escape also left the book page: ' + at());
       // A note opens Notes at that note.
       await open(); await query('zebra facts'); rows('Notes')[0].querySelector('button').click(); await on(/^\/notes$/);
       if (!F.contentWindow.location.search.includes(note.id)) throw new Error('note address: ' + F.contentWindow.location.search);

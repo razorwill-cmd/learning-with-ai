@@ -9,6 +9,7 @@ set -uo pipefail
 # shellcheck source=scripts/update-lib.sh
 . "$(dirname "$0")/update-lib.sh"
 parse_args "$@"
+take_lock
 read_images || stop "the app has never run from $APP_DIR, so there is nothing to go back from"
 declare -A PREV_
 for s in "${SERVICES[@]}"; do
@@ -28,7 +29,7 @@ trap '' INT HUP TERM # don't stop half way
 for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${PREV_[$s]}" "${REF_[$s]}"
 done
-if command -v setsid > /dev/null; then setsid -w docker compose --project-directory "$APP_DIR" up -d > /dev/null 2>&1; else dca up -d > /dev/null 2>&1; fi
+if command -v setsid > /dev/null; then setsid -w docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > /dev/null 2>&1; else dca up -d --no-deps backend frontend > /dev/null 2>&1; fi
 URL=$(app_url)
 if [ -n "$URL" ] && wait_for_app "$URL" 180; then
   say "Back on the previous version, and the app answers. The version you left is now :previous (run this again to"

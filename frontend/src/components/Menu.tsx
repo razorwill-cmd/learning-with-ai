@@ -45,10 +45,10 @@ export const Menu: React.FC<MenuProps> = ({ label, ariaLabel, place = 'below-end
   }, [open]);
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative" onBlur={e => { if (open && e.relatedTarget && !root.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
       <button ref={button} type="button" className={buttonClassName} aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
       {open && (
-        <div ref={panel} id={id} className={`card absolute z-40 max-w-[calc(100vw-1rem)] p-2 shadow-float ${PLACE[place]} ${panelClassName}`} onClick={e => { if ((e.target as HTMLElement).closest('a, button')) setOpen(false); }}>
+        <div ref={panel} id={id} className={`card absolute z-40 max-w-[calc(100vw-1rem)] p-2 shadow-float ${PLACE[place]} ${panelClassName}`} onClick={e => { if ((e.target as HTMLElement).closest('a, button')) { setOpen(false); requestAnimationFrame(() => button.current?.focus()); } }}>
           {children}
         </div>
       )}

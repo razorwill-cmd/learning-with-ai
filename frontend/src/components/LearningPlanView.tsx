@@ -104,7 +104,12 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
     const [open, setOpen] = useState(current);
     // Chosen on the map: open it (if it is unlocked) and bring it into view.
     const row = useRef<HTMLLIElement>(null);
-    useEffect(() => { if (!focusAt) return; if (unlocked) setOpen(true); row.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [focusAt, unlocked]);
+    useEffect(() => {
+        if (!focusAt) return;
+        if (unlocked) setOpen(true);
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        row.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    }, [focusAt, unlocked]);
     const lessons = module.lessons || [];
     const allDone = lessons.length > 0 && lessons.every(l => l.completed);
     const last = index === plan.modules.length - 1;
@@ -167,7 +172,18 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const finished = plan.modules.length > 0 && plan.modules.every(m => m.quizPassed);
     const percent = planPercent(plan);
     const avg = quizAverage([plan]);
-    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="plan-view" onClick={() => setTab(t)} className={`rounded-md px-4 py-1 text-sm transition ${tab === t ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
+    // Choosing a tab yourself drops any module the map asked to show, so switching back doesn't scroll again.
+    const choose = (t: Tab) => { setTab(t); setFocus(null); };
+    // Tabs: one tab stop (the open one); the arrow keys switch and move the focus.
+    const tabKeys = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const next: Tab = tab === 'outline' ? 'map' : 'outline';
+        const list = e.currentTarget.parentElement; // read now: React clears currentTarget after the handler
+        choose(next);
+        requestAnimationFrame(() => list?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus());
+    };
+    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} data-tab={t} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} aria-controls="plan-view" onClick={() => choose(t)} onKeyDown={tabKeys} className={`rounded-md px-4 py-1 text-sm transition ${tab === t ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
     const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
         <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm hover:bg-brand-surface-light"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={checked} onChange={e => onChange(e.target.checked)} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
     );

@@ -30,6 +30,7 @@ counts() { dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -
 mkdir -p "$APP" "$BACKUP_DIR"
 sed -e 's/^name: learning-with-ai$/name: lwa-uptest/' -e 's#build: ./backend#image: lwa-uptest-backend:latest#' \
     -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' compose.yaml > "$APP/compose.yaml"
+sed -i 's#image: lwa-uptest-backend:latest#image: lwa-uptest-backend#' "$APP/compose.yaml" # untagged, as compose names images it builds
 cp -r db "$APP/db"
 printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nSIGNUP=open\n' "$PASSWORD" "$SECRET" > "$APP/.env"
 mkdir "$T/old" && git archive "$OLD" | tar -x -C "$T/old"
@@ -52,19 +53,38 @@ note=$(curl -sf -H 'Content-Type: application/json' -H "Authorization: Bearer $t
 BEFORE=$(counts)
 ck 'seeded the old app' [ "$BEFORE" = '1 1 1 1' ]
 
+echo '--- (a2) refusals before any work'
+out=$(scripts/update.sh --app-dir "$APP" 2>&1 </dev/null); code=$?
+ck 'without a terminal or --yes it stops at once' [ "$code" = 1 ]
+ck 'says to add --yes' has "$out" 'add --yes'
+ck 'and makes no backup then' [ -z "$(find "$BACKUP_DIR" -name '*.sql.gz')" ]
+dca stop db >/dev/null 2>&1
+out=$(scripts/update.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out
+ck 'a failed backup stops the update' [ "$code" = 1 ]
+ck 'says the backup failed' has "$out" 'backup did not complete'
+ck 'and builds nothing' [ -z "$(docker images -q lwa-uptest-backend:next)" ]
+dca start db >/dev/null 2>&1; dca up -d --wait >/dev/null 2>&1; for _ in $(seq 60); do answers && break; sleep 2; done
+# Old rollback tags, to see that only the newest few are kept.
+for d in 20200101 20200102 20200103 20200104; do docker tag "$OLD_ID" "lwa-uptest-backend:before-$d-000000"; done
+DB_ID=$(dca ps -q db)
+
 echo '--- (b) update to this checkout while the app is in use, with Ctrl+C pressed during the switch'
 waitfor() { local i; for ((i = 0; i < 600; i++)); do grep -q -- "$2" "$1" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
 setsid scripts/update.sh --app-dir "$APP" --yes > "$T/b.out" 2>&1 &
 pid=$!
 # Someone deletes a note while the new version builds: that is not a lost row.
 waitfor "$T/b.out" '4. Building' && curl -sf -o /dev/null -X DELETE -H "Authorization: Bearer $tok" "http://127.0.0.1:8094/api/notes/$note"
+# A second update while this one runs is refused.
+out2=$(scripts/update.sh --app-dir "$APP" --yes 2>&1); code2=$?; all+=$out2
+ck 'a second update at the same time is refused' [ "$code2" = 1 ]
+ck 'says another update is running' has "$out2" 'already running'
 # Ctrl+C (to the whole process group, as a terminal sends it) while it switches.
 sent=no; waitfor "$T/b.out" 'Switching now' && sleep 2 && kill -INT -- "-$(ps -o pgid= -p "$pid" | tr -d ' ')" 2>/dev/null && sent=yes
 wait "$pid"; code=$?; out=$(cat "$T/b.out"); all+=$out; show "$code" 0 "$out"
 ck 'Ctrl+C was pressed during the switch' [ "$sent" = yes ]
 BEFORE='1 1 1 0'
 ck 'update succeeds' [ "$code" = 0 ]
-b=$(find "$BACKUP_DIR" -name 'db-*-before-update.sql.gz' | head -1)
+b=$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' 2>/dev/null | head -1)
 ck 'a backup was made' [ -n "$b" ]
 ck 'the backup is complete' bash -c "gunzip -c '$b' | tail -1 | grep -q 'Dump completed'"
 ck 'the database change was rehearsed' has "$out" 'Rehearsal passed'
@@ -76,15 +96,22 @@ ck 'it is labelled with this commit' [ "$(docker image inspect -f '{{index .Conf
 ck ':previous is the old version' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'no rows lost' [ "$(counts)" = "$BEFORE" ]
 ck 'the app answers' answers
+ck 'only the newest 3 rollback tags are kept' [ "$(docker images --format '{{.Tag}}' lwa-uptest-backend | grep -c '^before-')" = 3 ]
+ck "this update's rollback tag is among them" [ -n "$(docker images --format '{{.Tag}}' lwa-uptest-backend | grep '^before-' | grep -v '^before-2020')" ]
+ck 'the database container was left alone' [ "$(dca ps -q db)" = "$DB_ID" ]
+no_leftovers() { [ -z "$(docker ps -aq --filter name=lwa-rehearse)" ] && [ -z "$(docker volume ls -q --filter name=lwa-rehearse)" ]; }
+ck 'no rehearsal leftovers' no_leftovers
 
 echo '--- (c) a broken release switches back on its own'
 # A clone whose backend exits as it starts; it carries this checkout's scripts, committed or not.
 git clone -q "$REPO" "$T/broken" && cp scripts/update.sh scripts/update-lib.sh scripts/rollback.sh "$T/broken/scripts/" \
-  && sed -i "1i if (process.env.PORT) { console.error('broken on purpose'); process.exit(3); } // builds, then exits at start" "$T/broken/backend/server.ts" && git -C "$T/broken" add -A && git -C "$T/broken" -c user.name=t -c user.email=t@example.invalid commit -qm 'broken on purpose'
+  && sed -i "1i if (process.env.PORT) { console.error('broken on purpose'); process.exit(3); } // builds, then exits at start" "$T/broken/backend/server.ts" \
+  && echo '# changed on purpose' >> "$T/broken/compose.yaml" && git -C "$T/broken" add -A && git -C "$T/broken" -c user.name=t -c user.email=t@example.invalid commit -qm 'broken on purpose'
 out=$("$T/broken/scripts/update.sh" --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 2 "$out"
 ck 'reports a rollback' [ "$code" = 2 ]
 ck 'says it switched back' has "$out" 'switched back'
 ck "shows the failed version's own log" has "$out" 'broken on purpose'
+ck 'warns that compose.yaml changed' has "$out" 'compose.yaml changed'
 ck 'the working version runs again' [ "$(running_id backend)" = "$NEW_ID" ]
 ck ':previous still means the version before it' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'the app answers after the rollback' answers

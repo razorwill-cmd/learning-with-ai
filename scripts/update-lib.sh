@@ -1,6 +1,9 @@
 # shellcheck shell=bash disable=SC2034 # the variables here are used by the scripts that source this file
 # Shared by update.sh and rollback.sh: the app folder, the images it runs, row counts, and waiting for it to answer.
 # Nothing here prints a value from .env.
+if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+  echo "This script needs bash 4 or newer (macOS ships bash 3: install a newer one, e.g. with Homebrew)."; exit 1
+fi
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 APP_DIR=$REPO
@@ -26,17 +29,29 @@ parse_args() {
     esac
   done
   [ -f "$APP_DIR/compose.yaml" ] || stop "no compose.yaml in $APP_DIR"
+  [ -n "$YES" ] || [ -t 0 ] || stop "add --yes to go ahead without being asked" # before any work, not after it
+}
+
+# One update or rollback at a time per app folder.
+take_lock() {
+  exec 9> "$APP_DIR/.update.lock" || stop "can't write $APP_DIR/.update.lock"
+  if command -v flock > /dev/null; then flock -n 9 || stop "another update or rollback is already running for $APP_DIR"; fi
 }
 
 # The image each service's container was made from: its name:tag and its id. With "running", the containers must
 # also be up; without, a stopped or restarting container still counts (rollback needs that).
 read_images() {
-  local s cid r
+  local s cid r c
   for s in "${SERVICES[@]}"; do
-    cid=$(dca ps -a -q "$s" 2>/dev/null | head -1)
+    cid=""
+    for c in $(dca ps -a -q "$s" 2>/dev/null); do # skip one-off containers from 'docker compose run'
+      [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.oneoff"}}' "$c")" = True ] && continue
+      cid=$c; break
+    done
     [ -n "$cid" ] || return 1
     if [ "${1:-}" = running ] && [ "$(docker inspect -f '{{.State.Running}}' "$cid")" != true ]; then return 1; fi
     r=$(docker inspect -f '{{.Config.Image}}' "$cid")
+    [[ $r == *@sha256:* ]] && stop "$s runs an image pinned by digest ($r); this script updates tagged images only"
     [[ ${r##*/} == *:* ]] || r=$r:latest
     REF_[$s]=$r; BASE_[$s]=${r%:*}
     ID_[$s]=$(docker inspect -f '{{.Image}}' "$cid")
@@ -47,9 +62,9 @@ app_url() {
   local p; p=$(dca port frontend 80 2>/dev/null | head -1)
   [ -n "$p" ] && printf 'http://%s' "${p/0.0.0.0/127.0.0.1}"
 }
-wait_for_app() { # url seconds
-  local i
-  for ((i = 0; i < ${2:-180}; i++)); do curl -sf -o /dev/null --max-time 5 "$1/api" && return 0; sleep 1; done
+wait_for_app() { # url seconds: a real deadline, however slow each try is
+  local end=$((SECONDS + ${2:-180}))
+  while [ "$SECONDS" -lt "$end" ]; do curl -sf -o /dev/null --max-time 5 "$1/api" && return 0; sleep 1; done
   return 1
 }
 
@@ -59,18 +74,18 @@ count_rows() { local t; for t in "${TABLES[@]}"; do printf '%s=%s ' "$t" "$(sql 
 
 confirm() {
   [ -n "$YES" ] && return 0
-  [ -t 0 ] || stop "add --yes to go ahead without being asked"
   local a; read -r -p "$1 [y/N] " a
   [[ $a == [yY]* ]] || stop "you said no"
 }
 
-backup_restore_hint() {
-  local f
-  # shellcheck disable=SC2012 # backup names are always db-DATE-before-update.sql.gz
-  f=$(ls -1t "${BACKUP_DIR:-$HOME/learning-with-ai-backups}"/db-*-before-update.sql.gz 2>/dev/null | head -1)
+backup_restore_hint() { # [backup file]: this update's, or else the newest one
+  local f=${1:-}
+  # shellcheck disable=SC2012 # backup names are always db-DATE.sql.gz
+  [ -n "$f" ] || f=$(ls -1t "${BACKUP_DIR:-$HOME/learning-with-ai-backups}"/before-update/db-*.sql.gz 2>/dev/null | head -1)
   [ -n "$f" ] || return 0
+  local q_f q_app; q_f=$(printf '%q' "$f"); q_app=$(printf '%q' "$APP_DIR")
   say "If you need the data exactly as it was before the update, restore that backup (this replaces everything"
   say "saved since then):"
   # shellcheck disable=SC2016 # shown to the reader as it should be typed
-  say "  gunzip -c $f | docker compose --project-directory $APP_DIR exec -T db sh -c 'MYSQL_PWD=\"\$MYSQL_PASSWORD\" mysql -h127.0.0.1 -ulearning learning_ai_db'"
+  say "  gunzip -c $q_f | docker compose --project-directory $q_app exec -T db sh -c 'MYSQL_PWD=\"\$MYSQL_PASSWORD\" mysql -h127.0.0.1 -ulearning learning_ai_db'"
 }

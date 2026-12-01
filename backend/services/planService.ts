@@ -51,9 +51,9 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   const byModule = new Map<string, Lesson[]>();
   for (const l of lessons) {
     const lesson: Lesson = { id: l.id, title: l.title, description: l.description || '', concepts: parse(l.concepts, []), completed: finished.has(l.id) };
-    const content = parse(l.contentParts, null), exercises = parse(l.exercises, null);
-    if (content) lesson.contentParts = content;
-    if (exercises) lesson.exercises = exercises;
+    const content = cleanParts(parse(l.contentParts, null)), exercises = cleanParts(parse(l.exercises, null), true);
+    if (content.length) lesson.contentParts = content;
+    if (exercises.length) lesson.exercises = exercises;
     const sources = cleanSources(parse(l.sources, []));
     if (sources.length) { lesson.sources = sources; lesson.checkedAt = Number(l.checkedAt) || undefined; }
     if (l.previousContent) lesson.canRestore = true;
@@ -108,6 +108,21 @@ export const getTutorContext = async (planId: string, lessonId?: string) => {
 };
 
 // --- Writing courses ---
+// Lesson parts from a backup (or stored before this check) can be any shape. Only well-formed parts reach the app,
+// so one odd part can never break a lesson page, the course book or search: anything else is dropped, and text
+// fields that hold a number or the like become text.
+const PART_TYPES = ['explanation', 'code', 'exercise', 'diagram', 'image', 'video'];
+const asText = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : undefined);
+const cleanParts = (parts: unknown, exercises = false): any[] => list(parts).flatMap((p: any) => {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return [];
+  if (!exercises && !PART_TYPES.includes(p.type)) return [];
+  const out: any = { ...p };
+  for (const k of ['content', 'header', 'question', 'caption', 'language']) if (k in out) { const t = asText(out[k]); if (t === undefined) delete out[k]; else out[k] = t; }
+  if ('options' in out && !(Array.isArray(out.options) && out.options.every((o: unknown) => typeof o === 'string'))) delete out.options;
+  if (exercises && typeof out.question !== 'string') return [];
+  return [out];
+});
+
 const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withProgress: boolean): Promise<string> => {
   const planId = `plan-${uuid()}`;
   await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, useSources: plan?.useSources !== false, autoWrite: plan?.autoWrite !== false, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
@@ -137,7 +152,7 @@ export const addSampleCourse = async (userId: string): Promise<string | null> =>
 
 const insertLesson = async (c: PoolConnection, moduleId: string, position: number, l: any): Promise<string> => {
   const id = `les-${uuid()}`;
-  const content = list(l?.contentParts), exercises = list(l?.exercises);
+  const content = cleanParts(l?.contentParts), exercises = cleanParts(l?.exercises, true);
   await c.query('INSERT INTO plan_lessons SET ?', [{
     id, moduleId, position, title: str(l?.title, 300, `Lesson ${position + 1}`), description: str(l?.description, 2000),
     concepts: JSON.stringify(list(l?.concepts).filter(x => typeof x === 'string').slice(0, 20)),

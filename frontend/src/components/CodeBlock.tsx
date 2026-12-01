@@ -60,7 +60,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
           <button onClick={copy} className={button}><ClipboardIcon className="h-4 w-4" />{copied ? 'Copied' : 'Copy'}</button>
           {runLang && (state === 'idle'
             ? <button onClick={run} className="flex items-center gap-1.5 rounded-lg border border-brand-border px-3 py-1 text-xs font-medium text-brand-text hover:bg-brand-surface-light"><PlayIcon className="h-3.5 w-3.5" />Run</button>
-            : <button onClick={() => stop.current?.()} className="flex items-center gap-1.5 rounded-full bg-brand-surface-light px-3 py-1 text-xs font-medium text-brand-text hover:brightness-110"><StopIcon className="h-3.5 w-3.5" />Stop</button>)}
+            : <button onClick={() => stop.current?.()} className="flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-surface-light px-3 py-1 text-xs font-medium text-brand-text hover:brightness-110"><StopIcon className="h-3.5 w-3.5" />Stop</button>)}
         </div>
       </div>
       {editing

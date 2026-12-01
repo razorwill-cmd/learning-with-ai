@@ -23,7 +23,7 @@ const sticks = () => { for (const x of doc().querySelectorAll('aside')) { const 
 // Design rules: no text under 12px, plain cards with 12px corners, no page glow.
 const looks = () => {
   const w = F.contentWindow, d = doc();
-  for (const e of d.querySelectorAll('#root *')) {
+  for (const e of d.querySelectorAll('body *')) { // dialogs and notices live outside #root
     const s = w.getComputedStyle(e);
     if (!e.getClientRects().length || s.visibility === 'hidden' || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     if (parseFloat(s.fontSize) < 12) throw new Error(`text under 12px (${s.fontSize}): ${e.textContent.trim().slice(0, 40)}`);
@@ -160,6 +160,19 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (text().includes(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))) throw new Error('date still shown');
     const here = doc().querySelector('header nav[aria-label="You are here"]');
     if (!here || here.innerText.trim() !== 'Dashboard') throw new Error('top bar does not say Dashboard: ' + (here && here.innerText));
+  });
+  await step('menus give focus back and close when focus leaves', async () => {
+    const help = () => [...doc().querySelectorAll('nav[aria-label=Main] ~ div button, aside button')].find(b => b.getAttribute('aria-label') === 'Help' || /^Help$/.test(b.textContent.trim()));
+    await click('Help'); await see('Request a feature');
+    // Tab past the last item: focus leaves the menu. The headless window has no system focus, so the browser fires no
+    // focus events by itself; send the focusout a real Tab produces.
+    const items = [...help().nextElementSibling.querySelectorAll('a, button')], last = items[items.length - 1], outside = doc().querySelector('main a, main button');
+    last.focus(); outside.focus();
+    last.dispatchEvent(new F.contentWindow.FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+    await gone('Request a feature'); // focus moved away: the menu closed
+    await click('Help'); await click('Questions and answers'); await on(/^\/forum\//);
+    await until('focus back on Help', () => doc().activeElement === help());
+    await visit('/');
   });
   await step('help menu opens and closes', async () => {
     await click('Help');
@@ -320,7 +333,11 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       const narrow = [...doc().querySelectorAll('main li button:disabled')].map(b => b.querySelector('span.min-w-0')).filter(Boolean).map(t => t.getBoundingClientRect().width); // locked rows
       F.style.width = ''; await sleep(300);
       if (!narrow.length || Math.min(...narrow) < 120) throw new Error('locked lesson titles squeezed on a phone: ' + narrow.map(Math.round).join(', ') + 'px');
-      await click('Map'); const stop = await until('stop', () => doc().querySelector('[aria-label^="Module 2"]'));
+      const [tOut, tMap] = doc().querySelectorAll('[role=tablist] [role=tab]');
+      if (tOut.tabIndex !== 0 || tMap.tabIndex !== -1) throw new Error('the tabs are not a single tab stop: ' + tOut.tabIndex + ' ' + tMap.tabIndex);
+      tOut.focus(); tOut.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await until('Map chosen by keyboard', () => doc().querySelector('[role=tab][aria-selected=true]')?.textContent.includes('Map') && doc().activeElement?.textContent.includes('Map'));
+      await click('Outline'); await click('Map'); const stop = await until('stop', () => doc().querySelector('[aria-label^="Module 2"]'));
       if (!/Opens when you pass Module 1's quiz/.test(stop.title + ' ' + stop.getAttribute('aria-label'))) throw new Error('locked map stop does not say how to open it');
       await click('Outline');
       for (const l of p.modules[0].lessons) await fetch(`/api/plans/${p.id}/lessons/${l.id}/complete`, { method: 'POST', headers: H });
@@ -336,12 +353,17 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await until('the bar offers the quiz', () => btn('Take the quiz')); await visit('/');
       [...doc().querySelectorAll('section[aria-label="Up next"] button')].find(b => b.textContent.trim() === 'Show all').click(); await on(new RegExp('^/plans/' + p.id + '$'));
       await visit('/'); await until('Up next', () => current()); current().querySelector('button').click(); await see('Building your quiz'); // not written yet: it is written first
+      // F12 lives at the end of this step.
       // Once written: the card's "Go to the quiz" opens the quiz itself, the trail names it, and Up next counts its questions.
       for (let i = 0; i < 60 && !/\/quiz$/.test(at()); i++) await sleep(250); // the app opens the quiz once it is written
       await visit('/'); await until('questions', () => current() && /\d+ questions/.test(current().innerText));
       const go = [...doc().querySelectorAll('section[aria-label="Current plan"] button')].find(b => b.textContent.includes('Go to the quiz')); go.click(); await on(/\/quiz$/);
       const trail = () => doc().querySelector('header nav[aria-label="You are here"]');
       await until('the trail names the quiz', () => trail() && /Quiz: First/.test(trail().innerText));
+      await imp([{ topic: 'o', title: 'Odd State', autoWrite: false, modules: [{ title: 'Passed One', quizPassed: true, quizScore: 80, lessons: [{ ...L('P1'), completed: true }, L('P2')] }, { title: 'Next Module', description: 'not written yet' }] }]);
+      await visit('/'); const odd = await until('card', () => doc().querySelector('section[aria-label="Current plan"]'));
+      await until('card says Write the lessons', () => odd.innerText.includes('Write the lessons'));
+      if (!odd.innerText.includes('Next Module') || odd.innerText.includes('P2')) throw new Error('the card names a different step than its button: ' + odd.innerText.replace(/\s+/g, ' ').slice(0, 160));
     } finally { F.contentWindow.localStorage.setItem('authToken', old); await visit('/'); }
   });
   await step('home shows finished plan', async () => { await click('Home'); await see('Dashboard'); await see('Finished'); });
@@ -444,18 +466,20 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (!r.token) throw new Error('Sam could not sign up: ' + JSON.stringify(r));
     const H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token };
     const L = (t, x) => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'Part', content: x }] });
-    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), { ...L('Beta', 'plain words'), exercises: [{ type: 'exercise', exerciseType: 'multiple-choice', question: 'What color is a flamingo?', options: ['pink', 'blue'] }] }] },
-      { title: 'Later', lessons: [L('Gamma', 'zebra again')] }] },
+    await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'searching', title: 'Search Course: Okavango Edition', autoWrite: false, modules: [{ title: 'Basics', lessons: [L('Alpha', 'The zebra crossing rule'), { ...L('Beta', 'plain words with snake_case names'), exercises: [{ type: 'exercise', exerciseType: 'multiple-choice', question: 'What color is a flamingo?', options: ['pink', 'blue'] }] }] },
+      { title: 'Later', lessons: [{ ...L('Gamma', 'zebra again'), contentParts: [{ type: 'explanation', header: 'Part', content: 'zebra again' }, { type: 'image', caption: 'An okapi in the forest' }] }] }] },
+      { topic: 'draft', title: 'Draft Course', autoWrite: false, modules: [{ title: 'Drafts', lessons: [{ title: 'Epsilon', concepts: ['c'] }] }] },
       // A damaged lesson (a hand-edited backup) in a course of its own: search must cope, and the app must keep working.
       { topic: 'odd', title: 'Damaged Course', autoWrite: false, modules: [{ title: 'Odd', lessons: [{ title: 'Broken', concepts: ['c'], contentParts: [null, { type: 'explanation', content: 5 }, { type: 'exercise', question: 7, options: { a: 1 } }], exercises: [null, { question: 'x', options: 3 }] }] }] }] }) });
-    const plan = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(p => p.title === 'Search Course');
+    const plan = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(p => p.title.startsWith('Search Course'));
     const note = await (await fetch(`/api/users/${r.user.id}/notes`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Zebra facts', content: 'stripes (black)' }) })).json();
     localStorage.setItem('authToken', r.token);
     const dlg = () => doc().querySelector('[role=dialog][aria-label="Search"]'), input = () => dlg().querySelector('input');
     const searchBtn = () => doc().querySelector('header button[aria-label^="Search"]');
     const open = async () => { doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); await until('search dialog', () => dlg()); await until('focus in the box', () => doc().activeElement === input()); };
     const query = async q => { await fill('[role=dialog][aria-label="Search"] input', q); await sleep(150); };
-    const rows = group => [...dlg().querySelectorAll(`[data-group="${group}"] li`)];
+    const rows = group => [...dlg().querySelectorAll(`[data-group="${group}"] [role=option]`)];
+    const key = (target, init) => target.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { bubbles: true, ...init }));
     try {
       await visit('/'); await until('signed in as Sam', () => btn('Account menu') && text().includes('Sam'));
       if (!searchBtn()) throw new Error('no Search button in the top bar');
@@ -463,7 +487,18 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       const lessons = rows('Lessons'), names = lessons.map(li => li.innerText.replace(/\s+/g, ' ').trim());
       if (lessons.length !== 2 || !names[0].startsWith('Alpha') || !names[1].startsWith('Gamma')) throw new Error('lessons: ' + names.join(' | '));
       if (!names[0].includes('zebra crossing') || !lessons[0].querySelector('mark')) throw new Error('no highlighted snippet: ' + names[0]);
-      if (!names[1].includes("Opens when you pass Module 1's quiz") || lessons[1].querySelector('button')) throw new Error('a locked lesson can be chosen: ' + names[1]);
+      if (!names[1].includes("Opens when you pass Module 1's quiz") || lessons[1].getAttribute('aria-disabled') !== 'true') throw new Error('a locked lesson can be chosen: ' + names[1]);
+      if (!names[1].includes('Search Course · Module 2')) throw new Error('a locked row lost its course: ' + names[1]);
+      if (dlg().querySelector('button[role=option], [role=option] button')) throw new Error('buttons inside the options');
+      const lb = dlg().querySelector('[role=listbox]'); if ([...lb.querySelectorAll('h3, p')].some(e => !e.closest('[role=presentation]'))) throw new Error('the list holds more than options');
+      if (!/3 results/.test(dlg().querySelector('[role=status]')?.textContent || '')) throw new Error('no result count for screen readers: ' + dlg().querySelector('[role=status]')?.textContent);
+      looks(); // the open dialog follows the design rules too
+      await query('basics zebra'); if (rows('Lessons').length !== 1 || !rows('Lessons')[0].innerText.startsWith('Alpha')) throw new Error('a module name does not narrow: ' + rows('Lessons').map(li => li.innerText.slice(0, 20)).join(' | '));
+      await query('snake_case'); if (!rows('Lessons').some(li => li.innerText.startsWith('Beta'))) throw new Error('snake_case not found');
+      await query('okapi'); if (!rows('Lessons').some(li => li.innerText.startsWith('Gamma'))) throw new Error('captions are not searched');
+      await query('epsilon'); if (!rows('Lessons').some(li => /Not written yet/.test(li.innerText))) throw new Error('an unwritten lesson does not say so');
+      await query('okavango'); if (!rows('Courses').some(li => li.innerText.includes('Okavango Edition'))) throw new Error('the matched part of the title is hidden');
+      await query('zebra'); key(input(), { key: 'Enter', isComposing: true }); await sleep(300); if (!dlg() || /\/lessons\//.test(at())) throw new Error('Enter while composing picked a result');
       if (!rows('Notes').some(li => li.innerText.includes('Zebra facts'))) throw new Error('note not found');
       await query('stripes ('); if (!rows('Notes').some(li => li.innerText.includes('Zebra facts') && li.querySelector('mark'))) throw new Error('special characters break search');
       await query('flamingo'); if (!rows('Lessons').some(li => li.innerText.startsWith('Beta'))) throw new Error('exercise questions are not searched');
@@ -472,22 +507,34 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       // On a phone the sheet fits the screen.
       F.style.width = '360px'; await sleep(300); const right = dlg().getBoundingClientRect().right, wide = doc().documentElement.scrollWidth; F.style.width = ''; await sleep(300);
       if (right > 361 || wide > 361) throw new Error('search sheet does not fit a phone: ' + Math.round(right) + 'px');
+      // Keys: Ctrl+K by its physical key on any layout; a held-down key doesn't toggle it.
+      key(doc(), { key: 'Escape' }); await until('closed', () => !dlg());
+      key(doc(), { key: 'л', code: 'KeyK', ctrlKey: true }); await until('opened on a Cyrillic layout', () => dlg());
+      key(doc(), { key: 'k', code: 'KeyK', ctrlKey: true, repeat: true }); await sleep(300); if (!dlg()) throw new Error('a held key closed it');
       // Escape closes it and focus goes back to the Search button.
       doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed', () => !dlg());
       await until('focus back on Search', () => doc().activeElement === searchBtn());
       // Enter opens the first result.
-      await open(); await query('zebra'); input().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await on(/\/lessons\//); await see('zebra crossing');
+      await open(); await query('zebra crossing'); input().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await on(/\/lessons\//); await see('zebra crossing');
       // Search never opens over another pop-up, and its Escape closes only search (the book page stays).
       await visit('/settings'); await click('Delete all plans'); await until('confirm', () => doc().querySelector('[role=alertdialog]'));
       doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); await sleep(400);
       if (dlg()) throw new Error('search opened over the confirm dialog'); await answer('Cancel');
       await visit(`/plans/${plan.id}/book`); await open(); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await until('closed', () => !dlg()); await sleep(400); if (!/\/book$/.test(at())) throw new Error('Escape also left the book page: ' + at());
+      // A damaged lesson: its course book and its own page still show, skipping what can't be shown.
+      const damaged = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(p => p.title === 'Damaged Course');
+      await visit(`/plans/${damaged.id}/book`); await see('Broken');
+      await visit(`/plans/${damaged.id}/lessons/${damaged.modules[0].lessons[0].id}`); await until('lesson page', () => doc().querySelector('main h1')?.textContent.includes('Broken'));
       // A note opens Notes at that note.
-      await open(); await query('zebra facts'); rows('Notes')[0].querySelector('button').click(); await on(/^\/notes$/);
+      await open(); await query('zebra facts'); rows('Notes')[0].click(); await on(/^\/notes$/);
       if (!F.contentWindow.location.search.includes(note.id)) throw new Error('note address: ' + F.contentWindow.location.search);
       const card = await until('note card', () => doc().getElementById('note-' + note.id)); await sleep(600);
       const cr = card.getBoundingClientRect(); if (cr.top < 0 || cr.bottom > F.clientHeight + 1) throw new Error('note not scrolled into view');
+      await until('focus on the note', () => doc().activeElement === card);
+      // Picking the same note again takes you to it again.
+      doc().querySelector('main').scrollTop = 0; searchBtn().focus();
+      await open(); await query('zebra facts'); rows('Notes')[0].click(); await until('focus on the note again', () => doc().activeElement === doc().getElementById('note-' + note.id));
     } finally { localStorage.setItem('authToken', tester); await visit('/'); }
   });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });

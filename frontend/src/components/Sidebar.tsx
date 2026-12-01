@@ -64,6 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ['Questions and answers', QuestionMarkCircleIcon, posts[2]],
   ];
 
+  const helpActive = help.some(([, , to]) => to === pathname); // on a Help page (a forum post): Help is the active item
   const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-medium text-brand-bg ring-2 ring-brand-surface ${where}`}>{count > 99 ? '99+' : count}</span>;
   // Mac sidebar: the selected item is filled with the accent; others show their icon in the accent's text shade.
   const shape = (active: boolean) => `group relative flex h-9 items-center rounded-md text-sm transition ${collapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5'} ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`;
@@ -79,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       {tip(label)}
     </Link>
   ) : (
-    <span key={label} aria-disabled="true" title="Start a plan first" className={`${shape(false)} pointer-events-none opacity-40`}><Icon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span className="truncate">{label}</span>}</span>
+    <span key={label} aria-disabled="true" aria-label={`${label} (start a plan first)`} title="Start a plan first" className={`${shape(false)} pointer-events-none opacity-40`}><Icon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span className="truncate">{label}</span>}</span>
   );
 
   // Phone and tablet drawer: always with names.
@@ -101,11 +102,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
           ))}
         </nav>
         <div className={`flex flex-col gap-1 border-t border-brand-border/70 pt-3 ${collapsed ? 'items-center' : ''}`}>
-          <Menu place="above-start" ariaLabel="Help" buttonClassName={shape(false)} label={<><QuestionMarkCircleIcon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span>Help</span>}</>}>
+          <Menu place="above-start" ariaLabel="Help" buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`} label={<><QuestionMarkCircleIcon className={`h-5 w-5 flex-shrink-0 ${iconTone(false)}`} />{!collapsed && <span>Help</span>}{tip('Help')}</>}>
             {help.map(([label, Icon, to]) => <Link key={label} to={to} className={menuItem}><Icon className="h-4 w-4" />{label}</Link>)}
           </Menu>
           <button type="button" onClick={toggle} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={shape(false)}>
-            {collapsed ? <ArrowRightIcon className="h-5 w-5" /> : <><ArrowLeftIcon className="h-5 w-5 flex-shrink-0" /><span>Collapse</span></>}
+            {collapsed ? <><ArrowRightIcon className="h-5 w-5" />{tip('Expand menu')}</> : <><ArrowLeftIcon className="h-5 w-5 flex-shrink-0" /><span>Collapse</span></>}
           </button>
         </div>
       </aside>

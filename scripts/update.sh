@@ -15,12 +15,13 @@ set -uo pipefail
 # shellcheck source=scripts/update-lib.sh
 . "$(dirname "$0")/update-lib.sh"
 parse_args "$@"
+take_lock
 BACKUP_DIR=${BACKUP_DIR:-$HOME/learning-with-ai-backups}
 TMP=$(mktemp -d)
 REHEARSAL=""
 # shellcheck disable=SC2329 # run by the trap below
-cleanup() {
-  [ -n "$REHEARSAL" ] && docker compose -p "$REHEARSAL" down -v >/dev/null 2>&1
+cleanup() { # the rehearsal is removed with its own compose files, never whatever is in the current folder
+  [ -n "$REHEARSAL" ] && docker compose -p "$REHEARSAL" --project-directory "$SRC" -f "$SRC/compose.yaml" -f "$TMP/rehearse.yaml" down -v >/dev/null 2>&1
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -37,8 +38,9 @@ jobs=$(sql "SELECT COUNT(*) FROM ai_jobs WHERE status IN ('queued','running')" |
 [ "${jobs:-0}" -gt 0 ] 2>/dev/null && say "$jobs AI job(s) running: the switch lets them finish first (up to about 2 minutes)."
 
 step "2. Backing up the database"
-mkdir -p "$BACKUP_DIR"
-BACKUP="$BACKUP_DIR/db-$(date +%Y%m%d-%H%M%S)-before-update.sql.gz"
+# Their own folder: scripts/backup.sh keeps only its newest 14 and would delete these (and these would push out its own).
+mkdir -p "$BACKUP_DIR/before-update"
+BACKUP="$BACKUP_DIR/before-update/db-$(date +%Y%m%d-%H%M%S).sql.gz"
 # shellcheck disable=SC2016 # $MYSQL_PASSWORD is expanded inside the db container
 (umask 077; dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -h127.0.0.1 -ulearning --single-transaction --no-tablespaces learning_ai_db' | gzip > "$BACKUP.part")
 gunzip -c "$BACKUP.part" 2>/dev/null | tail -1 | grep -q 'Dump completed' || { rm -f "$BACKUP.part"; stop "the backup did not complete"; }
@@ -52,6 +54,7 @@ say "$BEFORE"
 step "4. Building ${SHA:0:7} (the app keeps running)"
 SRC=$TMP/src
 mkdir "$SRC"
+
 git -C "$REPO" archive "$SHA" | tar -x -C "$SRC" || stop "could not export $REF"
 for s in "${SERVICES[@]}"; do
   docker build --label "org.learning-with-ai.commit=$SHA" -t "${BASE_[$s]}:next" "$SRC/$s" > "$TMP/build-$s.log" 2>&1 \
@@ -59,11 +62,19 @@ for s in "${SERVICES[@]}"; do
   say "Built ${BASE_[$s]}:next"
 done
 
+# Settings the app folder doesn't get from this script: say so when they changed.
+if [ -n "$OLD" ] && git -C "$REPO" cat-file -e "$OLD^{commit}" 2>/dev/null && ! git -C "$REPO" diff --quiet "$OLD" "$SHA" -- compose.yaml .env.example; then
+  say "Note: compose.yaml changed in this version (or .env.example did). This script doesn't change the app folder's own"
+  say "compose.yaml or .env: compare them with the new ones in $REPO after the update."
+fi
+
 step "5. Rehearsing database changes"
 if [ -n "$OLD" ] && git -C "$REPO" cat-file -e "$OLD^{commit}" 2>/dev/null && git -C "$REPO" diff --quiet "$OLD" "$SHA" -- backend/services/migrations.ts db/; then
   say "No database changes since the running version: nothing to rehearse."
 else
   [ -n "$OLD" ] || say "The running version isn't labelled, so this rehearses to be safe."
+  # A rehearsal must never share a container or volume with the real app: refuse fixed names.
+  grep -qE '^[[:space:]]+container_name:|^[[:space:]]{4,}name:' "$SRC/compose.yaml" && stop "compose.yaml gives a container or volume a fixed name, so a rehearsal could touch the real one"
   REHEARSAL=lwa-rehearse-$$
   cat > "$TMP/rehearse.yaml" <<YAML
 services:
@@ -85,9 +96,9 @@ YAML
   rcount() { local t; for t in "${TABLES[@]}"; do printf '%s=%s ' "$t" "$(rsql "SELECT COUNT(*) FROM $t" || echo -)"; done; }
   started() { rc logs --no-log-prefix backend 2>/dev/null | grep -c 'is listening'; }
   wait_started() { local i; for ((i = 0; i < 120; i++)); do [ "$(started)" -ge "$1" ] && return 0; sleep 1; done; return 1; }
-  rc up -d --wait db > "$TMP/rehearse.log" 2>&1 || stop "the rehearsal database did not start"
+  rc up -d --wait db > "$TMP/rehearse.log" 2>&1 || { tail -15 "$TMP/rehearse.log"; stop "the rehearsal database did not start"; }
   # shellcheck disable=SC2016 # expanded inside the container
-  gunzip -c "$BACKUP" | rc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db' 2>> "$TMP/rehearse.log" || stop "the backup could not be loaded into the rehearsal copy"
+  gunzip -c "$BACKUP" | rc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db' 2>> "$TMP/rehearse.log" || { tail -15 "$TMP/rehearse.log"; stop "the backup could not be loaded into the rehearsal copy"; }
   restored=$(rcount)
   rc up -d --no-build backend >> "$TMP/rehearse.log" 2>&1
   wait_started 1 || { rc logs --no-log-prefix --tail 20 backend; stop "the new version did not start on a copy of your data"; }
@@ -96,7 +107,7 @@ YAML
   rc restart backend >> "$TMP/rehearse.log" 2>&1
   wait_started 2 || stop "the new version did not start again after a restart on the copy"
   [ "$(rc logs --no-log-prefix backend 2>/dev/null | grep -c 'Database migration')" = "$applied" ] || stop "a database change ran again after a restart"
-  changes=$(rc logs --no-log-prefix backend 2>/dev/null | sed -n 's/.*Database migration \(.*\) applied.*/\1/p' | paste -sd, | sed 's/,/, /g')
+  changes=$(rc logs --no-log-prefix backend 2>/dev/null | sed -n 's/.*Database migration \(.*\) applied.*/\1/p' | paste -sd, - | sed 's/,/, /g')
   rc down -v > /dev/null 2>&1; REHEARSAL=""
   say "Rehearsal passed: ${changes:-no database changes needed}. No rows lost, nothing repeated after a restart."
 fi
@@ -122,7 +133,8 @@ for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${ID_[$s]}" "${BASE_[$s]}:before-$STAMP" \
     && docker tag "${BASE_[$s]}:next" "${REF_[$s]}" || WHY="the new $s could not be tagged"
 done
-[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it ($(tail -1 "$TMP/up.log"))"; }
+# Only the app's own services: a database setting changed in compose.yaml is never applied as a side effect.
+[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it ($(tail -1 "$TMP/up.log"))"; }
 
 step "7. Checking the new version"
 verify() {
@@ -137,15 +149,21 @@ verify() {
   r1=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null); sleep 8; r2=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null)
   [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] && [ "$r1" = "$r2" ] || { WHY="its backend keeps restarting"; return 1; }
   local t b a after; after=$(count_rows)
+  [[ $BASELINE =~ =[0-9] ]] || { WHY="no table could be counted"; return 1; } # a database that can't be read is not 'nothing lost'
   for t in "${TABLES[@]}"; do
     b=$(grep -o "$t=[^ ]*" <<<"$BASELINE" | cut -d= -f2); a=$(grep -o "$t=[^ ]*" <<<"$after" | cut -d= -f2)
     if [ "$b" != - ] && { [ "$a" = - ] || [ "$a" -lt "$b" ]; }; then WHY="rows are missing from $t ($b before, $a now)"; return 1; fi
   done
   wait_for_app "$URL" 10 || { WHY="it stopped answering"; return 1; }
+  curl -sf -o /dev/null --max-time 10 "$URL/" || { WHY="its pages don't load"; return 1; }
 }
 if verify; then
-  for s in "${SERVICES[@]}"; do docker rmi "${BASE_[$s]}:next" > /dev/null 2>&1; done
-  ran=$(dca logs --no-log-prefix --since "$SINCE" backend 2>/dev/null | sed -n 's/.*Database migration \(.*\) applied.*/\1/p' | paste -sd, | sed 's/,/, /g')
+  for s in "${SERVICES[@]}"; do
+    docker rmi "${BASE_[$s]}:next" > /dev/null 2>&1
+    # Rollback tags from earlier updates: keep the newest 3.
+    docker images --format '{{.Tag}}' "${BASE_[$s]}" | grep '^before-' | sort -r | tail -n +4 | while read -r t; do docker rmi "${BASE_[$s]}:$t" > /dev/null 2>&1; done
+  done
+  ran=$(dca logs --no-log-prefix --since "$SINCE" backend 2>/dev/null | sed -n 's/.*Database migration \(.*\) applied.*/\1/p' | paste -sd, - | sed 's/,/, /g')
   say "Database changes applied: ${ran:-none}."
   say "Row counts: $(count_rows)"
   say ""
@@ -157,12 +175,12 @@ fi
 say "The new version is not healthy: $WHY. Switching back."
 # Kept before switching back: recreating the backend container deletes the failed one and its log.
 FAILED_LOG=$(dca logs --no-log-prefix --since "$SINCE" --tail 15 backend 2>/dev/null)
-FAILED_RAN=$(sed -n 's/.*Database migration \(.*\) applied.*/\1/p' <<<"$FAILED_LOG" | paste -sd, | sed 's/,/, /g')
+FAILED_RAN=$(sed -n 's/.*Database migration \(.*\) applied.*/\1/p' <<<"$FAILED_LOG" | paste -sd, - | sed 's/,/, /g')
 for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${REF_[$s]}"
   if [ -n "${PREV_[$s]}" ]; then docker tag "${PREV_[$s]}" "${BASE_[$s]}:previous"; else docker rmi "${BASE_[$s]}:previous" > /dev/null 2>&1; fi
 done
-detached docker compose --project-directory "$APP_DIR" up -d > "$TMP/back.log" 2>&1
+detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > "$TMP/back.log" 2>&1
 if wait_for_app "$URL" 180; then
   say ""
   say "The update failed ($WHY), so it switched back to the version that was running${OLD:+ (${OLD:0:7})}. The app"
@@ -174,5 +192,5 @@ if wait_for_app "$URL" 180; then
 fi
 say ""
 say "URGENT: switching back also failed. The app may be down. Look at: docker compose --project-directory $APP_DIR logs backend"
-backup_restore_hint
+backup_restore_hint "$BACKUP"
 exit 3

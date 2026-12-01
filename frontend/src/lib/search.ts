@@ -26,7 +26,12 @@ export const LIMITS = { courses: 5, lessons: 8, notes: 5 };
 export const MIN_QUERY = 2;
 
 // Markdown marks and link targets would match nonsense ("http", "**"), so only the words a reader sees count.
-const plain = (s = '') => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_>#~|]+/g, ' ').replace(/\s+/g, ' ').trim();
+// Marks are removed only where Markdown puts them, so snake_case, C# and 2*3 keep their characters.
+const plain = (s = '') => s
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images keep their text
+  .replace(/^[ \t]{0,3}(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '') // header, quote and list marks at line starts
+  .replace(/(\*\*|__|~~|`|\*|_)(?=\S)([^\n]*?\S)\1(?!\w)/g, '$2') // emphasis and inline code around words
+  .replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Lessons can come from hand-edited backups, so nothing here trusts a part's shape: anything that isn't text
 // is skipped, and one odd lesson can never break search (or the page around it).
@@ -36,7 +41,8 @@ const partText = (p: unknown): string[] => {
   if (!p || typeof p !== 'object') return [];
   const x = p as Record<string, unknown>;
   const body = x.type === 'explanation' || x.type === 'exercise' ? plain(str(x.content)) : x.type === 'code' ? str(x.content) : '';
-  return [str(x.header), body, str(x.question), ...strings(x.options)];
+  const media = (v: unknown, k: string) => (v && typeof v === 'object' ? str((v as Record<string, unknown>)[k]) : '');
+  return [str(x.header), body, str(x.question), ...strings(x.options), str(x.caption), media(x.image, 'caption'), media(x.video, 'title')];
 };
 
 // Title aside: description, section headers, explanation text, code, and the questions and options of exercises
@@ -47,13 +53,14 @@ export const lessonText = (lesson: Lesson): string => {
 };
 const safeText = (lesson: Lesson): string => { try { return lessonText(lesson); } catch { return ''; } };
 
-const entry = (e: Omit<Entry, 'low' | 'lowTitle'>): Entry => ({ ...e, lowTitle: e.title.toLowerCase(), low: `${e.title}\n${e.text}`.toLowerCase() });
+// `context` is searched but never shown in a snippet: a lesson's course and module names, so "rust ownership" narrows.
+const entry = (e: Omit<Entry, 'low' | 'lowTitle'>, context = ''): Entry => ({ ...e, lowTitle: e.title.toLowerCase(), low: `${e.title}\n${e.text}\n${context}`.toLowerCase() });
 
 export const buildIndex = (plans: LearningPlan[], notes: Note[]): Entry[] => {
   const out: Entry[] = [];
   for (const plan of plans) out.push(entry({ kind: 'course', key: plan.id, title: plan.title, text: plan.topic || '', sub: `${planPercent(plan)}% complete`, lock: null, plan }));
   for (const plan of plans) plan.modules.forEach((m, mi) => (m.lessons || []).forEach((lesson, li) =>
-    out.push(entry({ kind: 'lesson', key: lesson.id, title: str(lesson.title), text: safeText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}`, lock: lessonLock(plan, mi, li), plan, lesson }))));
+    out.push(entry({ kind: 'lesson', key: lesson.id, title: str(lesson.title), text: safeText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}${lesson.contentParts?.length ? '' : ' · Not written yet'}`, lock: lessonLock(plan, mi, li), plan, lesson }, `${plan.title}\n${m.title}`))));
   for (const note of [...notes].sort((a, b) => b.createdAt - a.createdAt))
     out.push(entry({ kind: 'note', key: note.id, title: str(note.title), text: str(note.content), sub: new Date(note.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), lock: null, note }));
   return out;

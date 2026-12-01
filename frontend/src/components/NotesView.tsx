@@ -115,7 +115,7 @@ const NoteCard: React.FC<{
     }); // every render, so it always saves the latest text
 
     return (
-        <div ref={cardRef} id={`note-${note.id}`} className={`card flex h-full min-h-[200px] flex-col p-5 transition-shadow ${picked ? 'ring-2 ring-brand-gold-text' : ''}`}>
+        <div ref={cardRef} id={`note-${note.id}`} tabIndex={-1} className={`card flex h-full min-h-[200px] flex-col p-5 transition-shadow ${picked ? 'ring-2 ring-brand-gold-text' : ''}`}>
             {isEditing ? (
                 <>
                     <input
@@ -165,16 +165,19 @@ const NoteCard: React.FC<{
 
 export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdateNote, onDeleteNote, onBack }) => {
     // Opened from search (/notes?note=<id>): scroll to that note and outline it for a moment.
-    const want = new URLSearchParams(useLocation().search).get('note');
+    const location = useLocation();
+    const want = new URLSearchParams(location.search).get('note');
     const [picked, setPicked] = useState<string | null>(null);
     const ready = notes.some(n => n.id === want);
     useEffect(() => {
         if (!want || !ready) return;
-        document.getElementById(`note-${want}`)?.scrollIntoView({ block: 'center' });
+        const card = document.getElementById(`note-${want}`);
+        card?.scrollIntoView({ block: 'center' });
+        card?.focus({ preventScroll: true }); // keyboard and screen-reader users land on the note too
         setPicked(want);
         const t = setTimeout(() => setPicked(null), 2500);
         return () => clearTimeout(t);
-    }, [want, ready]);
+    }, [want, ready, location.key]); // location.key: picking the same note again goes to it again
 
     const sortedNotes = useMemo(() => {
         return [...notes].sort((a, b) => b.createdAt - a.createdAt);

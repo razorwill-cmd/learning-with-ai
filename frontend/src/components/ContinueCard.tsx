@@ -20,9 +20,11 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWr
   const started = lessonsOf(plan).some(l => l.completed);
   const percent = planPercent(plan);
   // Ready for the quiz: the next module may already have lessons written ahead, but the step is this module's quiz.
-  const module = ready ? here : (next && plan.modules.find(m => m.lessons?.some(l => l.id === next.id))) || here;
+  // The current module's lessons aren't written yet: everything on the card is about that module.
+  const writing = Boolean(here && hereLessons.length === 0);
+  const module = ready || writing ? here : (next && plan.modules.find(m => m.lessons?.some(l => l.id === next.id))) || here;
   const where = [shortTitle(plan.title), module && `Module ${plan.modules.indexOf(module) + 1}`,
-    ready ? 'Quiz' : next && module && `Lesson ${module.lessons.findIndex(l => l.id === next.id) + 1} of ${module.lessons.length}`].filter(Boolean).join(' · ');
+    ready ? 'Quiz' : !writing && next && module && `Lesson ${module.lessons.findIndex(l => l.id === next.id) + 1} of ${module.lessons.length}`].filter(Boolean).join(' · ');
 
   const action = here && hereLessons.length === 0 ? { label: 'Write the lessons', run: () => onWriteLessons(here, plan) }
     : ready ? { label: 'Go to the quiz', run: () => (onStartQuiz ? onStartQuiz(here!, plan) : onOpenPlan(plan)) }
@@ -34,7 +36,7 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWr
       <div className="min-w-0">
         <h2 className="text-sm text-brand-text-muted">{!here ? 'Course finished' : started ? 'Pick up where you left off' : 'Start here'}</h2>
         <p className="mt-1 truncate text-sm text-brand-text-muted">{where}</p>
-        <p className="mt-3 text-2xl font-medium leading-tight tracking-tight">{ready ? `Quiz: ${here!.title}` : next?.title || here?.title || shortTitle(plan.title)}</p>
+        <p className="mt-3 text-2xl font-medium leading-tight tracking-tight">{ready ? `Quiz: ${here!.title}` : here && hereLessons.length === 0 ? here.title : next?.title || here?.title || shortTitle(plan.title)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
         <div className="flex min-w-[200px] flex-1 items-center gap-3">

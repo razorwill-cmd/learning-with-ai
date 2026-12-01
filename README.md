@@ -131,7 +131,12 @@ scripts/update.sh
 If the new version isn't healthy, it switches back to the one that was running on its own and says so.
 - Add `--yes` to skip the question.
 - If the app runs from another folder than this checkout, add `--app-dir /path/to/that/folder`.
-- The first update after installing always rehearses, because older builds don't record their version.
+- The first update after installing always rehearses, and so does any update after a manual `docker compose up --build`, because only this script records which version an image is.
+- Add `--ref BRANCH_OR_TAG` to deploy something other than what is checked out, and set `UPDATE_WAIT=SECONDS` to give a slow server longer than 180 seconds to come up.
+- It stops at once without `--yes` when it can't ask you (no terminal), and only one update or rollback runs at a time.
+- It switches only the app's own services (backend and frontend), never the database. If `compose.yaml` or `.env.example` changed in the new version, it says so: copy those changes into your own files yourself.
+- Its backups go to `~/learning-with-ai-backups/before-update/`, apart from `scripts/backup.sh`'s, and it keeps the newest 3 rollback images (`:before-DATE`).
+- Exit codes: 0 updated, 1 stopped before switching (nothing changed), 2 the new version failed and the old one runs again, 3 switching back failed too (look at the backend log).
 
 ### Rolling back
 

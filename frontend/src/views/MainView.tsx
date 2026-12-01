@@ -57,7 +57,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
   return (
     <Routes>
       <Route path={paths.home} element={home} />
-      <Route path="/start" element={<StartPlan onCreate={learning.createPlan} onBack={goBack} />} />
+      <Route path="/start" element={<StartPlan onCreate={learning.createPlan} onBack={goBack} showCosts={Boolean(user.isAdmin)} />} />
       <Route path="/new/:id" element={<NewPlan learning={learning} />} />
       <Route path={paths.login} element={<Navigate to={paths.home} replace />} />
       <Route path={paths.register} element={<Navigate to={paths.home} replace />} />

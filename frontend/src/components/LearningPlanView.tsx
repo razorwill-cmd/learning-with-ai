@@ -184,7 +184,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         {owner && <button onClick={() => setInviteOpen(true)} className="btn-quiet"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
                         {owner && (
                             <Menu label={<><SettingsIcon className="h-4 w-4" />Plan settings</>} panelClassName="w-80">
-                                {toggle(plan.useSources, v => onSettings({ useSources: v }), 'Check new lessons against the web', 'Adds sources, costs a few cents more each')}
+                                {toggle(plan.useSources, v => onSettings({ useSources: v }), 'Check new lessons against the web', user.isAdmin ? 'Adds sources, costs a few cents more each' : 'Adds sources. Takes a little longer.')}
                                 {toggle(plan.autoWrite, v => onSettings({ autoWrite: v }), 'Write one step ahead', 'Prepares the next lesson, quiz or module while you study')}
                             </Menu>
                         )}

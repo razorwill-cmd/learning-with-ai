@@ -52,7 +52,8 @@ const Choice = <T extends string | number>({ title, name, options, value, onChan
   </fieldset>
 );
 
-export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => void; onBack: () => void }> = ({ onCreate, onBack }) => {
+// showCosts: only the person who pays for the AI (an admin) is told about costs.
+export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => void; onBack: () => void; showCosts: boolean }> = ({ onCreate, onBack, showCosts }) => {
   const [params] = useSearchParams();
   const asked = (params.get('topic') || '').trim().slice(0, 300);
   const [topic, setTopic] = useState(asked);
@@ -79,7 +80,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         <Choice title="How long should a lesson take?" name="minutes" options={TIMES} value={prefs.minutes} onChange={set('minutes')} />
         <div><label htmlFor="plan-goal" className="text-lg font-medium">What do you want to be able to do? <span className="font-normal text-brand-text-muted">Optional</span></label><textarea id="plan-goal" className="field mt-3" rows={2} maxLength={300} value={prefs.goal} onChange={e => set('goal')(e.target.value)} placeholder="Build my own status bar for Hyprland" /></div>
         <div><p className="text-lg font-medium">Build it from your own material <span className="font-normal text-brand-text-muted">Optional</span></p><p className="mt-0.5 text-sm text-brand-text-muted">Class notes, a textbook chapter or any document. Lessons, quizzes and examples will follow it.</p><MaterialPicker value={material} onChange={setMaterial} /></div>
-        <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-[rgb(var(--accent))]" checked={sources} onChange={e => setSources(e.target.checked)} /><span><span className="block text-lg font-medium">Check lessons against the web</span><span className="block text-sm text-brand-text-muted">Lessons show their sources and stay current. Each one takes longer and costs a few cents more.</span></span></label>
+        <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-[rgb(var(--accent))]" checked={sources} onChange={e => setSources(e.target.checked)} /><span><span className="block text-lg font-medium">Check lessons against the web</span><span className="block text-sm text-brand-text-muted">Lessons show their sources and stay current. Each one takes {showCosts ? 'longer and costs a few cents more' : 'a little longer'}.</span></span></label>
         <button type="submit" disabled={!topic.trim()} className="btn-primary px-8 py-3.5 text-base">Create my course</button>
       </form>
     </div>

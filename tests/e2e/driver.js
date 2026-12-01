@@ -166,6 +166,14 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     if (/\b0\s*days in a row/.test(text())) throw new Error('big zero streak');
     await visit(plan); // the next step clicks Start on the plan page
   });
+  await step('learners see no talk of costs', async () => {
+    const back = at(), money = /\b(cents?|costs?)\b/i;
+    try {
+      await click('Plan settings'); await see('Check new lessons against the web'); if (money.test(text())) throw new Error('Plan settings mention costs');
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await visit('/start?topic=Costs'); await see('Check lessons against the web'); if (money.test(text())) throw new Error('course setup mentions costs');
+    } finally { await visit(back); }
+  });
   await step('start lesson', async () => { await click('Start'); await see('hello'); await see('Finish and take the quiz'); await on(/\/lessons\/les-/); });
   await step('lesson shows its sources', async () => { await see('hello researched'); await see('Checked '); const links = [...doc().querySelectorAll('section[aria-label=Sources] a')]; if (links.length !== 6 || !links.every(a => a.href.startsWith('https://example.com/') && a.rel.includes('noopener'))) throw new Error('links ' + links.length); const cites = [...doc().querySelectorAll('article a[aria-label^="Source "]')].map(a => a.textContent).join(); if (cites !== '1') throw new Error('cites ' + cites); });
   await step('lesson reads cleanly', async () => {

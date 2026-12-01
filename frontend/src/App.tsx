@@ -4,6 +4,7 @@ import { ChatWidget } from './components/ChatWidget';
 import { ResetApplication } from './components/ResetApplication';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { useAiSetup } from './hooks/useAiSetup';
 import { useAuth } from './hooks/useAuth';
 import { useAutoUpdate } from './hooks/useAutoUpdate';
 import { useForum } from './hooks/useForum';
@@ -29,6 +30,7 @@ const App: React.FC = () => {
   const auth = useAuth();
   const { user } = auth;
   const review = useReview(user?.id);
+  const setup = useAiSetup(user);
   const learning = useLearning(user, review.refresh);
   const [isMenuOpen, setMenuOpen] = useState(false);
 
@@ -82,7 +84,7 @@ const App: React.FC = () => {
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
             />
             <main className="relative min-h-0 flex-1">
-              <MainView {...{ user, auth, learning, tutor, notes, forum, invitations, review, plan, goBack }} />
+              <MainView {...{ user, auth, learning, tutor, notes, forum, invitations, review, setup, plan, goBack }} />
             </main>
           </div>
           <ChatWidget

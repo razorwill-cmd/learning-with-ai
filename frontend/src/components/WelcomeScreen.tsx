@@ -23,9 +23,10 @@ interface WelcomeScreenProps {
   onSelectPlan: (plan: LearningPlan) => void;
   onGenerateLessons: (module: Module, plan: LearningPlan) => void;
   onResumeLesson: (lesson: Lesson, plan: LearningPlan) => void;
+  notice?: React.ReactNode; // shown above everything, e.g. "Finish setting up" for an admin
 }
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, notice }) => {
   const [topic, setTopic] = useState('');
   const [topicOfTheDay, setTopicOfTheDay] = useState<TopicOfTheDay | null>(null);
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
@@ -134,7 +135,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   if (!focus) {
     return (
       <div className="page">
-        <div className="mx-auto grid max-w-5xl gap-5 pt-[6vh] lg:grid-cols-[1.6fr_1fr]">
+        {notice && <div className="mx-auto max-w-5xl">{notice}</div>}
+        <div className={`mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1.6fr_1fr] ${notice ? 'pt-5' : 'pt-[6vh]'}`}>
           <section className="card p-8 sm:p-10">
             <h1 className="text-4xl font-semibold leading-tight tracking-tight">Welcome, {user.name}. What do you want to learn?</h1>
             <p className="mt-3 text-brand-text-muted">Name any subject and your course appears here as a route with lessons and quizzes.</p>
@@ -150,6 +152,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   const minutes = review ? Math.max(1, Math.ceil((Math.min(20, review.due) * 20) / 60)) : 0;
   return (
     <div className="page space-y-8">
+      {notice}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>

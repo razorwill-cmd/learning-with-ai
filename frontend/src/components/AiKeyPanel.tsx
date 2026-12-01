@@ -4,7 +4,7 @@ import { useConfirm } from './Confirm';
 import * as db from '../services/db';
 
 // Admin: the Claude API key the whole app uses. The saved key is never sent back, only its last 4 characters.
-export const AiKeyPanel: React.FC = () => {
+export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> = ({ onChange }) => {
   const confirm = useConfirm();
   const [status, setStatus] = useState<db.AiStatus | null>(null);
   const [key, setKey] = useState('');
@@ -17,7 +17,8 @@ export const AiKeyPanel: React.FC = () => {
     e.preventDefault();
     setBusy(true); setMessage(null);
     try {
-      setStatus(await db.saveAiKey(key));
+      const s = await db.saveAiKey(key);
+      setStatus(s); onChange?.(s);
       setKey('');
       setMessage({ ok: true, text: 'Key checked with Anthropic and saved.' });
     } catch (err: any) {
@@ -27,7 +28,7 @@ export const AiKeyPanel: React.FC = () => {
   const remove = async () => {
     if (!(await confirm({ title: 'Remove the saved key?', body: status?.envKey ? 'The app goes back to the key in the server’s .env file.' : 'Lessons, quizzes and the tutor stop working until a new key is added.', action: 'Remove key', danger: true }))) return;
     setBusy(true); setMessage(null);
-    try { setStatus(await db.removeAiKey()); setMessage({ ok: true, text: 'Saved key removed.' }); }
+    try { const s = await db.removeAiKey(); setStatus(s); onChange?.(s); setMessage({ ok: true, text: 'Saved key removed.' }); }
     catch (err: any) { setMessage({ ok: false, text: err?.message || 'The key could not be removed.' }); }
     finally { setBusy(false); }
   };

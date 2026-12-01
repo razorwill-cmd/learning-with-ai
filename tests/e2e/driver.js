@@ -14,7 +14,7 @@ const noConfirm = () => { errors.push('browser confirm() used'); return true; };
 // Answers the app's confirmation dialog by pressing one of its own buttons, then waits for it to close.
 const answer = async label => { const d = await until('dialog', () => doc().querySelector('[role=alertdialog]')); [...d.querySelectorAll('button')].find(b => b.textContent.trim() === label).click(); await until('dialog closed', () => !doc().querySelector('[role=alertdialog]')); };
 const visit = async p => { F.contentWindow.location.href = p; await sleep(1500); await until('load', () => doc().readyState === 'complete' && doc().querySelector('main, form')); F.contentWindow.confirm = noConfirm; F.contentWindow.alert = m => errors.push('alert: ' + m); };
-const ACCENTS = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
+const ACCENTS = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'graphite'];
 const errors = [];
 // Nothing may spill past the page or out of its card.
 const fits = () => { const w = F.clientWidth; const root = doc().documentElement; if (root.scrollWidth > w + 1) throw new Error('page is wider than the window'); for (const p of doc().querySelectorAll('.page')) if (p.scrollWidth > p.clientWidth + 1) throw new Error('sideways scroll'); for (const c of doc().querySelectorAll('.card')) { const r = c.getBoundingClientRect(); for (const x of c.querySelectorAll('a, p, h1, h2, h3, button, li, input')) { if (x.closest('.card') !== c || x.closest('pre, table, .overflow-hidden, .overflow-auto') && !x.closest('.card').contains(x)) continue; const q = x.getBoundingClientRect(); if (q.width && getComputedStyle(x).position !== 'absolute' && q.right > r.right + 2) throw new Error('spills out of its card: ' + x.textContent.slice(0, 40)); } } };
@@ -101,7 +101,22 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (root().dataset.theme !== 'dark') throw new Error('Dark not applied');
     dlg.querySelector('[data-swatch][aria-label=Purple]').click(); await sleep(100);
     if (root().dataset.accent !== 'purple' || F.contentWindow.localStorage.getItem('accent') !== 'purple') throw new Error('accent not applied or saved');
-    for (const m of ['light', 'dark']) for (const a of ACCENTS) { root().dataset.theme = m; root().dataset.accent = a; await sleep(250); shows('[role=dialog] [role=radio][aria-checked=true]'); }
+    for (const m of ['light', 'dark', 'mixed']) for (const a of ACCENTS) { root().dataset.theme = m; root().dataset.accent = a; await sleep(250); shows('[role=dialog] [role=radio][aria-checked=true]'); }
+    // Mixed: a dark frame (sidebar and top bar) around light pages, remembered like Light and Dark.
+    const mixed = [...dlg.querySelectorAll('[role=radio]')].find(r => r.textContent.trim() === 'Mixed');
+    if (!mixed) throw new Error('no Mixed choice');
+    if (!/dark sidebar/.test(doc().getElementById(mixed.getAttribute('aria-describedby') || '-')?.textContent || '')) throw new Error('Mixed is not described for screen readers');
+    mixed.click(); await sleep(150);
+    if (root().dataset.theme !== 'mixed' || F.contentWindow.localStorage.getItem('theme') !== 'mixed') throw new Error('Mixed not applied or saved');
+    const lumOf = e => { const c = F.contentWindow.getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number).slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return c[0] * .2126 + c[1] * .7152 + c[2] * .0722; };
+    const frame = () => [doc().querySelector('[data-shell=sidebar]'), doc().querySelector('[data-shell=bar]')];
+    for (const e of frame()) if (!(lumOf(e) < .05)) throw new Error('the frame is not dark in Mixed: ' + e.dataset.shell);
+    if (!(lumOf(doc().body) > .8)) throw new Error('the page is not light in Mixed');
+    if (doc().querySelector('meta[name="color-scheme"]').content !== 'light') throw new Error('Mixed pages should be light for the browser');
+    // Ten swatches fit the pop-up on a phone.
+    F.style.width = '390px'; await sleep(300);
+    try { const box = dlg.getBoundingClientRect(); if ([...dlg.querySelectorAll('[data-swatch]')].some(b => b.getBoundingClientRect().right > box.right - 8)) throw new Error('the swatches spill out of the pop-up on a phone'); fits(); }
+    finally { F.style.width = ''; await sleep(300); }
     const sw = dlg.querySelector('[data-swatch][aria-checked=true]'), look = () => { const c = F.contentWindow.getComputedStyle(sw); return c.outline + '|' + c.boxShadow; };
     // Keyboard focus must show on a swatch: a :focus-visible rule of its own (beyond the page-wide outline, which the
     // selected swatch's ring overrides) that draws a ring or outline.
@@ -113,6 +128,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     void look;
     esc(); await until('closed', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
     await sleep(50); if (doc().activeElement.getAttribute('aria-label') !== 'Appearance') throw new Error('focus not returned');
+    await visit(at()); if (root().dataset.theme !== 'mixed') throw new Error('Mixed is lost on reload: ' + root().dataset.theme);
     // With nothing saved, the pop-up shows what the page shows.
     F.contentWindow.localStorage.removeItem('accent'); root().dataset.accent = 'green'; await click('Appearance');
     const again = await until('dialog', () => doc().querySelector('[role=dialog][aria-label=Appearance]'));
@@ -151,6 +167,30 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
         }
         for (const [sel, col] of focusRules) { const c = paint(col); if (!c) continue; for (const bg of ['bg', 'surface']) { const r = ratio(c, tok(bg)); if (!(r >= 3)) throw new Error(`focus style ${sel} is ${r.toFixed(2)}:1 on ${bg} in ${where}`); } }
         for (const k of HLJS) { const r = ratio(parse(w.getComputedStyle(code.querySelector('.hljs-' + k)).color).slice(0, 3), tok('well')); if (!(r >= 4.5)) throw new Error(`code colour ${k} is ${r.toFixed(2)}:1 in ${mode}`); }
+      }
+      // Every accent has its own colours (one with no rule would quietly fall back to blue and pass the checks above).
+      for (const mode of ['light', 'dark']) {
+        root.dataset.theme = mode;
+        const fills = ACCENTS.map(a => { root.dataset.accent = a; return tok('accent').join(); });
+        if (new Set(fills).size !== ACCENTS.length) throw new Error(`${mode}: some accents share a colour: ` + fills.join(' | '));
+      }
+      // Code in a Mixed page is on the light background: its colours must read there too.
+      root.dataset.theme = 'mixed';
+      for (const k of HLJS) { const r = ratio(parse(w.getComputedStyle(code.querySelector('.hljs-' + k)).color).slice(0, 3), tok('well')); if (!(r >= 4.5)) throw new Error(`code colour ${k} is ${r.toFixed(2)}:1 in mixed`); }
+      // Mixed is the two checked sets put together: the page takes light's, the frame takes dark's.
+      const side = doc().querySelector('[data-shell=sidebar]'), cssVar = (e, n) => w.getComputedStyle(e).getPropertyValue('--' + n).trim();
+      const KEYS = ['bg', 'surface', 'sidebar', 'bar', 'text', 'muted', 'border', 'accent', 'accent-2', 'ink', 'accent-text'];
+      for (const accent of ACCENTS) {
+        root.dataset.accent = accent;
+        root.dataset.theme = 'light'; const light = KEYS.map(k => cssVar(root, k));
+        root.dataset.theme = 'dark'; const dark = KEYS.map(k => cssVar(root, k));
+        root.dataset.theme = 'mixed';
+        KEYS.forEach((k, i) => {
+          if (cssVar(root, k) !== light[i]) throw new Error(`mixed/${accent}: the page's --${k} is ${cssVar(root, k)}, not light's ${light[i]}`);
+          if (cssVar(side, k) !== dark[i]) throw new Error(`mixed/${accent}: the frame's --${k} is ${cssVar(side, k)}, not dark's ${dark[i]}`);
+        });
+        if (w.getComputedStyle(side).color !== 'rgb(' + dark[KEYS.indexOf('text')].split(/\s+/).join(', ') + ')') throw new Error(`mixed/${accent}: the frame's text colour is ${w.getComputedStyle(side).color}`);
+        if (w.getComputedStyle(side).colorScheme !== 'dark') throw new Error('the frame is not dark for the browser (scrollbars, menus)');
       }
     } finally { probe.remove(); code.remove(); root.dataset.theme = keep[0]; if (keep[1]) root.dataset.accent = keep[1]; else delete root.dataset.accent; }
   });
@@ -441,7 +481,12 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const tester = localStorage.getItem('authToken');
     try {
       // Chosen while signed in: saved to the account.
-      await click('Account menu'); await click('Settings'); await pick('dark', 'green');
+      await click('Account menu'); await click('Settings'); await pick('mixed', 'teal');
+      let m = await me(tester); for (let i = 0; i < 30 && !(m.defaultTheme === 'mixed' && m.accent === 'teal'); i++) { await sleep(200); m = await me(tester); }
+      if (m.defaultTheme !== 'mixed' || m.accent !== 'teal') throw new Error('Mixed and teal not saved to the account: ' + m.defaultTheme + ' ' + m.accent);
+      localStorage.removeItem('theme'); localStorage.removeItem('accent'); await visit('/settings');
+      await until('the account brings Mixed back', () => root().dataset.theme === 'mixed' && root().dataset.accent === 'teal');
+      await pick('dark', 'green');
       let u = await me(tester); for (let i = 0; i < 30 && !(u.defaultTheme === 'dark' && u.accent === 'green'); i++) { await sleep(200); u = await me(tester); }
       if (u.defaultTheme !== 'dark' || u.accent !== 'green') throw new Error('not saved to the account: ' + u.defaultTheme + ' ' + u.accent);
       // Another device: this browser forgets the look, and the account brings it back.

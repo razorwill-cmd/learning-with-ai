@@ -2,7 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Studio: light by default, dark on request; the accent comes from data-accent (blue when absent).
+/* Studio: light by default, dark or mixed on request; the accent comes from data-accent (blue when absent).
+   Mixed: the pages take the light set and the app's frame (everything marked data-shell: sidebar, top bar, phone
+   menu, signed-out header, and the menus that open from them) takes the dark set, accents included.
    Per accent: --accent is the fill (buttons, selected sidebar item, progress), --ink the text on it,
    --accent-2 the fill's hover, --accent-text the shade for links, labels and icons on a page or card.
    Every pair passes 4.5:1 (checked by the click-through). */
@@ -15,7 +17,7 @@
   --good: 27 113 50; --bad: 189 0 18; --amber: 179 46 0;
   --shadow: 0 0 0;
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark'], :root[data-theme='mixed'] [data-shell] {
   color-scheme: dark;
   --bg: 30 30 30; --well: 30 30 30; --surface: 44 44 46; --surface-2: 58 58 60; --border: 61 61 64;
   --sidebar: 42 42 44; --bar: 38 38 40;
@@ -24,16 +26,25 @@
   --good: 48 209 88; --bad: 255 152 146; --amber: 255 159 10;
   --shadow: 0 0 0;
 }
+:root[data-theme='mixed'] [data-shell] { color: rgb(var(--text)); } /* its text follows the dark set, not the page's */
+:root[data-accent='indigo'] { --accent: 88 86 214; --accent-2: 79 77 193; --ink: 255 255 255; --accent-text: 84 83 205; }
 :root[data-accent='purple'] { --accent: 165 80 167; --accent-2: 148 72 150; --ink: 255 255 255; --accent-text: 132 64 134; }
 :root[data-accent='pink'] { --accent: 203 65 130; --accent-2: 183 58 117; --ink: 255 255 255; --accent-text: 172 55 110; }
+:root[data-accent='red'] { --accent: 215 40 40; --accent-2: 194 36 36; --ink: 255 255 255; --accent-text: 187 35 35; }
 :root[data-accent='orange'] { --accent: 247 130 27; --accent-2: 222 117 24; --ink: 29 29 31; --accent-text: 160 85 18; }
+:root[data-accent='yellow'] { --accent: 240 190 0; --accent-2: 216 171 0; --ink: 29 29 31; --accent-text: 134 106 0; }
 :root[data-accent='green'] { --accent: 98 186 70; --accent-2: 88 167 63; --ink: 29 29 31; --accent-text: 64 120 46; }
+:root[data-accent='teal'] { --accent: 0 128 145; --accent-2: 0 115 131; --ink: 255 255 255; --accent-text: 0 104 119; }
 :root[data-accent='graphite'] { --accent: 118 118 118; --accent-2: 106 106 106; --ink: 255 255 255; --accent-text: 98 98 98; }
-:root[data-theme='dark'][data-accent='purple'] { --accent: 166 78 211; --accent-2: 153 72 194; --ink: 255 255 255; --accent-text: 207 132 245; }
-:root[data-theme='dark'][data-accent='pink'] { --accent: 255 106 181; --accent-2: 255 124 190; --ink: 29 29 31; --accent-text: 255 141 200; }
-:root[data-theme='dark'][data-accent='orange'] { --accent: 255 159 10; --accent-2: 255 171 39; --ink: 29 29 31; --accent-text: 255 159 10; }
-:root[data-theme='dark'][data-accent='green'] { --accent: 50 215 75; --accent-2: 75 220 97; --ink: 29 29 31; --accent-text: 50 215 75; }
-:root[data-theme='dark'][data-accent='graphite'] { --accent: 117 117 121; --accent-2: 108 108 111; --ink: 255 255 255; --accent-text: 164 164 169; }
+:root[data-theme='dark'][data-accent='indigo'], :root[data-theme='mixed'][data-accent='indigo'] [data-shell] { --accent: 94 92 230; --accent-2: 82 80 206; --ink: 255 255 255; --accent-text: 168 166 243; }
+:root[data-theme='dark'][data-accent='purple'], :root[data-theme='mixed'][data-accent='purple'] [data-shell] { --accent: 166 78 211; --accent-2: 153 72 194; --ink: 255 255 255; --accent-text: 207 132 245; }
+:root[data-theme='dark'][data-accent='pink'], :root[data-theme='mixed'][data-accent='pink'] [data-shell] { --accent: 255 106 181; --accent-2: 255 124 190; --ink: 29 29 31; --accent-text: 255 141 200; }
+:root[data-theme='dark'][data-accent='red'], :root[data-theme='mixed'][data-accent='red'] [data-shell] { --accent: 255 69 58; --accent-2: 255 88 78; --ink: 29 29 31; --accent-text: 255 127 119; }
+:root[data-theme='dark'][data-accent='orange'], :root[data-theme='mixed'][data-accent='orange'] [data-shell] { --accent: 255 159 10; --accent-2: 255 171 39; --ink: 29 29 31; --accent-text: 255 159 10; }
+:root[data-theme='dark'][data-accent='yellow'], :root[data-theme='mixed'][data-accent='yellow'] [data-shell] { --accent: 255 214 10; --accent-2: 255 218 34; --ink: 29 29 31; --accent-text: 255 214 10; }
+:root[data-theme='dark'][data-accent='green'], :root[data-theme='mixed'][data-accent='green'] [data-shell] { --accent: 50 215 75; --accent-2: 75 220 97; --ink: 29 29 31; --accent-text: 50 215 75; }
+:root[data-theme='dark'][data-accent='teal'], :root[data-theme='mixed'][data-accent='teal'] [data-shell] { --accent: 64 200 224; --accent-2: 83 206 227; --ink: 29 29 31; --accent-text: 64 200 224; }
+:root[data-theme='dark'][data-accent='graphite'], :root[data-theme='mixed'][data-accent='graphite'] [data-shell] { --accent: 117 117 121; --accent-2: 108 108 111; --ink: 255 255 255; --accent-text: 164 164 169; }
 
 @layer base {
   html, body, #root { height: 100%; }
@@ -84,8 +95,9 @@
 .hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute { color: rgb(var(--good)); }
 .hljs-number, .hljs-type, .hljs-variable, .hljs-template-variable, .hljs-built_in { color: #c9a227; }
 .hljs-title, .hljs-attr, .hljs-symbol, .hljs-meta { color: rgb(var(--amber)); }
-:root[data-theme='light'] .hljs-number, :root[data-theme='light'] .hljs-type, :root[data-theme='light'] .hljs-variable, :root[data-theme='light'] .hljs-template-variable, :root[data-theme='light'] .hljs-built_in { color: #7a5c00; }
-:root[data-theme='light'] .hljs-title, :root[data-theme='light'] .hljs-attr, :root[data-theme='light'] .hljs-meta { color: rgb(var(--amber)); }
+/* On a light background (Light and Mixed pages, and the printable book in any look) these need a deeper shade. */
+:root:not([data-theme='dark']) .hljs-number, :root:not([data-theme='dark']) .hljs-type, :root:not([data-theme='dark']) .hljs-variable, :root:not([data-theme='dark']) .hljs-template-variable, :root:not([data-theme='dark']) .hljs-built_in, .paper .hljs-number, .paper .hljs-type, .paper .hljs-variable, .paper .hljs-template-variable, .paper .hljs-built_in { color: #7a5c00; }
+:root:not([data-theme='dark']) .hljs-title, :root:not([data-theme='dark']) .hljs-attr, :root:not([data-theme='dark']) .hljs-meta, .paper .hljs-title, .paper .hljs-attr, .paper .hljs-meta { color: rgb(var(--amber)); }
 
 /* The course book: always light, like paper, whatever the app theme. */
 .paper {

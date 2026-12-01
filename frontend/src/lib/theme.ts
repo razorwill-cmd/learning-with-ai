@@ -1,21 +1,23 @@
-// The look: light or dark, and one of six accent colors. Saved in this browser (and, signed in, on the account;
+// The look: light, dark or mixed (a dark frame around light pages), and one of ten accent colors. Saved in this browser (and, signed in, on the account;
 // see below); public/theme.js applies the browser's copy before first paint, so keep the defaults (light, blue)
-// in step with it.
-export type Mode = 'light' | 'dark';
-export const ACCENTS = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'] as const;
+// in step with it. The accent list is also in public/theme.js, backend/types.ts and backend/services/mysqlService.ts.
+export const MODES = ['light', 'dark', 'mixed'] as const;
+export type Mode = typeof MODES[number];
+export const ACCENTS = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'graphite'] as const;
 export type Accent = typeof ACCENTS[number];
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const changed = () => window.dispatchEvent(new Event('themechange'));
 
-export const getMode = (): Mode => (read('theme') === 'dark' ? 'dark' : 'light');
+export const isMode = (m: unknown): m is Mode => (MODES as readonly unknown[]).includes(m);
+export const getMode = (): Mode => { const m = read('theme'); return isMode(m) ? m : 'light'; };
 export const getAccent = (): Accent => { const a = read('accent'); return (ACCENTS as readonly string[]).includes(a || '') ? (a as Accent) : 'blue'; };
 
 export const setMode = (mode: Mode) => {
   write('theme', mode);
   document.documentElement.dataset.theme = mode;
-  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode);
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode === 'dark' ? 'dark' : 'light'); // Mixed pages are light
   changed();
 };
 export const setAccent = (accent: Accent) => { write('accent', accent); document.documentElement.dataset.accent = accent; changed(); };
@@ -73,7 +75,7 @@ export const applyAccountLook = (user: { id: string; defaultTheme?: string; acce
   const pending = readUnsaved();
   const mine = pending?.id === user.id ? pending.look : {};
   if (pending && pending.id !== user.id) writeUnsaved(null); // another account's, on a shared browser
-  if (!mine.defaultTheme && (user.defaultTheme === 'light' || user.defaultTheme === 'dark')) setMode(user.defaultTheme);
+  if (!mine.defaultTheme && isMode(user.defaultTheme)) setMode(user.defaultTheme);
   if (!mine.accent && (ACCENTS as readonly string[]).includes(user.accent || '')) setAccent(user.accent as Accent);
   if (Object.keys(mine).length && saver && account === user.id) { waiting = { ...mine, ...waiting }; flush(); }
 };

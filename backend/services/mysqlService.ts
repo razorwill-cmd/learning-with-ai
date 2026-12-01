@@ -61,7 +61,7 @@ const rowToLiveChatMessage = (row: any): LiveChatMessage => ({
 
 
 // --- User Management & Auth ---
-const ACCENTS: Accent[] = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
+const ACCENTS: Accent[] = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'graphite'];
 const SALT_ROUNDS = 10;
 const JWT_SECRET = process.env.JWT_SECRET as string; // checked at startup
 
@@ -128,7 +128,7 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     const updatePayload: any = {};
     if (typeof updates.name === 'string' && updates.name.trim()) updatePayload.name = updates.name.trim().slice(0, 100);
     if (/^avatar(0[1-9]|1[0-2])$/.test(String(updates.avatar))) updatePayload.avatar = updates.avatar;
-    if (['light', 'dark', 'system'].includes(String(updates.defaultTheme))) updatePayload.defaultTheme = updates.defaultTheme;
+    if (['light', 'dark', 'mixed', 'system'].includes(String(updates.defaultTheme))) updatePayload.defaultTheme = updates.defaultTheme;
     if (ACCENTS.includes(updates.accent as Accent)) updatePayload.accent = updates.accent;
 
     if (typeof password_plaintext === 'string' && password_plaintext.length >= 8 && Buffer.byteLength(password_plaintext) <= 72) {

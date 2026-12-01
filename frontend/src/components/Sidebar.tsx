@@ -112,7 +112,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       </aside>
 
       <div className={`fixed inset-0 z-30 bg-black/60 transition-opacity lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={onClose} aria-hidden="true" />
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
+      <aside data-shell="drawer" className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="flex h-16 flex-shrink-0 items-center justify-between px-5"><span className="flex items-center gap-3 font-medium"><SiteLogoIcon className="h-8 w-8 text-brand-gold" />Learning with AI</span><button onClick={onClose} className="icon-btn" aria-label="Close menu"><XIcon className="h-5 w-5" /></button></div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6" aria-label="Mobile">
           {groups.map(([title, items]) => <React.Fragment key={title}>{heading(title)}{items.map(row)}</React.Fragment>)}

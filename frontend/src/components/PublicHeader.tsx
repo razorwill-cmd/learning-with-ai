@@ -6,7 +6,7 @@ type AuthView = 'LANDING' | 'LOGIN' | 'REGISTER';
 interface Props { currentView: AuthView | 'RESET'; onNavigate: (view: AuthView) => void }
 
 export const PublicHeader: React.FC<Props> = ({ currentView, onNavigate }) => (
-  <header className="fixed inset-x-0 top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur">
+  <header data-shell="public" className="fixed inset-x-0 top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur">
     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-8">
       <button onClick={() => onNavigate('LANDING')} className="flex items-center gap-3">
         <SiteLogoIcon className="h-8 w-8 text-brand-gold" /><span className="font-display text-lg font-semibold">Learning with AI</span>

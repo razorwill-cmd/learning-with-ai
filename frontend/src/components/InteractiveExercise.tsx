@@ -37,7 +37,7 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
         if (userAnswer === option) {
             return `${baseClasses} bg-brand-gold/20 border-brand-gold`;
         }
-        return `${baseClasses} bg-brand-text/[.04] border-brand-border hover:border-brand-gold hover:bg-brand-gold/10`;
+        return `${baseClasses} bg-brand-text/[.04] border-brand-border hover:border-brand-text/40 hover:bg-brand-text/[.07]`;
     }
     
     if (option === userAnswer) {

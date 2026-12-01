@@ -57,7 +57,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
   const getOptionClasses = (optionIndex: number) => {
     const baseClasses = 'w-full rounded-lg border p-4 text-left transition';
     if (!isAnswered) {
-        return `${baseClasses} bg-brand-text/[.04] border-brand-border hover:border-brand-gold hover:bg-brand-gold/10`;
+        return `${baseClasses} bg-brand-text/[.04] border-brand-border hover:border-brand-text/40 hover:bg-brand-text/[.07]`;
     }
     if (optionIndex === currentQuestion.correctOptionIndex) {
         return `${baseClasses} bg-brand-good/20 border-brand-good text-brand-good`;

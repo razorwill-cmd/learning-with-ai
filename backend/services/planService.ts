@@ -320,7 +320,7 @@ export const importUserData = async (userId: string, data: any) => {
   });
   // A backup's look counts only if it was chosen: older backups always say 'system' (and no accent), which must
   // not wipe what the account saved since. Anything a backup lacks or doesn't choose is left as it is.
-  const chosen = ['light', 'dark'].includes(data.user?.defaultTheme) ? data.user.defaultTheme : undefined;
+  const chosen = ['light', 'dark', 'mixed'].includes(data.user?.defaultTheme) ? data.user.defaultTheme : undefined;
   if (data.user) await updateUser(userId, { name: data.user.name, avatar: data.user.avatar, defaultTheme: chosen, accent: data.user.accent });
   return { success: true, message: 'Your backup was imported.' };
 };

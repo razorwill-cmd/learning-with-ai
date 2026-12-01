@@ -121,7 +121,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
           {card.options.map((option, i) => {
             const right = result && option === result.correctOption, wrong = result && option === chosen && !result.correct;
             return (
-              <button key={i} disabled={Boolean(result) || isBusy} onClick={() => answer(option)} className={`flex min-w-0 items-start rounded-lg border p-4 text-left transition ${right ? 'border-brand-good bg-brand-good/20' : wrong ? 'border-brand-bad bg-brand-bad/20' : result ? 'border-brand-border opacity-60' : 'border-brand-border bg-brand-text/[.04] hover:border-brand-gold hover:bg-brand-gold/10'}`}>
+              <button key={i} disabled={Boolean(result) || isBusy} onClick={() => answer(option)} className={`flex min-w-0 items-start rounded-lg border p-4 text-left transition ${right ? 'border-brand-good bg-brand-good/20' : wrong ? 'border-brand-bad bg-brand-bad/20' : result ? 'border-brand-border opacity-60' : 'border-brand-border bg-brand-text/[.04] hover:border-brand-text/40 hover:bg-brand-text/[.07]'}`}>
                 <span className="mr-3 grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-brand-text/10 text-sm">{right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}</span><span className="min-w-0 break-words">{option}</span>
               </button>
             );

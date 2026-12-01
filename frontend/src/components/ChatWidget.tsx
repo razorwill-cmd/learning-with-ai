@@ -8,6 +8,7 @@ import { XIcon } from './icons/XIcon';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { ExpandIcon } from './icons/ExpandIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
+import { notify } from './Toast';
 
 interface ChatWidgetProps {
     subject: string | null;
@@ -68,7 +69,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
         const file = event.target.files?.[0];
         event.target.value = '';
         if (!file) return;
-        prepareImage(file).then(url => { setImageData(url); setImagePreview(url); }).catch(() => alert('That picture could not be read. Try a JPEG or PNG.'));
+        prepareImage(file).then(url => { setImageData(url); setImagePreview(url); }).catch(() => notify('That picture could not be read. Try a JPEG or PNG.'));
     };
     
     const removeImage = () => {

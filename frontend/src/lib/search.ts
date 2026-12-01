@@ -2,7 +2,8 @@
 // The index is built when search opens (and again only if the plans or notes change while it is open); each
 // keystroke only scans it.
 import { LearningPlan, Lesson, Note } from '../types';
-import { isUnlocked, planPercent, shortTitle } from './progress';
+import { lessonLock, planPercent, shortTitle } from './progress';
+export { lessonLock };
 
 export type Kind = 'course' | 'lesson' | 'note';
 export interface Entry {
@@ -45,14 +46,6 @@ export const lessonText = (lesson: Lesson): string => {
   return [str(lesson.description), ...parts.flatMap(partText)].filter(Boolean).join(' · ');
 };
 const safeText = (lesson: Lesson): string => { try { return lessonText(lesson); } catch { return ''; } };
-
-// The course page's rule: the module opens when the one before passes its quiz; a lesson opens when it is the
-// first, the one before is finished, or it was finished itself.
-export const lessonLock = (plan: LearningPlan, moduleIndex: number, lessonIndex: number): string | null => {
-  if (!isUnlocked(plan, moduleIndex)) return `Opens when you pass Module ${moduleIndex}'s quiz`;
-  const lessons = plan.modules[moduleIndex].lessons || [];
-  return lessonIndex === 0 || lessons[lessonIndex - 1]?.completed || lessons[lessonIndex]?.completed ? null : 'Opens after the lesson before';
-};
 
 const entry = (e: Omit<Entry, 'low' | 'lowTitle'>): Entry => ({ ...e, lowTitle: e.title.toLowerCase(), low: `${e.title}\n${e.text}`.toLowerCase() });
 

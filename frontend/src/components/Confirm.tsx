@@ -46,13 +46,24 @@ const Dialog: React.FC<{ o: ConfirmOptions; onDone: (ok: boolean) => void }> = (
 };
 
 export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [open, setOpen] = useState<{ o: ConfirmOptions; resolve: (ok: boolean) => void; opener: HTMLElement | null } | null>(null);
-  const ask = useCallback<Ask>(o => new Promise(resolve => setOpen({ o, resolve, opener: document.activeElement as HTMLElement | null })), []);
+  type Pending = { id: number; o: ConfirmOptions; resolve: (ok: boolean) => void; opener: HTMLElement | null };
+  // The question on screen lives in a ref, so answering it has no side effects inside a state update.
+  const current = useRef<Pending | null>(null);
+  const [open, setOpen] = useState<Pending | null>(null);
+  const ask = useCallback<Ask>(o => new Promise(resolve => {
+    const before = current.current;
+    before?.resolve(false); // a new question replaces one still open, which counts as Cancel
+    const next = { id: (before?.id ?? 0) + 1, o, resolve, opener: before ? before.opener : (document.activeElement as HTMLElement | null) };
+    current.current = next;
+    setOpen(next);
+  }), []);
   const done = useCallback((ok: boolean) => {
-    setOpen(cur => {
-      if (cur) { cur.resolve(ok); const back = cur.opener; requestAnimationFrame(() => back?.focus?.()); }
-      return null;
-    });
+    const cur = current.current;
+    if (!cur) return;
+    current.current = null;
+    setOpen(null);
+    cur.resolve(ok);
+    requestAnimationFrame(() => cur.opener?.focus?.());
   }, []);
-  return <Ctx.Provider value={ask}>{children}{open && <Dialog o={open.o} onDone={done} />}</Ctx.Provider>;
+  return <Ctx.Provider value={ask}>{children}{open && <Dialog key={open.id} o={open.o} onDone={done} />}</Ctx.Provider>;
 };

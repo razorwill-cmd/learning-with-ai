@@ -15,7 +15,8 @@ import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
 import { announceSetup, claimSetup } from './services/setup';
-import { claimInvite, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
+import { SAMPLE_COURSE, SAMPLE_TOPIC } from './services/sampleCourse';
+import { claimInvite, clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
 import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey } from './services/aiService';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
@@ -129,7 +130,10 @@ app.post('/api/auth/register', async (req: express.Request, res: express.Respons
       setup = await claimSetup(req.body.setupCode);
       try { invite = setup ? { release: async () => undefined, finish: async () => undefined } : await claimInvite(req.body.invite); }
       catch (e) { setup?.release(); throw e; }
-    } catch (e: any) { return res.status(e.status || 403).json({ message: e.message }); }
+    } catch (e: any) {
+      if (!e?.status) throw e; // not a refusal: the outer handler answers 500 with a plain message
+      return res.status(e.status).json({ message: e.message });
+    }
     let result;
     try { result = await mysql.createUserWithEmailAndPassword(name, email, password, Boolean(setup)); }
     catch (e) { setup?.release(); await invite.release(); throw e; }
@@ -181,6 +185,10 @@ app.post('/api/auth/logout', (req: express.Request, res: express.Response) => {
 });
 
 // --- User Routes ---
+// The sample course's outline, for its Help page (the content lives only in sampleCourse.ts).
+app.get('/api/sample', authMiddleware, (req: express.Request, res: express.Response) => {
+  res.json({ title: SAMPLE_COURSE.title, modules: SAMPLE_COURSE.modules.map(m => ({ title: m.title, lessons: m.lessons.map(l => l.title) })) });
+});
 // The sample course for an account that doesn't have it yet (Help > Sample course).
 app.post('/api/users/:userId/sample', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => {
   const planId = await plans.addSampleCourse(req.user!.id);
@@ -310,7 +318,9 @@ app.post('/api/forum/posts/:postId/comments', authMiddleware, async (req: expres
     const u = req.user!;
     return res.status(201).json(await mysql.addCommentToPost({
         postId: req.params.postId, content, userId: u.id, userName: u.name, userAvatar: u.avatar, sharedPlanTitle,
-        sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined, sharedPlanTopic: text(req.body.sharedPlanTopic, 300) || undefined,
+        sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined,
+        // The sample course's topic is only a marker; a shared copy is built from its title instead.
+        sharedPlanTopic: (text(req.body.sharedPlanTopic, 300) === SAMPLE_TOPIC ? sharedPlanTitle || SAMPLE_COURSE.title : text(req.body.sharedPlanTopic, 300)) || undefined,
     }));
 });
 app.post('/api/vote/:collectionName/:docId', authMiddleware, async (req: express.Request, res: express.Response) => {
@@ -386,7 +396,7 @@ app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req: express
 app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await plans.getAllPlans()));
 app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deleteUserAndData(req.params.userIdToDelete); res.status(204).send(); });
 app.delete('/api/admin/posts/:postId', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.deletePostAndComments(req.params.postId); res.status(204).send(); });
-app.delete('/api/admin/database', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.clearEntireDatabase(); await mysql.seedStaticPosts(); res.status(204).send(); });
+app.delete('/api/admin/database', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await mysql.clearEntireDatabase(); await clearSignupMode(); await mysql.seedStaticPosts(); res.status(204).send(); });
 app.post('/api/admin/plan-of-the-week', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
     try {
         const { commentId } = req.body;

@@ -8,6 +8,7 @@ import { TrashIcon } from './icons/TrashIcon';
 import { AiKeyPanel } from './AiKeyPanel';
 import { useConfirm } from './Confirm';
 import { InvitesPanel } from './InvitesPanel';
+import { notify } from './Toast';
 
 interface AdminViewProps {
     user: AppUser;
@@ -35,7 +36,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
             setPosts(fetchedPosts.sort((a, b) => b.createdAt - a.createdAt));
         } catch (error) {
             console.error("Failed to fetch admin data:", error);
-            alert("Could not load admin data.");
+            notify("Could not load admin data.");
         } finally {
             setIsLoading(false);
         }
@@ -47,21 +48,21 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
 
     const handleDeleteUser = async (userId: string, name: string) => {
         if (await confirm({ title: `Delete “${name}”?`, body: 'Their account, plans, notes and posts are deleted for good. This can’t be undone.', action: 'Delete user', danger: true })) {
-            try { await db.deleteUser(userId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
+            try { await db.deleteUser(userId); } catch (error: any) { notify(error?.message || 'That could not be deleted.'); }
             fetchData();
         }
     };
 
     const handleDeletePlan = async (planId: string, name: string) => {
         if (await confirm({ title: `Delete “${name}”?`, body: 'Its lessons, quizzes and everyone’s progress on it are deleted for good. This can’t be undone.', action: 'Delete plan', danger: true })) {
-            try { await db.deletePlan(planId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
+            try { await db.deletePlan(planId); } catch (error: any) { notify(error?.message || 'That could not be deleted.'); }
             fetchData();
         }
     };
     
     const handleDeletePost = async (postId: string, name: string) => {
         if (await confirm({ title: `Delete “${name}”?`, body: 'The post and all its comments are deleted for good. This can’t be undone.', action: 'Delete post', danger: true })) {
-            try { await db.deletePostAndComments(postId); } catch (error: any) { alert(error?.message || 'That could not be deleted.'); }
+            try { await db.deletePostAndComments(postId); } catch (error: any) { notify(error?.message || 'That could not be deleted.'); }
             fetchData();
         }
     };

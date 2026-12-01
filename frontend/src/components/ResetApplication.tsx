@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { ExclamationTriangleIcon } from './icons/ExclamationTriangleIcon';
+import { notify } from './Toast';
 
 interface ResetApplicationProps {
   onConfirmReset: () => Promise<void>;
@@ -13,7 +14,7 @@ export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmRes
 
   const handleReset = async () => {
     setIsResetting(true);
-    try { await onConfirmReset(); } catch (error: any) { alert(error?.message || 'Reset failed.'); setIsResetting(false); }
+    try { await onConfirmReset(); } catch (error: any) { notify(error?.message || 'Reset failed.'); setIsResetting(false); }
     // The parent component will handle alerts and reloads.
   };
 

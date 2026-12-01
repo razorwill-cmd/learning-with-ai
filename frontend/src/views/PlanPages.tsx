@@ -80,7 +80,7 @@ export const LessonPage: React.FC = () => {
   const next = siblings[siblings.findIndex(l => l.id === lesson.id) + 1];
   const { jobs } = learning;
   const waitingFor = next ? jobs.doing('content', next.id) : jobs.doing('quiz', plan.modules[i].id);
-  return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} /></>;
+  return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} onTakeQuiz={() => { const m = plan.modules.find(x => x.lessons?.some(l => l.id === lesson.id)); if (m) learning.startQuiz(m, plan); }} /></>;
 };
 
 export const QuizPage: React.FC = () => {

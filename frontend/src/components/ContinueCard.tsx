@@ -8,10 +8,11 @@ interface ContinueCardProps {
   onResume: (lesson: Lesson, plan: LearningPlan) => void;
   onWriteLessons: (module: Module, plan: LearningPlan) => void;
   onOpenPlan: (plan: LearningPlan) => void;
+  onStartQuiz?: (module: Module, plan: LearningPlan) => void; // opens the quiz, writing it first if needed
 }
 
 // Dashboard: the one next step in a course — start or continue a lesson, write the module's lessons, or take its quiz.
-export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWriteLessons, onOpenPlan }) => {
+export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWriteLessons, onOpenPlan, onStartQuiz }) => {
   const next = nextLesson(plan);
   const here = plan.modules.find(m => !m.quizPassed);
   const hereLessons = here?.lessons || [];
@@ -24,7 +25,7 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, onResume, onWr
     ready ? 'Quiz' : next && module && `Lesson ${module.lessons.findIndex(l => l.id === next.id) + 1} of ${module.lessons.length}`].filter(Boolean).join(' · ');
 
   const action = here && hereLessons.length === 0 ? { label: 'Write the lessons', run: () => onWriteLessons(here, plan) }
-    : ready ? { label: 'Go to the quiz', run: () => onOpenPlan(plan) }
+    : ready ? { label: 'Go to the quiz', run: () => (onStartQuiz ? onStartQuiz(here!, plan) : onOpenPlan(plan)) }
     : next ? { label: started ? 'Continue learning' : 'Start first lesson', run: () => onResume(next, plan) }
     : { label: 'Open the course', run: () => onOpenPlan(plan) };
 

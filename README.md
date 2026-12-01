@@ -82,7 +82,7 @@ A new copy has no admin yet. Until it has one, the server prints a one-time **se
 2. Open the app, choose **Create account**, and enter the code with your details. Your account becomes the admin, and the code stops working.
 3. Sign in. A screen walks you through adding your Claude API key. You can also press **Do this later** and add it on the Admin page.
 
-Each restart prints a new code while the site still has no admin; the command above shows the newest. The code also stands in for an invite, so it works on an invite-only site.
+Each restart prints a new code while the site still has no admin; the command above shows the newest. Already have an account on a copy that has no admin yet (an upgrade from an older version)? Skip the code and run `scripts/make-admin.sh you@example.com` instead, then sign out and back in. The code also stands in for an invite, so it works on an invite-only site.
 
 The **Admin** page lets you:
 - set the Claude API key (stored encrypted)

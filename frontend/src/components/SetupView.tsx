@@ -19,7 +19,7 @@ export const SetupView: React.FC<{ setup: AiSetup; onLater: () => void; onStart:
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [inviteOnly, setInviteOnly] = useState(false);
-  useEffect(() => { db.getInvites().then(r => setInviteOnly(r.inviteOnly)).catch(() => undefined); }, []);
+  useEffect(() => { db.getSignupStatus().then(r => setInviteOnly(r.inviteOnly)).catch(() => undefined); }, []);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();

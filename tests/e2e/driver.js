@@ -296,7 +296,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const imp = plans => fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans }) }); // replaces the account's plans
     const empty = { topic: 'e', title: 'Empty Start', autoWrite: false, modules: [{ title: 'Nothing yet', description: 'd' }] };
     const rows = () => [...doc().querySelectorAll('section[aria-label="Up next"] li')].map(li => li.innerText.replace(/\s+/g, ' ').trim());
-    const current = () => doc().querySelector('section[aria-label="Up next"] li[aria-current="step"]');
+    const current = () => doc().querySelector('section[aria-label="Up next"] [aria-current="step"]')?.closest('li');
     const want = exp => { if (rows().join(' | ') !== exp.join(' | ')) throw new Error('Up next reads: ' + rows().join(' | ')); };
     await imp([empty]);
     F.contentWindow.localStorage.setItem('authToken', r.token);
@@ -305,8 +305,8 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await visit('/'); await see('Write the lessons'); if (doc().querySelector('section[aria-label="Up next"]')) throw new Error('Up next shown with no lessons');
       // The list stops before a module whose lessons aren't written yet (no "Quiz: Later" row).
       const prefs = { level: 'new', minutes: 10, depth: 'standard', goal: '' };
-      await imp([{ topic: 'h', title: 'Half Written', autoWrite: false, preferences: prefs, modules: [{ title: 'Start', lessons: [L('X')] }, { title: 'Later', description: 'not written yet' }] }]);
-      await visit('/'); await until('Up next', () => rows().length); want(['X 20 min', 'Quiz: Start']);
+      await imp([{ topic: 'h', title: 'Half Written', autoWrite: false, modules: [{ title: 'Start', lessons: [L('X')] }, { title: 'Later', description: 'not written yet' }] }]);
+      await visit('/'); await until('Up next', () => rows().length); want(['X', 'Quiz: Start']); // no lesson-time setting: no time shown
       await imp([empty, { topic: 'q', title: 'Quiz Plan', autoWrite: false, preferences: prefs, modules: [{ title: 'First', lessons: [L('A'), L('B')] }, { title: 'Second', lessons: [L('C')] }] }]);
       const p = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(x => x.title === 'Quiz Plan');
       // Up next: the current lesson, then what follows (later steps are locked, so they are not buttons).
@@ -330,8 +330,18 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       if (/Lesson \d+ of \d+/.test(t) || !t.includes('Module 1 · Quiz')) throw new Error('card mixes up the quiz and the next module: ' + t);
       // Up next: the lesson just finished, the quiz, then the next module's lesson and quiz.
       want(['B Done', 'Quiz: First', 'C 20 min', 'Quiz: Second']); if (!current() || !current().innerText.startsWith('Quiz: First')) throw new Error('the quiz is not the current step');
+      if (current().querySelector('button')?.getAttribute('aria-current') !== 'step') throw new Error('aria-current is not on the button');
+      // A finished lesson opens from Up next; the last lesson's bar offers the quiz.
+      [...doc().querySelectorAll('section[aria-label="Up next"] li')].find(li => li.innerText.startsWith('B')).querySelector('button').click(); await on(/\/lessons\//);
+      await until('the bar offers the quiz', () => btn('Take the quiz')); await visit('/');
       [...doc().querySelectorAll('section[aria-label="Up next"] button')].find(b => b.textContent.trim() === 'Show all').click(); await on(new RegExp('^/plans/' + p.id + '$'));
       await visit('/'); await until('Up next', () => current()); current().querySelector('button').click(); await see('Building your quiz'); // not written yet: it is written first
+      // Once written: the card's "Go to the quiz" opens the quiz itself, the trail names it, and Up next counts its questions.
+      for (let i = 0; i < 60 && !/\/quiz$/.test(at()); i++) await sleep(250); // the app opens the quiz once it is written
+      await visit('/'); await until('questions', () => current() && /\d+ questions/.test(current().innerText));
+      const go = [...doc().querySelectorAll('section[aria-label="Current plan"] button')].find(b => b.textContent.includes('Go to the quiz')); go.click(); await on(/\/quiz$/);
+      const trail = () => doc().querySelector('header nav[aria-label="You are here"]');
+      await until('the trail names the quiz', () => trail() && /Quiz: First/.test(trail().innerText));
     } finally { F.contentWindow.localStorage.setItem('authToken', old); await visit('/'); }
   });
   await step('home shows finished plan', async () => { await click('Home'); await see('Dashboard'); await see('Finished'); });
@@ -359,6 +369,14 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   await step('leaving during generation does not pull you back', async () => { await fill('#topic', 'Second'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('Building your learning plan'); await click('Notes'); await see('kept private'); await sleep(6000); await see('kept private'); await click('Home'); await until('four plans', () => /Plans\s*8/.test(text())); });
   await step('switching plan during generation', async () => { await fill('#topic', 'Third'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await click('Home'); await see('Dashboard'); await sleep(6000); await see('Dashboard'); await until('five plans', () => /Plans\s*9/.test(text())); });
   await step('notes add and edit', async () => { await click('Notes'); await fill('input[placeholder="New note"]', 'My note'); await click('Add note'); await see('My note'); doc().querySelector('[aria-label^="Edit note"]').click(); await sleep(150); await fill('main input.border-b-2', 'Changed'); await click('Save'); await see('Changed'); });
+  await step('errors show in the app, not a browser pop-up', async () => {
+    const w = F.contentWindow, real = w.fetch;
+    w.fetch = (u, o) => (o && o.method === 'POST' && /\/notes$/.test(String(u))) ? Promise.resolve(new w.Response(JSON.stringify({ message: 'Notes are resting' }), { status: 500, headers: { 'Content-Type': 'application/json' } })) : real(u, o);
+    try {
+      await fill('input[placeholder="New note"]', 'Will fail'); await click('Add note');
+      await until('error notice', () => [...doc().querySelectorAll('[role=alert]')].some(e => e.textContent.includes('Notes are resting')));
+    } finally { w.fetch = real; }
+  });
   await step('note delete', async () => { await click('Delete note'); await answer('Delete note'); await gone('Changed'); });
   await step('back returns home', async () => { await click('Back'); await see('Dashboard'); });
   await step('forum post, vote, comment', async () => { await click('Forum'); await fill('#post-title', 'E2E post'); await fill('#post-content', 'body'); await click('Post'); await until('post', () => btn('E2E post')); await click('E2E post'); await see('Be the first to comment'); await click('Upvote'); await until('score', () => btn('Upvote').nextElementSibling.textContent === '1'); await click('Upvote'); await until('score 0', () => btn('Upvote').nextElementSibling.textContent === '0'); await click('Downvote'); await until('score -1', () => btn('Upvote').nextElementSibling.textContent === '-1'); await fill('#new-comment', 'First!'); await click('Post comment'); await see('1 comment'); });
@@ -367,7 +385,9 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   await step('tutor answers', async () => { await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'hi'); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await until('answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'world')); await click('Expand chat'); await see('hi'); await click('Back'); });
   await step('tutor refusal is shown', async () => { if (!doc().querySelector('input[placeholder="Ask anything..."]')) await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
   await step('profile save stays on profile', async () => { await click('Account menu'); await click('Profile'); await fill('#name', 'Renamed'); await click('Save changes'); await see('updated'); await see('Avatar'); await click('Back'); await see('Dashboard'); });
-  await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); if (text().includes('Reset the app')) throw new Error('reset visible'); const dlg = () => doc().querySelector('[role=alertdialog]'); await click('Delete all plans'); await until('dialog', dlg); await see('Export a backup first'); if (!/Cancel/.test(doc().activeElement.textContent)) throw new Error('focus is not on Cancel'); await answer('Cancel'); (await until('button Delete T', () => doc().querySelector('button[aria-label="Delete T"]'))).click(); await until('dialog', dlg); if (!dlg().textContent.includes('“T”')) throw new Error('delete dialog does not name the plan'); if (!dlg().getAttribute('aria-modal')) throw new Error('not modal'); if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable'); await answer('Delete plan'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
+  await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); if (text().includes('Reset the app')) throw new Error('reset visible'); const dlg = () => doc().querySelector('[role=alertdialog]'); await click('Delete all plans'); await until('dialog', dlg); await see('Export a backup first'); if (!/Cancel/.test(doc().activeElement.textContent)) throw new Error('focus is not on Cancel'); await answer('Cancel');
+    await click('Delete all plans'); await until('dialog', dlg); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed by Escape', () => !dlg());
+    await click('Delete all plans'); await until('dialog', dlg); dlg().parentElement.dispatchEvent(new F.contentWindow.MouseEvent('mousedown', { bubbles: true })); await until('closed by a click outside', () => !dlg()); (await until('button Delete T', () => doc().querySelector('button[aria-label="Delete T"]'))).click(); await until('dialog', dlg); if (!dlg().textContent.includes('“T”')) throw new Error('delete dialog does not name the plan'); if (!dlg().getAttribute('aria-modal')) throw new Error('not modal'); if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable'); await answer('Delete plan'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
   await step('the look follows the account', async () => {
     const root = () => doc().documentElement, me = async t => (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + t } })).json();
     const pick = async (mode, accent) => { await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); doc().querySelector(`[role=radio][data-value="${mode}"]`).click(); doc().querySelector(`[data-swatch][data-value="${accent}"]`).click(); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); };
@@ -388,6 +408,30 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       if (root().dataset.theme !== 'dark' || root().dataset.accent !== 'pink') throw new Error('a new account changed the look to ' + root().dataset.theme + ' ' + root().dataset.accent);
       localStorage.setItem('authToken', tester); await visit('/');
       await until('Tester look again', () => root().dataset.theme === 'dark' && root().dataset.accent === 'green');
+      // An account with only an accent saved: signing out and in inside the app applies just that.
+      await fetch('/api/users/' + r.user.id, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token }, body: JSON.stringify({ accent: 'orange' }) });
+      await click('Account menu'); await click('Sign out'); await until('signed out', () => btn('Create your first plan'));
+      await visit('/login'); await fill('#email', r.user.email); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit();
+      await until('Robin in, orange accent, the mode left alone', () => btn('Account menu') && root().dataset.accent === 'orange' && root().dataset.theme === 'dark');
+      // Arrowing through the accents saves once, not once per step.
+      const w = F.contentWindow, real = w.fetch; let saves = 0;
+      w.fetch = (u, o) => { if (o && o.method === 'PUT' && /\/api\/users\//.test(String(u))) saves++; return real(u, o); };
+      try {
+        await click('Appearance'); await until('dialog', () => doc().querySelector('[role=dialog]'));
+        const sw = () => doc().activeElement; doc().querySelector('[data-swatch][aria-checked=true]').focus();
+        for (let i = 0; i < 3; i++) { sw().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(60); }
+        await sleep(1200); if (saves !== 1) throw new Error('accent saves while arrowing: ' + saves);
+        await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]'));
+        // A choice whose save fails is kept, and saved the next time the app opens.
+        w.fetch = (u, o) => (o && o.method === 'PUT' && /\/api\/users\//.test(String(u))) ? Promise.resolve(new w.Response('{}', { status: 503 })) : real(u, o);
+        await click('Appearance'); await until('dialog', () => doc().querySelector('[role=dialog]'));
+        doc().querySelector('[role=radio][data-value="light"]').click(); await sleep(1200);
+        await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]'));
+      } finally { w.fetch = real; }
+      await visit('/'); await sleep(1500);
+      if (root().dataset.theme !== 'light') throw new Error('the unsaved choice was replaced by the old account look');
+      let robin = await me(r.token); for (let i = 0; i < 20 && robin.defaultTheme !== 'light'; i++) { await sleep(200); robin = await me(r.token); }
+      if (robin.defaultTheme !== 'light') throw new Error('the unsaved choice was not saved at the next open: ' + robin.defaultTheme);
     } finally {
       localStorage.setItem('authToken', tester); await visit('/settings'); await pick('light', 'blue'); await visit('/');
     }
@@ -458,7 +502,10 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   const signUp = async c => { await fill('#setup-code', c); await fill('#name', 'Owner'); await fill('#email-register', owner); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); };
   await step('first-run setup: sign-up', async () => {
     if (!setupCode) throw new Error('run.sh gave no setup code');
-    localStorage.removeItem('authToken'); await visit('/register'); await see('Setup code (only if you run this site)'); await see('tail -n 1'); looks(); fits();
+    localStorage.removeItem('authToken'); await visit('/login');
+    const w = F.contentWindow, real = w.fetch; w.fetch = (u, o) => /\/api\/auth\/signup/.test(String(u)) ? Promise.reject(new w.TypeError('offline')) : real(u, o);
+    try { await click('Create account'); await see('Try again'); } finally { w.fetch = real; } // a failed check says so instead of guessing
+    await click('Try again'); await see('Setup code (only if you run this site)'); await see('tail -n 1'); looks(); fits();
     await signUp('WRON-GCOD-E234'); await see("isn't right");
     await signUp(setupCode.replace(/-/g, '').toLowerCase()); await see('Your admin account is ready. Sign in to finish setting up.'); if (at() !== '/login') throw new Error('not on sign-in: ' + at());
   });
@@ -468,6 +515,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (!(await fetch('/api/admin/ai/key', { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } })).ok) throw new Error('could not remove the key');
     await fill('#email', owner); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit();
     await on(/^\/setup$/); await see('Add your Claude key'); await see('console.anthropic.com'); looks(); fits();
+    if (!doc().title.startsWith('Add your Claude key')) throw new Error('tab title: ' + doc().title);
     await click('Do this later'); await on(/^\/$/); await see('Finish setting up');
     await visit('/'); await sleep(800); if (at() !== '/') throw new Error('sent back to ' + at() + ' after Do this later'); looks();
     await click('Add the key'); await on(/^\/setup$/);
@@ -478,7 +526,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     await visit('/'); await click('Help'); await click('Sample course'); await on(/^\/sample$/); await see('Learn How to Learn');
     await click('Add it to my courses'); await on(/^\/plans\/plan-/); await see('Why we forget');
     await visit('/'); await until('Sample label', () => [...doc().querySelectorAll('section[aria-label="Your plans"] li')].some(li => /Sample/.test(li.innerText)));
-    await visit('/sample'); await see('already'); if (!btn('Open it')) throw new Error('no Open it');
+    await visit('/sample'); await see('already'); if (!btn('Open the course')) throw new Error('no Open the course');
   });
   await step('admin: who can sign up', async () => {
     const open = async () => (await (await fetch('/api/auth/signup')).json()).inviteOnly === false;
@@ -487,6 +535,14 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     await click('Anyone'); const d = await until('confirm', () => doc().querySelector('[role=alertdialog]'));
     if (!d.innerText.includes('use your Claude key')) throw new Error('the warning is missing'); await answer('Open sign-up');
     let ok = false; for (let i = 0; i < 20 && !ok; i++) { ok = await open(); if (!ok) await sleep(200); } if (!ok) throw new Error('sign-up did not open');
+    // Keyboard: one tab stop (the checked choice), and the arrow keys move the choice.
+    const [inv, any] = doc().querySelectorAll('[role=radiogroup][aria-labelledby="signup-mode"] [role=radio]');
+    if (any.tabIndex !== 0 || inv.tabIndex !== -1) throw new Error('not a single tab stop: ' + inv.tabIndex + ' ' + any.tabIndex);
+    any.focus(); any.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    shut = false; for (let i = 0; i < 20 && !shut; i++) { shut = !(await open()); if (!shut) await sleep(200); } if (!shut) throw new Error('ArrowLeft did not choose Invite only');
+    if (doc().activeElement !== inv) throw new Error('focus did not follow the choice');
+    await click('Anyone'); await until('confirm', () => doc().querySelector('[role=alertdialog]')); await answer('Open sign-up');
+    ok = false; for (let i = 0; i < 20 && !ok; i++) { ok = await open(); if (!ok) await sleep(200); } if (!ok) throw new Error('sign-up did not open again');
   });
   out.push(errors.length ? 'ERRORS ' + errors.join(' ; ') : 'no page errors'); out.push('DONE');
   document.getElementById('r').textContent = out.join('\n');

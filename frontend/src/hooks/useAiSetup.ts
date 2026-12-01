@@ -16,7 +16,7 @@ export const useAiSetup = (user: AppUser | null) => {
     setNeedsKey(null);
     if (!admin) return;
     let live = true;
-    db.getAiStatus().then(s => { if (live) setNeedsKey(!s.configured); }).catch(() => undefined);
+    db.getAiStatus().then(s => { if (live) setNeedsKey(!s.configured); }).catch(() => { if (live) setNeedsKey(false); }); // unknown: don't hold the dashboard
     return () => { live = false; };
   }, [admin, id]);
 

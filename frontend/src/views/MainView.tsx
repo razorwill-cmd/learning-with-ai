@@ -56,7 +56,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
 
   // An admin of a new site is taken to add the Claude key, unless they said "Do this later".
   const home = user.isAdmin && setup.needsKey && !setup.later ? <Navigate to={paths.setup} replace />
-    : !learning.isLoaded ? <div className="page"><LoadingSpinner /></div>
+    : !learning.isLoaded || (user.isAdmin && setup.needsKey === null && !setup.later) ? <div className="page"><LoadingSpinner /></div>
     : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
     : <WelcomeScreen user={user} review={review.review} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} onStartQuiz={learning.startQuiz}
       notice={user.isAdmin && setup.needsKey ? <FinishSetup onOpen={() => navigate(paths.setup)} /> : undefined} />;
@@ -88,7 +88,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} />} />
       <Route path={paths.issueTranscript} element={<IssueTranscript onBack={() => navigate(paths.settings)} />} />
       <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={goBack} onKeyChange={setup.saved} /> : <Navigate to={paths.home} replace />} />
-      <Route path={paths.sample} element={<SampleCourseView plans={learning.plans} onAdd={learning.addSample} onOpen={learning.openPlan} onBack={goBack} />} />
+      <Route path={paths.sample} element={<SampleCourseView userId={user.id} plans={learning.plans} isLoaded={learning.isLoaded} onAdd={learning.addSample} onRefresh={learning.refreshPlans} onOpen={learning.openPlan} onBack={goBack} />} />
       <Route path={paths.setup} element={user.isAdmin ? <SetupView setup={setup} onLater={() => { setup.setLater(); navigate(paths.home); }} onStart={() => navigate(paths.home)} onInvite={() => navigate(paths.admin)} /> : <Navigate to={paths.home} replace />} />
       <Route path="*" element={<Notice title="Page not found" text="Nothing lives at this address." />} />
     </Routes>

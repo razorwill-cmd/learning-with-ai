@@ -18,6 +18,7 @@ import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { XIcon } from './icons/XIcon';
 import { Menu, menuItem } from './Menu';
 import { holdInert } from '../lib/inert';
+import { notify } from './Toast';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -29,6 +30,7 @@ interface LessonViewProps {
   waitingFor: string; // why the button has to wait, or empty
   onUpdate: () => void;
   onRestore: () => void;
+  onTakeQuiz?: () => void; // the module quiz, for the bar under the last lesson
   onGenerateExercises: (lesson: Lesson, plan: LearningPlan) => void;
   model: string;
 }
@@ -46,6 +48,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   waitingFor,
   onUpdate,
   onRestore,
+  onTakeQuiz,
   onGenerateExercises,
   model,
 }) => {
@@ -136,7 +139,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       pdf.save(`${fileName}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);
-      alert("Sorry, there was an error generating the PDF.");
+      notify("Sorry, there was an error generating the PDF.");
     }
   };
 
@@ -278,7 +281,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
       <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4">
           <p className="min-w-0 truncate text-sm text-brand-text-muted">Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
-          {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button> : null)}
+          {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button>
+            : lesson.completed && onTakeQuiz ? <button onClick={onTakeQuiz} className="btn-quiet flex-shrink-0">Take the quiz<ArrowRightIcon className="h-4 w-4" /></button> : null)}
         </div>
       </nav>
       </div>

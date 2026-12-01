@@ -2,7 +2,8 @@
 
 export type UserAvatar = 'avatar01' | 'avatar02' | 'avatar03' | 'avatar04' | 'avatar05' | 'avatar06' | 'avatar07' | 'avatar08' | 'avatar09' | 'avatar10' | 'avatar11' | 'avatar12';
 export type DefaultTheme = 'light' | 'dark' | 'system'; // 'system': not chosen yet
-export type Accent = 'blue' | 'purple' | 'pink' | 'orange' | 'green' | 'graphite';
+import type { Accent } from './lib/theme'; // the one front-end accent list lives in lib/theme.ts
+export type { Accent };
 export type Theme = 'light' | 'dark';
 
 export interface AppUser {

@@ -153,6 +153,7 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
         method: 'PUT',
         body: JSON.stringify(updates),
     });
+    if (currentUser?.id !== userId) return { success: true, message: '' }; // signed out (or another account) meanwhile: ignore the late reply
     currentUser = updatedUser; // Update local state
     notifyAuthListeners();
     return { success: true, message: 'Profile updated successfully!' };
@@ -375,6 +376,8 @@ export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null;
 export interface Invite { code: string; note: string; createdAt: number; expiresAt: number; usedAt: number | null; usedByName: string | null }
 export const getInvites = (): Promise<{ inviteOnly: boolean; invites: Invite[] }> => apiFetch('/admin/invites');
 export const createInvite = (note: string, days: number): Promise<Invite> => apiFetch('/admin/invites', { method: 'POST', body: JSON.stringify({ note, days }) });
+export interface SampleOutline { title: string; modules: { title: string; lessons: string[] }[] }
+export const getSampleOutline = (): Promise<SampleOutline> => apiFetch('/sample');
 // The sample course, for an account that doesn't have it (409 if it does).
 export const addSampleCourse = (userId: string): Promise<{ planId: string }> => apiFetch(`/users/${userId}/sample`, { method: 'POST', body: '{}' });
 // Who may sign up: 'invite' (invite links only) or 'open' (anyone).

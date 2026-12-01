@@ -18,8 +18,15 @@ export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister
   const [setupCode, setSetupCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false); // the check didn't answer: say so, never guess
+  const [tries, setTries] = useState(0);
+  const [setupInstead, setSetupInstead] = useState(false); // a broken invite link, on a site that still needs setting up
 
-  useEffect(() => { db.getSignupStatus(invite || undefined).then(setStatus).catch(() => setStatus({ inviteOnly: false, invite: 'none', setup: false })); }, [invite]);
+  useEffect(() => {
+    let live = true;
+    db.getSignupStatus(invite || undefined).then(s => { if (live) setStatus(s); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [invite, tries]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,15 +38,21 @@ export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister
     if (!r.success) { setError(r.message); setBusy(false); }
   };
 
+  if (failed) return (
+    <AuthLayout title="Can’t check sign-up right now" intro="The site didn’t answer. Check your connection, then try again.">
+      <button type="button" onClick={() => { setFailed(false); setStatus(null); setTries(t => t + 1); }} className="btn-primary w-full py-3">Try again</button>
+    </AuthLayout>
+  );
   if (!status) return <AuthLayout title="Create your account" intro="Checking your invite…"><div className="h-40" /></AuthLayout>;
   // A site with no admin yet: its owner signs up with the setup code. On an invite-only site that is the only way in.
   const ownerOnly = status.setup && status.inviteOnly && status.invite !== 'valid';
-  if (status.inviteOnly && status.invite !== 'valid' && !status.setup) {
-    const problem = status.invite === 'none' ? null : PROBLEM[status.invite];
+  const problem = status.invite === 'none' || status.invite === 'valid' ? null : PROBLEM[status.invite];
+  if (status.inviteOnly && status.invite !== 'valid' && (!status.setup || (problem && !setupInstead))) {
     return (
       <AuthLayout title={problem ? 'Invite link not working' : 'Sign-up is by invitation'} intro={problem ? `${problem} Ask the person who invited you for a new link.` : 'New accounts need an invite link from the person who runs this site. If you were sent one, open that link.'}>
         <p className="text-brand-text-muted">Already have an account?</p>
         <button type="button" onClick={onSignIn} className="btn-primary mt-3 w-full py-3">Sign in</button>
+        {status.setup && <button type="button" onClick={() => setSetupInstead(true)} className="btn-quiet mt-3 w-full py-3">Set up this site instead</button>}
       </AuthLayout>
     );
   }

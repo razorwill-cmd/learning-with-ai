@@ -80,7 +80,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   }, [learningPlans]);
 
   // Web search costs money, so it runs only when asked for.
-  const readingTopic = focus?.topic;
+  const readingTopic = focus && isSample(focus) ? focus.title : focus?.topic; // the sample's topic is only a marker
   const latestTopic = useRef(readingTopic);
   latestTopic.current = readingTopic;
   useEffect(() => { setFurtherReading(null); setIsLoadingReading(false); }, [readingTopic]);
@@ -162,7 +162,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       {notice}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="text-3xl font-semibold tracking-tight">{greeting(user.name)}</h1>
+          <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.name)}</h1>
           <StreakTag />
         </div>
         {builder}
@@ -171,7 +171,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       {/* What to do now */}
       <div className={`grid gap-4 ${review && review.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="flex min-w-0 flex-col gap-4">
-          <ContinueCard plan={focus} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} />
+          <ContinueCard plan={focus} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />
           <UpNext plan={focus} onOpenLesson={onResumeLesson} onStartQuiz={onStartQuiz} onShowAll={onSelectPlan} />
         </div>
         {review && review.total > 0 && (

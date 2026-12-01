@@ -5,6 +5,7 @@ import { AppUser, LiveChatMessage } from '../types';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
+import { notify } from './Toast';
 
 interface LiveChatViewProps {
     user: AppUser;
@@ -104,7 +105,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             // Revert optimistic update on error
             setMessages(prev => prev.filter(m => m.id !== optimisticMessage.id));
             setInput(optimisticMessage.content);
-            alert('Your message was not sent. Please try again.');
+            notify('Your message was not sent. Please try again.');
         } finally {
             setIsSending(false);
         }

@@ -63,3 +63,11 @@ export const upNext = (plan: LearningPlan): { steps: CourseStep[]; current: numb
   const from = Math.max(0, i - 1);
   return { steps: all.slice(from, i + 3), current: i - from };
 };
+
+// The course page's rule: the module opens when the one before passes its quiz; a lesson opens when it is the
+// first, the one before is finished, or it was finished itself.
+export const lessonLock = (plan: LearningPlan, moduleIndex: number, lessonIndex: number): string | null => {
+  if (!isUnlocked(plan, moduleIndex)) return `Opens when you pass Module ${moduleIndex}'s quiz`;
+  const lessons = plan.modules[moduleIndex].lessons || [];
+  return lessonIndex === 0 || lessons[lessonIndex - 1]?.completed || lessons[lessonIndex]?.completed ? null : 'Opens after the lesson before';
+};

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { ChatWidget } from './components/ChatWidget';
 import { ResetApplication } from './components/ResetApplication';
@@ -12,7 +12,7 @@ import { useInvitations } from './hooks/useInvitations';
 import { useLearning } from './hooks/useLearning';
 import { jobPath } from './hooks/useJobs';
 import { useNotes } from './hooks/useNotes';
-import { pageName, usePageTitle } from './hooks/usePageTitle';
+import { modulePageName, pageName, usePageTitle } from './hooks/usePageTitle';
 import { useReview } from './hooks/useReview';
 import { useTutor } from './hooks/useTutor';
 import { paths } from './lib/paths';
@@ -35,10 +35,11 @@ const App: React.FC = () => {
   const setup = useAiSetup(user);
   // Your look follows your account: what it saved is applied when you sign in or the app opens, and what you
   // choose in the Appearance pop-up is saved to it. Once per signed-in account, not on every profile change.
-  useEffect(() => {
+  // Before paint, so a new device never shows its own look for a frame first.
+  useLayoutEffect(() => {
     if (!user) return;
+    saveLookWith(look => db.updateUser(user.id, look).then(r => { if (!r.success) throw new Error(r.message); }), user.id);
     applyAccountLook(user);
-    saveLookWith(look => { db.updateUser(user.id, look).catch(() => undefined); });
     return () => saveLookWith(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
@@ -69,7 +70,7 @@ const App: React.FC = () => {
   // Top bar trail: the course (a link unless you're on its page), then the lesson; elsewhere the page's name.
   const name = pageName(pathname, plan, lesson, forum.post);
   const crumbs: Crumb[] = planInUrl && plan
-    ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(lesson ? [{ label: lesson.title }] : [])]
+    ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(lesson ? [{ label: lesson.title }] : modulePageName(pathname, plan) ? [{ label: modulePageName(pathname, plan)! }] : [])]
     : name ? [{ label: name }] : [];
 
   const go = (path: string) => () => navigate(path);

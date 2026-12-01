@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { pool } from './database';
 import { announceSetup } from './setup';
-import { getSetting, setSetting } from './settings';
+import { deleteSetting, getSetting, setSetting } from './settings';
 
 export type SignupMode = 'invite' | 'open';
 const FROM_ENV: SignupMode = (process.env.SIGNUP || 'invite') === 'open' ? 'open' : 'invite';
@@ -18,6 +18,8 @@ export const signupMode = async (): Promise<SignupMode> => {
 };
 export const setSignupMode = async (next: SignupMode): Promise<void> => { await setSetting('signup_mode', next); mode = next; };
 export const isInviteOnly = async (): Promise<boolean> => (await signupMode()) === 'invite';
+// "Reset the app": back to SIGNUP in .env.
+export const clearSignupMode = async (): Promise<void> => { await deleteSetting('signup_mode'); mode = null; };
 const DAY = 86_400_000;
 const LIFETIME_DAYS = [1, 7, 30];
 const shape = (code: unknown) => typeof code === 'string' && /^[\w-]{16}$/.test(code);

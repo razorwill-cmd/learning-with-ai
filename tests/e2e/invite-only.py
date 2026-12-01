@@ -40,6 +40,9 @@ ok = len(mine) == 1 and len(mine[0]['modules']) == 2 and [len(m['lessons']) for 
 ck('a new account gets the sample course', ok, [(p.get('topic'), [len(m['lessons']) for m in p['modules']]) for p in plans] if isinstance(plans, list) else plans)
 s, j = r('POST', f'/users/{owner}/sample', {}, admin)
 ck('the sample course is added only once', s == 409, (s, j))
+post = (r('GET', '/forum/posts')[1] or [{}])[0].get('id', '')
+s, j = r('POST', f'/forum/posts/{post}/comments', {'content': '', 'sharedPlanTitle': 'Learn How to Learn', 'sharedPlanTopic': SAMPLE}, admin)
+ck("sharing the sample doesn't pass on its marker", s == 201 and isinstance(j, dict) and j.get('sharedPlanTopic') not in (SAMPLE, None), (s, j))
 
 # The sample quizzes can't be passed by always picking the same position.
 if mine:

@@ -42,12 +42,13 @@ const fail = (status: number, message: string) => Object.assign(new Error(messag
 // Right code: the caller makes the account an admin, then calls finish() (or release() if that failed).
 export const claimSetup = async (given: unknown): Promise<null | { release: () => void; finish: () => void }> => {
   if (typeof given !== 'string' || !plain(given)) return null;
+  const typed = plain(given.slice(0, 64)); // a code is 12 characters; anything longer is cut before comparing
+  if (!(await announceSetup())) throw fail(403, 'This site is already set up. Ask its admin for an invite link.');
+  // A wrong code is turned away before the lock, so a guess can never make the owner wait.
+  if (!code || !same(typed, code)) throw fail(403, "That setup code isn't right. Copy the newest one from the server log.");
   if (busy) throw fail(409, 'Someone is setting up this site right now. Try again in a moment.');
   busy = true;
-  try {
-    if (!(await announceSetup())) throw fail(403, 'This site is already set up. Ask its admin for an invite link.');
-    if (!code || !same(plain(given), code)) throw fail(403, "That setup code isn't right. Copy the newest one from the server log.");
-  } catch (e) { busy = false; throw e; }
+  if (!code) { busy = false; throw fail(403, 'This site is already set up. Ask its admin for an invite link.'); } // used just now
   return {
     release: () => { busy = false; },
     finish: () => { code = null; busy = false; console.log('  Setup finished: the new admin can sign in.'); },

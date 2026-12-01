@@ -181,6 +181,15 @@ const migrations: Migration[] = [
         INDEX idx_tr_user (userId, issuedAt), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // The look follows the account: users.defaultTheme (already there) holds light or dark, this holds the accent.
+    // NULL, like defaultTheme 'system', means the person hasn't chosen, so each browser keeps its own.
+    id: '016-account-accent',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'accent'");
+      if (!has.length) await c.query('ALTER TABLE users ADD COLUMN accent VARCHAR(20) NULL');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

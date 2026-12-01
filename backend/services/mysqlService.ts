@@ -2,7 +2,7 @@
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
-import { AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage } from '../types';
+import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage } from '../types';
 import { pool } from './database';
 import { getPlanMeta } from './planMeta';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
@@ -13,6 +13,7 @@ const rowToUser = (row: any): AppUser => ({
   name: row.name,
   avatar: row.avatar,
   defaultTheme: row.defaultTheme,
+  accent: row.accent ?? null,
   model: row.model,
   passwordHash: row.passwordHash,
   isAdmin: Boolean(row.isAdmin)
@@ -60,6 +61,7 @@ const rowToLiveChatMessage = (row: any): LiveChatMessage => ({
 
 
 // --- User Management & Auth ---
+const ACCENTS: Accent[] = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
 const SALT_ROUNDS = 10;
 const JWT_SECRET = process.env.JWT_SECRET as string; // checked at startup
 
@@ -127,6 +129,7 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     if (typeof updates.name === 'string' && updates.name.trim()) updatePayload.name = updates.name.trim().slice(0, 100);
     if (/^avatar(0[1-9]|1[0-2])$/.test(String(updates.avatar))) updatePayload.avatar = updates.avatar;
     if (['light', 'dark', 'system'].includes(String(updates.defaultTheme))) updatePayload.defaultTheme = updates.defaultTheme;
+    if (ACCENTS.includes(updates.accent as Accent)) updatePayload.accent = updates.accent;
 
     if (typeof password_plaintext === 'string' && password_plaintext.length >= 8 && Buffer.byteLength(password_plaintext) <= 72) {
         updatePayload.passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);

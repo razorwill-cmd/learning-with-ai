@@ -274,7 +274,7 @@ export const gradeQuiz = async (userId: string, moduleId: string, answers: unkno
 export const exportUserData = async (userId: string): Promise<ExportData> => {
   const user = (await getUserById(userId))!;
   const plans = (await getPlansForUser(userId)).filter(p => p.ownerId === userId);
-  return { exportedAt: new Date().toISOString(), user: { name: user.name, avatar: user.avatar, defaultTheme: user.defaultTheme }, plans };
+  return { exportedAt: new Date().toISOString(), user: { name: user.name, avatar: user.avatar, defaultTheme: user.defaultTheme, accent: user.accent ?? null }, plans };
 };
 export const importUserData = async (userId: string, data: any) => {
   const ok = Array.isArray(data?.plans) && data.plans.every((p: any) => p && typeof p.topic === 'string' && typeof p.title === 'string' && Array.isArray(p.modules));
@@ -284,6 +284,6 @@ export const importUserData = async (userId: string, data: any) => {
     await c.query('DELETE FROM learning_plans WHERE ownerId = ?', [userId]);
     for (const plan of data.plans.slice(0, 200)) await insertPlan(c, userId, plan, true);
   });
-  if (data.user) await updateUser(userId, { name: data.user.name, avatar: data.user.avatar, defaultTheme: data.user.defaultTheme });
+  if (data.user) await updateUser(userId, { name: data.user.name, avatar: data.user.avatar, defaultTheme: data.user.defaultTheme, accent: data.user.accent }); // fields a backup lacks are left as they are
   return { success: true, message: 'Your backup was imported.' };
 };

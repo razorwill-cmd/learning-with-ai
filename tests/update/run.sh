@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Tests scripts/update.sh and scripts/rollback.sh on a throwaway copy of the app: compose name lwa-uptest,
+# port 8094, images lwa-uptest-*. Never the real app. It builds an "old" version from $OLD (before database
+# migration 016), updates it to this checkout's HEAD, tries a broken release, then rolls back.
+cd "$(dirname "$0")/../.." || exit 1
+REPO=$PWD
+OLD=${OLD:-68b6513}
+T=$(mktemp -d)
+APP=$T/app
+export BACKUP_DIR=$T/backups UPDATE_WAIT=60
+PASSWORD="uptest-$RANDOM$RANDOM"
+SECRET="uptest-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
+dca() { docker compose --project-directory "$APP" "$@"; }
+cleanup() {
+  dca down -v >/dev/null 2>&1
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^lwa-uptest-' | xargs -r docker rmi -f >/dev/null 2>&1
+  rm -rf "$T"
+}
+trap cleanup EXIT
+bad=0
+ck() { local name=$1; shift; if "$@"; then echo "PASS $name"; else echo "FAIL $name"; bad=$((bad + 1)); fi; }
+has() { grep -q -- "$2" <<<"$1"; }
+show() { [ "$1" = "$2" ] || { echo "    (exit $1; the script said:)"; tail -25 <<<"$3" | sed 's/^/    | /'; }; } # on an unexpected exit code
+answers() { curl -sf -o /dev/null http://127.0.0.1:8094/api; }
+running_id() { docker inspect -f '{{.Image}}' "$(dca ps -q "$1")" 2>/dev/null; }
+# shellcheck disable=SC2016 # expanded inside the container
+counts() { dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db -N -e "select count(*) from users; select count(*) from learning_plans; select count(*) from plan_lessons; select count(*) from notes"' | paste -sd' '; }
+
+# A throwaway app folder like a self-hoster's running copy, but with its own name, port and images.
+mkdir -p "$APP" "$BACKUP_DIR"
+sed -e 's/^name: learning-with-ai$/name: lwa-uptest/' -e 's#build: ./backend#image: lwa-uptest-backend:latest#' \
+    -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' compose.yaml > "$APP/compose.yaml"
+cp -r db "$APP/db"
+printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nSIGNUP=open\n' "$PASSWORD" "$SECRET" > "$APP/.env"
+mkdir "$T/old" && git archive "$OLD" | tar -x -C "$T/old"
+if ! docker build -q -t lwa-uptest-backend:latest "$T/old/backend" >/dev/null || ! docker build -q -t lwa-uptest-frontend:latest "$T/old/frontend" >/dev/null; then echo "could not build the old version"; exit 1; fi
+OLD_ID=$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:latest)
+
+echo '--- (a) the app is not running'
+out=$(scripts/update.sh --app-dir "$APP" --yes 2>&1); code=$?
+ck 'stops when the app is not running' [ "$code" = 1 ]
+ck 'says to start it' has "$out" 'not running'
+ck 'builds nothing then' [ -z "$(docker images -q lwa-uptest-backend:next)" ]
+all=$out
+
+dca up -d --wait >/dev/null 2>&1
+for _ in $(seq 60); do answers && break; sleep 2; done
+tok=$(curl -sf -H 'Content-Type: application/json' -d '{"name":"Uma","email":"uma@example.invalid","password":"throwaway12"}' http://127.0.0.1:8094/api/auth/register)
+uid=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["user"]["id"])' <<<"$tok"); tok=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["token"])' <<<"$tok")
+curl -sf -o /dev/null -H 'Content-Type: application/json' -H "Authorization: Bearer $tok" -d '{"plans":[{"topic":"t","title":"Kept Course","autoWrite":false,"modules":[{"title":"M","lessons":[{"title":"L","concepts":["c"],"contentParts":[{"type":"explanation","content":"x"}]}]}]}]}' "http://127.0.0.1:8094/api/users/$uid/import"
+curl -sf -o /dev/null -H 'Content-Type: application/json' -H "Authorization: Bearer $tok" -d '{"title":"Kept note","content":"x"}' "http://127.0.0.1:8094/api/users/$uid/notes"
+BEFORE=$(counts)
+ck 'seeded the old app' [ "$BEFORE" = '1 1 1 1' ]
+
+echo '--- (b) update to this checkout'
+out=$(scripts/update.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
+ck 'update succeeds' [ "$code" = 0 ]
+b=$(find "$BACKUP_DIR" -name 'db-*-before-update.sql.gz' | head -1)
+ck 'a backup was made' [ -n "$b" ]
+ck 'the backup is complete' bash -c "gunzip -c '$b' | tail -1 | grep -q 'Dump completed'"
+ck 'the database change was rehearsed' has "$out" 'Rehearsal passed'
+ck 'migration 016 is reported' has "$out" '016-account-accent'
+NEW_ID=$(running_id backend)
+differs() { [ -n "$1" ] && [ "$1" != "$2" ]; }
+ck 'the new backend runs' differs "$NEW_ID" "$OLD_ID"
+ck 'it is labelled with this commit' [ "$(docker image inspect -f '{{index .Config.Labels "org.learning-with-ai.commit"}}' "$NEW_ID")" = "$(git rev-parse HEAD)" ]
+ck ':previous is the old version' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
+ck 'no rows lost' [ "$(counts)" = "$BEFORE" ]
+ck 'the app answers' answers
+
+echo '--- (c) a broken release switches back on its own'
+# A clone whose backend exits as it starts; it carries this checkout's scripts, committed or not.
+git clone -q "$REPO" "$T/broken" && cp scripts/update.sh scripts/update-lib.sh scripts/rollback.sh "$T/broken/scripts/" \
+  && sed -i '1i if (process.env.PORT) process.exit(3); // broken on purpose: builds, then exits at start' "$T/broken/backend/server.ts" && git -C "$T/broken" add -A && git -C "$T/broken" -c user.name=t -c user.email=t@example.invalid commit -qm 'broken on purpose'
+out=$("$T/broken/scripts/update.sh" --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 2 "$out"
+ck 'reports a rollback' [ "$code" = 2 ]
+ck 'says it switched back' has "$out" 'switched back'
+ck 'the working version runs again' [ "$(running_id backend)" = "$NEW_ID" ]
+ck ':previous still means the version before it' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
+ck 'the app answers after the rollback' answers
+ck 'no rows lost after the rollback' [ "$(counts)" = "$BEFORE" ]
+
+echo '--- (d) rollback.sh goes back one version'
+out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
+ck 'rollback succeeds' [ "$code" = 0 ]
+ck 'the old version runs' [ "$(running_id backend)" = "$OLD_ID" ]
+ck 'the app answers on the old version' answers
+ck 'it says the database was not changed' has "$out" 'database was not changed'
+
+echo '--- (e) secrets'
+ck 'no secret is printed' bash -c "! grep -qF -e '$PASSWORD' -e '$SECRET' <<<\"\$0\"" "$all"
+
+echo "UPDATE FAILED $bad"
+[ "$bad" = 0 ]

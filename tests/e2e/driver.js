@@ -213,7 +213,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     if (!bar || !/Lesson 1 of \d/.test(bar.innerText)) throw new Error('no lesson bar');
     const h1 = doc().querySelector('article h1'); if (!h1.parentElement.innerText.includes('Key concepts')) throw new Error('concepts not under title');
     // The finish button stays on screen however tall or narrow the window is.
-    for (const [w, h] of [[1720, 1300], [1720, 700], [1100, 700]]) { F.style.width = w + 'px'; F.style.height = h + 'px'; await sleep(250); sticks(); fits(); const f = bar.querySelector('button'); if (!f || f.getBoundingClientRect().bottom > h) throw new Error('finish hidden at ' + w + 'x' + h); }
+    for (const [w, h] of [[1720, 1300], [1720, 700], [1100, 700]]) { F.style.width = w + 'px'; F.style.height = h + 'px'; await sleep(250); sticks(); fits(); const f = [...bar.querySelectorAll('button')].filter(b => b.getClientRects().length).pop(); if (!f || f.getBoundingClientRect().bottom > h) throw new Error('finish hidden at ' + w + 'x' + h); }
     F.style.width = ''; F.style.height = ''; await sleep(250);
     await click('Lessons'); const dlg = await until('drawer', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
     if (dlg.getAttribute('aria-modal') !== 'true') throw new Error('drawer is not modal');
@@ -236,7 +236,18 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
   await step('tutor knows the lesson', async () => { await click('Ask the tutor'); await see('Ask about this lesson'); await click('Explain this more simply'); await until('lesson answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'the lesson')); await until('ready', () => doc().querySelector('input[placeholder="Ask anything..."]')); await click('Expand chat'); await on(/^\/tutor$/); await see('the lesson'); await fill('input[placeholder="Ask anything..."]', 'again'); await until('can send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await until('still knows', () => [...doc().querySelectorAll('strong')].filter(x => x.textContent === 'the lesson').length === 2); await click('Back'); await see('Finish and take the quiz'); });
   await step('knowledge check', async () => { await click('Generate Knowledge Check'); await until('exercise', () => btn('Check answer') || text().includes('Check answer')); const o = await until('option', () => [...doc().querySelectorAll('article button')].find(b => b.textContent.trim() === 'a')); o.click(); await sleep(100); await click('Check answer'); await see('ok'); });
   await step('finish lesson opens quiz', async () => { await click('Finish and take the quiz'); await see('Question 1 of 1'); await on(/\/modules\/mod-.*\/quiz$/); });
-  await step('quiz passes', async () => { const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim()))); o.click(); await see('Correct'); await click('Finish quiz'); await see('You passed'); await on(/\/results$/); });
+  await step('quiz passes', async () => { const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim())));
+    // On a phone the progress sits above the question, where it can be seen; the side panel is for wide screens.
+    const row = () => doc().querySelector('main [aria-label="Your answers"]'), shows = e => Boolean(e && e.getClientRects().length);
+    F.style.width = '390px'; await sleep(300);
+    try {
+      if (!shows(row())) throw new Error('no progress row on a phone');
+      if (row().getBoundingClientRect().top > doc().querySelector('main h2').getBoundingClientRect().top) throw new Error('the progress row is below the question');
+      if ([...doc().querySelectorAll('main aside')].some(shows)) throw new Error('the side panel still shows on a phone');
+      fits(); o.click(); await see('Correct');
+      if (row().querySelector('li').textContent.trim() !== 'Question 1, correct' || !/1 right/.test(row().parentElement.textContent)) throw new Error('the row does not show the answer: ' + row().parentElement.textContent);
+    } finally { F.style.width = ''; await sleep(300); }
+    if (shows(row())) throw new Error('the phone row shows on a wide screen'); await click('Finish quiz'); await see('You passed'); await on(/\/results$/); });
   await step('results after refresh go to the plan', async () => { await visit(at()); await on(/^\/plans\/plan-[^/]+$/); await until('passed', () => text().includes('1 of 1')); });
   await step('continue to plan', async () => {
     await until('100%', () => btn('Invite someone') && text().includes('1 of 1'));
@@ -555,8 +566,8 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       const words = n => Array.from({ length: n }, (_, i) => `Sentence ${i} about memory and how it fades over time.`).join('\n\n');
       const P = (header, n) => ({ type: 'explanation', header, content: words(n) });
       await fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans: [{ topic: 'memory', title: 'Sidebar Course', autoWrite: false, modules: [{ title: 'Memory', lessons: [{ title: 'Why we forget', concepts: ['c'], contentParts: [
-        P('Why forgetting is normal', 30), P('The forgetting curve', 30), P('Worked Example: Forgetting a phone number', 20), P('Pause and Think: What did you forget this week?', 20),
-        P('What makes memories stick, and why some of them fade much faster than others do over the years and decades', 30), P('Worked Example: Linking a name to a face', 20), P('Key takeaways', 60)] }] }] }] }) });
+        P('Why forgetting is normal', 30), { type: 'code', header: 'Hidden code heading', content: 'x = 1', language: 'python' }, P('The forgetting curve', 30), P('Worked Example: Forgetting a phone number', 20), P('Pause and Think: What did you forget this week?', 20),
+        P('What makes memories stick, and why some of them fade much faster than others do over the years and decades', 30), P('Worked Example: Linking a name to a face', 20), P('Key takeaways', 60)] }, { title: 'Spacing it out', concepts: ['c'] }] }] }] }) });
       const sp = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(x => x.title === 'Sidebar Course');
       await visit(`/plans/${sp.id}/lessons/${sp.modules[0].lessons[0].id}`); await see('Why forgetting is normal');
       const toc = () => doc().querySelector('nav[aria-label="On this page"]');
@@ -586,6 +597,76 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       if (!named('What did you forget')) throw new Error('the section folded while reading its example');
       named('Key takeaways').click(); await until('reading the end', () => named('Key takeaways')?.getAttribute('aria-current') === 'location');
       if (!/4 of 4/.test(toc().textContent) || named('Forgetting a phone number')) throw new Error('the end: ' + toc().innerText.slice(0, 80));
+      // The lessons drawer uses the same rail: the open lesson ringed, the locked one hollow and read out as locked.
+      await click('Lessons'); const drw = await until('drawer', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      const marks = [...drw.querySelectorAll('ol [data-mark]')].map(e => e.dataset.mark);
+      if (marks.join() !== 'current,todo') throw new Error('drawer marks: ' + marks.join());
+      if (!drw.querySelector('[data-rail-line]')) throw new Error('the drawer has no rail');
+      const lockedOne = [...drw.querySelectorAll('ol button')].find(b => b.textContent.includes('Spacing it out'));
+      if (!lockedOne || !lockedOne.textContent.includes(', locked')) throw new Error('a locked lesson is not read out as locked: ' + lockedOne?.textContent);
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      // Phones and tablets: the sidebar is hidden, and the bottom bar opens the same contents in a sheet.
+      const sheet = () => doc().querySelector('[role=dialog][aria-label="On this page"]');
+      const opener = () => doc().querySelector('[aria-label="Lesson navigation"] button[aria-haspopup="dialog"]');
+      doc().getElementById('part-0').scrollIntoView(); await sleep(200);
+      for (const w of [390, 800]) {
+        F.style.width = w + 'px'; await sleep(300);
+        try {
+          if (toc().getClientRects().length) throw new Error('the sidebar shows at ' + w + 'px');
+          if (!opener() || !opener().getClientRects().length || !/1 of 4/.test(opener().textContent)) throw new Error('no contents button at ' + w + 'px: ' + opener()?.textContent);
+          fits(); opener().click(); const sh = await until('contents sheet', () => sheet());
+          if (sh.getAttribute('aria-modal') !== 'true' || !sh.contains(doc().activeElement) || !doc().getElementById('root').hasAttribute('inert')) throw new Error('the sheet is not modal');
+          const rows = [...sh.querySelectorAll('[data-toc]')].map(seen);
+          if (rows.length !== 4 || !rows[1].startsWith('The forgetting curve')) throw new Error('sheet entries: ' + rows.join(' | '));
+          [...sh.querySelectorAll('[data-toc]')].find(b => b.textContent.includes('The forgetting curve')).click();
+          await until('sheet closed', () => !sheet()); await until('reading the curve on a phone', () => /2 of 4/.test(opener().textContent));
+          await until('focus on the chosen section', () => doc().activeElement?.textContent === 'The forgetting curve' && doc().activeElement.closest('[id^="part-"]'));
+          opener().click(); await until('sheet again', () => sheet());
+          doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('Escape closes the sheet', () => !sheet());
+          await until('Escape gives focus back to the button', () => doc().activeElement === opener());
+          opener().click(); await until('sheet once more', () => sheet());
+          sheet().previousElementSibling.click(); await until('a tap outside closes the sheet', () => !sheet());
+          if (doc().getElementById('root').hasAttribute('inert')) throw new Error('the page stays frozen after a tap outside');
+          doc().getElementById('part-0').scrollIntoView(); await sleep(300);
+        } finally { F.style.width = ''; await sleep(300); }
+      }
+      if (opener() && opener().getClientRects().length) throw new Error('the contents button shows on a wide screen');
+      for (const w of [360, 320]) {
+        F.style.width = w + 'px'; await sleep(300);
+        try {
+          const fin = [...doc().querySelectorAll('[aria-label="Lesson navigation"] button')].filter(b => b.getClientRects().length).pop(), o = opener().getBoundingClientRect(), f = fin.getBoundingClientRect();
+          if (o.right > f.left + 0.5 || f.right > w + 0.5) throw new Error(`the bottom bar's buttons collide at ${w}px: ${Math.round(o.right)} > ${Math.round(f.left)}`);
+        } finally { F.style.width = ''; await sleep(300); }
+      }
+      F.style.width = '800px'; await sleep(300); opener().click(); await until('sheet before widening', () => sheet());
+      F.style.width = ''; await until('widening closes the sheet', () => !sheet()); await sleep(200);
+      if (doc().getElementById('root').hasAttribute('inert')) throw new Error('the page stays frozen after widening');
+      // The course book's contents: written lessons are links into the book, finished ones get a tick.
+      await visit(`/plans/${sp.id}/book`); const contents = await until('book contents', () => doc().querySelector('nav[aria-label="Contents"]'));
+      const link = [...contents.querySelectorAll('a')].find(a => a.textContent.includes('Why we forget'));
+      if (!link) throw new Error('a written lesson is not a link in the contents');
+      if ([...contents.querySelectorAll('a')].some(a => a.textContent.includes('Spacing it out'))) throw new Error('an unwritten lesson is a link');
+      link.click();
+      const target = [...doc().querySelectorAll('section h2')].find(h => h.textContent === 'Why we forget');
+      await until('the link jumps to the lesson', () => { const t = target.getBoundingClientRect().top; return t > -2 && t < F.clientHeight / 2; });
+      if (doc().activeElement !== target) throw new Error('focus did not move to the lesson');
+      F.style.width = '390px'; await sleep(300);
+      try {
+        doc().querySelector('nav[aria-label="Contents"]').scrollIntoView(); await sleep(200); link.click();
+        const bar = doc().querySelector('.book-toolbar');
+        await until('below the toolbar on a phone', () => { const t = target.getBoundingClientRect().top; return t >= bar.getBoundingClientRect().bottom - 0.5 && t < F.clientHeight / 2; });
+      } finally { F.style.width = ''; await sleep(300); }
+      await fetch(`/api/plans/${sp.id}/lessons/${sp.modules[0].lessons[0].id}/complete`, { method: 'POST', headers: H });
+      await visit(`/plans/${sp.id}/book`); const c2 = await until('book contents again', () => doc().querySelector('nav[aria-label="Contents"]'));
+      const lessonRows = [...c2.querySelectorAll('ol ol li')], done = lessonRows.find(li => li.textContent.includes('Why we forget'));
+      if (!done.querySelector('a')?.textContent.includes(', finished') || !done.querySelector('svg')) throw new Error('a finished lesson has no tick in its link: ' + done.textContent);
+      if (lessonRows.find(li => li.textContent.includes('Spacing it out')).textContent.includes('finished')) throw new Error('an unfinished lesson is ticked');
+      // ...and the drawer now reads the first lesson as finished and the second as open.
+      await visit(`/plans/${sp.id}/lessons/${sp.modules[0].lessons[0].id}`); await click('Lessons');
+      const d2 = await until('drawer after finishing', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      const b2 = [...d2.querySelectorAll('ol button')];
+      if (!b2[0].textContent.includes(', finished') || b2[1].textContent.includes(', locked')) throw new Error('drawer after finishing: ' + b2.map(b => b.textContent).join(' | '));
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed again', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
     } finally { localStorage.setItem('authToken', tester); await visit('/'); }
   });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
@@ -612,12 +693,12 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const t = (await (await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: owner, password: 'longenough1' }) })).json()).token;
     if (!(await fetch('/api/admin/ai/key', { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } })).ok) throw new Error('could not remove the key');
     await fill('#email', owner); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit();
-    await on(/^\/setup$/); await see('Add your Claude key'); await see('console.anthropic.com'); looks(); fits();
+    await on(/^\/setup$/); await see('Add your Claude key'); await see('console.anthropic.com'); await settle(); looks(); fits();
     if (!doc().title.startsWith('Add your Claude key')) throw new Error('tab title: ' + doc().title);
     await click('Do this later'); await on(/^\/$/); await see('Finish setting up');
-    await visit('/'); await sleep(800); if (at() !== '/') throw new Error('sent back to ' + at() + ' after Do this later'); looks();
+    await visit('/'); await sleep(800); if (at() !== '/') throw new Error('sent back to ' + at() + ' after Do this later'); await settle(); looks();
     await click('Add the key'); await on(/^\/setup$/);
-    await fill('#setup-key', 'sk-ant-test-' + '0'.repeat(24)); await click('Save key'); await see('all set'); looks(); fits();
+    await fill('#setup-key', 'sk-ant-test-' + '0'.repeat(24)); await click('Save key'); await see('all set'); await settle(); looks(); fits();
     await click('Start your first plan'); await on(/^\/$/); await gone('Finish setting up');
   });
   await step('sample course from Help', async () => {

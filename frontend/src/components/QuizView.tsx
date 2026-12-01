@@ -68,9 +68,25 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
     return `${baseClasses} bg-brand-text/[.04] border-brand-border opacity-60`;
   }
   
+  // Each question's answer so far (null: not answered yet), for the progress tiles and the phone row.
+  const answers = quiz.map((_, i) => i < userAnswers.length ? userAnswers[i] : i === currentQuestionIndex && isAnswered ? selectedOption : null);
+  const label = (i: number) => `Question ${i + 1}${answers[i] === null ? '' : answers[i] === quiz[i].correctOptionIndex ? ', correct' : ', incorrect'}`;
+  const right = answers.filter((a, i) => a !== null && a === quiz[i].correctOptionIndex).length;
+  const wrong = answers.filter((a, i) => a !== null && a !== quiz[i].correctOptionIndex).length;
+  const need = Math.ceil(quiz.length * PASS_THRESHOLD);
+
   return (
     <div className="page">
       <PageHeader title={module.title} intro={`Question ${currentQuestionIndex + 1} of ${quiz.length}`} onBack={onBackToPlan} />
+      {/* Below 1024 px the side panel would sit under the question, out of sight: a compact row above it instead. */}
+      <div className="mb-4 lg:hidden">
+        <ol aria-label="Your answers" className="flex gap-1">{quiz.map((q, i) => {
+          const a = answers[i];
+          return <li key={i} className={`h-2 flex-1 rounded-full ${a !== null ? (a === q.correctOptionIndex ? 'bg-brand-good' : 'bg-brand-bad') : i === currentQuestionIndex ? 'bg-brand-text/40' : 'bg-brand-text/10'}`}><span className="sr-only">{label(i)}</span></li>;
+        })}</ol>
+        {/* The counts say in words what the colours show. */}
+        <p className="mt-2 text-sm text-brand-text-muted">{right} right{wrong > 0 && ` · ${wrong} wrong`} · need {need} to pass</p>
+      </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="card p-6 sm:p-9">
           <h2 className="max-w-[60ch] text-2xl font-semibold leading-snug">{currentQuestion.question}</h2>
@@ -80,14 +96,13 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
           {isAnswered && <div className={`mt-5 rounded-xl p-5 ${isCorrect ? 'bg-brand-good/10' : 'bg-brand-bad/10'}`} aria-live="polite"><p className={`flex items-center gap-2 font-medium ${isCorrect ? 'text-brand-good' : 'text-brand-bad'}`}>{isCorrect ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}{isCorrect ? 'Correct' : 'Not quite'}</p><p className="mt-2 max-w-[75ch]">{currentQuestion.explanation}</p></div>}
           <div className="mt-7 flex justify-end"><button onClick={handleNext} disabled={!isAnswered || submitting} className="btn-primary px-7 py-3">{currentQuestionIndex < quiz.length - 1 ? 'Next question' : 'Finish quiz'}</button></div>
         </div>
-        <aside className="card p-5">
+        <aside className="card hidden p-5 lg:block">
           <h2 className="text-sm text-brand-text-muted">Progress</h2>
           <ol className="mt-3 grid grid-cols-5 gap-2">{quiz.map((q, i) => {
-            const answer = i < userAnswers.length ? userAnswers[i] : i === currentQuestionIndex && isAnswered ? selectedOption : null;
-            const right = answer === q.correctOptionIndex;
-            return <li key={i} aria-label={`Question ${i + 1}${answer === null ? '' : right ? ', correct' : ', incorrect'}`} className={`grid h-10 place-items-center rounded-xl text-sm ${answer !== null ? (right ? 'bg-brand-good/20 text-brand-good' : 'bg-brand-bad/20 text-brand-bad') : i === currentQuestionIndex ? 'bg-brand-text text-brand-bg' : 'bg-brand-text/[.07] text-brand-text-muted'}`}>{answer === null ? i + 1 : right ? <CheckIcon className="h-4 w-4" /> : <XMarkIcon className="h-4 w-4" />}</li>;
+            const answer = answers[i], ok = answer === q.correctOptionIndex;
+            return <li key={i} aria-label={label(i)} className={`grid h-10 place-items-center rounded-xl text-sm ${answer !== null ? (ok ? 'bg-brand-good/20 text-brand-good' : 'bg-brand-bad/20 text-brand-bad') : i === currentQuestionIndex ? 'bg-brand-text text-brand-bg' : 'bg-brand-text/[.07] text-brand-text-muted'}`}>{answer === null ? i + 1 : ok ? <CheckIcon className="h-4 w-4" /> : <XMarkIcon className="h-4 w-4" />}</li>;
           })}</ol>
-          <p className="mt-4 text-sm text-brand-text-muted">You need {Math.ceil(quiz.length * PASS_THRESHOLD)} correct answers to pass.</p>
+          <p className="mt-4 text-sm text-brand-text-muted">You need {need} correct answers to pass.</p>
         </aside>
       </div>
     </div>

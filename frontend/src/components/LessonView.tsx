@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SourceList } from './SourceList';
-import { CheckIcon } from './icons/CheckIcon';
 import { shortTitle } from '../lib/progress';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -19,7 +18,8 @@ import { XIcon } from './icons/XIcon';
 import { Menu, menuItem } from './Menu';
 import { holdInert } from '../lib/inert';
 import { notify } from './Toast';
-import { LessonContents } from './LessonContents';
+import { ContentsSheet, LessonContents, sectionsOf } from './LessonContents';
+import { RailDot, RailLine } from './Rail';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -191,6 +191,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     );
   }
 
+  const hasContents = sectionsOf(lesson.contentParts || []).length > 1; // then narrow screens get the contents button
   const lessons = currentModule?.lessons || [];
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
@@ -216,7 +217,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   }, [drawer]);
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
   const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
-    ? <button disabled={isCompleting || Boolean(waitingFor)} onClick={complete} className="btn-primary flex-shrink-0 px-6" aria-live="polite">{waitingFor || completionButtonText}</button> : null;
+    ? <button disabled={isCompleting || Boolean(waitingFor)} onClick={complete} className="btn-primary min-w-0 px-4 text-center leading-tight sm:flex-shrink-0 sm:px-6" aria-live="polite">{waitingFor || completionButtonText}</button> : null;
   const done = lessons.filter(l => l.completed).length;
 
   return (
@@ -255,8 +256,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
       <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
-        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4">
-          <p className="min-w-0 truncate text-sm text-brand-text-muted">Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
+        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">
+          {/* On phones the contents button stands alone on the left and never shrinks under the main button. */}
+          <div className={`flex items-center gap-3 ${hasContents ? 'flex-shrink-0 sm:min-w-0 sm:flex-shrink' : 'min-w-0'}`}>
+            <ContentsSheet parts={lesson.contentParts || []} lessonId={lesson.id} />
+            <p className={`min-w-0 truncate text-sm text-brand-text-muted ${hasContents ? 'hidden sm:block' : ''}`}>Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
+          </div>
           {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button>
             : lesson.completed && onTakeQuiz ? <button onClick={onTakeQuiz} className="btn-quiet flex-shrink-0">Take the quiz<ArrowRightIcon className="h-4 w-4" /></button> : null)}
         </div>
@@ -271,11 +276,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <button ref={drawerClose} onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-gold" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
-          <ol className="-mx-1 mt-4 space-y-1">{lessons.map((l, i) => {
+          <ol className="-mx-1 mt-4">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;
-            return <li key={l.id}><button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/10 font-medium' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted opacity-50'}`}>
-              <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold-text' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
+            return <li key={l.id} className="relative"><RailLine first={i === 0} last={i === lessons.length - 1} left="left-[19px]" size="md" />
+              <button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`relative flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/[.06] font-medium text-brand-text' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted/60'}`}>
+              <RailDot mark={now ? 'current' : l.completed ? 'done' : 'todo'} on="panel" dim={!open} /><span className="min-w-0">{l.title}</span><span className="sr-only">{l.completed ? ', finished' : !open ? ', locked' : ''}</span></button></li>;
           })}</ol>
         </div>
       </div>, document.body)}

@@ -15,11 +15,20 @@ for s in "${SERVICES[@]}"; do
   PREV_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:previous" 2>/dev/null) || stop "no previous version is kept for $s (there has been no update yet)"
 done
 [ "${PREV_[backend]}" = "${ID_[backend]}" ] && [ "${PREV_[frontend]}" = "${ID_[frontend]}" ] && stop "the previous version is the one already running"
-confirm "Go back to the previous version now?"
+# Which versions these are: the commit an update labelled them with (hand-made builds have none), and when built.
+describe() {
+  local l c; l=$(docker image inspect -f '{{index .Config.Labels "org.learning-with-ai.commit"}}' "$1" 2>/dev/null)
+  c=$(docker image inspect -f '{{.Created}}' "$1" 2>/dev/null | cut -c1-16 | tr T ' ')
+  if [ -n "$l" ]; then printf 'version %s, built %s UTC' "${l:0:7}" "$c"; else printf 'a build without a version label, built %s UTC' "$c"; fi
+}
+say "Running now:   $(describe "${ID_[backend]}")"
+say "Going back to: $(describe "${PREV_[backend]}")"
+confirm "Go back to that version now?"
+trap '' INT HUP TERM # don't stop half way
 for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${PREV_[$s]}" "${REF_[$s]}"
 done
-dca up -d > /dev/null 2>&1
+if command -v setsid > /dev/null; then setsid -w docker compose --project-directory "$APP_DIR" up -d > /dev/null 2>&1; else dca up -d > /dev/null 2>&1; fi
 URL=$(app_url)
 if [ -n "$URL" ] && wait_for_app "$URL" 180; then
   say "Back on the previous version, and the app answers. The version you left is now :previous (run this again to"

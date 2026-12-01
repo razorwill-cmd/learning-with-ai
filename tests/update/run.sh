@@ -48,12 +48,21 @@ for _ in $(seq 60); do answers && break; sleep 2; done
 tok=$(curl -sf -H 'Content-Type: application/json' -d '{"name":"Uma","email":"uma@example.invalid","password":"throwaway12"}' http://127.0.0.1:8094/api/auth/register)
 uid=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["user"]["id"])' <<<"$tok"); tok=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["token"])' <<<"$tok")
 curl -sf -o /dev/null -H 'Content-Type: application/json' -H "Authorization: Bearer $tok" -d '{"plans":[{"topic":"t","title":"Kept Course","autoWrite":false,"modules":[{"title":"M","lessons":[{"title":"L","concepts":["c"],"contentParts":[{"type":"explanation","content":"x"}]}]}]}]}' "http://127.0.0.1:8094/api/users/$uid/import"
-curl -sf -o /dev/null -H 'Content-Type: application/json' -H "Authorization: Bearer $tok" -d '{"title":"Kept note","content":"x"}' "http://127.0.0.1:8094/api/users/$uid/notes"
+note=$(curl -sf -H 'Content-Type: application/json' -H "Authorization: Bearer $tok" -d '{"title":"Kept note","content":"x"}' "http://127.0.0.1:8094/api/users/$uid/notes" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 BEFORE=$(counts)
 ck 'seeded the old app' [ "$BEFORE" = '1 1 1 1' ]
 
-echo '--- (b) update to this checkout'
-out=$(scripts/update.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
+echo '--- (b) update to this checkout while the app is in use, with Ctrl+C pressed during the switch'
+waitfor() { local i; for ((i = 0; i < 600; i++)); do grep -q -- "$2" "$1" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
+setsid scripts/update.sh --app-dir "$APP" --yes > "$T/b.out" 2>&1 &
+pid=$!
+# Someone deletes a note while the new version builds: that is not a lost row.
+waitfor "$T/b.out" '4. Building' && curl -sf -o /dev/null -X DELETE -H "Authorization: Bearer $tok" "http://127.0.0.1:8094/api/notes/$note"
+# Ctrl+C (to the whole process group, as a terminal sends it) while it switches.
+sent=no; waitfor "$T/b.out" 'Switching now' && sleep 2 && kill -INT -- "-$(ps -o pgid= -p "$pid" | tr -d ' ')" 2>/dev/null && sent=yes
+wait "$pid"; code=$?; out=$(cat "$T/b.out"); all+=$out; show "$code" 0 "$out"
+ck 'Ctrl+C was pressed during the switch' [ "$sent" = yes ]
+BEFORE='1 1 1 0'
 ck 'update succeeds' [ "$code" = 0 ]
 b=$(find "$BACKUP_DIR" -name 'db-*-before-update.sql.gz' | head -1)
 ck 'a backup was made' [ -n "$b" ]
@@ -71,10 +80,11 @@ ck 'the app answers' answers
 echo '--- (c) a broken release switches back on its own'
 # A clone whose backend exits as it starts; it carries this checkout's scripts, committed or not.
 git clone -q "$REPO" "$T/broken" && cp scripts/update.sh scripts/update-lib.sh scripts/rollback.sh "$T/broken/scripts/" \
-  && sed -i '1i if (process.env.PORT) process.exit(3); // broken on purpose: builds, then exits at start' "$T/broken/backend/server.ts" && git -C "$T/broken" add -A && git -C "$T/broken" -c user.name=t -c user.email=t@example.invalid commit -qm 'broken on purpose'
+  && sed -i "1i if (process.env.PORT) { console.error('broken on purpose'); process.exit(3); } // builds, then exits at start" "$T/broken/backend/server.ts" && git -C "$T/broken" add -A && git -C "$T/broken" -c user.name=t -c user.email=t@example.invalid commit -qm 'broken on purpose'
 out=$("$T/broken/scripts/update.sh" --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 2 "$out"
 ck 'reports a rollback' [ "$code" = 2 ]
 ck 'says it switched back' has "$out" 'switched back'
+ck "shows the failed version's own log" has "$out" 'broken on purpose'
 ck 'the working version runs again' [ "$(running_id backend)" = "$NEW_ID" ]
 ck ':previous still means the version before it' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'the app answers after the rollback' answers
@@ -83,6 +93,7 @@ ck 'no rows lost after the rollback' [ "$(counts)" = "$BEFORE" ]
 echo '--- (d) rollback.sh goes back one version'
 out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'rollback succeeds' [ "$code" = 0 ]
+ck 'it says what it goes back to' has "$out" 'Going back to'
 ck 'the old version runs' [ "$(running_id backend)" = "$OLD_ID" ]
 ck 'the app answers on the old version' answers
 ck 'it says the database was not changed' has "$out" 'database was not changed'

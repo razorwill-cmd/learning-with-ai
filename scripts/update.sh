@@ -103,25 +103,42 @@ fi
 
 step "6. Switching to ${SHA:0:7}"
 confirm "Switch the app to ${SHA:0:7} now?"
+# From here on an interrupt (Ctrl+C, a dropped SSH session) must not stop half way: this script ignores it, and
+# docker compose runs in its own session so the terminal's signals don't reach it.
+trap '' INT HUP TERM
+detached() { if command -v setsid > /dev/null; then setsid -w "$@"; else "$@"; fi; }
+say "Switching now. Please don't interrupt: running AI jobs get up to about 2 minutes to finish, then the new"
+say "version is checked (up to ${UPDATE_WAIT:-180} seconds)."
+# Counted again now, just before the switch: people kept using the app during the build, and a note deleted
+# meanwhile is not a lost row.
+BASELINE=$(count_rows)
 STAMP=$(date +%Y%m%d-%H%M%S)
 SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-declare -A PREV_
+declare -A PREV_ NEXT_
+WHY=""
 for s in "${SERVICES[@]}"; do
   PREV_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:previous" 2>/dev/null || true)
-  docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${ID_[$s]}" "${BASE_[$s]}:before-$STAMP" && docker tag "${BASE_[$s]}:next" "${REF_[$s]}"
+  NEXT_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:next")
+  docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${ID_[$s]}" "${BASE_[$s]}:before-$STAMP" \
+    && docker tag "${BASE_[$s]}:next" "${REF_[$s]}" || WHY="the new $s could not be tagged"
 done
-dca up -d > "$TMP/up.log" 2>&1
+[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it ($(tail -1 "$TMP/up.log"))"; }
 
 step "7. Checking the new version"
-WHY=""
 verify() {
+  [ -z "$WHY" ] || return 1
   wait_for_app "$URL" "${UPDATE_WAIT:-180}" || { WHY="it did not answer at $URL"; return 1; }
-  local cid r1 r2; cid=$(dca ps -q backend)
+  local s cid r1 r2
+  for s in "${SERVICES[@]}"; do # really the new version, not the old one still answering
+    cid=$(dca ps -q "$s" | head -1)
+    [ "$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" = "${NEXT_[$s]}" ] || { WHY="the $s is not running the new version"; return 1; }
+  done
+  cid=$(dca ps -q backend | head -1)
   r1=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null); sleep 8; r2=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null)
   [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] && [ "$r1" = "$r2" ] || { WHY="its backend keeps restarting"; return 1; }
   local t b a after; after=$(count_rows)
   for t in "${TABLES[@]}"; do
-    b=$(grep -o "$t=[^ ]*" <<<"$BEFORE" | cut -d= -f2); a=$(grep -o "$t=[^ ]*" <<<"$after" | cut -d= -f2)
+    b=$(grep -o "$t=[^ ]*" <<<"$BASELINE" | cut -d= -f2); a=$(grep -o "$t=[^ ]*" <<<"$after" | cut -d= -f2)
     if [ "$b" != - ] && { [ "$a" = - ] || [ "$a" -lt "$b" ]; }; then WHY="rows are missing from $t ($b before, $a now)"; return 1; fi
   done
   wait_for_app "$URL" 10 || { WHY="it stopped answering"; return 1; }
@@ -138,17 +155,21 @@ if verify; then
 fi
 
 say "The new version is not healthy: $WHY. Switching back."
+# Kept before switching back: recreating the backend container deletes the failed one and its log.
+FAILED_LOG=$(dca logs --no-log-prefix --since "$SINCE" --tail 15 backend 2>/dev/null)
+FAILED_RAN=$(sed -n 's/.*Database migration \(.*\) applied.*/\1/p' <<<"$FAILED_LOG" | paste -sd, | sed 's/,/, /g')
 for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${REF_[$s]}"
   if [ -n "${PREV_[$s]}" ]; then docker tag "${PREV_[$s]}" "${BASE_[$s]}:previous"; else docker rmi "${BASE_[$s]}:previous" > /dev/null 2>&1; fi
 done
-dca up -d > "$TMP/back.log" 2>&1
+detached docker compose --project-directory "$APP_DIR" up -d > "$TMP/back.log" 2>&1
 if wait_for_app "$URL" 180; then
   say ""
-  say "The update failed ($WHY), so it switched back to the version that was running (${OLD:0:7}). The app answers"
-  say "again. The database was left as it is; any database changes the new version made are kept, and the version"
-  say "that runs now works with them. Backup from just before: $BACKUP"
-  dca logs --no-log-prefix --since "$SINCE" --tail 15 backend 2>/dev/null | sed 's/^/  new backend: /' | head -15
+  say "The update failed ($WHY), so it switched back to the version that was running${OLD:+ (${OLD:0:7})}. The app"
+  say "answers again. The database was left as it is: database changes the new version made are kept (${FAILED_RAN:-none}),"
+  say "and the version that runs now works with them. Backup from just before: $BACKUP"
+  say "The failed version's last log lines:"
+  while IFS= read -r line; do say "  | $line"; done <<<"$FAILED_LOG"
   exit 2
 fi
 say ""

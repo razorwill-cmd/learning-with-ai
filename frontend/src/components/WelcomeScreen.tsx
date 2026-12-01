@@ -124,7 +124,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     <article className="card flex flex-1 flex-col p-5">
       <h2 className={label}>Topic of the day</h2>
       {isLoadingTopic || !topicOfTheDay ? <div className="mt-4"><LoadingSpinner /></div> : <>
-        <h3 className="mt-2 text-lg font-medium leading-snug">{topicOfTheDay.topic}</h3>
+        <h3 className="mt-2 text-lg font-semibold leading-snug">{topicOfTheDay.topic}</h3>
         <p className="mt-2 text-sm leading-relaxed text-brand-text-muted">{topicOfTheDay.funFact}</p>
         <button onClick={() => onCreatePlan(topicOfTheDay.topic)} className="btn-quiet mt-4 self-start">Build this plan</button>
       </>}
@@ -136,7 +136,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       <div className="page">
         <div className="mx-auto grid max-w-5xl gap-5 pt-[6vh] lg:grid-cols-[1.6fr_1fr]">
           <section className="card p-8 sm:p-10">
-            <h1 className="text-4xl font-medium leading-tight tracking-tight">Welcome, {user.name}. What do you want to learn?</h1>
+            <h1 className="text-4xl font-semibold leading-tight tracking-tight">Welcome, {user.name}. What do you want to learn?</h1>
             <p className="mt-3 text-brand-text-muted">Name any subject and your course appears here as a route with lessons and quizzes.</p>
             <div className="mt-7">{builder}</div>
             <div className="mt-5 flex flex-wrap gap-2">{suggestions.map(x => <button key={x} onClick={() => handleSuggestionClick(x)} className="btn-quiet px-4 py-2">{x}</button>)}</div>
@@ -152,7 +152,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     <div className="page space-y-8">
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="text-3xl font-medium tracking-tight">Dashboard</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
           <StreakTag />
         </div>
         {builder}
@@ -176,7 +176,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       {/* Your plans */}
       <section aria-label="Your plans">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-medium">Your plans</h2>
+          <h2 className="text-lg font-semibold">Your plans</h2>
           <div className="flex items-center gap-2">
             {counts.length > 1 && <select aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</select>}
             <button onClick={() => topicField.current?.focus()} className="btn-quiet px-3 py-1.5"><PlusIcon className="h-4 w-4" />New</button>
@@ -193,7 +193,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
 
       {/* Discover */}
       <section aria-label="Discover">
-        <h2 className="text-lg font-medium">Discover</h2>
+        <h2 className="text-lg font-semibold">Discover</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {topicCard}
           <article className="card p-5">
@@ -203,7 +203,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             {furtherReading && furtherReading.resources.length > 0 && <ul className="mt-4 grid grid-cols-1 gap-2">{furtherReading.resources.map(r => <li key={r.web.uri} className="min-w-0"><a href={r.web.uri} target="_blank" rel="noopener noreferrer" className="inset-card block h-full min-w-0 hover:bg-brand-text/10"><span className="line-clamp-2 break-words font-medium leading-snug">{r.web.title}</span><span className="mt-1 block truncate text-sm text-brand-text-muted">{r.web.uri.replace(/^https?:\/\//, '')}</span></a></li>)}</ul>}
           </article>
           {scores.length >= 3 && <article className="card p-5"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><ScoreBars scores={scores} /></div></article>}
-          {planOfTheWeek?.sharedPlanTitle && <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold-text" />Plan of the week</h2><h3 className="mt-2 text-lg font-medium">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p>{planOfTheWeek.sharedPlanTopic && <button onClick={() => onCreatePlan(planOfTheWeek.sharedPlanTopic!)} className="btn-quiet mt-4">Build this plan</button>}</article>}
+          {planOfTheWeek?.sharedPlanTitle && <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold-text" />Plan of the week</h2><h3 className="mt-2 text-lg font-semibold">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p>{planOfTheWeek.sharedPlanTopic && <button onClick={() => onCreatePlan(planOfTheWeek.sharedPlanTopic!)} className="btn-quiet mt-4">Build this plan</button>}</article>}
         </div>
       </section>
     </div>

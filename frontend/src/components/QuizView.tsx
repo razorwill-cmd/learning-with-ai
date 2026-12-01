@@ -73,7 +73,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
       <PageHeader title={module.title} intro={`Question ${currentQuestionIndex + 1} of ${quiz.length}`} onBack={onBackToPlan} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="card p-6 sm:p-9">
-          <h2 className="max-w-[60ch] text-2xl font-medium leading-snug">{currentQuestion.question}</h2>
+          <h2 className="max-w-[60ch] text-2xl font-semibold leading-snug">{currentQuestion.question}</h2>
           <div className="mt-6 grid gap-3 md:grid-cols-2">
             {currentQuestion.options.map((option, index) => <button key={index} onClick={() => handleOptionSelect(index)} className={getOptionClasses(index)} disabled={isAnswered}><span className="mr-3 inline-grid h-7 w-7 place-items-center rounded-full bg-brand-text/10 text-sm">{String.fromCharCode(65 + index)}</span>{option}</button>)}
           </div>

@@ -40,8 +40,10 @@ const arrows = <T extends string>(e: React.KeyboardEvent<HTMLElement>, list: rea
 // The one place to change the look: light or dark, and an accent color. Changes apply and save at once;
 // Done and Close only close it. The app behind is blurred, dimmed and can't be reached while it's open.
 const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const [mode, setM] = useState<Mode>(getMode());
-  const [accent, setA] = useState<Accent>(getAccent());
+  // Start from what the page shows (set before first paint), so it's right even if storage is blocked.
+  const shown = document.documentElement.dataset;
+  const [mode, setM] = useState<Mode>(shown.theme === 'dark' || shown.theme === 'light' ? shown.theme : getMode());
+  const [accent, setA] = useState<Accent>((ACCENTS as readonly string[]).includes(shown.accent || '') ? (shown.accent as Accent) : getAccent());
   const panel = useRef<HTMLDivElement>(null);
   const chooseMode = (m: Mode) => { setM(m); setMode(m); };
   const chooseAccent = (a: Accent) => { setA(a); setAccent(a); };
@@ -57,7 +59,7 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="Appearance" className="appear w-full max-w-sm rounded-t-[14px] border border-brand-border bg-brand-surface p-5 text-brand-text shadow-float sm:rounded-[14px]">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Appearance" className="appear w-full rounded-t-[14px] sm:max-w-sm border border-brand-border bg-brand-surface p-5 text-brand-text shadow-float sm:rounded-[14px]">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Appearance</h2>
           <button onClick={onClose} aria-label="Close" className="grid h-7 w-7 place-items-center rounded-full bg-brand-surface-light text-brand-text-muted hover:text-brand-text"><XIcon className="h-4 w-4" /></button>
@@ -99,8 +101,8 @@ export const AppearanceButton: React.FC<{ variant: 'icon' | 'text' }> = ({ varia
   return (
     <>
       {variant === 'icon'
-        ? <button ref={opener} onClick={() => setOpen(true)} className="icon-btn" aria-label="Appearance" title="Appearance"><AppearanceIcon className="h-5 w-5" /></button>
-        : <button ref={opener} onClick={() => setOpen(true)} className="btn-quiet"><AppearanceIcon className="h-4 w-4" />Change appearance</button>}
+        ? <button ref={opener} onClick={() => setOpen(true)} className="icon-btn" aria-label="Appearance" title="Appearance" aria-haspopup="dialog"><AppearanceIcon className="h-5 w-5" /></button>
+        : <button ref={opener} onClick={() => setOpen(true)} className="btn-quiet" aria-haspopup="dialog"><AppearanceIcon className="h-4 w-4" />Change appearance</button>}
       {open && <AppearanceDialog onClose={close} />}
     </>
   );

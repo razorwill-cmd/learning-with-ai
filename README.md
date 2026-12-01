@@ -143,7 +143,7 @@ On the course page (owner only):
 
 ### Settings page (every user)
 
-- **Appearance:** System, Light or Dark theme.
+- **Appearance:** light or dark, and an accent color (blue, purple, pink, orange, green or graphite).
 - **Reminders:** an optional daily browser reminder on days you haven't studied.
 - **AI models:** shows which Claude model does what.
 - **Backup:** save your plans and profile to a file, or bring them back (importing replaces your current plans).

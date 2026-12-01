@@ -6,7 +6,7 @@ export const Notice: React.FC<{ title: string; text: string; action?: string; on
   return (
     <div className="page grid place-items-center">
       <div className="card w-full max-w-md p-8 text-center">
-        <h1 className="text-2xl font-medium">{title}</h1>
+        <h1 className="text-2xl font-semibold">{title}</h1>
         <p className="mt-2 text-brand-text-muted">{text}</p>
         <div className="mt-6 flex justify-center gap-2">
           {action && <button className="btn-primary" onClick={onAction}>{action}</button>}

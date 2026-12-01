@@ -112,7 +112,7 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
               ) : (
                 <XMarkIcon className="w-5 h-5 text-brand-bad mr-2" />
               )}
-              <h3 className="font-medium text-brand-text">{feedback.isCorrect ? 'Correct!' : 'Not quite...'}</h3>
+              <h3 className="font-semibold text-brand-text">{feedback.isCorrect ? 'Correct!' : 'Not quite...'}</h3>
             </div>
             <p className="text-brand-text-muted text-sm">{feedback.explanation}</p>
           </div>

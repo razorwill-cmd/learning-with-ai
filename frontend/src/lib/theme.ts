@@ -11,7 +11,12 @@ const changed = () => window.dispatchEvent(new Event('themechange'));
 export const getMode = (): Mode => (read('theme') === 'dark' ? 'dark' : 'light');
 export const getAccent = (): Accent => { const a = read('accent'); return (ACCENTS as readonly string[]).includes(a || '') ? (a as Accent) : 'blue'; };
 
-export const setMode = (mode: Mode) => { write('theme', mode); document.documentElement.dataset.theme = mode; changed(); };
+export const setMode = (mode: Mode) => {
+  write('theme', mode);
+  document.documentElement.dataset.theme = mode;
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode);
+  changed();
+};
 export const setAccent = (accent: Accent) => { write('accent', accent); document.documentElement.dataset.accent = accent; changed(); };
 
 export const isDark = () => document.documentElement.dataset.theme === 'dark';

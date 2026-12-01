@@ -93,7 +93,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
       <div className="page">
         <PageHeader title="Review" onBack={onBack} />
         <div className="card p-8 sm:p-10">
-          <h2 className="text-3xl font-medium tracking-tight">{done ? 'Review finished' : session.total ? 'Nothing to review right now' : 'Your review starts with a quiz'}</h2>
+          <h2 className="text-3xl font-semibold tracking-tight">{done ? 'Review finished' : session.total ? 'Nothing to review right now' : 'Your review starts with a quiz'}</h2>
           <p className="mt-2 max-w-[60ch] text-brand-text-muted">
             {done ? `You knew ${first} of ${done} straight away.${missed.size ? ` ${plural(missed.size, 'question')} you missed will come back tomorrow.` : ''}`
               : session.total ? `${plural(session.total, 'question')} in your review. The next ${session.nextAt ? `one is due ${when(session.nextAt)}` : 'one is on its way'}.`
@@ -116,7 +116,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
       <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={total} aria-label="Review progress"><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${(cleared / total) * 100}%` }} /></div>
       <div className="card p-6 sm:p-9">
         <p className="text-sm text-brand-text-muted"><Link to={paths.plan(card.planId)} className="hover:text-brand-text hover:underline">{shortTitle(card.planTitle)}</Link>, {card.moduleTitle}</p>
-        <h2 className="mt-2 max-w-[60ch] break-words text-2xl font-medium leading-snug">{card.question}</h2>
+        <h2 className="mt-2 max-w-[60ch] break-words text-2xl font-semibold leading-snug">{card.question}</h2>
         <div className="mt-6 grid gap-3 md:grid-cols-2">
           {card.options.map((option, i) => {
             const right = result && option === result.correctOption, wrong = result && option === chosen && !result.correct;

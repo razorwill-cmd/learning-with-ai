@@ -34,10 +34,11 @@ const looks = () => {
     if (parseFloat(s.borderTopLeftRadius) > 12) throw new Error('card corners over 12px');
   }
   if (w.getComputedStyle(d.body).backgroundImage !== 'none') throw new Error('page has a background glow');
-  // Lime marks the one main action on screen (the tutor chat panel has its own send button).
+  // The accent marks the one main action on screen (the tutor chat panel has its own send button).
   const accent = 'rgb(' + w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
-  const lime = [...d.querySelectorAll('#root button, #root a')].filter(b => b.getClientRects().length && !b.closest('[data-chat]') && !b.matches('nav [aria-current="page"], [data-swatch]') && w.getComputedStyle(b).backgroundColor === accent);
-  if (lime.length > 1) throw new Error('more than one lime action: ' + lime.map(b => b.textContent.trim().slice(0, 30)).join(' | '));
+  const accented = [...d.querySelectorAll('#root button, #root a')].filter(b => b.getClientRects().length && !b.closest('[data-chat]') && !b.matches('nav [aria-current="page"], [data-swatch]') && w.getComputedStyle(b).backgroundColor === accent);
+  if (accented.length > 1) throw new Error('more than one accent-filled action: ' + accented.map(b => b.textContent.trim().slice(0, 30)).join(' | '));
+  for (const h of d.querySelectorAll('#root h1')) if (h.getClientRects().length && !h.closest('.paper') && parseFloat(w.getComputedStyle(h).fontWeight) < 600) throw new Error('heading not bold enough: ' + h.textContent.trim().slice(0, 30));
   // Text in the accent's fill color is hard to read on a page or card; it must use the accent text shade.
   const fill = w.getComputedStyle(d.documentElement).getPropertyValue('--accent').trim(), txt = w.getComputedStyle(d.documentElement).getPropertyValue('--accent-text').trim();
   if (fill !== txt) { const fillRgb = 'rgb(' + fill.split(/\s+/).join(', ') + ')';
@@ -79,6 +80,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     try {
       ls().setItem('theme', 'dark'); ls().setItem('accent', 'green'); await visit(here);
       if (root().dataset.theme !== 'dark' || root().dataset.accent !== 'green') throw new Error('not kept: ' + root().dataset.theme + '/' + root().dataset.accent);
+      if (doc().querySelector('meta[name=color-scheme]')?.content !== 'dark') throw new Error('color-scheme meta does not follow the mode');
       ls().setItem('theme', 'system'); ls().setItem('accent', 'neon'); await visit(here);
       if (root().dataset.theme !== 'light' || root().dataset.accent !== 'blue') throw new Error('bad values not reset: ' + root().dataset.theme + '/' + root().dataset.accent);
       // A plain blocking script runs while the page is read, before any module script (the app), wherever the build puts them.
@@ -88,6 +90,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   });
   await step('appearance pop-up', async () => {
     const root = () => doc().documentElement, esc = () => doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (doc().querySelector('button[aria-label=Appearance]').getAttribute('aria-haspopup') !== 'dialog') throw new Error('Appearance button does not announce a dialog');
     await click('Appearance'); const dlg = await until('dialog', () => doc().querySelector('[role=dialog][aria-label=Appearance]'));
     if (dlg.getAttribute('aria-modal') !== 'true' || !dlg.contains(doc().activeElement)) throw new Error('not a modal with focus inside');
     if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable');
@@ -107,6 +110,11 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     void look;
     esc(); await until('closed', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
     await sleep(50); if (doc().activeElement.getAttribute('aria-label') !== 'Appearance') throw new Error('focus not returned');
+    // With nothing saved, the pop-up shows what the page shows.
+    F.contentWindow.localStorage.removeItem('accent'); root().dataset.accent = 'green'; await click('Appearance');
+    const again = await until('dialog', () => doc().querySelector('[role=dialog][aria-label=Appearance]'));
+    if (again.querySelector('[data-swatch][aria-label=Green]').getAttribute('aria-checked') !== 'true') throw new Error('pop-up ignores the look on the page');
+    esc(); await until('closed again', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
     F.contentWindow.localStorage.removeItem('theme'); F.contentWindow.localStorage.removeItem('accent'); await visit(at());
   });
   await step('studio colors are readable', async () => {
@@ -191,7 +199,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     await click('Lessons'); const dlg = await until('drawer', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
     if (dlg.getAttribute('aria-modal') !== 'true') throw new Error('drawer is not modal');
     if (!dlg.contains(doc().activeElement)) throw new Error('focus did not move into the drawer');
-    if (!doc().querySelector('[aria-label="Lesson navigation"]').closest('[inert]')) throw new Error('the page behind the drawer is still reachable');
+    if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('the app behind the drawer is still reachable');
     doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until('drawer closed', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
     if (!doc().activeElement.textContent.trim().startsWith('Lessons')) throw new Error('focus not back on Lessons: ' + doc().activeElement.tagName);
@@ -246,7 +254,11 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('menus stay on screen on a phone', async () => {
     const back = at(); F.style.width = '390px'; await sleep(300);
     // fits(): nothing spills out of a card on a phone either.
-    try { await panelFits('Plan settings'); await visit('/'); fits(); await panelFits('in a row'); } finally { F.style.width = ''; await sleep(200); await visit(back); }
+    try { await panelFits('Plan settings'); await visit('/'); fits(); await panelFits('in a row');
+      await click('Appearance'); const sheet = (await until('sheet', () => doc().querySelector('[role=dialog][aria-label=Appearance]'))).getBoundingClientRect();
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (Math.abs(sheet.width - F.clientWidth) > 1) throw new Error('phone sheet is ' + Math.round(sheet.width) + 'px of ' + F.clientWidth);
+    } finally { F.style.width = ''; await sleep(200); await visit(back); }
   });
   let tr = '', planPath = '';
   const api = async (m, p, b) => { const r = await fetch('/api' + p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + F.contentWindow.localStorage.getItem('authToken') }, body: b && JSON.stringify(b) }); return r.status === 204 ? null : r.json(); };

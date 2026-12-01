@@ -23,7 +23,7 @@ export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmRes
         <div className="card p-8">
           <div className="flex flex-col items-center mb-6">
             <SiteLogoIcon className="w-16 h-16 text-brand-gold mb-4" />
-            <h1 className="text-3xl font-medium text-brand-text tracking-tight">
+            <h1 className="text-3xl font-semibold text-brand-text tracking-tight">
               Reset the app
             </h1>
           </div>

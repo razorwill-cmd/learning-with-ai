@@ -131,7 +131,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                 className="flex-shrink-0 h-16 flex items-center justify-between px-4 border-b border-brand-border cursor-move"
                 onMouseDown={handleMouseDown}
             >
-                <div className="min-w-0 select-none"><h3 className="text-lg font-medium leading-tight">Tutor</h3>{subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}</div>
+                <div className="min-w-0 select-none"><h3 className="text-lg font-semibold leading-tight">Tutor</h3>{subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}</div>
                 <div className="flex items-center gap-2">
                     {onViewFullChat && (
                         <button onClick={onViewFullChat} className="p-2 rounded-full text-brand-text-muted hover:bg-brand-surface-light transition-colors cursor-pointer" aria-label="Expand chat">

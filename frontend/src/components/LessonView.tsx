@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SourceList } from './SourceList';
 import { CheckIcon } from './icons/CheckIcon';
 import { shortTitle } from '../lib/progress';
@@ -148,7 +149,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     if (hasExercises) {
         return (
             <div className="mt-10 pt-6 border-t border-brand-border">
-                <h3 className="text-2xl font-medium text-brand-text mb-6">Knowledge Check</h3>
+                <h3 className="text-2xl font-semibold text-brand-text mb-6">Knowledge Check</h3>
                 <div className="space-y-8">
                     {lesson.exercises!.map((exercise, index) => (
                         <InteractiveExercise key={`${lesson.id}-${index}`} part={exercise} model={model} />
@@ -161,7 +162,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     return (
         <div className="mt-10 pt-6 border-t border-brand-border text-center">
              <span className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-brand-gold/15 text-brand-gold-text"><ClipboardCheckIcon className="h-7 w-7" /></span>
-            <h3 className="text-2xl font-medium text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
+            <h3 className="text-2xl font-semibold text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
             <button 
                 onClick={() => onGenerateExercises(lesson, plan)}
@@ -214,13 +215,13 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
   const [drawer, setDrawer] = useState(false);
-  // The drawer is a modal dialog: focus moves into it, the page behind can't be reached, and focus comes back to Lessons.
+  // The drawer is a modal dialog, rendered outside the app: focus moves into it, nothing behind it can be reached
+  // (so one Escape closes only the drawer), and focus comes back to Lessons.
   const lessonsButton = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
-  const behind = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
-    const page = behind.current;
+    const page = document.getElementById('root');
     if (drawer) { page?.setAttribute('inert', ''); drawerClose.current?.focus(); }
     else { page?.removeAttribute('inert'); if (wasOpen.current) lessonsButton.current?.focus(); }
     wasOpen.current = drawer;
@@ -238,7 +239,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
   return (
     <div className="absolute inset-0 flex flex-col">
-      <div ref={behind} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
       <div ref={contentRef} className="page !relative !inset-auto min-h-0 flex-1">
         <button onClick={onBackToPlan} className="mb-3 flex items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
         <div className="mx-auto grid max-w-[1180px] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
@@ -252,7 +253,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
                 </div>
-                <h1 className="text-3xl font-medium leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
+                <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
                 {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c} className="chip py-1 text-sm">{c}</li>)}</ul></div>}
               </div>
@@ -279,7 +280,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       </nav>
       </div>
 
-      {drawer && <>
+      {drawer && createPortal(<>
         <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setDrawer(false)} aria-hidden="true" />
         <div role="dialog" aria-modal="true" aria-label="Lessons in this module" className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto border-r border-brand-border bg-brand-surface p-5 shadow-float">
           <div className="flex items-start justify-between gap-3">
@@ -294,7 +295,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
               <span className={`mt-px grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-full border ${l.completed ? 'border-brand-gold text-brand-gold-text' : now ? 'border-brand-gold' : 'border-brand-border'}`}>{l.completed ? <CheckIcon className="h-3 w-3" /> : now ? <span className="h-2 w-2 rounded-full bg-brand-gold" /> : null}</span>{l.title}</button></li>;
           })}</ol>
         </div>
-      </>}
+      </>, document.body)}
     </div>
   );
 };

@@ -13,7 +13,7 @@ export const FormattedCode: React.FC<{ parts: FormattedCodePart[]; sources?: Sou
       ? <div key={i}><CodeBlock code={part.content || ''} lang={part.language} runnable /><Cites numbers={part.sources} sources={sources} /></div>
       : part.type === 'explanation' ? (
         <section key={i} id={`part-${i}`} className="scroll-mt-6">
-          {part.header && <h2 className="mb-3 text-2xl font-medium tracking-tight">{part.header}</h2>}
+          {part.header && <h2 className="mb-3 text-2xl font-semibold tracking-tight">{part.header}</h2>}
           <div className="prose max-w-[75ch] text-[17px] leading-[1.75]" dangerouslySetInnerHTML={{ __html: renderMarkdown(part.content || '') }} />
           <Cites numbers={part.sources} sources={sources} />
           {about && (part.content || '').length > 300 && <ExplainAgain {...about} header={part.header} content={part.content || ''} />}

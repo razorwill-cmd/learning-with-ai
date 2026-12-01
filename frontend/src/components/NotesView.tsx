@@ -133,7 +133,7 @@ const NoteCard: React.FC<{
                 </>
             ) : (
                 <div role="button" tabIndex={0} aria-label={`Edit note ${note.title}`} className="flex-grow cursor-pointer rounded-xl" onClick={() => setIsEditing(true)} onKeyDown={e => { if (e.key === 'Enter') setIsEditing(true); }}>
-                    <h3 className="text-lg font-medium text-brand-text mb-2 break-words">{note.title}</h3>
+                    <h3 className="text-lg font-semibold text-brand-text mb-2 break-words">{note.title}</h3>
                     <p className="text-brand-text-muted whitespace-pre-wrap break-words text-sm">{note.content}</p>
                 </div>
             )}

@@ -177,7 +177,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             <InviteModal isOpen={inviteOpen} onClose={() => setInviteOpen(false)} onInvite={email => onInviteUser(plan.id, email)} />
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2 xl:flex-row xl:items-end xl:justify-between">
-                    <h1 className="max-w-3xl text-3xl font-medium leading-tight tracking-tight">{plan.title}</h1>
+                    <h1 className="max-w-3xl text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
                     <div className="flex flex-shrink-0 flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
                         <Link to={paths.book(plan.id)} className="btn-quiet"><BookOpenIcon className="h-4 w-4" />Course book</Link>

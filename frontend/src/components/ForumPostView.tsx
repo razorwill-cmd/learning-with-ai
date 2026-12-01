@@ -179,7 +179,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({ user, post, commen
                                 className="w-full flex justify-between items-center text-left py-4 px-2 hover:bg-brand-surface-light rounded-md transition-colors"
                                 aria-expanded={openAccordion === index}
                             >
-                                <h3 className="text-lg font-medium">{item.question}</h3>
+                                <h3 className="text-lg font-semibold">{item.question}</h3>
                                 <ChevronDownIcon className={`w-5 h-5 text-brand-text-muted transform transition-transform ${openAccordion === index ? 'rotate-180' : ''}`} />
                             </button>
                             {openAccordion === index && (

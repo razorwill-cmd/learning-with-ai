@@ -48,7 +48,7 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => (
     <section className="border-b border-brand-border">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-8 lg:grid-cols-[1.1fr_.9fr] lg:py-24">
         <div className="rise">
-          <h1 className="text-5xl font-medium leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">Pick a subject. Climb it one lesson at a time.</h1>
+          <h1 className="text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">Pick a subject. Climb it one lesson at a time.</h1>
           <p className="mt-6 max-w-xl text-lg text-brand-text-muted">Name anything you want to learn and get a full course: modules, lessons, exercises, quizzes and a tutor who knows the material.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first plan</button>

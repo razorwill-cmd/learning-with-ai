@@ -46,7 +46,7 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
       </div>
       {mode === 'file'
         ? <label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}
-            className={`mt-3 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-brand-border p-6 text-center hover:bg-brand-text/[.03] focus-within:ring-2 focus-within:ring-brand-gold ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+            className={`mt-3 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-brand-border p-6 text-center hover:bg-brand-text/[.03] focus-within:ring-2 focus-within:ring-brand-gold-text ${busy ? 'pointer-events-none opacity-60' : ''}`}>
             <UploadIcon className="h-6 w-6 text-brand-text-muted" />
             <span className="font-medium">{busy ? 'Reading it…' : 'Choose a file or drop it here'}</span>
             <span className="text-sm text-brand-text-muted">PDF, Word (.docx), text or Markdown, up to 7 MB</span>

@@ -90,7 +90,16 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     if (root().dataset.theme !== 'dark') throw new Error('Dark not applied');
     dlg.querySelector('[data-swatch][aria-label=Purple]').click(); await sleep(100);
     if (root().dataset.accent !== 'purple' || F.contentWindow.localStorage.getItem('accent') !== 'purple') throw new Error('accent not applied or saved');
-    for (const m of ['light', 'dark']) { root().dataset.theme = m; await sleep(400); shows('[role=dialog] [role=radio][aria-checked=true]'); }
+    for (const m of ['light', 'dark']) for (const a of ACCENTS) { root().dataset.theme = m; root().dataset.accent = a; await sleep(250); shows('[role=dialog] [role=radio][aria-checked=true]'); }
+    const sw = dlg.querySelector('[data-swatch][aria-checked=true]'), look = () => { const c = F.contentWindow.getComputedStyle(sw); return c.outline + '|' + c.boxShadow; };
+    // Keyboard focus must show on a swatch: a :focus-visible rule of its own (beyond the page-wide outline, which the
+    // selected swatch's ring overrides) that draws a ring or outline.
+    const own = []; const walkF = list => { for (const r of list) { if (r.cssRules && !r.selectorText) { walkF(r.cssRules); continue; }
+      if (!r.selectorText || !r.selectorText.includes(':focus-visible') || r.selectorText.trim().startsWith('*')) continue;
+      try { if (sw.matches(r.selectorText.replace(/:focus-visible/g, '')) && /shadow|outline|ring/.test(r.cssText)) own.push(r.selectorText); } catch (e) { /* not a plain selector */ } } };
+    for (const sh of doc().styleSheets) { try { walkF(sh.cssRules); } catch (e) { /* not ours */ } }
+    if (!own.length) throw new Error('the selected swatch has no keyboard focus style of its own');
+    void look;
     esc(); await until('closed', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
     await sleep(50); if (doc().activeElement.getAttribute('aria-label') !== 'Appearance') throw new Error('focus not returned');
     F.contentWindow.localStorage.removeItem('theme'); F.contentWindow.localStorage.removeItem('accent'); await visit(at());
@@ -101,13 +110,33 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     const lum = c => c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
     const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
     const need = (fg, bg, where) => { const r = ratio(tok(fg), tok(bg)); if (!(r >= 4.5)) throw new Error(`${fg} on ${bg} is ${r.toFixed(2)}:1 in ${where}`); };
+    const parse = c => c.match(/[\d.]+/g).map(Number);
+    const tintOf = (fg, bg, a) => tok(fg).map((v, i) => a * v + (1 - a) * tok(bg)[i]);
+    // Focus outlines and borders drawn in the accent, from the app's own stylesheet.
+    const focusRules = [], walk = list => { for (const r of list) { if (r.cssRules && !r.selectorText) { walk(r.cssRules); continue; } if (!r.selectorText || !/:focus/.test(r.selectorText)) continue;
+      for (const prop of ['outline', 'outline-color', 'border-color', '--tw-ring-color']) { const v = r.style.getPropertyValue(prop), m = v && v.match(/rgb\(var\(--accent[\w-]*\)( \/ [^)]+\)?)?\)?/); if (m) focusRules.push([r.selectorText.slice(0, 50), m[0]]); } } };
+    for (const sh of doc().styleSheets) { try { walk(sh.cssRules); } catch (e) { /* not ours */ } }
+    if (!focusRules.length) throw new Error('no focus styles found');
+    const probe = doc().createElement('div'), code = doc().createElement('pre');
+    const HLJS = ['comment', 'quote', 'keyword', 'selector-tag', 'section', 'name', 'literal', 'string', 'regexp', 'addition', 'attribute', 'number', 'type', 'variable', 'template-variable', 'built_in', 'title', 'attr', 'symbol', 'meta'];
+    code.innerHTML = HLJS.map(k => `<span class="hljs-${k}">x</span>`).join(''); code.style.cssText = 'position:absolute;left:-9999px'; doc().body.append(probe, code);
+    const paint = col => { probe.style.cssText = `--tw-ring-opacity:1;--tw-border-opacity:1;color:${col}`; const c = parse(w.getComputedStyle(probe).color); return c.length > 3 && c[3] < .9 ? null : c.slice(0, 3); };
     try {
       for (const mode of ['light', 'dark']) for (const accent of ACCENTS) {
         root.dataset.theme = mode; root.dataset.accent = accent; const where = mode + '/' + accent;
         for (const bg of ['bg', 'surface', 'sidebar']) { need('text', bg, where); need('muted', bg, where); }
-        need('ink', 'accent', where); need('accent-text', 'bg', where); need('accent-text', 'surface', where);
+        need('muted', 'surface-2', where); need('ink', 'accent', where); need('ink', 'accent-2', where);
+        need('accent-text', 'bg', where); need('accent-text', 'surface', where);
+        for (const st of ['good', 'bad', 'amber']) for (const bg of ['bg', 'surface']) need(st, bg, where);
+        // Labels on their own tints (badges, notices, quiz answers): up to 20% of the colour over a page or card.
+        for (const a of [.1, .15, .2]) for (const bg of ['bg', 'surface']) {
+          for (const st of ['good', 'bad', 'amber']) { const r = ratio(tok(st), tintOf(st, bg, a)); if (!(r >= 4.5)) throw new Error(`${st} on its ${a * 100}% tint over ${bg} is ${r.toFixed(2)}:1 in ${where}`); }
+          const r = ratio(tok('accent-text'), tintOf('accent', bg, a)); if (!(r >= 4.5)) throw new Error(`accent text on a ${a * 100}% accent tint over ${bg} is ${r.toFixed(2)}:1 in ${where}`);
+        }
+        for (const [sel, col] of focusRules) { const c = paint(col); if (!c) continue; for (const bg of ['bg', 'surface']) { const r = ratio(c, tok(bg)); if (!(r >= 3)) throw new Error(`focus style ${sel} is ${r.toFixed(2)}:1 on ${bg} in ${where}`); } }
+        for (const k of HLJS) { const r = ratio(parse(w.getComputedStyle(code.querySelector('.hljs-' + k)).color).slice(0, 3), tok('well')); if (!(r >= 4.5)) throw new Error(`code colour ${k} is ${r.toFixed(2)}:1 in ${mode}`); }
       }
-    } finally { root.dataset.theme = keep[0]; if (keep[1]) root.dataset.accent = keep[1]; else delete root.dataset.accent; }
+    } finally { probe.remove(); code.remove(); root.dataset.theme = keep[0]; if (keep[1]) root.dataset.accent = keep[1]; else delete root.dataset.accent; }
   });
   await step('menu shows names', async () => {
     const nav = doc().querySelector('nav[aria-label=Main]');
@@ -185,6 +214,12 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
     const fillBar = doc().querySelector('main [role=progressbar] > div'), acc = 'rgb(' + F.contentWindow.getComputedStyle(root).getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
     if (!fillBar || F.contentWindow.getComputedStyle(fillBar).backgroundColor !== acc) throw new Error('progress is not in the accent color');
     try { check(); F.style.width = '2200px'; await sleep(300); check();
+      const back = at();
+      try {
+        await visit('/settings/transcript'); const head = doc().querySelector('main header').getBoundingClientRect(), panel = doc().querySelector('main .card').getBoundingClientRect();
+        if (Math.abs(head.left - panel.left) > 1) throw new Error(`transcript panel (${Math.round(panel.left)}) is not aligned with its header (${Math.round(head.left)})`);
+        await visit('/tutor'); const chat = doc().querySelector('.page-fixed > *').getBoundingClientRect(); if (chat.width > 1401) throw new Error('tutor chat is ' + Math.round(chat.width) + 'px wide');
+      } finally { await visit(back); }
       for (const m of ['light', 'dark']) { root.dataset.theme = m; await sleep(400); shows('[role=tab][aria-selected=true]'); } // let colour transitions finish
     } finally { F.style.width = ''; root.dataset.theme = keep; await sleep(200); }
   });
@@ -208,6 +243,7 @@ const step = async (name, fn) => { try { await fn(); fits(); looks();out.push('P
   await step('documents keep their print text size', async () => {
     const back = at(); await visit(back + '/book');
     const e = await until('book text', () => doc().querySelector('.paper .text-sm')); const px = F.contentWindow.getComputedStyle(e).fontSize;
+    const h = doc().querySelector('.paper h1, .paper h2'); if (!/Geist/.test(F.contentWindow.getComputedStyle(h).fontFamily)) { await visit(back); throw new Error('document headings lost Geist: ' + F.contentWindow.getComputedStyle(h).fontFamily); }
     await visit(back); if (px !== '14px') throw new Error('course book small text is ' + px + ', was 14px');
   });
   await step('print styles applied', async () => { const href = doc().querySelector('link[rel=stylesheet]').href; const css = await (await fetch(href)).text(); const print = (css.match(/@media print\{.*/s) || [''])[0]; if (!print.includes('.transcript') || !/break-inside:avoid/.test(print) || !print.includes('table-header-group')) throw new Error('print rules missing'); });

@@ -4,7 +4,7 @@ import { FormattedCodePart } from '../types';
 
 // Theme colors as hex, which Mermaid needs for its own shading.
 const token = (name: string, el: Element = document.documentElement) => '#' + getComputedStyle(el).getPropertyValue(`--${name}`).trim().split(/\s+/).map(n => Number(n).toString(16).padStart(2, '0')).join('');
-const themeKey = () => document.documentElement.dataset.theme || '';
+const themeKey = () => `${document.documentElement.dataset.theme || ''}/${document.documentElement.dataset.accent || ''}`; // diagrams use both
 
 // Re-renders when the light or dark theme changes.
 const useThemeKey = () => {

@@ -113,7 +113,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   const label = 'text-sm text-brand-text-muted';
 
   const builder = (
-    <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-border bg-brand-well p-1.5 pl-4 focus-within:border-brand-gold lg:w-[400px]">
+    <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-border bg-brand-well p-1.5 pl-4 focus-within:border-brand-gold-text lg:w-[400px]">
       <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
       <input ref={topicField} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
       <button type="submit" disabled={!topic.trim()} className={`${focus ? 'btn-quiet' : 'btn-primary'} flex-shrink-0`}>Build plan</button>

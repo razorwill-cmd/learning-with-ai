@@ -66,7 +66,7 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <div role="radiogroup" aria-label="Light or dark" className="mt-4 grid grid-cols-2 gap-3" onKeyDown={e => arrows(e, MODES, mode, chooseMode)}>
           {MODES.map(m => (
             <button key={m} role="radio" aria-checked={mode === m} tabIndex={mode === m ? 0 : -1} data-value={m} onClick={() => chooseMode(m)}
-              className={`flex flex-col items-center gap-2 rounded-[10px] border-2 p-1.5 text-sm transition ${mode === m ? 'border-brand-gold font-semibold' : 'border-transparent hover:bg-brand-text/[.05]'}`}>
+              className={`flex flex-col items-center gap-2 rounded-[10px] border-2 p-1.5 text-sm transition ${mode === m ? 'border-brand-gold-text font-semibold' : 'border-transparent hover:bg-brand-text/[.05]'}`}>
               <Thumb mode={m} accent={accent} />{m === 'light' ? 'Light' : 'Dark'}
             </button>
           ))}
@@ -77,7 +77,7 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <div role="radiogroup" aria-label="Accent color" className="flex gap-2.5" onKeyDown={e => arrows(e, ACCENTS, accent, chooseAccent)}>
             {ACCENTS.map(a => (
               <button key={a} role="radio" data-swatch data-value={a} aria-label={NAMES[a]} aria-checked={accent === a} tabIndex={accent === a ? 0 : -1} onClick={() => chooseAccent(a)}
-                className={`h-6 w-6 rounded-full outline-offset-2 transition ${accent === a ? 'outline outline-2 outline-brand-text' : 'hover:scale-110'}`} style={{ background: SWATCH[a][mode === 'dark' ? 1 : 0] }} />
+                className={`h-6 w-6 rounded-full outline-offset-2 transition focus-visible:ring-2 focus-visible:ring-brand-gold-text focus-visible:ring-offset-4 focus-visible:ring-offset-brand-surface ${accent === a ? 'outline outline-2 outline-brand-text' : 'hover:scale-110'}`} style={{ background: SWATCH[a][mode === 'dark' ? 1 : 0] }} />
             ))}
           </div>
           <span className="text-sm text-brand-text-muted" aria-hidden="true">{NAMES[accent]}</span>

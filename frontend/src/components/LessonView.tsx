@@ -271,7 +271,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       </div>
 
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
-      <nav aria-label="Lesson navigation" className="flex-shrink-0 border-t border-brand-border/70 bg-brand-bg px-4 py-3 sm:px-6 lg:pl-1 lg:pr-5">
+      <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4">
           <p className="min-w-0 truncate text-sm text-brand-text-muted">Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
           {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button> : null)}

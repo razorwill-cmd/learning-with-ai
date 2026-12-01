@@ -11,35 +11,35 @@
   --bg: 255 255 255; --well: 255 255 255; --surface: 255 255 255; --surface-2: 236 236 238; --border: 220 220 224;
   --sidebar: 235 235 237; --bar: 246 246 247;
   --text: 29 29 31; --muted: 99 99 102;
-  --accent: 0 113 237; --accent-2: 0 102 213; --ink: 255 255 255; --accent-text: 0 98 204;
-  --good: 29 122 54; --bad: 215 0 21; --amber: 201 52 0;
+  --accent: 0 113 237; --accent-2: 0 102 213; --ink: 255 255 255; --accent-text: 0 96 200;
+  --good: 27 113 50; --bad: 189 0 18; --amber: 179 46 0;
   --shadow: 0 0 0;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: 30 30 30; --well: 30 30 30; --surface: 44 44 46; --surface-2: 58 58 60; --border: 61 61 64;
   --sidebar: 42 42 44; --bar: 38 38 40;
-  --text: 245 245 247; --muted: 152 152 157;
-  --accent: 9 117 227; --accent-2: 39 134 230; --ink: 255 255 255; --accent-text: 44 149 255;
-  --good: 48 209 88; --bad: 255 105 97; --amber: 255 159 10;
+  --text: 245 245 247; --muted: 163 163 168;
+  --accent: 9 117 227; --accent-2: 8 108 209; --ink: 255 255 255; --accent-text: 78 166 255;
+  --good: 48 209 88; --bad: 255 152 146; --amber: 255 159 10;
   --shadow: 0 0 0;
 }
 :root[data-accent='purple'] { --accent: 165 80 167; --accent-2: 148 72 150; --ink: 255 255 255; --accent-text: 132 64 134; }
-:root[data-accent='pink'] { --accent: 203 65 130; --accent-2: 183 58 117; --ink: 255 255 255; --accent-text: 198 63 126; }
-:root[data-accent='orange'] { --accent: 247 130 27; --accent-2: 222 117 24; --ink: 29 29 31; --accent-text: 180 95 20; }
-:root[data-accent='green'] { --accent: 98 186 70; --accent-2: 88 167 63; --ink: 29 29 31; --accent-text: 70 132 50; }
-:root[data-accent='graphite'] { --accent: 118 118 118; --accent-2: 106 106 106; --ink: 255 255 255; --accent-text: 112 112 112; }
-:root[data-theme='dark'][data-accent='purple'] { --accent: 166 78 211; --accent-2: 177 99 216; --ink: 255 255 255; --accent-text: 198 108 243; }
-:root[data-theme='dark'][data-accent='pink'] { --accent: 255 106 181; --accent-2: 255 124 190; --ink: 29 29 31; --accent-text: 255 106 181; }
+:root[data-accent='pink'] { --accent: 203 65 130; --accent-2: 183 58 117; --ink: 255 255 255; --accent-text: 172 55 110; }
+:root[data-accent='orange'] { --accent: 247 130 27; --accent-2: 222 117 24; --ink: 29 29 31; --accent-text: 160 85 18; }
+:root[data-accent='green'] { --accent: 98 186 70; --accent-2: 88 167 63; --ink: 29 29 31; --accent-text: 64 120 46; }
+:root[data-accent='graphite'] { --accent: 118 118 118; --accent-2: 106 106 106; --ink: 255 255 255; --accent-text: 98 98 98; }
+:root[data-theme='dark'][data-accent='purple'] { --accent: 166 78 211; --accent-2: 153 72 194; --ink: 255 255 255; --accent-text: 207 132 245; }
+:root[data-theme='dark'][data-accent='pink'] { --accent: 255 106 181; --accent-2: 255 124 190; --ink: 29 29 31; --accent-text: 255 141 200; }
 :root[data-theme='dark'][data-accent='orange'] { --accent: 255 159 10; --accent-2: 255 171 39; --ink: 29 29 31; --accent-text: 255 159 10; }
 :root[data-theme='dark'][data-accent='green'] { --accent: 50 215 75; --accent-2: 75 220 97; --ink: 29 29 31; --accent-text: 50 215 75; }
-:root[data-theme='dark'][data-accent='graphite'] { --accent: 117 117 121; --accent-2: 134 134 137; --ink: 255 255 255; --accent-text: 152 152 157; }
+:root[data-theme='dark'][data-accent='graphite'] { --accent: 117 117 121; --accent-2: 108 108 111; --ink: 255 255 255; --accent-text: 164 164 169; }
 
 @layer base {
   html, body, #root { height: 100%; }
   body { @apply bg-brand-bg text-brand-text font-sans antialiased; }
   h1, h2, h3 { @apply font-display; text-wrap: balance; }
-  *:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; }
+  *:focus-visible { outline: 2px solid rgb(var(--accent-text)); outline-offset: 2px; } /* the text shade reaches 3:1 in every accent */
   select { color-scheme: inherit; background-color: rgb(var(--surface)); }
   ::selection { background: rgb(var(--accent) / .3); }
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--border)) transparent; }
@@ -54,19 +54,20 @@
   .inset-card { @apply rounded-md bg-brand-text/[.055] p-4; }
   .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-brand-text/10 px-2.5 py-0.5 text-xs; }
-  .field { @apply block w-full rounded-md border border-brand-border bg-brand-well px-4 py-3 text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25; }
+  .field { @apply block w-full rounded-md border border-brand-border bg-brand-well px-4 py-3 text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none focus:ring-2 focus:ring-brand-gold-text/25; }
   .notice-bad { @apply rounded-md border border-brand-bad/40 bg-brand-bad/10 p-3 text-sm text-brand-bad; }
   .notice-good { @apply rounded-md border border-brand-good/40 bg-brand-good/10 p-3 text-sm text-brand-good; }
-  .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-5 sm:px-6 lg:px-8; }
-  /* Wide windows: the sidebar and top bar reach the edges; page content stays a readable width, centered. */
-  .page > * { margin-inline: auto; max-width: 1400px; }
+  .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-5 sm:px-6; }
+  .gutter { @apply px-4 sm:px-6; }
   .icon-btn { @apply grid h-10 w-10 place-items-center rounded-md bg-brand-surface text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text; }
-  .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-5 sm:px-6 lg:px-8; }
-  .field-sm { @apply block w-full rounded-md border border-brand-border bg-brand-well px-3.5 py-2.5 text-sm text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25; }
+  .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-5 sm:px-6; }
+  .field-sm { @apply block w-full rounded-md border border-brand-border bg-brand-well px-3.5 py-2.5 text-sm text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none focus:ring-2 focus:ring-brand-gold-text/25; }
   .btn-danger { @apply btn bg-brand-bad/15 text-brand-bad hover:bg-brand-bad/25; }
   .row { @apply flex items-center justify-between gap-4 rounded-md bg-brand-text/[.045] px-4 py-3; }
   .send { @apply grid h-11 w-11 flex-shrink-0 place-items-center rounded-md bg-brand-gold text-brand-ink transition hover:bg-brand-gold-light disabled:opacity-40; }
-  .composer { @apply min-w-0 flex-1 rounded-md border border-brand-border bg-brand-well px-4 py-2.5 placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none; }
+  .composer { @apply min-w-0 flex-1 rounded-md border border-brand-border bg-brand-well px-4 py-2.5 placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none; }
+  /* Last in this layer, so it wins over each class's own small-screen padding. Wide windows: the sidebar and top bar reach the edges; the padding grows so content stays within 1400px. */
+  @media (min-width: 1024px) { .page, .page-fixed, .gutter { padding-inline: max(2rem, calc((100% - 1400px) / 2)); } }
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
 }
 
@@ -83,7 +84,7 @@
 .hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute { color: rgb(var(--good)); }
 .hljs-number, .hljs-type, .hljs-variable, .hljs-template-variable, .hljs-built_in { color: #c9a227; }
 .hljs-title, .hljs-attr, .hljs-symbol, .hljs-meta { color: rgb(var(--amber)); }
-:root[data-theme='light'] .hljs-number, :root[data-theme='light'] .hljs-type, :root[data-theme='light'] .hljs-variable, :root[data-theme='light'] .hljs-built_in { color: #7a5c00; }
+:root[data-theme='light'] .hljs-number, :root[data-theme='light'] .hljs-type, :root[data-theme='light'] .hljs-variable, :root[data-theme='light'] .hljs-template-variable, :root[data-theme='light'] .hljs-built_in { color: #7a5c00; }
 :root[data-theme='light'] .hljs-title, :root[data-theme='light'] .hljs-attr, :root[data-theme='light'] .hljs-meta { color: rgb(var(--amber)); }
 
 /* The course book: always light, like paper, whatever the app theme. */
@@ -96,6 +97,7 @@
   color: rgb(var(--text));
 }
 .paper pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper :is(h1, h2, h3) { font-family: inherit; } /* the app's heading font must not reach the documents */
 .paper .text-sm { font-size: 0.875rem; line-height: 1.25rem; } /* the app's text-sm is 15px; documents keep 14px so they paginate as before */
 @media print {
   @page { margin: 16mm 15mm; }

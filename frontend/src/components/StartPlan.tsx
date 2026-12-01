@@ -43,7 +43,7 @@ const Choice = <T extends string | number>({ title, name, options, value, onChan
     <legend className="text-lg font-medium">{title}</legend>
     <div className="mt-3 grid gap-3 sm:grid-cols-3">
       {options.map(o => (
-        <label key={o.value} className={`cursor-pointer rounded-lg border p-4 transition focus-within:ring-2 focus-within:ring-brand-gold ${value === o.value ? 'border-brand-gold bg-brand-gold/10' : 'border-brand-border bg-brand-text/[.03] hover:bg-brand-text/[.06]'}`}>
+        <label key={o.value} className={`cursor-pointer rounded-lg border p-4 transition focus-within:ring-2 focus-within:ring-brand-gold-text ${value === o.value ? 'border-brand-gold-text bg-brand-gold/10' : 'border-brand-border bg-brand-text/[.03] hover:bg-brand-text/[.06]'}`}>
           <input type="radio" className="sr-only" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
           <span className="block font-medium">{o.label}</span><span className="mt-0.5 block text-sm text-brand-text-muted">{o.hint}</span>
         </label>

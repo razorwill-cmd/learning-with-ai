@@ -56,7 +56,7 @@ cp .env.example .env
 
 Then fill in `.env`:
 - `DB_PASSWORD` and `JWT_SECRET`: make each one with `openssl rand -hex 32`.
-- `ANTHROPIC_API_KEY`: optional, because you can add the key later on the Admin page.
+- `ANTHROPIC_API_KEY`: optional, because the app asks for the key when you set it up.
 
 Start the app:
 
@@ -68,13 +68,20 @@ Open http://localhost:8095.
 
 ### First account and admin
 
-On a new, empty copy, the first account can be made without an invite. Make yours, then give it admin rights:
+A new copy has no admin yet. Until it has one, the server prints a one-time **setup code** in its log, so only the person running the server can claim the site, even if someone else reaches it first.
 
-```bash
-scripts/make-admin.sh you@example.com
-```
+1. Read the code:
 
-Sign out and back in. The **Admin** page lets you:
+   ```bash
+   docker compose logs backend | grep "Setup code"
+   ```
+
+2. Open the app, choose **Create account**, and enter the code with your details. Your account becomes the admin, and the code stops working.
+3. Sign in. A screen walks you through adding your Claude API key. You can also press **Do this later** and add it on the Admin page.
+
+Each restart prints a new code while the site still has no admin. The code also stands in for an invite, so it works on an invite-only site.
+
+The **Admin** page lets you:
 - set the Claude API key (stored encrypted)
 - make invite links
 - remove users, plans and posts
@@ -157,7 +164,7 @@ On the course page (owner only):
 - **Invites:** make single-use invite links with a note for who they're for, valid for 1, 7 or 30 days; see which were used and by whom; cancel unused ones.
 - **Users, plans and posts:** see and remove them across the app.
 
-To make someone an admin: `scripts/make-admin.sh their@email` (or `--remove`).
+To make someone else an admin, run `scripts/make-admin.sh their@email` on the server (`--remove` takes it away). They sign out and back in to see the change.
 
 ### Server settings (`.env`)
 
@@ -169,7 +176,7 @@ All in `.env`. [`.env.example`](.env.example) explains each one.
 | `JWT_SECRET` | — | Signs sign-ins and encrypts the saved API key; changing it signs everyone out |
 | `ANTHROPIC_API_KEY` | — | Optional; an admin can save one on the Admin page instead |
 | `APP_URL` | `http://localhost` | The address people use to reach the app |
-| `SIGNUP` | `invite` | `invite`: new accounts need an invite link. `open`: anyone can sign up |
+| `SIGNUP` | `invite` | `invite`: new accounts need an invite link (or, on a new site, the setup code). `open`: anyone can sign up |
 | `AI_DAILY_LIMIT_PER_USER_USD` | `1` | Daily Claude spending limit per user, in US dollars |
 | `AI_DAILY_LIMIT_TOTAL_USD` | `3` | Daily Claude spending limit for the whole app |
 | `CLAUDE_MODEL_MAIN` | `claude-sonnet-5-5` | Writes lessons, quizzes, projects and the tutor's replies |

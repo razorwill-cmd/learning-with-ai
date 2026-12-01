@@ -27,4 +27,5 @@ export const paths = {
   admin: '/admin',
   reset: '/admin/reset',
   setup: '/setup',
+  sample: '/sample',
 };

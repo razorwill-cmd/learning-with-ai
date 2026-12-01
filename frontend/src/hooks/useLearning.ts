@@ -137,8 +137,16 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     else writeLessons(next, plan);
   };
 
+  // Help > Sample course: add it, then open it.
+  const addSample = async () => {
+    if (!userId) return;
+    const { planId } = await db.addSampleCourse(userId);
+    await refreshPlans();
+    navigate(paths.plan(planId));
+  };
+
   return {
-    plans, jobs, isLoaded, loadError, answers, refreshPlans,
+    plans, jobs, isLoaded, loadError, answers, refreshPlans, addSample,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
     startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };

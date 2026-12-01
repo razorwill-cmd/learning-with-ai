@@ -6,6 +6,7 @@ import { getUserById, updateUser } from './mysqlService';
 import { parse } from './planMeta';
 import { addCards } from './reviewService';
 import { cleanPreferences } from './preferences';
+import { SAMPLE_COURSE, SAMPLE_TOPIC } from './sampleCourse';
 
 // Courses are shared by everyone on a plan. Progress (lessons finished, quizzes passed) belongs to one person.
 export const PASS_MARK = 0.7;
@@ -124,6 +125,15 @@ const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withPro
   }
   return planId;
 };
+
+// The sample course ("Learn How to Learn"), copied into an account once. The user's row is locked while
+// checking, so a double click or two tabs can't add it twice. Returns the new course's id, or null if the
+// account already has it.
+export const addSampleCourse = async (userId: string): Promise<string | null> => transaction(async c => {
+  await c.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+  const [have]: any[] = await c.query('SELECT id FROM learning_plans WHERE ownerId = ? AND topic = ? LIMIT 1', [userId, SAMPLE_TOPIC]);
+  return have.length ? null : insertPlan(c, userId, SAMPLE_COURSE, true);
+});
 
 const insertLesson = async (c: PoolConnection, moduleId: string, position: number, l: any): Promise<string> => {
   const id = `les-${uuid()}`;

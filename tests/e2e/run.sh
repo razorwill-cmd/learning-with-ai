@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.." || exit 1
 export DB_PASSWORD="${DB_PASSWORD:-test-$RANDOM$RANDOM}" JWT_SECRET="${JWT_SECRET:-test-$(head -c 24 /dev/urandom | base64)}"
 dc() { docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
 prof=$(mktemp -d); trap 'dc down -v >/dev/null 2>&1; rm -rf "$prof"' EXIT
-LWA_TEST_SIGNUP=invite dc up -d --build >/dev/null 2>&1 || { echo "could not start"; exit 1; }  # starts as a new invite-only site
+LWA_TEST_SIGNUP=invite LWA_TEST_SAMPLE=on dc up -d --build >/dev/null 2>&1 || { echo "could not start"; exit 1; }  # starts as a new invite-only site
 for _ in $(seq 60); do curl -sf "http://127.0.0.1:${LWA_TEST_PORT:-8091}/api" >/dev/null && break; sleep 2; done
 # The empty copy prints a one-time setup code in the backend log; its owner signs up with it to become admin.
 code() { dc logs backend 2>/dev/null | sed -n 's/.*Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -1; }

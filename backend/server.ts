@@ -15,7 +15,7 @@ import * as review from './services/reviewService';
 import * as plans from './services/planService';
 import { runMigrations } from './services/migrations';
 import { announceSetup, claimSetup } from './services/setup';
-import { INVITE_ONLY, claimInvite, createInvite, deleteInvite, listInvites, signupStatus } from './services/invites';
+import { claimInvite, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
 import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey } from './services/aiService';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
@@ -135,6 +135,8 @@ app.post('/api/auth/register', async (req: express.Request, res: express.Respons
     catch (e) { setup?.release(); await invite.release(); throw e; }
     setup?.finish();
     await invite.finish(result.user.id);
+    // Every new account starts with the sample course (SAMPLE_COURSE=off in .env skips it). It never fails a sign-up.
+    if ((process.env.SAMPLE_COURSE || 'on') !== 'off') await plans.addSampleCourse(result.user.id).catch(e => console.error('Adding the sample course failed:', e));
     res.status(201).json(result);
   } catch (error: any) {
     if (error.code === 'ER_DUP_ENTRY') {
@@ -179,6 +181,12 @@ app.post('/api/auth/logout', (req: express.Request, res: express.Response) => {
 });
 
 // --- User Routes ---
+// The sample course for an account that doesn't have it yet (Help > Sample course).
+app.post('/api/users/:userId/sample', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => {
+  const planId = await plans.addSampleCourse(req.user!.id);
+  if (!planId) return res.status(409).json({ message: 'You already have the sample course.' });
+  res.status(201).json({ planId });
+});
 app.put('/api/users/:userId', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => {
     try {
         const updatedUser = await mysql.updateUser(req.params.userId, req.body);
@@ -364,7 +372,14 @@ app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: expres
   }
 });
 app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await removeApiKey(); res.json(aiStatus()); });
-app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json({ inviteOnly: INVITE_ONLY, invites: await listInvites() }));
+app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));
+// Who may sign up: 'invite' (invite links only) or 'open' (anyone). Overrides SIGNUP in .env from now on.
+app.put('/api/admin/signup', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
+  const next = req.body?.mode;
+  if (next !== 'invite' && next !== 'open') return res.status(400).json({ message: "The mode must be 'invite' or 'open'." });
+  await setSignupMode(next);
+  res.json({ inviteOnly: next === 'invite' });
+});
 app.post('/api/admin/invites', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.status(201).json(await createInvite(req.user!.id, req.body)));
 app.delete('/api/admin/invites/:code', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await deleteInvite(req.params.code); res.status(204).send(); });
 app.get('/api/admin/users', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAllUsers()));

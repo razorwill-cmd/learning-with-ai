@@ -16,6 +16,7 @@ import { StartPlan } from '../components/StartPlan';
 import { ReviewView } from '../components/ReviewView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { FinishSetup, SetupView } from '../components/SetupView';
+import { SampleCourseView } from '../components/SampleCourseView';
 import { AiSetup } from '../hooks/useAiSetup';
 import { useAuth } from '../hooks/useAuth';
 import { Forum } from '../hooks/useForum';
@@ -87,6 +88,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} />} />
       <Route path={paths.issueTranscript} element={<IssueTranscript onBack={() => navigate(paths.settings)} />} />
       <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={goBack} onKeyChange={setup.saved} /> : <Navigate to={paths.home} replace />} />
+      <Route path={paths.sample} element={<SampleCourseView plans={learning.plans} onAdd={learning.addSample} onOpen={learning.openPlan} onBack={goBack} />} />
       <Route path={paths.setup} element={user.isAdmin ? <SetupView setup={setup} onLater={() => { setup.setLater(); navigate(paths.home); }} onStart={() => navigate(paths.home)} onInvite={() => navigate(paths.admin)} /> : <Navigate to={paths.home} replace />} />
       <Route path="*" element={<Notice title="Page not found" text="Nothing lives at this address." />} />
     </Routes>

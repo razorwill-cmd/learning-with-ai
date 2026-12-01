@@ -37,6 +37,7 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
 - **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
 - **Study together.** Invite other users to your course and learn it side by side, sharing progress.
 - **Tutor chat, notes and a forum.**
+- **A sample course for new accounts:** "Learn How to Learn", six short lessons on how memory works that also show you around the app. It costs no AI credit. Older accounts can add it from **Help → Sample course**.
 - **Invite-only sign-up** and daily spending limits, so a public copy can't run up your Claude bill.
 
 ## What you need
@@ -94,7 +95,7 @@ Sign-up is invite-only by default:
 1. On the Admin page, press **Make invite link**. You can choose how long it lasts: 1, 7 or 30 days.
 2. Send the link to the person. Each link works once.
 
-To let anyone sign up, set `SIGNUP=open` in `.env` and run `docker compose up -d` again.
+To let anyone sign up, choose **Anyone** under **Who can sign up** on the Admin page. It asks first, because every account can use your Claude key, up to the daily limits. Switch back to **Invite only** at any time; invite links keep working either way. (`SIGNUP` in `.env` only sets the starting value, before an admin picks one.)
 
 ## Putting it online
 
@@ -204,7 +205,8 @@ All in `.env`. [`.env.example`](.env.example) explains each one.
 | `JWT_SECRET` | — | Signs sign-ins and encrypts the saved API key; changing it signs everyone out |
 | `ANTHROPIC_API_KEY` | — | Optional; an admin can save one on the Admin page instead |
 | `APP_URL` | `http://localhost` | The address people use to reach the app |
-| `SIGNUP` | `invite` | `invite`: new accounts need an invite link (or, on a new site, the setup code). `open`: anyone can sign up |
+| `SIGNUP` | `invite` | Who can sign up at first. `invite`: new accounts need an invite link (or, on a new site, the setup code). `open`: anyone can sign up. The Admin page can switch it later, and then its choice wins |
+| `SAMPLE_COURSE` | `on` | `off`: new accounts don't get the sample course |
 | `AI_DAILY_LIMIT_PER_USER_USD` | `1` | Daily Claude spending limit per user, in US dollars |
 | `AI_DAILY_LIMIT_TOTAL_USD` | `3` | Daily Claude spending limit for the whole app |
 | `CLAUDE_MODEL_MAIN` | `claude-sonnet-5-5` | Writes lessons, quizzes, projects and the tutor's replies |

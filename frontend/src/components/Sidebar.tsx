@@ -58,6 +58,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ]],
   ];
   const help: [label: string, icon: Icon, to: string][] = [
+    ['Sample course', BookOpenIcon, paths.sample],
     ['Share a plan', ShareIcon, posts[0]],
     ['Request a feature', LightBulbIcon, posts[1]],
     ['Questions and answers', QuestionMarkCircleIcon, posts[2]],

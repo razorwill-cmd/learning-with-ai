@@ -10,6 +10,7 @@ import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, Pl
 import { AppUser, LearningPlan, Lesson, Module, TopicOfTheDay, FurtherReadingResource, ForumComment } from '../types';
 import { getTopicOfTheDay, getFurtherReading } from '../services/aiService';
 import { paths } from '../lib/paths';
+import { isSample } from '../lib/sample';
 import { NewspaperIcon } from './icons/NewspaperIcon';
 import { PlusIcon } from './icons/PlusIcon';
 import * as db from '../services/db';
@@ -198,7 +199,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{listed.map(p => (
           <li key={p.id}><button onClick={() => onSelectPlan(p)} aria-current={p.id === focus.id ? 'true' : undefined} className={`card flex h-full w-full items-center gap-3 p-4 text-left transition hover:bg-brand-surface-light ${p.id === focus.id ? '!border-brand-text/30' : ''}`}>
             <Ring percent={planPercent(p)} size={44} />
-            <span className="min-w-0"><span className="line-clamp-2 font-medium leading-snug">{shortTitle(p.title)}</span><span className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-text-muted"><span className="h-2.5 w-2 rounded-[80%_0_80%_0]" style={{ background: `rgb(var(--${STATUS[planStatus(p)].color}))` }} />{STATUS[planStatus(p)].label}</span></span>
+            <span className="min-w-0"><span className="line-clamp-2 font-medium leading-snug">{shortTitle(p.title)}</span><span className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-text-muted"><span className="h-2.5 w-2 rounded-[80%_0_80%_0]" style={{ background: `rgb(var(--${STATUS[planStatus(p)].color}))` }} />{STATUS[planStatus(p)].label}{isSample(p) && <span className="ml-1 rounded bg-brand-text/[.07] px-1.5 py-px text-xs font-medium text-brand-text-muted">Sample</span>}</span></span>
           </button></li>
         ))}</ul>
       </section>

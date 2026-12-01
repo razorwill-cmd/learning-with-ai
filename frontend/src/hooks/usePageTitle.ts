@@ -5,7 +5,7 @@ import { shortTitle } from '../lib/progress';
 
 const NAMES: Record<string, string> = {
   [paths.home]: 'Dashboard', '/start': 'New course', [paths.review]: 'Review', [paths.notes]: 'Notes', [paths.forum]: 'Forum', [paths.liveChat]: 'Live chat', [paths.tutor]: 'Tutor',
-  [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin', [paths.issueTranscript]: 'Transcript', [paths.setup]: 'Finish setting up',
+  [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin', [paths.issueTranscript]: 'Transcript', [paths.setup]: 'Finish setting up', [paths.sample]: 'Sample course',
 };
 
 // The name of the page at this address, for the browser tab and the top bar.

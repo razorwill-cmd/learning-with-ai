@@ -474,6 +474,20 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     await fill('#setup-key', 'sk-ant-test-' + '0'.repeat(24)); await click('Save key'); await see('all set'); looks(); fits();
     await click('Start your first plan'); await on(/^\/$/); await gone('Finish setting up');
   });
+  await step('sample course from Help', async () => {
+    await visit('/'); await click('Help'); await click('Sample course'); await on(/^\/sample$/); await see('Learn How to Learn');
+    await click('Add it to my courses'); await on(/^\/plans\/plan-/); await see('Why we forget');
+    await visit('/'); await until('Sample label', () => [...doc().querySelectorAll('section[aria-label="Your plans"] li')].some(li => /Sample/.test(li.innerText)));
+    await visit('/sample'); await see('already'); if (!btn('Open it')) throw new Error('no Open it');
+  });
+  await step('admin: who can sign up', async () => {
+    const open = async () => (await (await fetch('/api/auth/signup')).json()).inviteOnly === false;
+    await visit('/admin'); await see('Who can sign up');
+    await click('Invite only'); let shut = false; for (let i = 0; i < 20 && !shut; i++) { shut = !(await open()); if (!shut) await sleep(200); } if (!shut) throw new Error('sign-up did not close');
+    await click('Anyone'); const d = await until('confirm', () => doc().querySelector('[role=alertdialog]'));
+    if (!d.innerText.includes('use your Claude key')) throw new Error('the warning is missing'); await answer('Open sign-up');
+    let ok = false; for (let i = 0; i < 20 && !ok; i++) { ok = await open(); if (!ok) await sleep(200); } if (!ok) throw new Error('sign-up did not open');
+  });
   out.push(errors.length ? 'ERRORS ' + errors.join(' ; ') : 'no page errors'); out.push('DONE');
   document.getElementById('r').textContent = out.join('\n');
 })().catch(e => { document.getElementById('r').textContent = out.join('\n') + '\nCRASH ' + e.message; }).finally(() => fetch('/done')); // lets the page finish loading, so the browser prints it

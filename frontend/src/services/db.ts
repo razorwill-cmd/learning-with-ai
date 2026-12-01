@@ -375,6 +375,10 @@ export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null;
 export interface Invite { code: string; note: string; createdAt: number; expiresAt: number; usedAt: number | null; usedByName: string | null }
 export const getInvites = (): Promise<{ inviteOnly: boolean; invites: Invite[] }> => apiFetch('/admin/invites');
 export const createInvite = (note: string, days: number): Promise<Invite> => apiFetch('/admin/invites', { method: 'POST', body: JSON.stringify({ note, days }) });
+// The sample course, for an account that doesn't have it (409 if it does).
+export const addSampleCourse = (userId: string): Promise<{ planId: string }> => apiFetch(`/users/${userId}/sample`, { method: 'POST', body: '{}' });
+// Who may sign up: 'invite' (invite links only) or 'open' (anyone).
+export const setSignupMode = (mode: 'invite' | 'open'): Promise<{ inviteOnly: boolean }> => apiFetch('/admin/signup', { method: 'PUT', body: JSON.stringify({ mode }) });
 export const deleteInvite = (code: string): Promise<void> => apiFetch(`/admin/invites/${encodeURIComponent(code)}`, { method: 'DELETE' });
 export const getAiStatus = (): Promise<AiStatus> => apiFetch('/admin/ai');
 export const saveAiKey = (key: string): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'PUT', body: JSON.stringify({ key }) });

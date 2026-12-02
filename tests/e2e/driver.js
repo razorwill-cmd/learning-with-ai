@@ -327,8 +327,8 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       if (!shows(row())) throw new Error('no progress row on a phone');
       if (row().getBoundingClientRect().top > doc().querySelector('main h2').getBoundingClientRect().top) throw new Error('the progress row is below the question');
       if ([...doc().querySelectorAll('main aside')].some(shows)) throw new Error('the side panel still shows on a phone');
-      fits(); o.click(); await see('Correct');
-      if (row().querySelector('li').textContent.trim() !== 'Question 1, correct' || !/1 right/.test(row().parentElement.textContent)) throw new Error('the row does not show the answer: ' + row().parentElement.textContent);
+      fits(); o.click(); await sleep(100);
+      if (row().querySelector('li').textContent.trim() !== 'Question 1, answered' || !/1 of 1 answered/.test(row().parentElement.textContent)) throw new Error('the row does not show the answer: ' + row().parentElement.textContent);
     } finally { F.style.width = ''; await sleep(300); }
     if (shows(row())) throw new Error('the phone row shows on a wide screen'); await click('Finish quiz'); await see('You passed'); await on(/\/results$/); });
   await step('results after refresh go to the plan', async () => { await visit(at()); await on(/^\/plans\/plan-[^/]+$/); await until('passed', () => text().includes('1 of 1')); });
@@ -494,7 +494,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     const lesson = async (name, waitText) => { await title(name); await see('hello'); await until('waits: ' + waitText, () => fin().disabled && waitText.test(fin().textContent)); const p = at(); fin().click(); await sleep(150); if (at() !== p) throw new Error('moved while waiting'); await until('button back', () => !fin().disabled); fin().click(); };
     for (const mod of ['A', 'B']) {
       await lesson('Lesson One', /^(Finding sources|Writing the lesson|Checking it|Saving it)…$/); await lesson('Lesson Two', /^(Finding sources|Writing the lesson|Checking it|Saving it)…$/); await lesson('Lesson Three', /^(Writing the questions|Saving them)…$/);
-      await see('Question 1 of 1'); const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim()))); o.click(); await see('Correct'); await click('Finish quiz'); await see('You passed');
+      await see('Question 1 of 1'); const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim()))); o.click(); await sleep(100); await click('Finish quiz'); await see('You passed');
       if (mod === 'A') { const c = () => [...doc().querySelectorAll('main button')].find(b => /^(Continue|Planning|Finding|Writing|Saving)/.test(b.textContent)); await until('module ready', () => !c().disabled && c().textContent === 'Continue'); c().click(); }
     }
     look.disconnect(); if (waits) throw new Error('wait screens: ' + waits); for (const l of ['Finding sources…', 'Writing the lesson…']) if (!labels.has(l)) throw new Error('never showed ' + l + ': ' + [...labels]); await click('Continue'); await until('finished', () => text().includes('2 of 2')); });

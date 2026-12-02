@@ -98,7 +98,11 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/screenshots/dashboard.webp" alt="Dashboard with continue learning, up next, review, weak spots, and plans"><br><b>Pick up where you left off.</b> Your current lesson, what's up next, due reviews, weak spots, and a daily streak — all on one calm dashboard.</td>
-<td width="50%" valign="top"><img src="docs/screenshots/course-map.webp" alt="A course shown as a route map of modules"><br><b>Every course is a route.</b> See the whole journey at a glance as a map or outline. Unlock modules via quizzes — or use <b>Test Out</b> to skip what you already know.</td>
+<td width="50%" valign="top"><img src="docs/screenshots/setup-wizard.webp" alt="4-step course setup wizard with visual step map and file, text, or URL/YouTube import"><br><b>Set up a course in four steps.</b> Start from any topic, or import a PDF, Word doc, Markdown note, web article, or YouTube link — then pick your level and pace.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/screenshots/course-map.webp" alt="A course shown as a route map of modules"><br><b>Every course is a route.</b> See the whole journey at a glance as a map or outline. Unlock modules via quizzes — or use <b>Test Out</b> to skip what you already know.</td>
+<td valign="top"><img src="docs/screenshots/knowledge-map.webp" alt="Personal Knowledge Map showing courses and concepts colored by live memory strength with cross-course links"><br><b>Your personal Knowledge Map.</b> Every concept across all your courses in one interactive constellation — colored by live memory strength (strong, fading, weak) with cross-course links.</td>
 </tr>
 <tr>
 <td valign="top"><img src="docs/screenshots/lesson-code.webp" alt="In-browser Python code runner with output"><br><b>Run code right in the lesson.</b> Python (NumPy, pandas, Matplotlib, scikit-learn) and JavaScript run safely inside a sandboxed browser iframe. Nothing to install.</td>

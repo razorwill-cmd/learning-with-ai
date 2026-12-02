@@ -6,7 +6,7 @@
   "scripts": {
     "lint": "eslint frontend/src backend",
     "types": "tsc --noEmit -p frontend && tsc --noEmit -p backend",
-    "shell": "shellcheck -x scripts/*.sh tests/*.sh tests/e2e/*.sh tests/browser/*.sh tests/update/*.sh",
+    "shell": "shellcheck -x install.sh scripts/*.sh tests/*.sh tests/e2e/*.sh tests/browser/*.sh tests/update/*.sh",
     "check": "npm run types && npm run lint && npm run shell"
   },
   "devDependencies": {

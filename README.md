@@ -95,6 +95,21 @@ A self-hosted learning app for you, your family, your class or your team.<br>You
 ## Quick start
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh
+```
+
+The installer checks for Git and Docker, asks where to put the app (default `~/learning-with-ai`) and whether to turn on [natural voices](#natural-voices-optional), creates `.env` with fresh secrets, builds and starts the app, and prints your one-time setup code.
+
+To skip the questions and use defaults, pass `--yes` (and optionally `--tts` for natural voices):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh -s -- --yes
+```
+
+<details>
+<summary>Or install by hand</summary>
+
+```bash
 git clone https://github.com/razorwill-cmd/learning-with-ai.git
 cd learning-with-ai
 cp .env.example .env
@@ -109,6 +124,8 @@ Start the app:
 ```bash
 docker compose up -d --build --wait
 ```
+
+</details>
 
 Open http://localhost:8095.
 

@@ -1,5 +1,5 @@
 import { pool } from './database';
-import { AiError, DailyTopic, makeDailyTopic, sharedTopic } from './aiService';
+import { AiError, DailyTopic, aiStatus, makeDailyTopic, sharedTopic } from './aiService';
 
 // Topic of the day: one per person per day (their own day), kept in the database, so a restart or other cached
 // answers never change it partway through the day. Requests at the same moment share one call. When the call fails,
@@ -7,9 +7,11 @@ import { AiError, DailyTopic, makeDailyTopic, sharedTopic } from './aiService';
 export type TopicToday = DailyTopic & { day: string };
 const HOUR = 3_600_000, FOR_THE_DAY = 8_640_000_000_000_000;
 const making = new Map<string, Promise<TopicToday>>();
-// When even the shared topic fails (no key yet, an outage), the person's next visits wait 5 minutes instead of
-// trying both calls again. In memory only: a restart may try again.
+// When even the shared topic fails (an outage, no credit), the person's next visits wait 5 minutes instead of
+// trying both calls again. In memory only: a restart may try again. Not when there is no key at all (no call is
+// made then), and forgotten when the key changes, so a newly added key works at once.
 const resting = new Map<string, number>();
+export const forgetTopicFailures = () => resting.clear();
 
 // `any`: also a topic whose time as a fallback is over (for someone past their AI limit: better than nothing).
 export const storedTopic = async (userId: string, day: string, any = false): Promise<TopicToday | null> => {
@@ -27,16 +29,20 @@ export const newTopic = (userId: string, day: string, courses: string[]): Promis
     // Made by a request that finished a moment ago (after this one looked)?
     const already = await storedTopic(userId, day);
     if (already) return already;
-    if ((resting.get(key) || 0) > Date.now()) throw new AiError(503, 'Today’s topic isn’t available right now. Try again in a few minutes.');
+    // When nothing new can be made, an earlier topic from today (its time as a fallback over) beats nothing.
+    const earlier = async (e: unknown) => { const old = await storedTopic(userId, day, true); if (old) return old; throw e; };
+    if ((resting.get(key) || 0) > Date.now()) return earlier(new AiError(503, 'Today’s topic isn’t available right now. Try again in a few minutes.'));
     let topic: DailyTopic, keepUntil = FOR_THE_DAY;
     try { topic = await makeDailyTopic(courses, day); }
     catch (e: any) {
       try { topic = await sharedTopic(); }
       catch (e2: any) {
-        if (resting.size > 1000) for (const [k, until] of resting) if (until < Date.now()) resting.delete(k);
-        resting.set(key, Date.now() + 5 * 60_000);
-        console.error('[topic of the day]', e2?.message || e2);
-        throw e2;
+        if (aiStatus().configured) {
+          if (resting.size > 1000) for (const [k, until] of resting) if (until < Date.now()) resting.delete(k);
+          resting.set(key, Date.now() + 5 * 60_000);
+          console.error('[topic of the day]', e?.message || e, '| shared topic:', e2?.message || e2);
+        }
+        return earlier(e2);
       }
       console.error('[topic of the day]', e?.message || e);
       keepUntil = Date.now() + HOUR;

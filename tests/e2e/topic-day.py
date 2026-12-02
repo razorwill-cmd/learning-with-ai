@@ -38,7 +38,11 @@ try:
     sql(f"INSERT INTO ai_usage (day,userId,calls,cost) VALUES (CURDATE(),'{u1}',1,1000) ON DUPLICATE KEY UPDATE cost=1000")
     s,limit=r('GET','/topic-of-the-day',t=t1)
 finally: sql(f"DELETE FROM ai_usage WHERE userId='{u1}'")  # the whole app's limit counts it too
-ck('topic of the day stays once you reach your AI limit',s==200 and limit.get('topic')==first.get('topic'),(s,limit))
+ck('topic of the day stays once you reach your AI limit',(s==200 and limit.get('topic')==first.get('topic')) or local(0)!=d0,(s,limit))
+# A topic whose time is over is replaced by a new one (once), and the new one is kept.
+sql(f"UPDATE daily_topics SET keepUntil = 0 WHERE userId='{u1}'"); n=calls()
+s,renewed=r('GET','/topic-of-the-day',t=t1); n2=calls(); s2,kept=r('GET','/topic-of-the-day',t=t1)
+ck('an expired topic is made again once, then kept',s==200 and n2-n==1 and s2==200 and kept==renewed and calls()==n2,(s,n2-n,s2,calls()-n2))
 east,west=r('GET','/topic-of-the-day',t=t1,tz=-840)[1],r('GET','/topic-of-the-day',t=t1,tz=720)[1]
 ck("today is the person's own day",east.get('day')==local(-840) and west.get('day')==local(720),(east.get('day'),west.get('day'),local(-840),local(720)))
 
@@ -48,6 +52,12 @@ try:
     s,down=r('GET','/topic-of-the-day',t=t3); n=calls(); s2,_=r('GET','/topic-of-the-day',t=t3)
 finally: get('/mend')
 ck('when every call fails, the next visit waits instead of trying again',s>=400 and s2>=400 and calls()==n,(s,s2,calls()-n))
+# Everything still failing (and this person resting), but an earlier topic from today is stored: it is shown.
+sql(f"INSERT INTO daily_topics (userId,day,data,keepUntil,createdAt) VALUES ('{u3}','{local(0)}',JSON_OBJECT('topic','Earlier today','explainer','e','teaser',NULL),0,0)")
+get('/break')
+try: s,outage=r('GET','/topic-of-the-day',t=t3)
+finally: get('/mend')
+ck('when every call fails, an earlier topic from today is still shown',s==200 and outage.get('topic')=='Earlier today',(s,outage))
 
 courses(t2,u2,'RATELIMIT course')
 s,fell=r('GET','/topic-of-the-day',t=t2,tz=-840); n=calls()
@@ -65,9 +75,10 @@ courses(t2,u2,'BADTEASER course')
 s,odd=r('GET','/topic-of-the-day',t=t2,tz=720)
 ck('a malformed question is dropped (the topic is still their own)',s==200 and odd.get('explainer')=='A short explainer.' and odd.get('teaser') is None,(s,odd))
 
-# Many requests at once for a new topic, spread across the time the call takes: one call, one topic.
+# Many requests for a new topic, spread across the time the call takes (the fake AI answers in about 0.9 s), so the
+# last arrive as the first finishes: one call, one topic.
 courses(t4,u4,'Race course'); n=calls(); got=[]
-def ask(k): time.sleep(k*0.003); got.append(r('GET','/topic-of-the-day',t=t4))
+def ask(k): time.sleep(k*0.037); got.append(r('GET','/topic-of-the-day',t=t4))
 ths=[threading.Thread(target=ask,args=(k,)) for k in range(30)]; [x.start() for x in ths]; [x.join() for x in ths]
 ck('requests at the same moment share one call',calls()-n==1 and all(g==got[0] and g[0]==200 for g in got),(calls()-n,{json.dumps(g)[:80] for g in got}))
 print('TOPIC-DAY FAILED',bad); sys.exit(1 if bad else 0)

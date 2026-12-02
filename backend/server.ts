@@ -18,7 +18,7 @@ import { announceSetup, claimSetup } from './services/setup';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './services/sampleCourse';
 import { claimInvite, clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
 import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion } from './services/aiService';
-import { newTopic, storedTopic } from './services/dailyTopic';
+import { forgetTopicFailures, newTopic, storedTopic } from './services/dailyTopic';
 import * as highlights from './services/highlights';
 import * as help from './services/helpdesk';
 import { AppUser, UserAvatar } from './types';
@@ -465,13 +465,14 @@ app.get('/api/admin/ai', authMiddleware, adminMiddleware, (req: express.Request,
 app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
   try {
     await saveApiKey(String(req.body?.key ?? '').slice(0, 400));
+    forgetTopicFailures(); // a topic that failed for want of a key can be made now
     res.json(aiStatus());
   } catch (error) {
     const e = toAiError(error);
     res.status(e.status).json({ message: e.message });
   }
 });
-app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await removeApiKey(); res.json(aiStatus()); });
+app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => { await removeApiKey(); forgetTopicFailures(); res.json(aiStatus()); });
 app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));
 // Who may sign up: 'invite' (invite links only) or 'open' (anyone). Overrides SIGNUP in .env from now on.
 app.put('/api/admin/signup', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {

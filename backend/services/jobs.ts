@@ -67,17 +67,23 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
   await assertBudget(userId);
   const c = await pool.getConnection();
   let started = false;
+  let existing: Job | null = null;
   try {
     await c.beginTransaction();
     await c.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
     const [[busy]]: any[] = await c.query("SELECT COUNT(*) AS n, SUM(activeKey = ?) AS same FROM ai_jobs WHERE status = 'running' AND (userId = ? OR activeKey = ?)", [activeKey, userId, activeKey]);
-    if (!Number(busy.same)) {
+    if (Number(busy.same)) {
+      const [rows]: any[] = await c.query(`SELECT ${COLUMNS} FROM ai_jobs WHERE activeKey = ?`, [activeKey]);
+      if (rows.length) existing = rows[0];
+    } else {
       if (Number(busy.n) >= limit) throw fail(429, 'A few things are already being written. Please wait for one to finish.');
       try {
         await c.query('INSERT INTO ai_jobs SET ?', [{ id, userId, kind, activeKey, status: 'running', step: 0, title: title.slice(0, 300), planId: planId || null, targetId: targetId || null, createdAt: Date.now(), updatedAt: Date.now() }]);
         started = true;
       } catch (error: any) {
         if (error?.code !== 'ER_DUP_ENTRY') throw error; // someone started it a moment ago: join theirs
+        const [rows]: any[] = await c.query(`SELECT ${COLUMNS} FROM ai_jobs WHERE activeKey = ?`, [activeKey]);
+        if (rows.length) existing = rows[0];
       }
     }
     await c.commit();
@@ -92,6 +98,7 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
     running.set(id, work);
     return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
   }
+  if (existing) return existing;
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM ai_jobs WHERE activeKey = ?`, [activeKey]);
   if (!rows.length) throw fail(409, 'That just finished. Please refresh the page.');
   return rows[0];

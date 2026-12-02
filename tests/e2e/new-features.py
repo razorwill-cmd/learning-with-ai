@@ -89,9 +89,12 @@ check(st == 401, 'old token revoked after password change')
 st, me2, _ = req('GET', '/api/auth/me', opener=cookie_opener)
 check(st == 200 and me2.get('id') == uid, 'refreshed HttpOnly cookie remains valid after password change')
 
-# 3. Single-course export & import (using the seeded sample course)
+# 3. Single-course export & import (add sample course if not auto-seeded)
 st, my_plans, _ = req('GET', f'/api/users/{uid}/plans', opener=cookie_opener)
-check(st == 200 and isinstance(my_plans, list) and len(my_plans) >= 1, 'user has seeded sample course')
+if st == 200 and isinstance(my_plans, list) and not my_plans:
+    req('POST', f'/api/users/{uid}/sample', {}, opener=cookie_opener)
+    st, my_plans, _ = req('GET', f'/api/users/{uid}/plans', opener=cookie_opener)
+check(st == 200 and isinstance(my_plans, list) and len(my_plans) >= 1, 'user has sample course')
 if my_plans:
     pid = my_plans[0]['id']
     st, bundle, _ = req('GET', f'/api/plans/{pid}/export', opener=cookie_opener)

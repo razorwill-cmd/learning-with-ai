@@ -27,35 +27,33 @@ export const mountAuthRoutes = (app: express.Express) => {
   });
 
   app.post('/api/auth/register', async (req, res) => {
+    let setupClaim: Awaited<ReturnType<typeof claimSetup>> = null;
+    let inviteClaim: Awaited<ReturnType<typeof claimInvite>> | null = null;
     try {
       if (limited(`reg:${req.ip}`, 10, MIN15)) return res.status(429).json({ message: 'Too many sign-ups. Please try again later.' });
       const { name, email, password } = parseBody(registerSchema, req.body);
       const invite = text(req.body.invite, 64);
       const setupCode = text(req.body.setupCode, 64);
-      const isAdmin = Boolean(setupCode && (await claimSetup(setupCode)));
-      if (setupCode && !isAdmin) return res.status(403).json({ message: 'That setup code did not match. Check the server log for the latest one.' });
+      setupClaim = await claimSetup(setupCode);
+      const isAdmin = Boolean(setupClaim);
       const inviteOnly = await isInviteOnly();
-      let claimed: Awaited<ReturnType<typeof claimInvite>> | null = null;
       if (!isAdmin && (inviteOnly || invite)) {
         try {
-          claimed = await claimInvite(invite);
+          inviteClaim = await claimInvite(invite);
         } catch (e: any) {
           if (inviteOnly) return res.status(e?.status || 403).json({ message: e?.message || 'Sign-up is by invite only. Ask the person running this site for an invite link.' });
         }
       }
-      let result: Awaited<ReturnType<typeof mysql.createUserWithEmailAndPassword>>;
-      try {
-        result = await mysql.createUserWithEmailAndPassword(name, email, password, isAdmin);
-      } catch (e) {
-        if (claimed) await claimed.release().catch(() => undefined);
-        throw e;
-      }
-      if (claimed) await claimed.finish(result.user.id).catch(() => undefined);
+      const result = await mysql.createUserWithEmailAndPassword(name, email, password, isAdmin);
+      if (setupClaim) { setupClaim.finish(); setupClaim = null; }
+      if (inviteClaim) { await inviteClaim.finish(result.user.id).catch(() => undefined); inviteClaim = null; }
       if (process.env.SAMPLE_COURSE !== 'off') await plans.addSampleCourse(result.user.id).catch(e => console.error('Sample course seed failed:', e));
       setSessionCookie(res, req, result.token);
       res.status(201).json(result);
     } catch (error: any) {
-      if (error?.status === 400) return res.status(400).json({ message: error.message });
+      if (setupClaim) setupClaim.release();
+      if (inviteClaim) await inviteClaim.release().catch(() => undefined);
+      if (error?.status) return res.status(error.status).json({ message: error.message });
       if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'An account with this email already exists.' });
       console.error('Register Error:', error);
       res.status(500).json({ message: 'An internal server error occurred.' });

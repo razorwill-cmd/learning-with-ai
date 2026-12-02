@@ -32,7 +32,7 @@ export const FlashcardsPanel: React.FC = () => {
   const dueCards = cards.filter(c => c.dueAt <= now);
   const current = dueCards[0];
 
-  const answer = async (knew: boolean) => {
+  const answer = useCallback(async (knew: boolean) => {
     if (!current) return;
     try {
       await db.reviewFlashcard(current.id, knew);
@@ -40,7 +40,18 @@ export const FlashcardsPanel: React.FC = () => {
     } catch {
       notify('Could not save your answer.');
     }
-  };
+  }, [current, load]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!current || showAdd || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
+      if (e.code === 'Space' && !flipped) { e.preventDefault(); setFlipped(true); }
+      else if (flipped && e.key === '1') { e.preventDefault(); answer(false); }
+      else if (flipped && e.key === '2') { e.preventDefault(); answer(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [current, showAdd, flipped, answer]);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,13 +106,16 @@ export const FlashcardsPanel: React.FC = () => {
             <p className="text-xs uppercase tracking-wide text-brand-text-muted">{flipped ? 'Back (click to flip)' : 'Front (click to reveal answer)'}</p>
             <p className="mt-3 whitespace-pre-wrap text-xl font-medium leading-relaxed">{flipped ? current.back : current.front}</p>
           </button>
-          <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-brand-border pt-5">
-            {!flipped
-              ? <button onClick={() => setFlipped(true)} className="btn-primary">Show answer</button>
-              : <>
-                  <button onClick={() => answer(false)} className="btn-quiet">Still learning</button>
-                  <button onClick={() => answer(true)} className="btn-primary">Got it</button>
-                </>}
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-5">
+            <div className="flex flex-wrap items-center gap-3">
+              {!flipped
+                ? <button onClick={() => setFlipped(true)} className="btn-primary">Show answer</button>
+                : <>
+                    <button onClick={() => answer(false)} className="btn-quiet">1 · Still learning</button>
+                    <button onClick={() => answer(true)} className="btn-primary">2 · Got it</button>
+                  </>}
+            </div>
+            <span className="text-xs text-brand-text-muted">{flipped ? 'Keys: 1 or 2' : 'Key: Space'}</span>
           </div>
         </div>
       ) : (

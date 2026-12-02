@@ -318,9 +318,9 @@ export const clearEntireDatabase = (): Promise<void> => {
 };
 
 
-// The learner's own material for a new course: a file (as base64) or pasted text.
+// The learner's own material for a new course: a file (as base64), pasted text, or a web/YouTube URL.
 export interface MaterialInfo { id: string; name: string; chars: number }
-export const uploadMaterial = (m: { name: string; data?: string; text?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
+export const uploadMaterial = (m: { name?: string; data?: string; text?: string; url?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
 
 // Module projects: the brief, and this learner's attempts with feedback (newest first).
 export interface ModuleProject { title: string; brief: string; steps: string[]; deliverable: string; criteria: string[] }
@@ -502,6 +502,14 @@ export const completeReset = (code: string, password: string): Promise<void> =>
 export const exportCourse = (planId: string): Promise<any> => apiFetch(`/plans/${planId}/export`);
 export const importCourse = (bundle: unknown): Promise<{ planId: string }> =>
     apiFetch('/plans/import', { method: 'POST', body: JSON.stringify(bundle) });
+
+export interface CourseShare { token: string; planId: string; createdAt: number }
+export interface SharedCoursePreview { token: string; author: string; createdAt: number; course: { title: string; topic: string; modules: any[] } }
+export const getCourseShare = (planId: string): Promise<{ share: CourseShare | null }> => apiFetch(`/plans/${planId}/share`);
+export const createCourseShare = (planId: string): Promise<CourseShare> => apiFetch(`/plans/${planId}/share`, { method: 'POST' });
+export const revokeCourseShare = (planId: string): Promise<void> => apiFetch(`/plans/${planId}/share`, { method: 'DELETE' });
+export const getSharedCourse = (token: string): Promise<SharedCoursePreview> => apiFetch(`/shared/${encodeURIComponent(token)}`);
+export const cloneSharedCourse = (token: string): Promise<{ planId: string }> => apiFetch(`/shared/${encodeURIComponent(token)}/clone`, { method: 'POST' });
 
 export interface Flashcard {
     id: string;

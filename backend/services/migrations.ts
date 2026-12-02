@@ -273,6 +273,16 @@ const migrations: Migration[] = [
         FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE SET NULL)`);
     },
   },
+  {
+    // Public read-only share links for finished courses (courseShares.ts).
+    id: '024-course-shares',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS course_shares (
+        token VARCHAR(32) PRIMARY KEY, planId VARCHAR(255) NOT NULL UNIQUE, createdBy VARCHAR(255) NOT NULL, createdAt BIGINT NOT NULL,
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE,
+        FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

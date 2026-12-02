@@ -15,6 +15,7 @@ import { UserGroupIcon } from './icons/UserGroupIcon';
 import { InviteDialog } from './InviteDialog';
 import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
+import { notify } from './Toast';
 
 interface LearningPlanViewProps {
   plan: LearningPlan;
@@ -95,10 +96,38 @@ const savedTab = (): Tab => { try { return localStorage.getItem(TAB_KEY) === 'ma
 export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onSettings }) => {
     const [inviteOpen, setInviteOpen] = useState(false);
     const closeInvite = useCallback(() => setInviteOpen(false), []);
+    const [share, setShare] = useState<db.CourseShare | null>(null);
+    const [shareBusy, setShareBusy] = useState(false);
     const [tab, setTabState] = useState<Tab>(savedTab);
     const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* private window */ } };
     const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
     const owner = user.id === plan.ownerId;
+    useEffect(() => {
+        if (!owner) return;
+        db.getCourseShare(plan.id).then(r => setShare(r.share)).catch(() => undefined);
+    }, [owner, plan.id]);
+    const copyShareUrl = async (token: string) => {
+        const url = `${window.location.origin}${paths.sharedCourse(token)}`;
+        try { await navigator.clipboard.writeText(url); notify('Share link copied.'); } catch { notify(url); }
+    };
+    const enableShare = async () => {
+        setShareBusy(true);
+        try {
+            const s = await db.createCourseShare(plan.id);
+            setShare(s);
+            await copyShareUrl(s.token);
+        } catch (e: any) { notify(e?.message || 'Could not create share link.'); }
+        finally { setShareBusy(false); }
+    };
+    const disableShare = async () => {
+        setShareBusy(true);
+        try {
+            await db.revokeCourseShare(plan.id);
+            setShare(null);
+            notify('Share link revoked.');
+        } catch (e: any) { notify(e?.message || 'Could not revoke share link.'); }
+        finally { setShareBusy(false); }
+    };
     const finished = plan.modules.length > 0 && plan.modules.every(m => m.quizPassed);
     const percent = planPercent(plan);
     const avg = quizAverage([plan]);
@@ -139,6 +168,25 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                                 URL.revokeObjectURL(url);
                             } catch { /* ignore */ }
                         }} className="btn-quiet">Export course</button>
+                        {owner && (
+                            <Menu label={share ? 'Shared link' : 'Share link'} panelClassName="w-80">
+                                <div className="space-y-3 p-2 text-sm">
+                                    <p className="text-brand-text-muted">Anyone with this link can preview the course and clone it into their own library at zero AI cost.</p>
+                                    {share ? (
+                                        <>
+                                            <div className="truncate rounded-md border border-brand-border bg-brand-surface-light px-2.5 py-1.5 font-mono text-xs">{`${window.location.origin}${paths.sharedCourse(share.token)}`}</div>
+                                            <div className="flex flex-wrap gap-2">
+                                                <button onClick={() => copyShareUrl(share.token)} className="btn-primary px-3 py-1.5 text-xs">Copy link</button>
+                                                <Link to={paths.sharedCourse(share.token)} className="btn-quiet px-3 py-1.5 text-xs">Open preview</Link>
+                                                <button disabled={shareBusy} onClick={disableShare} className="btn-quiet px-3 py-1.5 text-xs text-brand-bad">Revoke</button>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <button disabled={shareBusy} onClick={enableShare} className="btn-primary w-full py-2 text-xs">{shareBusy ? 'Creating…' : 'Create & copy share link'}</button>
+                                    )}
+                                </div>
+                            </Menu>
+                        )}
                         {owner && <button onClick={() => setInviteOpen(true)} className="btn-quiet"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
                         {owner && (
                             <Menu label={<><SettingsIcon className="h-4 w-4" />Plan settings</>} panelClassName="w-80">

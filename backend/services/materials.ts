@@ -1,6 +1,8 @@
-// A learner's own material (a PDF, Word file, text or pasted notes) that a course is built from.
+// A learner's own material (a PDF, Word file, text, pasted notes, or a web/YouTube URL) that a course is built from.
 // It is turned into plain text once, on upload, and kept with the course. The course outline is
 // planned from it, and each lesson gets the passages that best match that lesson.
+import dns from 'dns/promises';
+import net from 'net';
 import { v4 as uuid } from 'uuid';
 import { extractText, getDocumentProxy } from 'unpdf';
 import mammoth from 'mammoth';
@@ -75,6 +77,134 @@ const readText = async (name: string, data?: string, text?: string): Promise<str
   throw bad('Use a PDF, Word (.docx), text or Markdown file.');
 };
 
+const MAX_URL_BYTES = 2_000_000;
+const URL_TIMEOUT_MS = 12_000;
+
+const isPrivateIp = (ip: string): boolean => {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const low = ip.toLowerCase();
+  if (low === '::1' || low === '::' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80') || low.startsWith('ff')) return true;
+  if (low.startsWith('::ffff:')) return isPrivateIp(low.slice(7));
+  return false;
+};
+
+const assertSafeUrl = async (raw: string): Promise<URL> => {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { throw bad('Enter a valid http:// or https:// URL.'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw bad('Only http:// and https:// URLs are supported.');
+  if (u.username || u.password) throw bad('URLs with embedded credentials are not allowed.');
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) throw bad('Private or local network URLs cannot be fetched.');
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw bad('Private or local network URLs cannot be fetched.');
+  } else {
+    let addrs: { address: string }[];
+    try { addrs = await dns.lookup(host, { all: true }); } catch { throw bad('That website could not be reached.'); }
+    if (!addrs.length || addrs.some(a => isPrivateIp(a.address))) throw bad('Private or local network URLs cannot be fetched.');
+  }
+  return u;
+};
+
+const safeFetchText = async (rawUrl: string): Promise<{ text: string; contentType: string; finalUrl: URL }> => {
+  let current = await assertSafeUrl(rawUrl);
+  for (let hop = 0; hop < 4; hop++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), URL_TIMEOUT_MS);
+    try {
+      const res = await fetch(current.toString(), {
+        redirect: 'manual',
+        signal: ctrl.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LearningWithAI/1.0)', 'Accept-Language': 'en-US,en;q=0.9' },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc) throw bad('That URL redirected to an invalid address.');
+        current = await assertSafeUrl(new URL(loc, current).toString());
+        continue;
+      }
+      if (!res.ok) throw bad(`Could not load that URL (HTTP ${res.status}).`);
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      const reader = res.body?.getReader();
+      if (!reader) return { text: await res.text(), contentType, finalUrl: current };
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > MAX_URL_BYTES) { reader.cancel().catch(() => undefined); break; }
+          chunks.push(value);
+        }
+      }
+      return { text: Buffer.concat(chunks).toString('utf8'), contentType, finalUrl: current };
+    } catch (e: any) {
+      if (e instanceof MaterialError) throw e;
+      throw bad(e?.name === 'AbortError' ? 'That website took too long to respond.' : 'Could not fetch that URL.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw bad('That URL redirected too many times.');
+};
+
+const decodeEntities = (s: string) => s
+  .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+  .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return Number.isFinite(c) && c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; })
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const c = parseInt(h, 16); return Number.isFinite(c) && c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; });
+
+const htmlToText = (html: string): { title: string; text: string } => {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? clean(decodeEntities(titleMatch[1].replace(/<[^>]+>/g, ''))) : '';
+  const body = html.replace(/<(script|style|noscript|svg|iframe|template)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const mainMatch = body.match(/<(article|main)[^>]*>([\s\S]*?)<\/\1>/i);
+  const primary = mainMatch && mainMatch[2].replace(/<[^>]+>/g, '').trim().length >= 300 ? mainMatch[2] : body.replace(/<(nav|footer|header|aside)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const text = decodeEntities(primary.replace(/<\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|br)[^>]*>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' '));
+  return { title, text };
+};
+
+const youtubeVideoId = (u: URL): string | null => {
+  const host = u.hostname.replace(/^www\./, '').toLowerCase();
+  if (host === 'youtu.be') return u.pathname.slice(1).split('/')[0] || null;
+  if (host === 'youtube.com' || host === 'm.youtube.com') {
+    if (u.pathname === '/watch') return u.searchParams.get('v');
+    const m = u.pathname.match(/^\/(shorts|embed|live)\/([^/?]+)/);
+    return m ? m[2] : null;
+  }
+  return null;
+};
+
+const fetchUrlMaterial = async (rawUrl: string): Promise<{ name: string; text: string }> => {
+  const u = await assertSafeUrl(rawUrl);
+  const ytId = youtubeVideoId(u);
+  if (ytId) {
+    const { text: html } = await safeFetchText(`https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`);
+    const title = clean(decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s*-\s*YouTube\s*$/i, ''))) || `YouTube (${ytId})`;
+    const tracksMatch = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/);
+    if (tracksMatch) {
+      try {
+        const tracks: any[] = JSON.parse(tracksMatch[1]);
+        const track = tracks.find(t => /^en/i.test(t?.languageCode || '') && !t?.kind) || tracks.find(t => /^en/i.test(t?.languageCode || '')) || tracks[0];
+        if (track?.baseUrl) {
+          const cap = await safeFetchText(String(track.baseUrl));
+          const lines = [...cap.text.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi)].map(m => clean(decodeEntities(m[1]))).filter(Boolean);
+          if (lines.length) return { name: title, text: `${title}\n\n${lines.join('\n')}` };
+        }
+      } catch { /* fall through */ }
+    }
+    throw bad('That YouTube video does not have captions available. Paste the transcript instead.');
+  }
+  const { text: raw, contentType, finalUrl } = await safeFetchText(rawUrl);
+  if (contentType.includes('text/plain') || contentType.includes('text/markdown')) {
+    return { name: finalUrl.hostname + finalUrl.pathname.slice(0, 60), text: raw };
+  }
+  const parsed = htmlToText(raw);
+  return { name: parsed.title || finalUrl.hostname, text: parsed.text };
+};
+
 export interface Material { id: string; name: string; chars: number }
 
 export const saveMaterial = async (userId: string, body: any): Promise<Material> => {
@@ -82,8 +212,16 @@ export const saveMaterial = async (userId: string, body: any): Promise<Material>
   await pool.query('DELETE FROM plan_materials WHERE planId IS NULL AND createdAt < ?', [Date.now() - 86_400_000]);
   const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM plan_materials WHERE userId = ? AND planId IS NULL', [userId]);
   if (Number(n) >= MAX_PENDING_PER_USER) throw new MaterialError(429, 'You have too many unused uploads right now. Start a course with one or try again later.');
-  const name = String(body?.name || 'My notes').replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'My notes';
-  const text = clean(await readText(name, body?.data, body?.text));
+  let name = String(body?.name || 'My notes').replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'My notes';
+  let rawText: string;
+  if (typeof body?.url === 'string' && body.url.trim()) {
+    const fetched = await fetchUrlMaterial(body.url.trim());
+    name = (fetched.name || name).replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'Web page';
+    rawText = fetched.text;
+  } else {
+    rawText = await readText(name, body?.data, body?.text);
+  }
+  const text = clean(rawText);
   if (text.length < 200) throw bad('There is too little text in that to build a course from. Scanned pages without real text cannot be read.');
   const kept = text.slice(0, MAX_CHARS);
   const id = `mat-${uuid()}`;

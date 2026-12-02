@@ -13,17 +13,18 @@ const base64 = (file: File) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(file);
 });
 
-// Optional: build the course from the learner's own notes, a textbook chapter or a PDF.
+// Optional: build the course from the learner's own notes, a textbook chapter, a PDF, or a web/YouTube URL.
 export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange: (m: db.MaterialInfo | null) => void }> = ({ value, onChange }) => {
-  const [mode, setMode] = useState<'file' | 'paste'>('file');
+  const [mode, setMode] = useState<'file' | 'paste' | 'url'>('file');
   const [text, setText] = useState('');
+  const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
-  const send = async (m: { name: string; data?: string; text?: string }) => {
+  const send = async (m: { name?: string; data?: string; text?: string; url?: string }) => {
     setBusy(true); setError('');
-    try { onChange(await db.uploadMaterial(m)); setText(''); } catch (e: any) { setError(e?.message || 'That could not be added.'); } finally { setBusy(false); }
+    try { onChange(await db.uploadMaterial(m)); setText(''); setUrl(''); } catch (e: any) { setError(e?.message || 'That could not be added.'); } finally { setBusy(false); }
   };
   const pick = async (file?: File) => {
     if (!file) return;
@@ -41,8 +42,10 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
 
   return (
     <div>
-      <div className="mt-3 flex gap-2" role="tablist" aria-label="How to add material">
-        {(['file', 'paste'] as const).map(m => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={`chip py-1.5 ${mode === m ? 'bg-brand-gold/15 text-brand-text' : ''}`}>{m === 'file' ? 'Upload a file' : 'Paste text'}</button>)}
+      <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="How to add material">
+        {([['file', 'Upload a file'], ['paste', 'Paste text'], ['url', 'From a URL']] as const).map(([m, label]) => (
+          <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setError(''); }} className={`chip py-1.5 ${mode === m ? 'bg-brand-gold/15 text-brand-text' : ''}`}>{label}</button>
+        ))}
       </div>
       {mode === 'file'
         ? <label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}
@@ -52,11 +55,20 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
             <span className="text-sm text-brand-text-muted">PDF, Word (.docx), text or Markdown, up to 7 MB</span>
             <input ref={input} type="file" accept={ACCEPT} className="sr-only" onChange={e => pick(e.target.files?.[0])} />
           </label>
-        : <div className="mt-3">
+        : mode === 'paste'
+        ? <div className="mt-3">
             <label htmlFor="material-text" className="sr-only">Paste your material</label>
             <textarea id="material-text" className="field" rows={6} value={text} onChange={e => setText(e.target.value)} placeholder="Paste class notes, a chapter or an article" />
             <button type="button" disabled={busy || text.trim().length < 200} onClick={() => send({ name: 'Pasted notes', text })} className="btn-quiet mt-2">{busy ? 'Reading it…' : 'Use this text'}</button>
             {text.trim() && text.trim().length < 200 && <span className="ml-3 text-sm text-brand-text-muted">Add a little more text first.</span>}
+          </div>
+        : <div className="mt-3">
+            <label htmlFor="material-url" className="sr-only">Web page or YouTube URL</label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input id="material-url" type="url" className="field flex-1" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/article or YouTube video link" />
+              <button type="button" disabled={busy || !/^https?:\/\/.+/i.test(url.trim())} onClick={() => send({ url: url.trim() })} className="btn-quiet flex-shrink-0">{busy ? 'Fetching…' : 'Fetch content'}</button>
+            </div>
+            <p className="mt-2 text-xs text-brand-text-muted">Imports readable text from web articles, docs, Markdown files, or YouTube videos with captions.</p>
           </div>}
       {error && <p role="alert" className="mt-2 text-sm text-brand-bad">{error}</p>}
     </div>

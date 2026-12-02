@@ -31,6 +31,7 @@ export const paths = {
   admin: '/admin',
   reset: '/admin/reset',
   resetPassword: (code: string) => `/reset/${code}`,
+  sharedCourse: (token: string) => `/shared/${token}`,
   setup: '/setup',
   sample: '/sample',
 };

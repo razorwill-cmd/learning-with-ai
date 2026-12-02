@@ -1,5 +1,6 @@
 import express from 'express';
 import * as plans from '../services/planService';
+import * as courseShares from '../services/courseShares';
 import * as review from '../services/reviewService';
 import * as highlights from '../services/highlights';
 import * as flashcards from '../services/flashcards';
@@ -29,6 +30,19 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.get('/api/plans/:planId/export', authMiddleware, planMember, async (req, res) => res.json(await plans.exportSingleCourse(req.params.planId, req.user!.id)));
   app.post('/api/plans/import', authMiddleware, async (req, res) => {
     try { res.status(201).json(await plans.importSingleCourse(req.user!.id, req.body)); } catch (e: any) { sendError(res, e); }
+  });
+  app.get('/api/plans/:planId/share', authMiddleware, planOwner, async (req, res) => res.json({ share: await courseShares.getShare(req.params.planId) }));
+  app.post('/api/plans/:planId/share', authMiddleware, planOwner, async (req, res) => res.status(201).json(await courseShares.createShare(req.params.planId, req.user!.id)));
+  app.delete('/api/plans/:planId/share', authMiddleware, planOwner, async (req, res) => { await courseShares.revokeShare(req.params.planId); res.status(204).send(); });
+  app.get('/api/shared/:token', async (req, res) => {
+    const shared = await courseShares.lookupSharedCourse(req.params.token);
+    return shared ? res.json(shared) : res.status(404).json({ message: 'This shared course link is invalid or has been revoked.' });
+  });
+  app.post('/api/shared/:token/clone', authMiddleware, async (req, res) => {
+    try {
+      const cloned = await courseShares.cloneSharedCourse(req.params.token, req.user!.id);
+      return cloned ? res.status(201).json(cloned) : res.status(404).json({ message: 'This shared course link is invalid or has been revoked.' });
+    } catch (e: any) { sendError(res, e); }
   });
   app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req, res) => { await plans.deletePlan(req.params.planId); res.status(204).send(); });
 

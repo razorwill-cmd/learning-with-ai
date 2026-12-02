@@ -102,6 +102,23 @@ if my_plans:
     st, imp, _ = req('POST', '/api/plans/import', bundle, opener=cookie_opener)
     check(st == 201 and imp.get('planId') and imp.get('planId') != pid, 'import single course creates a new course')
 
+    # 3b. One-click shareable course preview link & clone
+    st, sh, _ = req('POST', f'/api/plans/{pid}/share', {}, opener=cookie_opener)
+    check(st == 201 and sh.get('token'), 'owner creates shareable course link')
+    stoken = sh.get('token', '')
+    st, pub, _ = req('GET', f'/api/shared/{stoken}')
+    check(st == 200 and pub.get('course', {}).get('title'), 'public shared course preview works without auth')
+    st, cloned, _ = req('POST', f'/api/shared/{stoken}/clone', {}, opener=cookie_opener)
+    check(st == 201 and cloned.get('planId') and cloned.get('planId') != pid, 'clone shared course into library works')
+    st, _, _ = req('DELETE', f'/api/plans/{pid}/share', opener=cookie_opener)
+    check(st == 204, 'owner revokes shareable course link')
+    st, _, _ = req('GET', f'/api/shared/{stoken}')
+    check(st == 404, 'revoked share link returns 404')
+
+# 3c. URL material importer SSRF guard
+st, _, _ = req('POST', '/api/materials', {'url': 'http://127.0.0.1:4000/api/health'}, opener=cookie_opener)
+check(st == 400, 'URL material importer rejects private/loopback addresses (400)')
+
 # 4. Flashcards CRUD & spaced review
 st, card, _ = req('POST', '/api/flashcards', {'front': 'What is TCP?', 'back': 'Transmission Control Protocol'}, opener=cookie_opener)
 check(st == 201 and card.get('id', '').startswith('fc-'), 'create flashcard')

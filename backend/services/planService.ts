@@ -5,6 +5,7 @@ import { pool } from './database';
 import { getUserById, updateUser } from './mysqlService';
 import { parse } from './planMeta';
 import { addCards } from './reviewService';
+import { highlightsByLesson, importHighlights } from './highlights';
 import { cleanPreferences } from './preferences';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './sampleCourse';
 
@@ -145,6 +146,7 @@ const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withPro
     for (const [li, l] of list(m?.lessons).slice(0, 60).entries()) {
       const lessonId = await insertLesson(c, moduleId, li, l);
       if (l?.completed) await c.query('INSERT INTO lesson_progress SET ?', [{ userId: ownerId, lessonId, completedAt: Date.now() }]);
+      await importHighlights(c, ownerId, planId, lessonId, l?.highlights);
     }
   }
   return planId;
@@ -307,7 +309,10 @@ export const gradeQuiz = async (userId: string, moduleId: string, answers: unkno
 // --- Backup files ---
 export const exportUserData = async (userId: string): Promise<ExportData> => {
   const user = (await getUserById(userId))!;
-  const plans = (await getPlansForUser(userId)).filter(p => p.ownerId === userId);
+  const marks = await highlightsByLesson(userId);
+  // Each lesson carries its owner's highlights, so an import can put them back on the re-created lesson.
+  const plans = (await getPlansForUser(userId)).filter(p => p.ownerId === userId)
+    .map(p => ({ ...p, modules: p.modules.map(m => ({ ...m, lessons: m.lessons.map(l => (marks.has(l.id) ? { ...l, highlights: marks.get(l.id) } : l)) })) }));
   return { exportedAt: new Date().toISOString(), user: { name: user.name, avatar: user.avatar, defaultTheme: user.defaultTheme, accent: user.accent ?? null }, plans };
 };
 export const importUserData = async (userId: string, data: any) => {

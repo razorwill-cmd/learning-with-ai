@@ -141,3 +141,12 @@
 @media (prefers-reduced-motion: reduce) {
   html, html * { scroll-behavior: auto !important; }
 }
+
+/* Highlights in a lesson: a highlighter yellow under the text, readable in every look (text stays its own colour). */
+mark.hl { background: rgb(255 214 10 / .45); color: inherit; border-radius: 2px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+:root[data-theme='dark'] mark.hl { background: rgb(255 214 10 / .32); }
+mark.hl:focus-visible { outline-offset: 1px; }
+.hl-flash { animation: hl-flash 1.6s ease-out 1; }
+@keyframes hl-flash { 0%, 40% { box-shadow: 0 0 0 4px rgb(var(--accent) / .45); } 100% { box-shadow: 0 0 0 4px rgb(var(--accent) / 0); } }
+/* Listening: the passage being read. */
+[data-reading] { background: rgb(var(--accent) / .1); box-shadow: 0 0 0 6px rgb(var(--accent) / .1); border-radius: 4px; transition: background-color .2s; }

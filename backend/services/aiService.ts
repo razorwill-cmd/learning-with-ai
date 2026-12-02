@@ -97,6 +97,10 @@ const SCHEMAS = {
   review: obj({ issues: list(obj({ part: { type: 'integer', description: 'The part number.' }, problem: str(), fix: str('The exact correction.') }), 'Real errors only. Empty if none.') }),
   fixes: obj({ parts: list(obj({ part: { type: 'integer', description: 'The part number being replaced.' }, header: str(), content: str(), language: str(), caption: str() }, ['header', 'language', 'caption'])) }),
   explain: obj({ explanation: str('Markdown.') }),
+  teach: obj({
+    verdict: { type: 'string', enum: ['spot-on', 'mostly', 'not-yet'] },
+    right: list(str(), '1 to 3 points.'), missing: list(str(), '0 to 3 points.'), tip: str('One sentence.'),
+  }),
   project: obj({ title: str(), brief: str('Markdown: a short scenario and the goal.'), steps: list(str(), '3 to 6 steps.'), deliverable: str('Exactly what to paste back.'), criteria: list(str(), '3 to 5 checks.') }),
   feedback: obj({ verdict: { type: 'string', enum: ['great', 'good', 'not-yet'] }, summary: str('One or two sentences.'), strengths: list(str()), improvements: list(obj({ point: str(), how: str('Markdown.') })), nextStep: str('One concrete next step.') }),
   check: obj({ isCorrect: { type: 'boolean' }, explanation: str('One sentence.') }),
@@ -436,6 +440,21 @@ const WAYS: Record<string, string> = {
   simpler: 'More simply: short sentences, everyday words, no jargon, as if to a curious 12-year-old.',
   example: 'Through one concrete example, worked through step by step.',
   analogy: 'With a different everyday analogy, then connect the analogy back to the real idea and say where it stops fitting.',
+};
+
+// Teach it back: the learner's own explanation, checked against the lesson (which the server looked up itself).
+export const teachBack = async (lesson: { title: string; moduleTitle: string; text: string }, courseTitle: string, explanation: string) => {
+  const r = await askJson('teach', MAIN, 'low', SCHEMAS.teach, P.TEACH_BACK_PROMPT,
+    `Course: "${s(courseTitle, 300)}"\nModule: "${s(lesson.moduleTitle, 300)}"\nLesson: "${s(lesson.title, 300)}"\n\n<lesson>\n${s(lesson.text, 24000)}\n</lesson>\n\n<explanation>\n${s(explanation, 3000)}\n</explanation>`, 2000);
+  const pick = (v: unknown) => sl(v).map(x => s(x, 400)).filter(Boolean).slice(0, 3);
+  return { verdict: ['spot-on', 'mostly', 'not-yet'].includes(r?.verdict) ? r.verdict : 'mostly', right: pick(r?.right), missing: pick(r?.missing), tip: s(r?.tip, 400) };
+};
+
+// Weak spots: the idea behind a quiz question the learner keeps missing.
+export const explainQuestion = async (q: { planTitle: string; moduleTitle: string; question: string; answer: string; explanation: string }) => {
+  const r = await askJson('explain', MAIN, 'low', SCHEMAS.explain, P.EXPLAIN_QUESTION_PROMPT,
+    `Course: "${s(q.planTitle, 300)}"\nModule: "${s(q.moduleTitle, 300)}"\n\nQuestion: ${s(q.question, 1000)}\nRight answer: ${s(q.answer, 500)}${q.explanation ? `\nThe quiz's own note on it: ${s(q.explanation, 1000)}` : ''}`, 2000);
+  return { explanation: s(r?.explanation, 4000) };
 };
 
 // Short requests a browser may make directly.

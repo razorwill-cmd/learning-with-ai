@@ -17,7 +17,8 @@ import { runMigrations } from './services/migrations';
 import { announceSetup, claimSetup } from './services/setup';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './services/sampleCourse';
 import { claimInvite, clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
-import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey } from './services/aiService';
+import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion } from './services/aiService';
+import * as highlights from './services/highlights';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
 
@@ -280,7 +281,49 @@ app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMe
 }));
 
 // --- Review Routes ---
-app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz))));
+app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1')));
+
+// --- Weak spots: questions missed and not yet answered right twice in a row ---
+app.get('/api/weak-spots', authMiddleware, async (req: express.Request, res: express.Response) => res.json({ items: await review.weakSpotList(req.user!.id) }));
+app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const position = Number(req.params.position);
+    const q = Number.isInteger(position) && position >= 0 ? await review.weakSpot(req.user!.id, req.params.moduleId, position) : null;
+    if (!q) return res.status(404).json({ message: 'That question is no longer available.' });
+    try {
+        await assertBudget(req.user!.id);
+        res.json(await runAs(req.user!.id, () => explainQuestion(q)));
+    } catch (error) {
+        const e = toAiError(error);
+        res.status(e.status).json({ message: e.message });
+    }
+});
+
+// --- Teach it back: the learner's explanation, checked against the lesson ---
+app.post('/api/plans/:planId/lessons/:lessonId/teach-back', authMiddleware, planMember, lessonOk, async (req: express.Request, res: express.Response) => {
+    const explanation = text(req.body?.explanation, 3000);
+    if (explanation.split(/\s+/).filter(Boolean).length < 15) return res.status(400).json({ message: 'Write at least 15 words.' });
+    try {
+        const context = await plans.getTutorContext(req.params.planId, req.params.lessonId);
+        if (!context?.lesson?.text.trim()) return res.status(404).json({ message: 'This lesson is not written yet.' });
+        await assertBudget(req.user!.id);
+        res.json(await runAs(req.user!.id, () => teachBack(context.lesson!, context.title, explanation)));
+    } catch (error) {
+        const e = toAiError(error);
+        res.status(e.status).json({ message: e.message });
+    }
+});
+
+// --- Highlights: private to their owner ---
+app.get('/api/highlights', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await highlights.listHighlights(req.user!.id)));
+app.get('/api/plans/:planId/lessons/:lessonId/highlights', authMiddleware, planMember, lessonOk, async (req: express.Request, res: express.Response) => res.json(await highlights.lessonHighlights(req.user!.id, req.params.lessonId)));
+app.post('/api/plans/:planId/lessons/:lessonId/highlights', authMiddleware, planMember, lessonOk, async (req: express.Request, res: express.Response) =>
+    res.status(201).json(await highlights.addHighlight(req.user!.id, req.params.planId, req.params.lessonId, req.body)));
+app.put('/api/highlights/:id', authMiddleware, async (req: express.Request, res: express.Response) => {
+    const h = await highlights.setHighlightNote(req.user!.id, req.params.id, req.body?.note);
+    return h ? res.json(h) : res.status(404).json({ message: 'Highlight not found.' });
+});
+app.delete('/api/highlights/:id', authMiddleware, async (req: express.Request, res: express.Response) =>
+    (await highlights.removeHighlight(req.user!.id, req.params.id)) ? res.status(204).end() : res.status(404).json({ message: 'Highlight not found.' }));
 app.post('/api/review/:moduleId/:position', authMiddleware, learned, async (req: express.Request, res: express.Response) => {
     const position = Number(req.params.position);
     const result = Number.isInteger(position) && position >= 0 ? await review.answerCard(req.user!.id, req.params.moduleId, position, req.body.answer) : null;

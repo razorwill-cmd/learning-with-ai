@@ -714,6 +714,146 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed again', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
     } finally { localStorage.setItem('authToken', tester); await visit('/'); }
   });
+  // Learning tools — Teach it back, Highlights, Listen, Weak spots — as Lee: a new learner with one written lesson and a quiz.
+  let lee = null;
+  const asLee = async fn => { const tester = localStorage.getItem('authToken'); try { localStorage.setItem('authToken', lee.token); await fn(tester); } finally { localStorage.setItem('authToken', tester); } };
+  const leeLesson = () => `/plans/${lee.plan.id}/lessons/${lee.plan.modules[0].lessons[0].id}`;
+  const leePlan = async () => { lee.plan = (await (await fetch(`/api/users/${lee.id}/plans`, { headers: lee.H })).json()).find(p => p.title === 'Memory Course'); };
+  const patient = async (what, fn, seconds = 40) => { for (let i = 0; i < seconds * 5; i++) { try { const v = await fn(); if (v) return v; } catch (e) { /* not yet */ } await sleep(200); } throw new Error('timed out: ' + what); };
+  await step('learning tools: teach it back', async () => {
+    const r = await (await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Lee', email: 'lee' + Date.now() + '@example.invalid', password: 'longenough1' }) })).json();
+    if (!r.token) throw new Error('Lee could not sign up: ' + JSON.stringify(r));
+    lee = { token: r.token, id: r.user.id, H: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token } };
+    const filler = n => Array.from({ length: n }, (_, i) => `Line ${i} about memory and practice.`).join('\n\n');
+    const P = (header, content) => ({ type: 'explanation', header, content });
+    const Q = k => ({ question: `Question ${k} about memory?`, options: [`Right ${k}`, `Wrong ${k}b`, `Wrong ${k}c`, `Wrong ${k}d`], correctOptionIndex: 0, explanation: 'Because.' });
+    await fetch(`/api/users/${lee.id}/import`, { method: 'POST', headers: lee.H, body: JSON.stringify({ plans: [{ topic: 'memory', title: 'Memory Course', autoWrite: false, modules: [{ title: 'Memory', quiz: [1, 2, 3, 4].map(Q), lessons: [
+      { title: 'Forgetting', concepts: ['c'], contentParts: [P('Why we forget', 'We forget **most of a list** within a day, unless we test ourselves.\n\n' + filler(6)), { type: 'code', content: 'print("spaced")', language: 'python' },
+        P('The curve', 'Forgetting slows down over time.\n\n' + filler(6)), P('Key takeaways', 'Test yourself often.\n\n' + filler(12))] },
+      { title: 'Spacing', concepts: ['c'] }] }] }] }) });
+    await leePlan(); if (!lee.plan) throw new Error('the course was not imported');
+    await asLee(async () => {
+      await visit(leeLesson()); await see('Why we forget');
+      const sec = await until('a Teach it back section', () => [...doc().querySelectorAll('section')].find(x => x.querySelector('h2')?.textContent.trim() === 'Teach it back'));
+      const status = () => sec.querySelector('[role=status]')?.textContent || '', check = () => [...sec.querySelectorAll('button')].find(b => b.textContent.trim() === 'Check my explanation').click();
+      const calls = async () => Number(await (await fetch('/count')).text());
+      await fill('#teach-back', 'Forgetting is fast at first'); const before = await calls(); check();
+      await until('too short', () => sec.textContent.includes('Write at least 15 words')); await sleep(500);
+      if (await calls() !== before) throw new Error('a too-short explanation reached Claude');
+      const mine = 'We forget most of a new list within a day, then forgetting slows down, so testing yourself again and again keeps it.';
+      await fill('#teach-back', mine); check();
+      await until('the check', () => ['Mostly there', 'You named the main idea', 'How forgetting slows over time', 'Add one example.'].every(t => status().includes(t)));
+      if (sec.querySelector('#teach-back').value !== mine) throw new Error('the explanation was not kept');
+      [...sec.querySelectorAll('button')].find(b => b.textContent.trim() === 'Try again').click();
+      await until('the result cleared', () => !status().includes('Mostly there'));
+      if (sec.querySelector('#teach-back').value !== mine) throw new Error('Try again lost the explanation');
+      if (!btn('Finish')) throw new Error('finishing the lesson is no longer offered');
+    });
+  });
+  await step('learning tools: highlights', async () => {
+    if (!lee) throw new Error('no learner (the teach-back step failed first)');
+    await asLee(async tester => {
+      const w = F.contentWindow, QUOTE = 'forget most of a list within';
+      const marks = () => [...doc().querySelectorAll('mark[data-highlight]')], marked = () => marks().map(m => m.textContent).join('');
+      const tab = async () => { await visit('/notes'); (await until('the Highlights tab', () => [...doc().querySelectorAll('[role=tab]')].find(t => t.textContent.trim() === 'Highlights'))).click(); };
+      await visit(leeLesson()); await see('Why we forget');
+      // A selection across plain and bold text.
+      const p = await until('the first paragraph', () => [...doc().querySelectorAll('#part-0 p')].find(x => x.textContent.startsWith('We forget most of a list')));
+      const range = doc().createRange(); range.setStart(p.firstChild, 3); range.setEnd(p.querySelector('strong').nextSibling, 7);
+      const sel = w.getSelection(); sel.removeAllRanges(); sel.addRange(range); p.dispatchEvent(new w.MouseEvent('mouseup', { bubbles: true }));
+      const bar = await until('the highlight toolbar', () => doc().querySelector('[role=toolbar][aria-label="Highlight"]'));
+      [...bar.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add note').click();
+      await fill('#highlight-note', 'remember this'); await click('Save');
+      await until('the passage is marked', () => marked() === QUOTE);
+      const id = marks()[0].dataset.highlight;
+      await visit(leeLesson()); await until('marked after a reload', () => marked() === QUOTE);
+      marks()[0].click(); await until('its note', () => doc().querySelector('#highlight-note')?.value === 'remember this');
+      doc().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('the note closed', () => !doc().querySelector('#highlight-note'));
+      // Notes → Highlights, and back to the passage.
+      await tab(); await until('the highlight is listed', () => text().includes(QUOTE) && text().includes('remember this'));
+      await click('Open in lesson'); await on(/\/lessons\//);
+      if (!F.contentWindow.location.search.includes(id)) throw new Error('the address does not name the highlight');
+      await until('the passage in view', () => { const m = marks()[0]; if (!m) return false; const b = m.getBoundingClientRect(); return b.top >= 0 && b.bottom <= F.clientHeight; });
+      // Private: another account can't change or delete it.
+      for (const method of ['PUT', 'DELETE']) { const other = await fetch('/api/highlights/' + id, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tester }, body: method === 'PUT' ? JSON.stringify({ note: 'x' }) : undefined }); if (other.status !== 404) throw new Error(`another account's ${method} answered ${other.status}`); }
+      // A backup keeps it, on the re-created lesson.
+      const backup = await (await fetch(`/api/users/${lee.id}/export`, { headers: lee.H })).json();
+      await fetch(`/api/users/${lee.id}/import`, { method: 'POST', headers: lee.H, body: JSON.stringify(backup) }); await leePlan();
+      const list = await (await fetch('/api/highlights', { headers: lee.H })).json();
+      if (!list.some(h => h.quote === QUOTE && h.note === 'remember this' && h.lessonId === lee.plan.modules[0].lessons[0].id)) throw new Error('the backup lost the highlight: ' + JSON.stringify(list).slice(0, 200));
+      // A rewrite that drops the passage: the highlight stays, marked changed, and nothing else gets marked.
+      await visit(leeLesson()); await until('marked after the import', () => marked() === QUOTE);
+      await click('Check against the web'); await answer('Rewrite lesson'); await patient('the rewritten lesson', () => text().includes('hello researched'));
+      await until('no mark on the new text', () => marks().length === 0);
+      await tab(); await see('This passage changed');
+      // The old version back: marked again.
+      await visit(leeLesson()); await click('Switch to the other version'); await patient('marked again', () => marked() === QUOTE, 15);
+      // Removed from Notes: gone everywhere.
+      await tab(); await until('listed', () => text().includes(QUOTE)); await click('Remove'); await until('none left', () => text().includes('No highlights yet'));
+      await visit(leeLesson()); await see('Why we forget'); await sleep(500); if (marks().length) throw new Error('a removed highlight is still marked');
+    });
+  });
+  await step('learning tools: listen', async () => {
+    if (!lee) throw new Error('no learner (the teach-back step failed first)');
+    await asLee(async () => {
+      await visit(leeLesson()); await see('Why we forget');
+      const w = F.contentWindow, said = [];
+      // The device's voice, stood in for: records what it is asked to say and finishes each piece 50 ms later.
+      const fake = { gen: 0, speaking: false, paused: false, pending: false, getVoices: () => [], addEventListener() {}, removeEventListener() {}, pause() {}, resume() {},
+        speak(u) { said.push(u); const g = fake.gen; setTimeout(() => { if (g === fake.gen && u.onend) u.onend(new w.Event('end')); }, 50); }, cancel() { fake.gen++; } };
+      Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: fake });
+      await click('Listen');
+      const player = await until('the player', () => doc().querySelector('[role=region][aria-label="Listening"]'));
+      await until('reading from the top', () => said.length >= 2);
+      if (said[0].text !== 'Why we forget' || !said[1].text.startsWith('We forget most of a list')) throw new Error('read first: ' + said.slice(0, 2).map(u => u.text).join(' | '));
+      if (!doc().querySelector('[data-reading]')) throw new Error('the passage being read is not marked');
+      [...player.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Pause').click(); await sleep(100);
+      const n = said.length; await sleep(400); if (said.length !== n) throw new Error('pausing kept reading');
+      [...player.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Play').click(); await until('reading again', () => said.length > n);
+      await until('the code is skipped, said so', () => said.some(u => u.text === 'Code example, skipped.'));
+      if (said.some(u => u.text.includes('print('))) throw new Error('the code itself was read out');
+      const speed = player.querySelector('select'); speed.value = '1.5'; speed.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await until('faster', () => said.some(u => u.rate === 1.5));
+      const g = fake.gen; await click('Notes'); await on(/^\/notes$/); await until('stopped on leaving', () => fake.gen > g);
+      { const n2 = said.length; await sleep(400); if (said.length !== n2) throw new Error('still reading after leaving the lesson'); }
+      // No speech in this browser: no Listen button.
+      w.history.back(); await see('Why we forget');
+      Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: undefined });
+      await click('Notes'); await on(/^\/notes$/); w.history.back(); await see('Why we forget'); await sleep(300);
+      if (btn('Listen')) throw new Error('Listen is offered with no speech');
+    });
+  });
+  await step('learning tools: weak spots', async () => {
+    if (!lee) throw new Error('no learner (the teach-back step failed first)');
+    await asLee(async () => {
+      const mod = lee.plan.modules[0];
+      const res = await fetch(`/api/plans/${lee.plan.id}/modules/${mod.id}/quiz/result`, { method: 'POST', headers: lee.H, body: JSON.stringify({ answers: [0, 0, 1, 1] }) });
+      if (!res.ok) throw new Error('the quiz result answered ' + res.status);
+      await visit('/'); await until('the dashboard card', () => [...doc().querySelectorAll('main section')].find(x => x.textContent.includes('Weak spots') && x.textContent.includes('2 questions')));
+      if (![...doc().querySelectorAll('nav a')].some(a => a.textContent.trim().startsWith('Weak spots'))) throw new Error('no Weak spots in the sidebar');
+      const items = () => [...doc().querySelectorAll('main li[data-weak]')];
+      await visit('/weak-spots'); await until('two weak spots', () => items().length === 2);
+      if (!items().every(li => /Right [34]/.test(li.textContent)) || !text().includes('Memory Course')) throw new Error('weak spots: ' + items().map(li => li.textContent.slice(0, 60)).join(' | '));
+      [...items()[0].querySelectorAll('button')].find(b => b.textContent.trim() === 'Explain it').click();
+      await until('the explanation', () => items()[0].querySelector('[role=status]')?.textContent.trim() === 'ok');
+      // Practising before a question is due doesn't move it; once due, two right answers in a row clear it.
+      const practise = async () => {
+        await visit('/weak-spots'); await click('Practice these'); await on(/^\/review$/);
+        if (!F.contentWindow.location.search.includes('weak=1')) throw new Error('practice is not the weak spots session');
+        await see('2 questions left');
+        for (let k = 0; k < 2; k++) {
+          const opt = await until('a right answer', () => [...doc().querySelectorAll('main button')].find(b => /Right [34]/.test(b.textContent) && !b.disabled));
+          opt.click(); await until('checked', () => btn('Next') || btn('Finish')); (btn('Next') || btn('Finish')).click(); await sleep(200);
+        }
+        await see('Review finished');
+      };
+      await sleep(2500); await practise();
+      await visit('/weak-spots'); await until('still two after one right answer', () => items().length === 2);
+      await sleep(6500); await practise();
+      await visit('/weak-spots'); await until('none after two right answers in a row', () => items().length === 0 && text().includes('No weak spots'));
+      if (![...doc().querySelectorAll('main a')].some(a => a.textContent.trim() === 'Go to Review')) throw new Error('the empty page has no way to Review');
+    });
+  });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await see('hey'); F.contentWindow.confirm = noConfirm; });
   await step('expired session signs out', async () => { await click('Notes'); await see('kept private'); localStorage.setItem('authToken', 'bad'); await fill('input[placeholder="New note"]', 'x'); F.contentWindow.alert = () => 0; await click('Add note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('kept private'); });

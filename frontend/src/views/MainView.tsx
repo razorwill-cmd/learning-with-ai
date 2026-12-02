@@ -14,6 +14,7 @@ import { SettingsView } from '../components/SettingsView';
 import { IssueTranscript } from '../components/IssueTranscript';
 import { StartPlan } from '../components/StartPlan';
 import { ReviewView } from '../components/ReviewView';
+import { WeakSpotsView } from '../components/WeakSpotsView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { FinishSetup, SetupView } from '../components/SetupView';
 import { SampleCourseView } from '../components/SampleCourseView';
@@ -78,7 +79,8 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
         <Route path="certificate" element={<MyCertificatePage />} />
       </Route>
       <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
-      <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} />} />
+      <Route path={paths.weakSpots} element={<WeakSpotsView onBack={goBack} />} />
+      <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} plans={learning.plans} />} />
       <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
       <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />
       <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={goBack} />} />

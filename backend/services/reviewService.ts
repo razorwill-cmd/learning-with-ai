@@ -15,14 +15,14 @@ const bad = (message: string) => Object.assign(new Error(message), { status: 400
 type Db = Pick<PoolConnection, 'query'>;
 
 // Called after a quiz. Right answers start at 3 days, wrong ones at 1 day. Cards that already exist keep
-// their schedule, unless the answer was wrong this time.
+// their schedule, unless the answer was wrong this time. A wrong answer counts as a miss (lapses), as in Review.
 export const addCards = async (db: Db, userId: string, moduleId: string, results: boolean[]) => {
   const now = Date.now();
   for (const [position, right] of results.entries()) {
     const stage = right ? 1 : 0;
-    await db.query(`INSERT INTO review_cards (userId, moduleId, position, stage, dueAt, lapses) VALUES (?, ?, ?, ?, ?, 0)
-      ON DUPLICATE KEY UPDATE dueAt = IF(?, dueAt, LEAST(dueAt, VALUES(dueAt))), stage = IF(?, stage, 0)`,
-      [userId, moduleId, position, stage, dueAfter(stage, now), right, right]);
+    await db.query(`INSERT INTO review_cards (userId, moduleId, position, stage, dueAt, lapses) VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE dueAt = IF(?, dueAt, LEAST(dueAt, VALUES(dueAt))), stage = IF(?, stage, 0), lapses = lapses + IF(?, 0, 1)`,
+      [userId, moduleId, position, stage, dueAfter(stage, now), right ? 0 : 1, right, right, right]);
   }
 };
 
@@ -45,9 +45,15 @@ const shuffle = <T>(list: T[]): T[] => {
 };
 const keepOrder = (q: QuizQuestion) => q.options.some(o => /\b(all|none|both|neither) of\b|\b(both|neither) [A-D]\b/i.test(o));
 
-export const getReview = async (userId: string, tzMinutes: number) => {
+// Weak spots: questions missed (in a quiz or in Review) and not yet answered right twice in a row since.
+const WEAK = 'AND c.lapses > 0 AND c.stage <= 1';
+
+// With weakOnly, the session is just the weak spots, due or not (answers before they're due are practice).
+export const getReview = async (userId: string, tzMinutes: number, weakOnly = false) => {
   const now = Date.now();
-  const [rows]: any[] = await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, m.quiz ${MINE} AND c.dueAt <= ? ORDER BY c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
+  const [rows]: any[] = weakOnly
+    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, m.quiz ${MINE} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT ?`, [...mine(userId), SESSION])
+    : await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, m.quiz ${MINE} AND c.dueAt <= ? ORDER BY c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
   const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE}`, [now, now, ...mine(userId)]);
   const tz = Number.isFinite(tzMinutes) ? Math.max(-900, Math.min(900, tzMinutes)) : 0;
   const dayOf = (at: number) => Math.floor((at - tz * 60000) / 86400000); // the person's own calendar day
@@ -57,7 +63,7 @@ export const getReview = async (userId: string, tzMinutes: number) => {
   let streak = 0;
   for (let d = days[0] === today ? today : today - 1; days.includes(d); d--) streak++;
   return {
-    due: Number(sum.due), total: Number(sum.total), nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
+    due: weakOnly ? rows.length : Number(sum.due), total: Number(sum.total), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
     // The right answer stays on the server until the question is answered.
     cards: rows.map((r: any) => {
       const q = parse(r.quiz)[r.position];
@@ -93,4 +99,21 @@ export const answerCard = async (userId: string, moduleId: string, position: num
   } finally {
     c.release();
   }
+};
+
+// Weak spots, most-missed first, with the right answer (the person has already answered each of them).
+export const weakSpotList = async (userId: string) => {
+  const [rows]: any[] = await pool.query(`SELECT c.moduleId, c.position, c.lapses, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, m.quiz ${MINE} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT 200`, mine(userId));
+  return rows.map((r: any) => {
+    const q = parse(r.quiz)[r.position];
+    return { planId: r.planId, planTitle: r.planTitle, moduleId: r.moduleId, moduleTitle: r.moduleTitle, position: r.position, question: q.question, answer: q.options[q.correctOptionIndex] ?? '', missed: Number(r.lapses) };
+  });
+};
+
+// One of the person's own weak spots, for "Explain it"; null if it isn't theirs or no longer exists.
+export const weakSpot = async (userId: string, moduleId: string, position: number) => {
+  const [rows]: any[] = await pool.query(`SELECT m.title AS moduleTitle, p.title AS planTitle, m.quiz ${MINE} AND c.moduleId = ? AND c.position = ?`, [...mine(userId), moduleId, position]);
+  if (!rows.length) return null;
+  const q: QuizQuestion = parse(rows[0].quiz)[position];
+  return { planTitle: rows[0].planTitle as string, moduleTitle: rows[0].moduleTitle as string, question: q.question, answer: q.options[q.correctOptionIndex] ?? '', explanation: q.explanation || '' };
 };

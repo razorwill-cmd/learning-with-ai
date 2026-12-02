@@ -1,0 +1,143 @@
+import React, { RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import * as db from '../services/db';
+import { describe, locate, paint, unpaint } from '../lib/highlights';
+import { scrollBehavior } from '../lib/motion';
+import { notify } from './Toast';
+
+type Box = { top: number; bottom: number; left: number; width: number };
+type Editor = { kind: 'new'; anchor: db.Anchor; box: Box } | { kind: 'edit'; id: string; box: Box };
+const boxOf = (r: DOMRect): Box => ({ top: r.top, bottom: r.bottom, left: r.left, width: r.width });
+
+// Below the passage (phones show their own menu above a selection), or above it when there's no room; on screen.
+const place = (box: Box, w: number, h: number): React.CSSProperties => {
+  const below = box.bottom + 8 + h < window.innerHeight;
+  return { top: Math.max(8, below ? box.bottom + 8 : box.top - 8 - h), left: Math.min(Math.max(8, box.left + box.width / 2 - w / 2), window.innerWidth - w - 8) };
+};
+
+// Highlights in a lesson: select text to highlight it or add a note; click (or Enter on) a highlight to edit its
+// note or remove it. `root` holds the lesson's parts; `parts` changes when the lesson's text does.
+export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: RefObject<HTMLElement | null>; parts: unknown }> = ({ planId, lessonId, root, parts }) => {
+  const [list, setList] = useState<db.Highlight[]>([]);
+  const [bar, setBar] = useState<{ anchor: db.Anchor; box: Box } | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const shown = useRef<string | null>(null);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    let live = true;
+    db.getLessonHighlights(planId, lessonId).then(l => { if (live) setList(l); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [planId, lessonId]);
+
+  // Paint after every render of the lesson's text; a passage that's gone (the lesson changed) is simply not shown.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    unpaint(el);
+    for (const h of list) { const r = locate(el, h); if (r) paint(r, h.id, Boolean(h.note)); }
+    // Arriving from Notes (?highlight=ID): bring it into view once, with a brief flash.
+    const want = new URLSearchParams(window.location.search).get('highlight');
+    if (want && shown.current !== want) {
+      const m = el.querySelector<HTMLElement>(`mark[data-highlight="${CSS.escape(want)}"]`);
+      if (m) { shown.current = want; m.scrollIntoView({ block: 'center', behavior: scrollBehavior() }); el.querySelectorAll(`mark[data-highlight="${CSS.escape(want)}"]`).forEach(x => x.classList.add('hl-flash')); }
+    }
+  }, [list, parts, root]);
+
+  // A selection inside the lesson's text offers the bar.
+  const update = useCallback(() => {
+    const sel = window.getSelection(), el = root.current;
+    if (!sel || !el || sel.isCollapsed || !sel.rangeCount || !el.contains(sel.anchorNode)) return setBar(null);
+    const range = sel.getRangeAt(0), anchor = describe(range);
+    setBar(anchor ? { anchor, box: boxOf(range.getBoundingClientRect()) } : null);
+  }, [root]);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { clearTimeout(t); t = setTimeout(update, 120); };
+    document.addEventListener('selectionchange', soon);
+    const el = root.current;
+    el?.addEventListener('mouseup', update); el?.addEventListener('keyup', soon);
+    window.addEventListener('scroll', soon, true); // the bar follows the passage
+    return () => { clearTimeout(t); document.removeEventListener('selectionchange', soon); el?.removeEventListener('mouseup', update); el?.removeEventListener('keyup', soon); window.removeEventListener('scroll', soon, true); };
+  }, [update, root]);
+
+  // Clicking (or Enter on) a highlight opens its note.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const open = (target: EventTarget | null) => {
+      const m = (target as Element | null)?.closest?.<HTMLElement>('mark[data-highlight]');
+      if (!m || window.getSelection()?.isCollapsed === false) return false;
+      const h = list.find(x => x.id === m.dataset.highlight);
+      if (!h) return false;
+      setBar(null); setNote(h.note); setEditor({ kind: 'edit', id: h.id, box: boxOf(m.getBoundingClientRect()) });
+      return true;
+    };
+    const click = (e: MouseEvent) => { open(e.target); };
+    const key = (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && open(e.target)) e.preventDefault(); };
+    el.addEventListener('click', click); el.addEventListener('keydown', key);
+    return () => { el.removeEventListener('click', click); el.removeEventListener('keydown', key); };
+  }, [list, root]);
+
+  const close = useCallback(() => {
+    const back = editor?.kind === 'edit' ? root.current?.querySelector<HTMLElement>(`mark[data-highlight="${CSS.escape(editor.id)}"][tabindex]`) : null;
+    setEditor(null); setNote('');
+    back?.focus();
+  }, [editor, root]);
+  useEffect(() => {
+    if (!editor) return;
+    noteBox.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [editor, close]);
+
+  const save = async (anchor: db.Anchor, withNote = '') => {
+    setBusy(true);
+    try {
+      const h = await db.addHighlight(planId, lessonId, { ...anchor, note: withNote });
+      setList(l => [...l, h]); setBar(null); setEditor(null); setNote('');
+      window.getSelection()?.removeAllRanges();
+    } catch (e: any) { notify(e?.message || 'The highlight wasn’t saved. Try again.', 'error'); }
+    finally { setBusy(false); }
+  };
+  const saveNote = async () => {
+    if (!editor) return;
+    if (editor.kind === 'new') return save(editor.anchor, note);
+    setBusy(true);
+    try { const h = await db.setHighlightNote(editor.id, note); setList(l => l.map(x => (x.id === h.id ? h : x))); close(); }
+    catch (e: any) { notify(e?.message || 'The note wasn’t saved. Try again.', 'error'); }
+    finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (editor?.kind !== 'edit') return;
+    setBusy(true);
+    try { await db.removeHighlight(editor.id); setList(l => l.filter(x => x.id !== editor.id)); setEditor(null); setNote(''); }
+    catch (e: any) { notify(e?.message || 'The highlight wasn’t removed. Try again.', 'error'); }
+    finally { setBusy(false); }
+  };
+
+  return createPortal(<>
+    {bar && !editor && (
+      <div role="toolbar" aria-label="Highlight" onMouseDown={e => e.preventDefault()} style={place(bar.box, 220, 44)}
+        className="appear fixed z-40 flex gap-1 rounded-lg border border-brand-border bg-brand-surface p-1 text-sm text-brand-text shadow-float">
+        <button type="button" disabled={busy} onClick={() => save(bar.anchor)} className="rounded-md px-3 py-1.5 font-medium hover:bg-brand-text/[.07]">Highlight</button>
+        <button type="button" disabled={busy} onClick={() => { setNote(''); setEditor({ kind: 'new', anchor: bar.anchor, box: bar.box }); }} className="rounded-md px-3 py-1.5 font-medium hover:bg-brand-text/[.07]">Add note</button>
+      </div>
+    )}
+    {editor && (
+      <div role="dialog" aria-label={editor.kind === 'new' ? 'Highlight with a note' : 'Highlight'} style={place(editor.box, 320, 210)}
+        className="appear fixed z-40 w-[320px] max-w-[calc(100vw-16px)] rounded-xl border border-brand-border bg-brand-surface p-4 text-brand-text shadow-float">
+        <label htmlFor="highlight-note" className="text-sm text-brand-text-muted">Note</label>
+        <textarea id="highlight-note" ref={noteBox} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000} placeholder="Why this matters to you" className="field-sm mt-1.5 resize-y" />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy} onClick={saveNote} className="btn-quiet px-4 py-2">Save</button>
+          {editor.kind === 'edit' && <button type="button" disabled={busy} onClick={remove} className="rounded-md px-3 py-2 text-sm text-brand-bad hover:bg-brand-bad/10">Remove highlight</button>}
+          <button type="button" onClick={close} className="ml-auto rounded-md px-3 py-2 text-sm text-brand-text-muted hover:text-brand-text">Cancel</button>
+        </div>
+      </div>
+    )}
+  </>, document.body);
+};

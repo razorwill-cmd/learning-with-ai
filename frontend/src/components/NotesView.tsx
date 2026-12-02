@@ -2,7 +2,8 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from './Page';
-import { Note } from '../types';
+import { LearningPlan, Note } from '../types';
+import { HighlightsPanel } from './HighlightsPanel';
 import { TrashIcon } from './icons/TrashIcon';
 import { PlusIcon } from './icons/PlusIcon';
 
@@ -12,7 +13,11 @@ interface NotesViewProps {
     onUpdateNote: (noteId: string, updates: Partial<Note>) => void;
     onDeleteNote: (noteId: string) => void;
     onBack: () => void;
+    plans: LearningPlan[];
 }
+
+const TABS = [['notes', 'Notes'], ['highlights', 'Highlights']] as const;
+type Tab = typeof TABS[number][0];
 
 const NewNoteCard: React.FC<{ onAddNote: (title: string, content: string) => Promise<boolean> }> = ({ onAddNote }) => {
     const [title, setTitle] = useState('');
@@ -163,7 +168,7 @@ const NoteCard: React.FC<{
 };
 
 
-export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdateNote, onDeleteNote, onBack }) => {
+export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdateNote, onDeleteNote, onBack, plans }) => {
     // Opened from search (/notes?note=<id>): scroll to that note and outline it for a moment.
     const location = useLocation();
     const want = new URLSearchParams(location.search).get('note');
@@ -179,6 +184,18 @@ export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdate
         return () => clearTimeout(t);
     }, [want, ready, location.key]); // location.key: picking the same note again goes to it again
 
+    // Notes | Highlights: a tab list with arrow keys and one tab stop. Opening a note from search shows Notes.
+    const [tab, setTab] = useState<Tab>('notes');
+    useEffect(() => { if (want) setTab('notes'); }, [want, location.key]);
+    const tabKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const next = TABS[(TABS.findIndex(t => t[0] === tab) + step + TABS.length) % TABS.length][0];
+        setTab(next);
+        e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
+    };
+
     const sortedNotes = useMemo(() => {
         return [...notes].sort((a, b) => b.createdAt - a.createdAt);
     }, [notes]);
@@ -186,13 +203,22 @@ export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdate
     return (
         <div className="page">
             <div className="">
-                <PageHeader title="Notes" intro="Ideas and takeaways, kept private to you." onBack={onBack} />
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    <NewNoteCard onAddNote={onAddNote} />
-                    {sortedNotes.map(note => (
-                        <NoteCard key={note.id} note={note} onUpdateNote={onUpdateNote} onDeleteNote={onDeleteNote} picked={note.id === picked} />
+                <PageHeader title="Notes" intro="Ideas, takeaways and the passages you marked in lessons, kept private to you." onBack={onBack} />
+                <div role="tablist" aria-label="Notes and highlights" onKeyDown={tabKeys} className="mb-5 inline-flex rounded-lg bg-brand-text/[.06] p-1">
+                    {TABS.map(([k, label]) => (
+                        <button key={k} type="button" role="tab" id={`notes-tab-${k}`} data-tab={k} aria-selected={tab === k} aria-controls={`notes-panel-${k}`} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}
+                            className={`rounded-md px-4 py-1.5 text-sm transition ${tab === k ? 'bg-brand-surface font-semibold text-brand-text shadow-card' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>
                     ))}
+                </div>
+                <div role="tabpanel" id={`notes-panel-${tab}`} aria-labelledby={`notes-tab-${tab}`}>
+                    {tab === 'notes' ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                            <NewNoteCard onAddNote={onAddNote} />
+                            {sortedNotes.map(note => (
+                                <NoteCard key={note.id} note={note} onUpdateNote={onUpdateNote} onDeleteNote={onDeleteNote} picked={note.id === picked} />
+                            ))}
+                        </div>
+                    ) : <HighlightsPanel plans={plans} />}
                 </div>
             </div>
         </div>

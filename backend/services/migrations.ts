@@ -190,6 +190,18 @@ const migrations: Migration[] = [
       if (!has.length) await c.query('ALTER TABLE users ADD COLUMN accent VARCHAR(20) NULL');
     },
   },
+  {
+    // Passages a person marked in a lesson, with an optional note. Found again by their quote and a little
+    // surrounding text, so a rewrite of the lesson never moves them onto other words. Private to their owner.
+    id: '017-highlights',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS highlights (
+        id VARCHAR(64) PRIMARY KEY, userId VARCHAR(255) NOT NULL, planId VARCHAR(255) NOT NULL, lessonId VARCHAR(64) NOT NULL, part INT NOT NULL,
+        quote TEXT NOT NULL, prefix VARCHAR(64) NOT NULL DEFAULT '', suffix VARCHAR(64) NOT NULL DEFAULT '', note TEXT NULL,
+        createdAt BIGINT NOT NULL, updatedAt BIGINT NOT NULL, INDEX idx_highlights_lesson (userId, lessonId),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (lessonId) REFERENCES plan_lessons(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

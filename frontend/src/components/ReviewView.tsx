@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
@@ -26,12 +26,15 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const [isBusy, setBusy] = useState(false);
   const navigate = useNavigate();
   const nextRef = useRef<HTMLButtonElement>(null);
+  // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule).
+  const weak = new URLSearchParams(useLocation().search).get('weak') === '1';
+  const title = weak ? 'Practice weak spots' : 'Review';
 
   const load = useCallback(async () => {
     setError('');
     setSession(null);
     try {
-      const fresh = await db.getReview();
+      const fresh = await db.getReview(weak);
       setSession(fresh);
       setQueue(fresh.cards);
       setMissed(new Set());
@@ -40,7 +43,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     } catch (e) {
       setError(messageOf(e, 'Your review could not be loaded.'));
     }
-  }, []);
+  }, [weak]);
   useEffect(() => { load(); }, [load]);
 
   const card = queue[0];
@@ -84,14 +87,14 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (!session) return <div className="page"><PageHeader title="Review" onBack={onBack} />{error ? <div className="space-y-4"><p className="notice-bad">{error}</p><button className="btn-primary" onClick={load}>Try again</button></div> : <LoadingSpinner />}</div>;
+  if (!session) return <div className="page"><PageHeader title={title} onBack={onBack} />{error ? <div className="space-y-4"><p className="notice-bad">{error}</p><button className="btn-primary" onClick={load}>Try again</button></div> : <LoadingSpinner />}</div>;
 
   if (!card) {
     const done = session.cards.length;
     const first = done - missed.size;
     return (
       <div className="page">
-        <PageHeader title="Review" onBack={onBack} />
+        <PageHeader title={title} onBack={onBack} />
         <div className="card p-8 sm:p-10">
           <h2 className="text-3xl font-semibold tracking-tight">{done ? 'Review finished' : session.total ? 'Nothing to review right now' : 'Your review starts with a quiz'}</h2>
           <p className="mt-2 max-w-[60ch] text-brand-text-muted">
@@ -101,7 +104,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
           </p>
           <div className="mt-7 flex flex-wrap gap-2">
             {done > 0 && session.due > done && <button className="btn-primary" onClick={load}>Keep going ({session.due - done} left)</button>}
-            <button className={done > 0 && session.due > done ? 'btn-quiet' : 'btn-primary'} onClick={() => navigate(paths.home)}>Go to dashboard</button>
+            {weak
+              ? <button className="btn-primary" onClick={() => navigate(paths.weakSpots)}>Back to weak spots</button>
+              : <button className={done > 0 && session.due > done ? 'btn-quiet' : 'btn-primary'} onClick={() => navigate(paths.home)}>Go to dashboard</button>}
           </div>
         </div>
       </div>
@@ -112,7 +117,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const cleared = total - new Set(queue.map(id)).size;
   return (
     <div className="page">
-      <PageHeader title="Review" intro={missed.has(id(card)) && !result ? 'Try this one again' : `${plural(new Set(queue.map(id)).size, 'question')} left`} onBack={onBack} />
+      <PageHeader title={title} intro={missed.has(id(card)) && !result ? 'Try this one again' : `${plural(new Set(queue.map(id)).size, 'question')} left`} onBack={onBack} />
       <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={total} aria-label="Review progress"><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${(cleared / total) * 100}%` }} /></div>
       <div className="card p-6 sm:p-9">
         <p className="text-sm text-brand-text-muted"><Link to={paths.plan(card.planId)} className="hover:text-brand-text hover:underline">{shortTitle(card.planTitle)}</Link>, {card.moduleTitle}</p>

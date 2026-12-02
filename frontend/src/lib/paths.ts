@@ -16,6 +16,8 @@ export const paths = {
   issueTranscript: '/settings/transcript',
   project: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/project`,
   review: '/review',
+  weakSpots: '/weak-spots',
+  practiceWeak: '/review?weak=1',
   notes: '/notes',
   forum: '/forum',
   post: (postId: string) => `/forum/${postId}`,

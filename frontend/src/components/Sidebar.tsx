@@ -14,6 +14,7 @@ import { DocumentTextIcon } from './icons/DocumentTextIcon';
 import { HomeIcon } from './icons/HomeIcon';
 import { LightBulbIcon } from './icons/LightBulbIcon';
 import { QuestionMarkCircleIcon } from './icons/QuestionMarkCircleIcon';
+import { TargetIcon } from './icons/TargetIcon';
 import { RepeatIcon } from './icons/RepeatIcon';
 import { ShareIcon } from './icons/ShareIcon';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
@@ -50,6 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
       ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
       ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
+      ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
       ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
     ]],
     ['Community', [

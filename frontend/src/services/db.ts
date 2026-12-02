@@ -428,10 +428,31 @@ export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`,
 
 // --- Review ---
 export interface ReviewCard { moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
-export interface Review { due: number; total: number; nextAt: number | null; streak: number; reviewedToday: boolean; cards: ReviewCard[] }
+export interface Review { due: number; total: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
 export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }
 
-export const getReview = (): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}`);
+export const getReview = (weakOnly = false): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}`);
+
+// --- Weak spots: questions missed and not yet answered right twice in a row ---
+export interface WeakSpot { planId: string; planTitle: string; moduleId: string; moduleTitle: string; position: number; question: string; answer: string; missed: number }
+export const getWeakSpots = (): Promise<{ items: WeakSpot[] }> => apiFetch('/weak-spots');
+export const explainWeakSpot = (w: WeakSpot): Promise<{ explanation: string }> => apiFetch(`/weak-spots/${w.moduleId}/${w.position}/explain`, { method: 'POST' });
+
+// --- Teach it back ---
+export interface TeachBackResult { verdict: 'spot-on' | 'mostly' | 'not-yet'; right: string[]; missing: string[]; tip: string }
+export const teachBack = (planId: string, lessonId: string, explanation: string): Promise<TeachBackResult> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/teach-back`, { method: 'POST', body: JSON.stringify({ explanation }) });
+
+// --- Highlights (private to their owner) ---
+export interface Anchor { part: number; quote: string; prefix: string; suffix: string }
+export interface Highlight extends Anchor { id: string; planId: string; lessonId: string; note: string; createdAt: number; updatedAt: number }
+export interface ListedHighlight extends Highlight { planTitle: string; lessonTitle: string }
+export const getHighlights = (): Promise<ListedHighlight[]> => apiFetch('/highlights');
+export const getLessonHighlights = (planId: string, lessonId: string): Promise<Highlight[]> => apiFetch(`/plans/${planId}/lessons/${lessonId}/highlights`);
+export const addHighlight = (planId: string, lessonId: string, a: Anchor & { note?: string }): Promise<Highlight> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/highlights`, { method: 'POST', body: JSON.stringify(a) });
+export const setHighlightNote = (id: string, note: string): Promise<Highlight> => apiFetch(`/highlights/${id}`, { method: 'PUT', body: JSON.stringify({ note }) });
+export const removeHighlight = (id: string): Promise<void> => apiFetch(`/highlights/${id}`, { method: 'DELETE' });
 export const answerReview = (card: ReviewCard, answer: string): Promise<ReviewResult> =>
     apiFetch(`/review/${card.moduleId}/${card.position}`, { method: 'POST', body: JSON.stringify({ answer }) });
 

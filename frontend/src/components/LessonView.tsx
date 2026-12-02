@@ -20,6 +20,11 @@ import { holdInert } from '../lib/inert';
 import { notify } from './Toast';
 import { ContentsSheet, LessonContents, sectionsOf } from './LessonContents';
 import { RailDot, RailLine } from './Rail';
+import { TeachBack } from './TeachBack';
+import { HighlightLayer } from './HighlightLayer';
+import { ListenPlayer } from './ListenPlayer';
+import { SpeakerIcon } from './icons/SpeakerIcon';
+import { speechAvailable } from '../lib/speech';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -196,6 +201,10 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
   const [drawer, setDrawer] = useState(false);
+  // The lesson's own text (its parts), for highlights and for listening.
+  const textRoot = useRef<HTMLDivElement>(null);
+  const written = Boolean(lesson.contentParts?.length);
+  const [listening, setListening] = useState(false);
   // The drawer is a modal dialog, rendered outside the app: focus moves into it, nothing behind it can be reached
   // (so one Escape closes only the drawer), and focus comes back to Lessons. The hold is released in the cleanup,
   // so closing the drawer or leaving the page (Back, the course link, another lesson) always frees the app.
@@ -235,14 +244,17 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
+                  {written && speechAvailable() && <button type="button" onClick={() => setListening(true)} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
                 {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c} className="chip py-1 text-sm">{c}</li>)}</ul></div>}
               </div>
               <hr className="my-7 border-brand-border" />
-              <div className="max-w-[70ch]">{renderContent()}</div>
+              <div ref={textRoot} className="max-w-[70ch]">{renderContent()}</div>
             </article>
+            {written && <TeachBack planId={plan.id} lessonId={lesson.id} />}
+            {written && <HighlightLayer planId={plan.id} lessonId={lesson.id} root={textRoot} parts={lesson.contentParts} />}
             <section className="card mt-4 p-6 sm:px-10" aria-label="Sources">
               <h2 className="text-sm text-brand-text-muted">Sources</h2>
               {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
@@ -254,6 +266,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
         </div>
       </div>
 
+      {listening && <ListenPlayer root={textRoot} onClose={() => setListening(false)} />}
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
       <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">

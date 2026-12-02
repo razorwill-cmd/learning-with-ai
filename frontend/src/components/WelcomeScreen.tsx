@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { WeakSpotsCard } from './WeakSpotsCard';
 import { Link } from 'react-router-dom';
 import { ScoreBars } from './Gauges';
 import { Ring } from './Ring';
@@ -175,7 +176,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           <UpNext plan={focus} onOpenLesson={onResumeLesson} onStartQuiz={onStartQuiz} onShowAll={onSelectPlan} />
         </div>
         {review && review.total > 0 && (
-          <section className="card flex flex-col justify-between gap-4 p-6 lg:self-start" aria-label="Review">
+          <div className="flex flex-col gap-4 lg:self-start">
+          <section className="card flex flex-col justify-between gap-4 p-6" aria-label="Review">
             <div>
               <h2 className={label}>Review</h2>
               <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>
@@ -183,6 +185,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             </div>
             {review.due > 0 && <Link to={paths.review} className="btn-quiet self-start">Start review</Link>}
           </section>
+          <WeakSpotsCard labelClass={label} />
+          </div>
         )}
       </div>
 

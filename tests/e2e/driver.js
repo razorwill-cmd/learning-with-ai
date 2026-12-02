@@ -929,6 +929,30 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       await click('Notes'); await on(/^\/notes$/);
     });
   });
+  await step('listen: the contents follow the voice', async () => {
+    if (!lee) throw new Error('no learner (the teach-back step failed first)');
+    await asLee(async () => {
+      localStorage.setItem('listen-voice', 'device');
+      await visit(leeLesson()); await see('Why we forget');
+      const w = F.contentWindow, nav = await until('On this page', () => doc().querySelector('nav[aria-label="On this page"]'));
+      // A voice that takes 400 ms a piece, and a page left where it is: the voice moves on, the page doesn't scroll.
+      Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: { gen: 0, speak(u) { const g = this.gen; setTimeout(() => { if (g === this.gen && u.onend) u.onend(new w.Event('end')); }, 400); }, cancel() { this.gen++; }, pause() {}, resume() {}, getVoices: () => [], addEventListener() {}, removeEventListener() {} } });
+      doc().querySelector('#part-0')?.closest('.page')?.scrollTo(0, 0); await sleep(300);
+      const sections = [...nav.querySelectorAll(':scope > ul > li > button[data-toc]')].map(b => Number(b.dataset.toc));
+      if (sections.length < 2) throw new Error('the test lesson has fewer than 2 sections');
+      // The section a passage is in: the last section starting before it on the page.
+      const sectionOf = el => { let n = 0; sections.forEach((id, k) => { const start = doc().getElementById(`part-${id}`); if (start && (start === el || start.contains(el) || start.compareDocumentPosition(el) & w.Node.DOCUMENT_POSITION_FOLLOWING)) n = k; }); return n; };
+      const shown = () => Number((nav.textContent.match(/(\d+) of \d+/) || [])[1]) - 1;
+      try {
+        await click('Listen');
+        const later = await until('the voice in a later section', () => { const el = doc().querySelector('[data-reading]'); return el && sectionOf(el) >= 1 ? el : null; });
+        await sleep(150);
+        const want = sectionOf(doc().querySelector('[data-reading]') || later);
+        if (shown() !== want) throw new Error(`the voice is in section ${want + 1}, the contents say ${shown() + 1}`);
+        await click('Listen');
+      } finally { localStorage.removeItem('listen-voice'); }
+    });
+  });
   await step('learning tools: listen with a Kokoro voice', async () => {
     if (!lee) throw new Error('no learner (the teach-back step failed first)');
     await asLee(async () => {

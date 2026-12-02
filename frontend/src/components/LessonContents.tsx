@@ -38,22 +38,35 @@ export const sectionsOf = (parts: ContentPart[]): Section[] => {
 
 export interface Contents { sections: Section[]; reading: number | null; at: number; jump: (i: number) => void }
 
-// The lesson's sections and the entry being read: the last heading above the top third of the screen.
-// "Read" means scrolled past; nothing is saved.
+// The lesson's sections and the entry being read: while Listen reads aloud, the one holding the passage being read
+// (the voice moves on before the page scrolls); otherwise the last heading above the top third of the screen.
+// "Read" means scrolled (or listened) past; nothing is saved.
 export const useContents = (parts: ContentPart[], lessonId: string): Contents => {
   const sections = sectionsOf(parts);
   const ids = sections.flatMap(s => [s.i, ...s.practice.map(p => p.i)]);
   const [reading, setReading] = useState<number | null>(null);
   useEffect(() => {
     if (sections.length < 2) return;
-    const update = () => {
+    const startOf = (i: number) => document.getElementById(`part-${i}`);
+    const voiced = (): number | null => {
+      const el = document.querySelector('[data-reading]');
+      if (!el) return null;
       let at = ids[0];
-      for (const i of ids) { const el = document.getElementById(`part-${i}`); if (el && el.getBoundingClientRect().top < window.innerHeight / 3) at = i; }
+      for (const i of ids) { const start = startOf(i); if (start && (start === el || start.contains(el) || start.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) at = i; }
+      return at;
+    };
+    const update = () => {
+      const heard = voiced();
+      if (heard !== null) { setReading(heard); return; }
+      let at = ids[0];
+      for (const i of ids) { const el = startOf(i); if (el && el.getBoundingClientRect().top < window.innerHeight / 3) at = i; }
       setReading(at);
     };
     update();
     document.addEventListener('scroll', update, { capture: true, passive: true });
-    return () => document.removeEventListener('scroll', update, { capture: true });
+    const voice = new MutationObserver(update); // Listen marks the passage it is reading with data-reading
+    voice.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-reading'] });
+    return () => { document.removeEventListener('scroll', update, { capture: true }); voice.disconnect(); };
   }, [lessonId, ids.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = Math.max(0, sections.findIndex(s => s.i === reading || s.practice.some(p => p.i === reading)));
   const jump = (i: number) => document.getElementById(`part-${i}`)?.scrollIntoView({ behavior: scrollBehavior() });

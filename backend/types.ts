@@ -18,6 +18,7 @@ export interface AppUser {
   passwordHash?: string;
   isAdmin?: boolean;
   privacy?: Privacy;
+  tokenVersion?: number;
 }
 
 export interface Session {

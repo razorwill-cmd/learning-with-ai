@@ -146,6 +146,7 @@ export const logoutUser = async () => {
     }
     clearToken();
     currentUser = null;
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' }); } catch { /* ignore */ }
     notifyAuthListeners();
 };
 
@@ -485,6 +486,41 @@ export const answerReview = (card: ReviewCard, answer: string): Promise<ReviewRe
     apiFetch(`/review/${card.moduleId}/${card.position}`, { method: 'POST', body: JSON.stringify({ answer }) });
 
 // --- AI (handled by the backend) ---
+
+export interface AiUsageReport {
+    today: { cost: number; calls: number; limit: number; perUserLimit: number };
+    days: { day: string; cost: number; calls: number }[];
+    users: { userId: string; name: string; email: string; todayCost: number; monthCost: number; calls: number }[];
+}
+export const getAiUsage = (): Promise<AiUsageReport> => apiFetch('/admin/ai/usage');
+export const createResetLink = (userId: string): Promise<{ code: string; expiresAt: number }> =>
+    apiFetch(`/admin/users/${userId}/reset-link`, { method: 'POST' });
+export const getResetStatus = (code: string): Promise<{ status: 'valid' | 'used' | 'expired' | 'unknown'; name?: string }> =>
+    apiFetch(`/auth/reset/${encodeURIComponent(code)}`);
+export const completeReset = (code: string, password: string): Promise<void> =>
+    apiFetch(`/auth/reset/${encodeURIComponent(code)}`, { method: 'POST', body: JSON.stringify({ password }) });
+
+export const exportCourse = (planId: string): Promise<any> => apiFetch(`/plans/${planId}/export`);
+export const importCourse = (bundle: unknown): Promise<{ planId: string }> =>
+    apiFetch('/plans/import', { method: 'POST', body: JSON.stringify(bundle) });
+
+export interface Flashcard {
+    id: string;
+    planId: string | null;
+    lessonId: string | null;
+    front: string;
+    back: string;
+    stage: number;
+    dueAt: number;
+    lapses: number;
+    createdAt: number;
+}
+export const getFlashcards = (): Promise<{ due: number; total: number; cards: Flashcard[] }> => apiFetch('/flashcards');
+export const addFlashcard = (card: { front: string; back: string; planId?: string; lessonId?: string }): Promise<Flashcard> =>
+    apiFetch('/flashcards', { method: 'POST', body: JSON.stringify(card) });
+export const reviewFlashcard = (id: string, knew: boolean): Promise<Flashcard> =>
+    apiFetch(`/flashcards/${id}/review`, { method: 'POST', body: JSON.stringify({ knew }) });
+export const removeFlashcard = (id: string): Promise<void> => apiFetch(`/flashcards/${id}`, { method: 'DELETE' });
 
 export const aiTask = <T>(task: string, input: unknown = {}): Promise<T> =>
     apiFetch(`/ai/${task}`, { method: 'POST', body: JSON.stringify(input) });

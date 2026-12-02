@@ -67,10 +67,10 @@ const App: React.FC = () => {
   const invitations = useInvitations(user?.id, learning.refreshPlans);
   useAutoUpdate(pathname, tutor.messages.length === 0 && !/^\/start|\/results$|^\/review$/.test(pathname));
   usePageTitle(pathname, plan, lesson, forum.post);
-  // Top bar trail: the course (a link unless you're on its page), then the lesson; elsewhere the page's name.
+  // Top bar trail: on a lesson page, just the course title (the lesson title is already the H1 below); elsewhere the page's name.
   const name = pageName(pathname, plan, lesson, forum.post);
   const crumbs: Crumb[] = planInUrl && plan
-    ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(lesson ? [{ label: lesson.title }] : modulePageName(pathname, plan) ? [{ label: modulePageName(pathname, plan)! }] : [])]
+    ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(!lesson && modulePageName(pathname, plan) ? [{ label: modulePageName(pathname, plan)! }] : [])]
     : name ? [{ label: name }] : [];
 
   const go = (path: string) => () => navigate(path);

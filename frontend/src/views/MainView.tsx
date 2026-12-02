@@ -29,6 +29,8 @@ import { jobSteps, jobTitle } from '../hooks/useJobs';
 import { ReviewState } from '../hooks/useReview';
 import { Tutor } from '../hooks/useTutor';
 import { exportBackup, importBackup } from '../lib/backup';
+import * as db from '../services/db';
+import { notify } from '../components/Toast';
 import { paths } from '../lib/paths';
 import { ForumPostPage } from './ForumPostPage';
 import { NewPlan } from './NewPlan';
@@ -61,6 +63,17 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
     : !learning.isLoaded || (user.isAdmin && setup.needsKey === null && !setup.later) ? <div className="page"><LoadingSpinner /></div>
     : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
     : <WelcomeScreen user={user} review={review.review} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} onStartQuiz={learning.startQuiz}
+      onImportCourse={async file => {
+        try {
+          const data = JSON.parse(await file.text());
+          const { planId } = await db.importCourse(data);
+          await learning.refreshPlans();
+          notify('Course imported.');
+          navigate(paths.plan(planId));
+        } catch (err: any) {
+          notify(err?.message || 'Could not import that course file.');
+        }
+      }}
       notice={user.isAdmin && setup.needsKey ? <FinishSetup onOpen={() => navigate(paths.setup)} /> : undefined} />;
 
   return (

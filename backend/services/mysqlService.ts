@@ -28,6 +28,7 @@ const rowToUser = (row: any): AppUser => ({
   passwordHash: row.passwordHash,
   isAdmin: Boolean(row.isAdmin),
   privacy: privacyOf(row.privacy),
+  tokenVersion: Number(row.tokenVersion || 0),
 });
 
 const rowToPost = (row: any): ForumPost => ({
@@ -96,7 +97,7 @@ export const createUserWithEmailAndPassword = async (name: string, email: string
     
     const { passwordHash: _, ...userToReturn } = userForDb;
     
-    const token = jwt.sign({ id: userToReturn.id, isAdmin: userToReturn.isAdmin }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: userToReturn.id, isAdmin: userToReturn.isAdmin, tv: 0 }, JWT_SECRET, { expiresIn: '7d' });
 
     return { user: userToReturn, token };
 };
@@ -112,10 +113,14 @@ export const signInWithEmailAndPassword = async (email: string, password_plainte
     
     if (!passwordMatch) throw new Error('Invalid credentials');
 
-    const { passwordHash, ...userToReturn } = user;
-    const token = jwt.sign({ id: userToReturn.id, isAdmin: userToReturn.isAdmin }, JWT_SECRET, { expiresIn: '7d' });
+    const { passwordHash, tokenVersion, ...userToReturn } = user;
+    const token = jwt.sign({ id: userToReturn.id, isAdmin: userToReturn.isAdmin, tv: tokenVersion || 0 }, JWT_SECRET, { expiresIn: '7d' });
     
     return { user: userToReturn, token };
+};
+
+export const revokeUserSessions = async (userId: string) => {
+    await pool.query('UPDATE users SET tokenVersion = tokenVersion + 1 WHERE id = ?', [userId]);
 };
 
 export const getUserById = async (id: string): Promise<AppUser | null> => {
@@ -149,17 +154,20 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     if (typeof choice.emailHint === 'boolean') { paths.push(`'$.emailHint', CAST(? AS JSON)`); values.push(String(choice.emailHint)); }
     if (paths.length) await pool.query(`UPDATE users SET privacy = JSON_SET(IF(JSON_TYPE(privacy) = 'OBJECT', privacy, JSON_OBJECT()), ${paths.join(', ')}) WHERE id = ?`, [...values, userId]);
 
+    let passwordChanged = false;
     if (password_plaintext !== undefined && password_plaintext !== '') {
         if (typeof password_plaintext !== 'string' || password_plaintext.length < 8 || Buffer.byteLength(password_plaintext) > 72) {
             throw Object.assign(new Error('Password must be between 8 and 72 characters.'), { status: 400 });
         }
         updatePayload.passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);
+        passwordChanged = true;
     }
     
     
     if(Object.keys(updatePayload).length > 0) {
         await pool.query('UPDATE users SET ? WHERE id = ?', [updatePayload, userId]);
     }
+    if (passwordChanged) await revokeUserSessions(userId);
     const updatedUser = await getUserById(userId);
     if (!updatedUser) throw new Error("Failed to retrieve updated user");
     return updatedUser;
@@ -469,4 +477,21 @@ export const addAiUsage = async (userId: string, cost: number) => {
 export const getAiSpendToday = async (userId: string): Promise<{ mine: number; total: number }> => {
     const [rows]: any[] = await pool.query('SELECT COALESCE(SUM(IF(userId = ?, cost, 0)), 0) AS mine, COALESCE(SUM(cost), 0) AS total FROM ai_usage WHERE day = CURDATE()', [userId]);
     return { mine: Number(rows[0].mine), total: Number(rows[0].total) };
+};
+export const getAiUsageReport = async () => {
+    const [[today]]: any[] = await pool.query('SELECT COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(calls), 0) AS calls FROM ai_usage WHERE day = CURDATE()');
+    const [days]: any[] = await pool.query("SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day, COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(calls), 0) AS calls FROM ai_usage WHERE day >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) GROUP BY day ORDER BY day ASC");
+    const [users]: any[] = await pool.query(`SELECT a.userId, COALESCE(u.name, 'Deleted user') AS name, COALESCE(u.email, '') AS email,
+        COALESCE(SUM(IF(a.day = CURDATE(), a.cost, 0)), 0) AS todayCost,
+        COALESCE(SUM(a.cost), 0) AS monthCost, COALESCE(SUM(a.calls), 0) AS calls
+        FROM ai_usage a LEFT JOIN users u ON u.id = a.userId
+        WHERE a.day >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+        GROUP BY a.userId, u.name, u.email ORDER BY monthCost DESC LIMIT 50`);
+    const dailyLimit = Number(process.env.AI_DAILY_LIMIT_TOTAL_USD) || 3;
+    const perUserLimit = Number(process.env.AI_DAILY_LIMIT_PER_USER_USD) || 1;
+    return {
+        today: { cost: Number(today.cost), calls: Number(today.calls), limit: dailyLimit, perUserLimit },
+        days: days.map((d: any) => ({ day: d.day as string, cost: Number(d.cost), calls: Number(d.calls) })),
+        users: users.map((u: any) => ({ userId: u.userId as string, name: u.name as string, email: u.email as string, todayCost: Number(u.todayCost), monthCost: Number(u.monthCost), calls: Number(u.calls) })),
+    };
 };

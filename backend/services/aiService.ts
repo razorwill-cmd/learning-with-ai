@@ -9,8 +9,12 @@ import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './m
 
 // Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks, topic of the day.
 // (Sonnet research was tried: similar sources at about 6 times the cost.)
-const MAIN = process.env.CLAUDE_MODEL_MAIN || 'claude-sonnet-5-5';
-const FAST = process.env.CLAUDE_MODEL_FAST || 'claude-haiku-5-5';
+const PROVIDER = (process.env.AI_PROVIDER || 'anthropic').trim().toLowerCase();
+const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || '').trim().replace(/\/+$/, '');
+const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || '').trim();
+const USE_OPENAI = PROVIDER === 'openai-compatible' && Boolean(OPENAI_BASE_URL);
+const MAIN = USE_OPENAI ? (process.env.OPENAI_MODEL_MAIN || 'gpt-4o') : (process.env.CLAUDE_MODEL_MAIN || 'claude-sonnet-5-5');
+const FAST = USE_OPENAI ? (process.env.OPENAI_MODEL_FAST || MAIN) : (process.env.CLAUDE_MODEL_FAST || 'claude-haiku-5-5');
 
 // The API key comes from the Admin page if one was saved there, otherwise from ANTHROPIC_API_KEY.
 const ENV_KEY = process.env.ANTHROPIC_API_KEY || '';
@@ -25,7 +29,9 @@ export const loadApiKey = async (): Promise<void> => {
   const saved = await getSecret('anthropic_api_key').catch(() => null);
   useKey(saved || ENV_KEY, saved ? 'admin' : 'env');
 };
-export const aiStatus = () => ({ configured: Boolean(client), source: keyInfo.source, last4: keyInfo.last4, envKey: Boolean(ENV_KEY) });
+export const aiStatus = () => USE_OPENAI
+  ? { configured: true, source: 'env' as const, last4: OPENAI_API_KEY.slice(-4), envKey: true, provider: 'openai-compatible' as const }
+  : { configured: Boolean(client), source: keyInfo.source, last4: keyInfo.last4, envKey: Boolean(ENV_KEY), provider: 'anthropic' as const };
 
 // Checks a key with a free request before it is saved.
 export const saveApiKey = async (apiKey: string): Promise<void> => {
@@ -171,7 +177,28 @@ const checkStop = (m: { stop_reason: string | null }) => {
 
 const textOf = (m: { content: any[] }) => m.content.filter(b => b.type === 'text').map(b => b.text).join('');
 
+const askOpenAiJson = async (task: string, model: string, schema: Schema, system: string | undefined, user: string, maxTokens: number): Promise<any> => {
+  const sys = `${system ? `${system}\n\n` : ''}Respond with ONLY valid JSON matching this JSON Schema (no markdown fences, no commentary):\n${JSON.stringify(schema)}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (OPENAI_API_KEY) headers.Authorization = `Bearer ${OPENAI_API_KEY}`;
+  const res = await withReservation(0.02, () => fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+    method: 'POST', headers,
+    body: JSON.stringify({
+      model, max_tokens: maxTokens, response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
+    }),
+    signal: AbortSignal.timeout(180_000),
+  }));
+  if (!res.ok) throw new AiError(res.status === 429 ? 429 : 502, `AI provider returned ${res.status}.`);
+  const data: any = await res.json();
+  const u = data?.usage;
+  logUsage(task, data?.model || model, { input_tokens: u?.prompt_tokens || 0, output_tokens: u?.completion_tokens || 0 });
+  const raw = String(data?.choices?.[0]?.message?.content || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(raw); } catch { throw new AiError(502, 'The AI returned an unreadable answer. Please try again.'); }
+};
+
 const askJson = async (task: string, model: string, effort: Effort, schema: Schema, system: string | undefined, user: string, maxTokens = 16000): Promise<any> => {
+  if (USE_OPENAI) return askOpenAiJson(task, model, schema, system, user, maxTokens);
   const c = requireClient();
   const est = model.includes('haiku') ? 0.005 : 0.05;
   const params: any = {
@@ -263,6 +290,7 @@ const webUrl = (u: unknown): u is string => { try { return typeof u === 'string'
 
 // Looks a lesson up on the web. Only pages that really came back from the search can become sources.
 export const research = async (i: { planTitle: unknown; title: unknown; description: unknown; concepts: unknown }): Promise<Research> => {
+  if (USE_OPENAI) return { notes: '', sources: [] };
   const c = requireClient();
   const messages: any[] = [{ role: 'user', content: `Research this lesson so it can be written accurately and up to date.
 
@@ -556,7 +584,57 @@ const tutorSystem = (ctx: TutorContext): string => {
   return parts.filter(Boolean).join('\n\n');
 };
 
-export const streamChat = (context: TutorContext, turns: ChatTurn[]) => {
+export const streamChat = (context: TutorContext, turns: ChatTurn[]): any => {
+  if (USE_OPENAI) {
+    const sys = tutorSystem(context);
+    const msgs = [
+      { role: 'system', content: sys },
+      ...sl(turns, 200).map((t): any => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: s(t.text, 8000) || '(image)' })),
+    ];
+    const ac = new AbortController();
+    const gen = (async function* () {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (OPENAI_API_KEY) headers.Authorization = `Bearer ${OPENAI_API_KEY}`;
+      const res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+        method: 'POST', headers,
+        body: JSON.stringify({ model: MAIN, stream: true, messages: msgs }),
+        signal: AbortSignal.any([ac.signal, AbortSignal.timeout(180_000)]),
+      });
+      if (!res.ok || !res.body) throw new AiError(res.status === 429 ? 429 : 502, 'The AI service is unavailable.');
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const payload = trimmed.slice(5).trim();
+            if (payload === '[DONE]') return;
+            try {
+              const j = JSON.parse(payload);
+              const delta = j?.choices?.[0]?.delta?.content;
+              if (typeof delta === 'string' && delta) {
+                yield { type: 'content_block_delta', delta: { type: 'text_delta', text: delta } };
+              }
+            } catch { /* ignore partial chunk */ }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    })();
+    return {
+      [Symbol.asyncIterator]: () => gen,
+      abort: () => ac.abort(),
+      finalMessage: async () => ({ model: MAIN, usage: { input_tokens: 0, output_tokens: 0 } }),
+    };
+  }
   const c = requireClient();
   const messages = sl(turns, 200).map((t): any => {
     const content: any[] = [];

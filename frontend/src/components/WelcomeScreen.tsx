@@ -14,7 +14,6 @@ import { TopicCard } from './TopicCard';
 import { paths } from '../lib/paths';
 import { isSample } from '../lib/sample';
 import { NewspaperIcon } from './icons/NewspaperIcon';
-import { PlusIcon } from './icons/PlusIcon';
 import * as db from '../services/db';
 import { StarIcon } from './icons/StarIcon';
 import { Avatar } from './Avatar';
@@ -28,6 +27,7 @@ interface WelcomeScreenProps {
   onGenerateLessons: (module: Module, plan: LearningPlan) => void;
   onResumeLesson: (lesson: Lesson, plan: LearningPlan) => void;
   onStartQuiz: (module: Module, plan: LearningPlan) => void;
+  onImportCourse?: (file: File) => void;
   notice?: React.ReactNode; // shown above everything, e.g. "Finish setting up" for an admin
 }
 
@@ -35,7 +35,7 @@ interface WelcomeScreenProps {
 const greeting = (name: string, hour = new Date().getHours()) =>
   `Good ${hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'evening'}, ${name.trim().split(/\s+/)[0] || name}`;
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, notice }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, onImportCourse, notice }) => {
   const [topic, setTopic] = useState('');
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
   const [isLoadingReading, setIsLoadingReading] = useState(false);
@@ -112,10 +112,10 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   const label = 'text-sm text-brand-text-muted';
 
   const builder = (
-    <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-border bg-brand-well p-1.5 pl-4 focus-within:border-brand-gold-text lg:w-[400px]">
+    <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-text/20 bg-brand-surface p-1.5 pl-4 shadow-sm focus-within:border-brand-gold-text lg:w-[400px]">
       <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
       <input ref={topicField} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
-      <button type="submit" disabled={!topic.trim()} className={`${focus ? 'btn-quiet' : 'btn-primary'} flex-shrink-0`}>Build plan</button>
+      <button type="submit" disabled={!topic.trim()} className="btn-primary flex-shrink-0">Build plan</button>
     </form>
   );
 
@@ -177,7 +177,12 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           <h2 className="text-lg font-semibold">Your plans</h2>
           <div className="flex items-center gap-2">
             {counts.length > 1 && <select aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</select>}
-            <button onClick={() => topicField.current?.focus()} className="btn-quiet px-3 py-1.5"><PlusIcon className="h-4 w-4" />New</button>
+            {onImportCourse && (
+              <label className="btn-quiet cursor-pointer px-3 py-1.5 text-sm">
+                Import course
+                <input type="file" accept=".json,application/json" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) onImportCourse(f); e.target.value = ''; }} />
+              </label>
+            )}
           </div>
         </div>
         <dl className={`mt-1 flex flex-wrap gap-x-4 ${label}`}>{stats.map(([l, v]) => <div key={l} className="flex gap-1.5"><dt>{l}</dt><dd className="font-medium text-brand-text">{v}</dd></div>)}</dl>

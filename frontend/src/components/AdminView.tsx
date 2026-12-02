@@ -6,10 +6,12 @@ import { AppUser, LearningPlan, ForumPost } from '../types';
 import * as db from '../services/db';
 import { TrashIcon } from './icons/TrashIcon';
 import { AiKeyPanel } from './AiKeyPanel';
+import { AiUsagePanel } from './AiUsagePanel';
 import { useConfirm } from './Confirm';
 import { InvitesPanel } from './InvitesPanel';
 import { HelpDeskPanel } from './HelpDesk';
 import { notify } from './Toast';
+import { paths } from '../lib/paths';
 
 interface AdminViewProps {
     user: AppUser;
@@ -68,24 +70,41 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
         }
     };
 
+    const handleResetLink = async (userId: string, name: string) => {
+        try {
+            const { code } = await db.createResetLink(userId);
+            const url = `${window.location.origin}${paths.resetPassword(code)}`;
+            await navigator.clipboard.writeText(url).catch(() => undefined);
+            notify(`Reset link for ${name} copied (valid 24 hours).`);
+        } catch (error: any) {
+            notify(error?.message || 'Could not create reset link.');
+        }
+    };
+
     const getUserForPlan = (userId: string) => users.find(u => u.id === userId);
 
-    const table = (title: string, head: string[], rows: { key: string; label: string; cells: React.ReactNode[]; onDelete: () => void; disabled?: boolean }[]) => (
+    const table = (title: string, head: string[], rows: { key: string; label: string; cells: React.ReactNode[]; extra?: React.ReactNode; onDelete: () => void; disabled?: boolean }[]) => (
         <Panel title={`${title} (${rows.length})`}>
             <div className="relative max-h-[50vh] overflow-auto"><table className="w-full text-left text-sm">
-                <thead className="text-brand-text-muted"><tr>{head.map(h => <th key={h} scope="col" className="px-3 py-2 font-normal">{h}</th>)}<th scope="col"><span className="sr-only">Delete</span></th></tr></thead>
-                <tbody>{rows.map(r => <tr key={r.key} className="border-t border-brand-border">{r.cells.map((c, k) => <td key={k} className={`px-3 py-2.5 ${k ? 'text-brand-text-muted' : ''}`}>{c}</td>)}<td className="py-1.5 text-right"><button onClick={r.onDelete} disabled={r.disabled} className="icon-btn ml-auto hover:text-brand-bad disabled:opacity-30" aria-label={`Delete ${r.label}`}><TrashIcon className="h-4 w-4" /></button></td></tr>)}</tbody>
+                <thead className="text-brand-text-muted"><tr>{head.map(h => <th key={h} scope="col" className="px-3 py-2 font-normal">{h}</th>)}<th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>{rows.map(r => <tr key={r.key} className="border-t border-brand-border">{r.cells.map((c, k) => <td key={k} className={`px-3 py-2.5 ${k ? 'text-brand-text-muted' : ''}`}>{c}</td>)}<td className="py-1.5 text-right"><div className="flex items-center justify-end gap-1">{r.extra}<button onClick={r.onDelete} disabled={r.disabled} className="icon-btn hover:text-brand-bad disabled:opacity-30" aria-label={`Delete ${r.label}`}><TrashIcon className="h-4 w-4" /></button></div></td></tr>)}</tbody>
             </table></div>
         </Panel>
     );
 
     return (
         <div className="page">
-            <PageHeader title="Admin" intro="AI settings, invites, the help desk, and users, plans and posts across the app." onBack={onBack} />
+            <PageHeader title="Admin" intro="AI settings, spending, invites, the help desk, and users, plans and posts across the app." onBack={onBack} />
             <div className="mb-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2"><AiKeyPanel onChange={onKeyChange} /><InvitesPanel /></div>
+            <div className="mb-4"><AiUsagePanel /></div>
             <div className="mb-4"><HelpDeskPanel /></div>
             {isLoading ? <LoadingSpinner /> : <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-                {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, label: u.name, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id, u.name), disabled: u.id === user.id })))}
+                {table('Users', ['Name', 'Email'], users.map(u => ({
+                    key: u.id, label: u.name,
+                    cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email],
+                    extra: u.id !== user.id ? <button onClick={() => handleResetLink(u.id, u.name)} className="btn-quiet px-2 py-1 text-xs">Reset link</button> : null,
+                    onDelete: () => handleDeleteUser(u.id, u.name), disabled: u.id === user.id,
+                })))}
                 {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, label: p.title, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id, p.title) })))}
                 {table('Forum posts', ['Title', 'Author', 'Comments'], posts.map(p => ({ key: p.id, label: p.title, cells: [p.title, getUserForPlan(p.userId)?.name || p.userName, p.commentCount], onDelete: () => handleDeletePost(p.id, p.title) })))}
             </div>}

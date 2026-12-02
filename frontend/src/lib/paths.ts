@@ -30,6 +30,7 @@ export const paths = {
   settings: '/settings',
   admin: '/admin',
   reset: '/admin/reset',
+  resetPassword: (code: string) => `/reset/${code}`,
   setup: '/setup',
   sample: '/sample',
 };

@@ -22,6 +22,8 @@ import { forgetTopicFailures, newTopic, storedTopic } from './services/dailyTopi
 import * as highlights from './services/highlights';
 import * as help from './services/helpdesk';
 import * as tts from './services/tts';
+import * as passwordResets from './services/passwordResets';
+import * as flashcards from './services/flashcards';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
 
@@ -59,15 +61,16 @@ const authMiddleware = async (req: express.Request, res: express.Response, next:
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
-    let decoded: { id: string };
+    let decoded: { id: string; tv?: number };
     try {
-      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
+      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string; tv?: number };
     } catch {
       return res.status(401).json({ message: 'Token is invalid or expired' });
     }
     const user = await mysql.getUserById(decoded.id);
-    if (user) {
-      req.user = user;
+    if (user && (decoded.tv ?? 0) === (user.tokenVersion ?? 0)) {
+      const { tokenVersion: _tv, ...cleanUser } = user; void _tv;
+      req.user = cleanUser;
       return next();
     }
   }
@@ -200,8 +203,31 @@ app.get('/api/auth/me', authMiddleware, (req: express.Request, res: express.Resp
     res.json(req.user);
 });
 
-app.post('/api/auth/logout', (req: express.Request, res: express.Response) => {
+app.post('/api/auth/logout', async (req: express.Request, res: express.Response) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+            const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
+            if (decoded?.id) await mysql.revokeUserSessions(decoded.id);
+        } catch { /* already invalid */ }
+    }
     res.status(204).send();
+});
+
+app.get('/api/auth/reset/:code', async (req: express.Request, res: express.Response) => {
+    if (limited(`reset-get:${req.ip}`, 30, MIN15)) return res.status(429).json({ message: 'Too many requests. Please wait a few minutes.' });
+    res.json(await passwordResets.lookupReset(req.params.code));
+});
+app.post('/api/auth/reset/:code', async (req: express.Request, res: express.Response) => {
+    if (limited(`reset-post:${req.ip}`, 10, MIN15)) return res.status(429).json({ message: 'Too many attempts. Please wait 15 minutes and try again.' });
+    try {
+        await passwordResets.consumeReset(req.params.code, req.body?.password);
+        res.status(204).send();
+    } catch (error: any) {
+        if (error?.status) return res.status(error.status).json({ message: error.message });
+        console.error('Password Reset Error:', error);
+        res.status(500).json({ message: 'Could not reset password.' });
+    }
 });
 
 // --- User Routes ---
@@ -231,6 +257,13 @@ app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: expres
 app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => { await plans.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
 
 app.get('/api/plans/:planId', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
+app.get('/api/plans/:planId/export', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await plans.exportSingleCourse(req.params.planId, req.user!.id)));
+app.post('/api/plans/import', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try { res.status(201).json(await plans.importSingleCourse(req.user!.id, req.body)); } catch (e: any) {
+        if (e?.status) return res.status(e.status).json({ message: e.message });
+        throw e;
+    }
+});
 app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => { await plans.deletePlan(req.params.planId); res.status(204).send(); });
 
 app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req: express.Request, res: express.Response) => {
@@ -510,12 +543,36 @@ app.post('/api/chat/live', authMiddleware, async (req: express.Request, res: exp
 });
 
 
+// --- Flashcards ---
+app.get('/api/flashcards', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await flashcards.listFlashcards(req.user!.id)));
+app.post('/api/flashcards', authMiddleware, async (req: express.Request, res: express.Response) => {
+  try { res.status(201).json(await flashcards.addFlashcard(req.user!.id, req.body)); } catch (e: any) {
+    if (e?.status) return res.status(e.status).json({ message: e.message });
+    throw e;
+  }
+});
+app.post('/api/flashcards/:id/review', authMiddleware, async (req: express.Request, res: express.Response) => {
+  const card = await flashcards.reviewFlashcard(req.user!.id, req.params.id, Boolean(req.body?.knew));
+  if (!card) return res.status(404).json({ message: 'Flashcard not found.' });
+  await recordActivity(req.user!.id, tzOf(req.get('x-timezone-offset'))).catch(() => undefined);
+  return res.json(card);
+});
+app.delete('/api/flashcards/:id', authMiddleware, async (req: express.Request, res: express.Response) =>
+  (await flashcards.removeFlashcard(req.user!.id, req.params.id)) ? res.status(204).send() : res.status(404).json({ message: 'Flashcard not found.' }));
+
 // --- Data I/O Routes ---
 app.get('/api/users/:userId/export', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.exportUserData(req.params.userId)));
 app.post('/api/users/:userId/import', authMiddleware, selfOnly, async (req: express.Request, res: express.Response) => res.json(await plans.importUserData(req.params.userId, req.body)));
 
 // --- Admin Routes ---
 app.get('/api/admin/ai', authMiddleware, adminMiddleware, (req: express.Request, res: express.Response) => res.json(aiStatus()));
+app.get('/api/admin/ai/usage', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await mysql.getAiUsageReport()));
+app.post('/api/admin/users/:userId/reset-link', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
+  try { res.status(201).json(await passwordResets.createResetLink(req.user!.id, req.params.userId)); } catch (error: any) {
+    if (error?.status) return res.status(error.status).json({ message: error.message });
+    throw error;
+  }
+});
 app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => {
   try {
     await saveApiKey(String(req.body?.key ?? '').slice(0, 400));

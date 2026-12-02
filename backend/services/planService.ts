@@ -332,3 +332,41 @@ export const importUserData = async (userId: string, data: any) => {
   if (data.user) await updateUser(userId, { name: data.user.name, avatar: data.user.avatar, defaultTheme: chosen, accent: data.user.accent });
   return { success: true, message: 'Your backup was imported.' };
 };
+
+// Shareable single-course bundle (no private progress, highlights, or collaborators).
+export const exportSingleCourse = async (planId: string, userId: string) => {
+  const plan = await getPlan(planId, userId);
+  if (!plan) throw bad('Course not found.');
+  const course = {
+    topic: plan.topic,
+    title: plan.title,
+    chatPersona: plan.chatPersona,
+    preferences: plan.preferences ?? null,
+    useSources: plan.useSources,
+    autoWrite: plan.autoWrite,
+    modules: plan.modules.map(m => ({
+      title: m.title,
+      description: m.description,
+      quiz: m.quiz,
+      lessons: m.lessons.map(l => ({
+        title: l.title,
+        description: l.description,
+        concepts: l.concepts,
+        contentParts: l.contentParts,
+        exercises: l.exercises,
+        sources: l.sources,
+        checkedAt: l.checkedAt,
+      })),
+    })),
+  };
+  return { format: 'learning-with-ai-course', version: 1, exportedAt: new Date().toISOString(), course };
+};
+
+export const importSingleCourse = async (userId: string, body: any): Promise<{ planId: string }> => {
+  const c = body?.course;
+  if (!c || typeof c.title !== 'string' || typeof c.topic !== 'string' || !Array.isArray(c.modules) || !c.modules.length) {
+    throw bad('That file is not a valid course export.');
+  }
+  const planId = await transaction(conn => insertPlan(conn, userId, c, false));
+  return { planId };
+};

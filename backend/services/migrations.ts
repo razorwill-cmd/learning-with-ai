@@ -246,6 +246,33 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    // Session revocation (tokenVersion) and admin-issued one-time password reset links.
+    id: '022-token-version-and-resets',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'tokenVersion'");
+      if (!has.length) await c.query('ALTER TABLE users ADD COLUMN tokenVersion INT NOT NULL DEFAULT 0');
+      await c.query(`CREATE TABLE IF NOT EXISTS password_resets (
+        code VARCHAR(32) PRIMARY KEY, userId VARCHAR(255) NOT NULL, createdBy VARCHAR(255) NULL,
+        createdAt BIGINT NOT NULL, expiresAt BIGINT NOT NULL, usedAt BIGINT NULL,
+        INDEX idx_pr_user (userId),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL)`);
+    },
+  },
+  {
+    // Learner flashcards (from highlights, key concepts, or written by hand), with spaced review scheduling.
+    id: '023-flashcards',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS flashcards (
+        id VARCHAR(64) PRIMARY KEY, userId VARCHAR(255) NOT NULL, planId VARCHAR(255) NULL, lessonId VARCHAR(64) NULL,
+        front TEXT NOT NULL, back TEXT NOT NULL, stage INT NOT NULL DEFAULT 0, dueAt BIGINT NOT NULL,
+        lapses INT NOT NULL DEFAULT 0, createdAt BIGINT NOT NULL,
+        INDEX idx_fc_user_due (userId, dueAt),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE SET NULL)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

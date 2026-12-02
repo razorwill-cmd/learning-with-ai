@@ -26,6 +26,7 @@ import { ListenPlayer } from './ListenPlayer';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';
 import { scrollBehavior } from '../lib/motion';
+import * as db from '../services/db';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -284,7 +285,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
-                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c} className="chip py-1 text-sm">{c}</li>)}</ul></div>}
+                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><button type="button" title="Click to save as a flashcard" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></li>)}</ul></div>}
               </div>
               <hr className="my-7 border-brand-border" />
               <div ref={textRoot} className="max-w-[70ch]">{renderContent()}</div>

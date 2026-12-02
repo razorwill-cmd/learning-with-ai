@@ -4,6 +4,7 @@ import { LandingPage } from '../components/LandingPage';
 import { Login } from '../components/Login';
 import { PublicHeader } from '../components/PublicHeader';
 import { Register } from '../components/Register';
+import { ResetPassword } from '../components/ResetPassword';
 import { useAuth } from '../hooks/useAuth';
 import { paths } from '../lib/paths';
 
@@ -13,8 +14,17 @@ const PATH = { LANDING: paths.home, LOGIN: paths.login, REGISTER: paths.register
 export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ auth }) => {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const resetMatch = pathname.match(/^\/reset\/([\w-]+)$/);
   const screen = pathname === paths.home ? 'LANDING' : pathname === paths.register ? 'REGISTER' : 'LOGIN';
   const go = (to: keyof typeof PATH) => { auth.clearNotice(); navigate(PATH[to]); };
+  if (resetMatch) {
+    return (
+      <div className="h-full w-full">
+        <PublicHeader currentView="LOGIN" onNavigate={go} />
+        <ResetPassword code={resetMatch[1]} onDone={() => navigate(paths.login, { replace: true })} />
+      </div>
+    );
+  }
   return (
     <div className="h-full w-full">
       <PublicHeader currentView={screen} onNavigate={go} />

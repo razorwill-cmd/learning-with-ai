@@ -79,7 +79,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <BellIcon className="h-5 w-5" />
           {pendingInvitationCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-bold text-brand-bg ring-2 ring-brand-bg">{pendingInvitationCount > 9 ? '9+' : pendingInvitationCount}</span>}
         </button>
-        <AppearanceButton variant="icon" />
+        <div className="hidden sm:block"><AppearanceButton variant="icon" /></div>
         <Menu
           ariaLabel="Account menu"
           buttonClassName="flex items-center gap-2 rounded-full p-1 hover:bg-brand-surface-light"

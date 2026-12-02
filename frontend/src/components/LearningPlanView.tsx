@@ -14,6 +14,7 @@ import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
 import { InviteDialog } from './InviteDialog';
 import { scrollBehavior } from '../lib/motion';
+import * as db from '../services/db';
 
 interface LearningPlanViewProps {
   plan: LearningPlan;
@@ -126,6 +127,18 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                     <div className="flex flex-shrink-0 flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
                         <Link to={paths.book(plan.id)} className="btn-quiet"><BookOpenIcon className="h-4 w-4" />Course book</Link>
+                        <button onClick={async () => {
+                            try {
+                                const bundle = await db.exportCourse(plan.id);
+                                const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `${plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'course'}.course.json`;
+                                a.click();
+                                URL.revokeObjectURL(url);
+                            } catch { /* ignore */ }
+                        }} className="btn-quiet">Export course</button>
                         {owner && <button onClick={() => setInviteOpen(true)} className="btn-quiet"><UserGroupIcon className="h-4 w-4" />Invite someone</button>}
                         {owner && (
                             <Menu label={<><SettingsIcon className="h-4 w-4" />Plan settings</>} panelClassName="w-80">

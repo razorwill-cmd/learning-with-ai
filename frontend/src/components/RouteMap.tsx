@@ -71,10 +71,11 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: (index: number) =>
     return () => ro.disconnect();
   }, [stops, at, titles]);
 
+  const [hovered, setHovered] = useState<number | null>(null);
   const line = (pts: { x: number; y: number }[]) => pts.map((p, i) => { if (!i) return `M${p.x} ${p.y}`; const q = pts[i - 1], m = (q.x + p.x) / 2; return `C${m} ${q.y} ${m} ${p.y} ${p.x} ${p.y}`; }).join('');
 
   return (
-    <div className="card relative flex min-h-[440px] flex-col overflow-hidden">
+    <div className={`card relative flex flex-col overflow-hidden ${n >= 9 ? 'min-h-[520px]' : 'min-h-[440px]'}`}>
       <div ref={box} className="relative flex-1">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
           {streets.map((s, i) => <path key={i} d={s.d} fill="none" stroke="rgb(var(--text))" strokeOpacity={s.w > 8 ? 0.085 : s.w > 3 ? 0.065 : 0.05} strokeWidth={s.w} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
@@ -84,7 +85,8 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: (index: number) =>
         {plan.modules.map((m, i) => {
           const s = stops[i], now = i === here, open = isUnlocked(plan, i);
           return (
-            <button key={m.id} onClick={() => onOpen(i)} title={open ? m.title : `${m.title} — Opens when you pass Module ${i}'s quiz`} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : `locked. Opens when you pass Module ${i}'s quiz`}`}
+            <button key={m.id} onClick={() => onOpen(i)} onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(h => (h === i ? null : h))} onFocus={() => setHovered(i)} onBlur={() => setHovered(h => (h === i ? null : h))}
+              title={open ? m.title : `${m.title} — Opens when you pass Module ${i}'s quiz`} aria-label={`Module ${i + 1}: ${m.title}, ${m.quizPassed ? 'passed' : now ? 'current' : open ? 'open' : `locked. Opens when you pass Module ${i}'s quiz`}`}
               className="group absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%` }}>
               {now && <span className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-gold/10" />}
               <span className={`relative grid h-11 w-11 place-items-center rounded-full border text-sm font-medium transition group-hover:scale-110 ${m.quizPassed ? 'border-brand-gold bg-brand-surface text-brand-gold-text' : now ? 'border-transparent bg-brand-gold text-brand-ink' : 'border-brand-border bg-brand-surface text-brand-text-muted'}`}>
@@ -100,6 +102,12 @@ export const RouteMap: React.FC<{ plan: LearningPlan; onOpen: (index: number) =>
             <span className="line-clamp-3 rounded-lg bg-brand-surface/85 px-1 py-0.5">{m.title}</span>
           </span>
         ))}
+        {hovered !== null && plan.modules[hovered] && (
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 max-w-[90%] -translate-x-1/2 rounded-lg border border-brand-border bg-brand-surface/95 px-3 py-1.5 text-center text-xs shadow-lg backdrop-blur">
+            <span className="font-medium text-brand-text">Module {hovered + 1}: {plan.modules[hovered].title}</span>
+            {!isUnlocked(plan, hovered) && <span className="ml-2 text-brand-text-muted">(Locked)</span>}
+          </div>
+        )}
       </div>
       <p className="flex items-center justify-between gap-4 border-t border-brand-border/60 px-6 py-4 text-sm text-brand-text-muted"><span>{hint}</span><span>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length} modules passed</span></p>
     </div>

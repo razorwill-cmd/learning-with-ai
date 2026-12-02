@@ -6,6 +6,7 @@ import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PageHeader } from './Page';
+import { FlashcardsPanel } from './FlashcardsPanel';
 import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
 
@@ -24,6 +25,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const [result, setResult] = useState<db.ReviewResult | null>(null);
   const [error, setError] = useState('');
   const [isBusy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'quiz' | 'flashcards'>('quiz');
   const navigate = useNavigate();
   const nextRef = useRef<HTMLButtonElement>(null);
   // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule).
@@ -91,7 +93,24 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (!session) return <div className="page"><PageHeader title={title} onBack={onBack} />{error ? <div className="space-y-4"><p className="notice-bad">{error}</p><button className="btn-primary" onClick={load}>Try again</button></div> : <LoadingSpinner />}</div>;
+  const modeTabs = !weak && (
+    <div className="mb-5 inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5">
+      <button onClick={() => setMode('quiz')} className={`rounded-md px-4 py-1 text-sm transition ${mode === 'quiz' ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>Quiz questions</button>
+      <button onClick={() => setMode('flashcards')} className={`rounded-md px-4 py-1 text-sm transition ${mode === 'flashcards' ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>Flashcards</button>
+    </div>
+  );
+
+  if (!weak && mode === 'flashcards') {
+    return (
+      <div className="page">
+        <PageHeader title="Review" onBack={onBack} />
+        {modeTabs}
+        <FlashcardsPanel />
+      </div>
+    );
+  }
+
+  if (!session) return <div className="page"><PageHeader title={title} onBack={onBack} />{modeTabs}{error ? <div className="space-y-4"><p className="notice-bad">{error}</p><button className="btn-primary" onClick={load}>Try again</button></div> : <LoadingSpinner />}</div>;
 
   if (!card) {
     const done = session.cards.length;
@@ -99,6 +118,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     return (
       <div className="page">
         <PageHeader title={title} onBack={onBack} />
+        {modeTabs}
         <div className="card p-8 sm:p-10">
           <h2 className="text-3xl font-semibold tracking-tight">{done ? 'Review finished' : session.total ? 'Nothing to review right now' : 'Your review starts with a quiz'}</h2>
           <p className="mt-2 max-w-[60ch] text-brand-text-muted">
@@ -122,6 +142,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   return (
     <div className="page">
       <PageHeader title={title} intro={missed.has(id(card)) && !result ? 'Try this one again' : `${plural(new Set(queue.map(id)).size, 'question')} left`} onBack={onBack} />
+      {modeTabs}
       <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={total} aria-label="Review progress"><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${(cleared / total) * 100}%` }} /></div>
       <div className="card p-6 sm:p-9">
         <p className="text-sm text-brand-text-muted"><Link to={paths.plan(card.planId)} className="hover:text-brand-text hover:underline">{shortTitle(card.planTitle)}</Link>, {card.moduleTitle}</p>

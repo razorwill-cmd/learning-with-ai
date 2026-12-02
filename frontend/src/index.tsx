@@ -20,3 +20,9 @@ root.render(
     <BrowserRouter><ConfirmProvider><App /></ConfirmProvider><ToastHost /></BrowserRouter>
   </React.StrictMode>
 );
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}

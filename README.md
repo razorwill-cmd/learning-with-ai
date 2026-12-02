@@ -36,6 +36,7 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
 - **Transcripts.** An official, printable record of your chosen courses and quiz scores, with a link anyone can open to check it.
 - **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
 - **Study together.** Invite other users to your course and learn it side by side, sharing progress.
+- **Active learning tools.** *Teach it back*: explain a lesson's main idea in your own words, and Claude says what you got right and what's missing. *Highlights*: mark passages and add notes, collected in Notes. *Listen*: your device reads the lesson aloud, free. *Weak spots*: the questions you keep missing, to practise until they stick.
 - **Tutor chat, notes and a forum.**
 - **A sample course for new accounts:** "Learn How to Learn", six short lessons on how memory works that also show you around the app. It costs no AI credit. Older accounts can add it from **Help → Sample course**.
 - **Invite-only sign-up** and daily spending limits, so a public copy can't run up your Claude bill.
@@ -174,6 +175,10 @@ On the course page (owner only):
 - **Save a lesson** as PDF or Markdown.
 - **Course book:** the whole course as one printable book with a contents page and the quiz answer key. Print it or save it as a PDF from the course's book page. A 12-module course on building and training AI models came out as a 139-page book; lessons not written yet are listed as such.
 - **Review:** spaced review of questions you missed, with a count on the dashboard.
+- **Weak spots:** questions you got wrong, until you've answered them right twice in a row in Review, with *Practice these* and *Explain it*.
+- **Teach it back:** at the end of a lesson, explain its main idea in your own words for Claude to check (one call, never needed to finish).
+- **Highlights and notes:** select lesson text to highlight it or add a note; find them all under Notes → Highlights.
+- **Listen:** reads the lesson aloud with your device's voices, with pause, skip and speed.
 
 ### Certificates
 

@@ -29,14 +29,27 @@ export const readable = (root: HTMLElement): Piece[] => {
   return out;
 };
 
-// A long passage in pieces that end at a sentence (some voices stop part-way through long ones).
+// A long passage in pieces that end at a sentence (some voices stop part-way through long ones); a sentence that
+// is itself too long is cut between words.
 export const chunks = (text: string, max = 220): string[] => {
   const out: string[] = [];
   let cur = '';
-  for (const s of text.match(/[^.!?]+[.!?]*\s*/g) || [text]) {
+  const push = (s: string) => {
     if (cur && (cur + s).length > max) { out.push(cur.trim()); cur = ''; }
     cur += s;
+  };
+  for (const s of text.match(/[^.!?]+[.!?]*\s*/g) || [text]) {
+    if (s.length <= max) { push(s); continue; }
+    for (const w of s.match(/\S+\s*/g) || [s]) push(w);
   }
   if (cur.trim()) out.push(cur.trim());
   return out;
+};
+
+// Phones and tablets (iOS) only let a page speak after a tap: start the voice inside the tap with a silent piece.
+export const primeSpeech = () => {
+  if (!speechAvailable()) return;
+  const u = new SpeechSynthesisUtterance(' ');
+  u.volume = 0;
+  window.speechSynthesis.speak(u);
 };

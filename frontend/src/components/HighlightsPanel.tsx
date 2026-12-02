@@ -3,21 +3,26 @@ import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { LearningPlan } from '../types';
 import { renderMarkdown } from '../lib/markdown';
+import { findIn } from '../lib/highlights';
 import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import { notify } from './Toast';
 
-const squash = (t: string) => t.replace(/\s+/g, ' ').trim();
-
-// The text a lesson part shows, as the lesson page renders it (parsed without loading any pictures).
-const partText = (plans: LearningPlan[], lessonId: string, part: number): string | null => {
-  for (const p of plans) for (const m of p.modules) for (const l of m.lessons) {
-    if (l.id !== lessonId) continue;
-    const c = l.contentParts?.[part];
-    if (!c || c.type !== 'explanation') return '';
-    return new DOMParser().parseFromString(renderMarkdown(c.content || ''), 'text/html').body.textContent || '';
-  }
-  return null; // not loaded here: don't guess
+// The text a lesson part shows, as the lesson page renders it (parsed without loading any pictures); null when
+// the lesson isn't loaded here, so nothing is guessed. Worked out once per part, however many highlights it has.
+const partTexts = (plans: LearningPlan[]) => {
+  const lessons = new Map(plans.flatMap(p => p.modules.flatMap(m => m.lessons.map(l => [l.id, l] as const))));
+  const cache = new Map<string, string>();
+  return (lessonId: string, part: number): string | null => {
+    const l = lessons.get(lessonId);
+    if (!l) return null;
+    const key = `${lessonId}:${part}`;
+    if (!cache.has(key)) {
+      const c = l.contentParts?.[part];
+      cache.set(key, !c || c.type !== 'explanation' ? '' : new DOMParser().parseFromString(renderMarkdown(c.content || ''), 'text/html').body.textContent || '');
+    }
+    return cache.get(key)!;
+  };
 };
 
 // Notes → Highlights: every passage marked in a lesson, by course and lesson, each opening the lesson at it.
@@ -38,6 +43,7 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
     }
     return [...out.entries()];
   }, [list]);
+  const textOf = useMemo(() => partTexts(plans), [plans]);
   const remove = async (h: db.ListedHighlight) => {
     try { await db.removeHighlight(h.id); setList(l => (l || []).filter(x => x.id !== h.id)); }
     catch (e: any) { notify(e?.message || 'The highlight wasn’t removed. Try again.', 'error'); }
@@ -61,7 +67,7 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
               <h3 className="text-sm text-brand-text-muted">{l.title}</h3>
               <ul className="mt-2 space-y-3">
                 {l.items.map(h => {
-                  const now = partText(plans, h.lessonId, h.part), changed = now !== null && !squash(now).includes(squash(h.quote));
+                  const now = textOf(h.lessonId, h.part), changed = now !== null && findIn(now, h) === -1; // the lesson page's own rule
                   return (
                     <li key={h.id} className="card p-4">
                       <blockquote className="line-clamp-4 border-l-2 border-brand-gold pl-3 text-[15px]">{h.quote}</blockquote>

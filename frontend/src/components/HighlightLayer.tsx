@@ -24,7 +24,9 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const shown = useRef<string | null>(null);
+  const painted = useRef('');
   const noteBox = useRef<HTMLTextAreaElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -36,8 +38,15 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    unpaint(el);
-    for (const h of list) { const r = locate(el, h); if (r) paint(r, h.id, Boolean(h.note)); }
+    // Only when the highlights or the lesson's text changed: repainting would drop a selection in progress, or the
+    // focus on a highlight.
+    const sig = JSON.stringify([parts, list.map(h => [h.id, Boolean(h.note)])]);
+    const intact = list.every(h => el.querySelector(`mark[data-highlight="${CSS.escape(h.id)}"]`) || !locate(el, h));
+    if (sig !== painted.current || !intact) {
+      unpaint(el);
+      for (const h of list) { const r = locate(el, h); if (r) paint(r, h.id, Boolean(h.note)); }
+      painted.current = sig;
+    }
     // Arriving from Notes (?highlight=ID): bring it into view once, with a brief flash.
     const want = new URLSearchParams(window.location.search).get('highlight');
     if (want && shown.current !== want) {
@@ -50,7 +59,11 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
   const update = useCallback(() => {
     const sel = window.getSelection(), el = root.current;
     if (!sel || !el || sel.isCollapsed || !sel.rangeCount || !el.contains(sel.anchorNode)) return setBar(null);
-    const range = sel.getRangeAt(0), anchor = describe(range);
+    const range = sel.getRangeAt(0).cloneRange();
+    // A triple-click on a part's last paragraph ends the selection just past its text: keep it to that part.
+    const block = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.closest('[data-part]');
+    if (block && !block.contains(range.endContainer)) range.setEnd(block, block.childNodes.length);
+    const anchor = describe(range);
     setBar(anchor ? { anchor, box: boxOf(range.getBoundingClientRect()) } : null);
   }, [root]);
   useEffect(() => {
@@ -69,7 +82,7 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
     if (!el) return;
     const open = (target: EventTarget | null) => {
       const m = (target as Element | null)?.closest?.<HTMLElement>('mark[data-highlight]');
-      if (!m || window.getSelection()?.isCollapsed === false) return false;
+      if (!m || m.closest('a') || window.getSelection()?.isCollapsed === false) return false; // a link inside works as a link
       const h = list.find(x => x.id === m.dataset.highlight);
       if (!h) return false;
       setBar(null); setNote(h.note); setEditor({ kind: 'edit', id: h.id, box: boxOf(m.getBoundingClientRect()) });
@@ -90,8 +103,11 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
     if (!editor) return;
     noteBox.current?.focus();
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    // A tap or click anywhere else closes it (phones have no Escape key); on a highlight it opens that one instead.
+    const away = (e: MouseEvent) => { const t = e.target as Element | null; if (!pop.current?.contains(t) && !t?.closest?.('mark[data-highlight]')) close(); };
     document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
+    document.addEventListener('mousedown', away);
+    return () => { document.removeEventListener('keydown', key); document.removeEventListener('mousedown', away); };
   }, [editor, close]);
 
   const save = async (anchor: db.Anchor, withNote = '') => {
@@ -128,7 +144,7 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
       </div>
     )}
     {editor && (
-      <div role="dialog" aria-label={editor.kind === 'new' ? 'Highlight with a note' : 'Highlight'} style={place(editor.box, 320, 210)}
+      <div ref={pop} role="dialog" aria-label={editor.kind === 'new' ? 'Highlight with a note' : 'Highlight'} style={place(editor.box, 320, 260)}
         className="appear fixed z-40 w-[320px] max-w-[calc(100vw-16px)] rounded-xl border border-brand-border bg-brand-surface p-4 text-brand-text shadow-float">
         <label htmlFor="highlight-note" className="text-sm text-brand-text-muted">Note</label>
         <textarea id="highlight-note" ref={noteBox} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000} placeholder="Why this matters to you" className="field-sm mt-1.5 resize-y" />

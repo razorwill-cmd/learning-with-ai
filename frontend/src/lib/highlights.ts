@@ -32,30 +32,40 @@ const fit = (full: string, at: number, a: Anchor) => {
   return p + s;
 };
 
-// A text position as a (text node, offset) pair.
-const point = (block: HTMLElement, at: number): [Node, number] | null => {
-  const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-  let seen = 0;
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    const len = (n as Text).data.length;
-    if (at <= seen + len) return [n, at - seen];
-    seen += len;
-  }
-  return null;
-};
-
-// Where an anchor is in the lesson now, or null if its text is gone (the lesson changed).
-export const locate = (root: HTMLElement, a: Anchor): Range | null => {
-  const block = root.querySelector<HTMLElement>(`[data-part="${a.part}"]`);
-  const full = block?.textContent || '';
-  if (!block || !a.quote) return null;
+// Where the passage is in a part's text now, or -1 when it's gone. The same words elsewhere don't count: some of
+// the text saved around it must still be there too (all of it when it was short), so a rewrite never moves a
+// highlight onto other words. The Notes page uses this as well, to say a passage changed.
+export const findIn = (full: string, a: Anchor): number => {
+  if (!a.quote) return -1;
+  const need = Math.min(12, a.prefix.length + a.suffix.length);
   let best = -1, bestFit = -1;
   for (let at = full.indexOf(a.quote); at !== -1; at = full.indexOf(a.quote, at + 1)) {
     const f = fit(full, at, a);
     if (f > bestFit) { best = at; bestFit = f; }
   }
+  return bestFit >= need ? best : -1;
+};
+
+// A text position as a (text node, offset) pair. A start between two nodes goes at the start of the next one, so
+// the first mark painted holds text (and can take keyboard focus).
+const point = (block: HTMLElement, at: number, start: boolean): [Node, number] | null => {
+  const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  let seen = 0, last: Node | null = null;
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const len = (n as Text).data.length;
+    if (start ? at < seen + len : at <= seen + len) return [n, at - seen];
+    seen += len; last = n;
+  }
+  return start || !last ? null : [last, (last as Text).data.length];
+};
+
+// Where an anchor is in the lesson now, or null if its text is gone (the lesson changed).
+export const locate = (root: HTMLElement, a: Anchor): Range | null => {
+  const block = root.querySelector<HTMLElement>(`[data-part="${a.part}"]`);
+  if (!block) return null;
+  const best = findIn(block.textContent || '', a);
   if (best === -1) return null;
-  const s = point(block, best), e = point(block, best + a.quote.length);
+  const s = point(block, best, true), e = point(block, best + a.quote.length, false);
   if (!s || !e) return null;
   const r = document.createRange();
   r.setStart(s[0], s[1]); r.setEnd(e[0], e[1]);
@@ -67,7 +77,8 @@ export const paint = (range: Range, id: string, hasNote: boolean) => {
   const nodes: Text[] = [];
   const walk = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
   for (let n = walk.currentNode instanceof Text ? walk.currentNode : walk.nextNode(); n; n = walk.nextNode()) if (range.intersectsNode(n)) nodes.push(n as Text);
-  nodes.forEach((n, i) => {
+  let first = true;
+  nodes.forEach(n => {
     let t = n;
     if (t === range.endContainer && range.endOffset < t.data.length) t.splitText(range.endOffset);
     if (t === range.startContainer && range.startOffset > 0) t = t.splitText(range.startOffset);
@@ -75,7 +86,8 @@ export const paint = (range: Range, id: string, hasNote: boolean) => {
     const m = document.createElement('mark');
     m.dataset.highlight = id;
     m.className = 'hl';
-    if (i === 0) { m.tabIndex = 0; m.setAttribute('aria-label', hasNote ? 'Highlight with a note' : 'Highlight'); }
+    // The first piece is the one keyboard users reach (Enter opens the note).
+    if (first) { m.tabIndex = 0; m.title = hasNote ? 'Highlight with a note (Enter to open)' : 'Highlight (Enter to add a note)'; first = false; }
     t.replaceWith(m); m.append(t);
   });
 };

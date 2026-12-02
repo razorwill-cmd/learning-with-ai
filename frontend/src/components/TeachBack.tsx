@@ -5,7 +5,9 @@ import { LightBulbIcon } from './icons/LightBulbIcon';
 
 const MIN_WORDS = 15;
 const VERDICT: Record<db.TeachBackResult['verdict'], string> = { 'spot-on': 'Spot on', mostly: 'Mostly there', 'not-yet': 'Not yet' };
-const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+// Words in any language (Chinese and Japanese don't put spaces between them), counted as the server counts them.
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+const words = (t: string) => (segmenter ? [...segmenter.segment(t)].filter(s => s.isWordLike).length : t.split(/\s+/).filter(Boolean).length);
 
 // After a written lesson: explain its main idea in your own words, and Claude checks it against the lesson.
 // Optional, never needed to finish; one Claude call per check; nothing is saved.

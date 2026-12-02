@@ -96,6 +96,9 @@ const noteOwner: Mw = async (req, res, next) =>
     (await mysql.getNoteOwner(req.params.noteId)) === req.user!.id ? next() : res.status(404).json({ message: 'Note not found.' });
 
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+// Words in any language (Chinese and Japanese don't put spaces between them).
+const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+const wordCount = (t: string) => [...words.segment(t)].filter(s => s.isWordLike).length;
 
 // Simple in-memory limiter for logins and sign-ups.
 const attempts = new Map<string, { n: number; until: number }>();
@@ -301,7 +304,7 @@ app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (r
 // --- Teach it back: the learner's explanation, checked against the lesson ---
 app.post('/api/plans/:planId/lessons/:lessonId/teach-back', authMiddleware, planMember, lessonOk, async (req: express.Request, res: express.Response) => {
     const explanation = text(req.body?.explanation, 3000);
-    if (explanation.split(/\s+/).filter(Boolean).length < 15) return res.status(400).json({ message: 'Write at least 15 words.' });
+    if (wordCount(explanation) < 15) return res.status(400).json({ message: 'Write at least 15 words.' });
     try {
         const context = await plans.getTutorContext(req.params.planId, req.params.lessonId);
         if (!context?.lesson?.text.trim()) return res.status(404).json({ message: 'This lesson is not written yet.' });

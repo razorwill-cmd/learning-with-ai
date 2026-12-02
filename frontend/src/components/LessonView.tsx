@@ -24,7 +24,7 @@ import { TeachBack } from './TeachBack';
 import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
 import { SpeakerIcon } from './icons/SpeakerIcon';
-import { speechAvailable } from '../lib/speech';
+import { primeSpeech, speechAvailable } from '../lib/speech';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -244,7 +244,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
-                  {written && speechAvailable() && <button type="button" onClick={() => setListening(true)} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
+                  {written && speechAvailable() && <button type="button" onClick={() => { if (!listening) primeSpeech(); setListening(l => !l); }} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>

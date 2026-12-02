@@ -20,7 +20,9 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const [ready, setReady] = useState(false);
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [rate, setRate] = useState(savedRate);
+  const speaking = useRef<SpeechSynthesisUtterance | null>(null); // held, or some browsers drop it before it ends
 
   useEffect(() => {
     if (root.current) pieces.current = readable(root.current);
@@ -45,19 +47,20 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
       if (!live) return;
       if (k >= parts.length) { setAt(a => a + 1); return; }
       const u = new SpeechSynthesisUtterance(parts[k++]);
-      u.rate = rate;
-      if (document.documentElement.lang) u.lang = document.documentElement.lang;
+      u.rate = rate; // the device's own voice and language
       u.onend = next;
-      u.onerror = e => { if (live && e.error !== 'interrupted' && e.error !== 'canceled') next(); };
+      // A voice that fails (none installed, not allowed) stops here and says so, rather than racing to the end.
+      u.onerror = e => { if (live && e.error !== 'interrupted' && e.error !== 'canceled') { setFailed(true); setPlaying(false); } };
+      speaking.current = u;
       synth.speak(u);
     };
     next();
-    return () => { live = false; synth.cancel(); delete piece.el.dataset.reading; };
+    return () => { live = false; speaking.current = null; synth.cancel(); delete piece.el.dataset.reading; };
   }, [ready, playing, at, rate]);
 
   const finished = ready && at >= pieces.current.length;
   const go = (step: number) => { setAt(a => Math.min(Math.max(0, a + step), Math.max(0, pieces.current.length - 1))); setPlaying(true); };
-  const toggle = () => { if (finished) { setAt(0); setPlaying(true); } else setPlaying(p => !p); };
+  const toggle = () => { setFailed(false); if (finished) { setAt(0); setPlaying(true); } else setPlaying(p => !p); };
   const speed = (r: number) => { setRate(r); try { localStorage.setItem(RATE_KEY, String(r)); } catch { /* private window */ } };
   const now = pieces.current[at]?.text;
 
@@ -65,7 +68,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
     <div role="region" aria-label="Listening" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bar py-2">
       <div className="mx-auto flex max-w-[1180px] items-center gap-1.5 sm:gap-2">
         <SpeakerIcon className="hidden h-4 w-4 flex-shrink-0 text-brand-gold-text sm:block" />
-        <p className="min-w-0 flex-1 truncate text-sm text-brand-text-muted">{finished ? 'Finished. Play to start again.' : now || 'Getting ready…'}</p>
+        <p className="min-w-0 flex-1 truncate text-sm text-brand-text-muted" role={failed ? 'alert' : undefined}>{failed ? 'No voice is available for reading aloud on this device.' : finished ? 'Finished. Play to start again.' : now || 'Getting ready…'}</p>
         <button type="button" onClick={() => go(-1)} aria-label="Previous paragraph" className="icon-btn"><ArrowLeftIcon className="h-4 w-4" /></button>
         <button type="button" onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className="icon-btn">{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</button>
         <button type="button" onClick={() => go(1)} aria-label="Next paragraph" className="icon-btn"><ArrowRightIcon className="h-4 w-4" /></button>

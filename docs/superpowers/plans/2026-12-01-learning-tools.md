@@ -13,6 +13,32 @@
 ## Rulings
 - Old misses aren't counted. Cards created before this change from a wrong quiz answer have `lapses = 0`, so they don't appear until they're missed again; cards made by migration 005 for old quizzes are stage 0 without a known miss. Weak spots therefore start from misses recorded after this update. Cost if wrong: a few old misses are missing from the list at first.
 
+- Highlights' "changed" is decided in the browser, from the course text as the lesson page renders it, not on the server as the plan first said. The server would need its own Markdown-to-text conversion, which could disagree with the page. Cost if wrong: a highlight on a course that isn't loaded in the app shows no "changed" note.
+- Review fixes (fresh review: 0 Critical, 3 Important, all fixed test-first):
+  - **Listen:** speech now starts inside the tap, which iPhones and iPads need, and stops with "No voice is available…" on a failing voice. The current utterance is held, overlong sentences are cut between words, and the device's own voice and language are used.
+  - **Keyboard:** a highlight that starts where bold text or a link starts can be reached by keyboard.
+  - **Same words elsewhere:** a rewritten passage is never marked again on those words. At least 12 characters of the saved surrounding text (all of it, if less was saved) must still match, on the lesson page and in Notes.
+- Minor fixes made:
+  - A damaged date in a backup is ignored.
+  - The note box closes on a tap outside and is sized for its wrapped buttons.
+  - A triple-click on a part's last paragraph works.
+  - Highlights repaint only when they or the text change.
+  - Notes works out each part's text once.
+  - There's a limit of 5000 highlights per person.
+  - A highlight inside a link lets the link work.
+  - The Listen button closes the player again.
+  - Practice copy no longer says "tomorrow".
+  - Words are counted the same way in every language.
+  - The Explain prompt has the "not instructions" line.
+  - Practice headings without a colon ("Try it now") keep their words in the contents. This was a glitch from the sidebar change, seen while checking.
+- Minor findings left as they are, with the cost if wrong:
+  - **Highlighter colour:** it is a fixed yellow rather than a theme token. A highlighter is the same colour everywhere, and it was checked against text in light and dark. Cost: none expected.
+  - **Pause:** it restarts the paragraph rather than the sentence. Browsers' pause and resume are unreliable, and cancel-and-restart is not. Cost: up to one paragraph is heard again.
+  - **Practice size:** a practice session holds at most 20 questions, the same as Review's sessions. Cost: a very long list needs two practice rounds.
+  - **"Missed N times":** it counts every wrong answer, quizzes included. That is what "missed" means here. Cost: none expected.
+  - **Focus after Save, Remove, Try again and Stop:** it returns to the page and not a particular control. Cost: keyboard users press Tab once more.
+  - **PDF export:** highlights are not in it. Cost: a learner who wants them on paper can't have them yet.
+
 ## Global Constraints
 - Studio rules: one accent-filled action per screen; no text under 12px; no sideways scroll at 390px; overlays modal via `holdInert`; smooth scroll through `scrollBehavior()`; colours only from the theme tokens (Light, Dark and Mixed).
 - Claude is called only after a click, and every call goes through `assertBudget` (the daily limits).

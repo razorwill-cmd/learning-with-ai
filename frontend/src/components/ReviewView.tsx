@@ -98,7 +98,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
         <div className="card p-8 sm:p-10">
           <h2 className="text-3xl font-semibold tracking-tight">{done ? 'Review finished' : session.total ? 'Nothing to review right now' : 'Your review starts with a quiz'}</h2>
           <p className="mt-2 max-w-[60ch] text-brand-text-muted">
-            {done ? `You knew ${first} of ${done} straight away.${missed.size ? ` ${plural(missed.size, 'question')} you missed will come back tomorrow.` : ''}`
+            {done ? `You knew ${first} of ${done} straight away.${weak ? ' Practice doesn’t change when Review brings these back.' : missed.size ? ` ${plural(missed.size, 'question')} you missed will come back tomorrow.` : ''}`
               : session.total ? `${plural(session.total, 'question')} in your review. The next ${session.nextAt ? `one is due ${when(session.nextAt)}` : 'one is on its way'}.`
               : 'Take a module quiz and its questions come back here, just before you would forget them.'}
           </p>

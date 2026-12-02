@@ -11,7 +11,8 @@ import { scrollBehavior } from '../lib/motion';
 
 // Practice and example headings belong to the section before them.
 const PRACTICE = /^(pause and think|try it( yourself)?|worked example|check your understanding|quick check|your turn)\b/i;
-const PREFIX = new RegExp(PRACTICE.source + String.raw`\s*[:.\-–—]?\s*`, 'i');
+// Only a prefix followed by a colon or dash is replaced by the icon: "Try it now" keeps its words.
+const PREFIX = new RegExp(PRACTICE.source + String.raw`\s*[:.\-–—]\s*`, 'i');
 const THINK = /^(pause and think|check your understanding|quick check)/i;
 
 interface Practice { i: number; prefix: string; rest: string; think: boolean }

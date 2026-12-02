@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Invitation } from '../types';
 import * as db from '../services/db';
 import { attempt } from '../lib/attempt';
 
 export const useInvitations = (userId: string | undefined, onAccepted: () => Promise<void>) => {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
-  const refresh = () => db.getInvitations().then(setInvitations).catch(error => console.error('Loading invitations failed', error));
+  const latestUser = useRef(userId);
+  latestUser.current = userId;
+  const refresh = () => {
+    const owner = latestUser.current;
+    return db.getInvitations().then(list => { if (latestUser.current === owner) setInvitations(list); }).catch(error => console.error('Loading invitations failed', error));
+  };
 
   useEffect(() => {
     setInvitations([]);

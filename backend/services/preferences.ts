@@ -13,7 +13,7 @@ export const lessonWords = (v: unknown): number => ({ 10: 2500, 20: 5000, 40: 70
 export const cleanPreferences = (v: any): PlanPreferences | null => {
   if (!v || typeof v !== 'object') return null;
   if (!Object.keys(LEVEL).includes(v.level) || !Object.keys(MODULES).includes(v.depth) || ![10, 20, 40].includes(v.minutes)) return null;
-  return { level: v.level, minutes: v.minutes, depth: v.depth, goal: typeof v.goal === 'string' ? v.goal.trim().slice(0, 300) : '' };
+  return { level: v.level, minutes: v.minutes, depth: v.depth, goal: typeof v.goal === 'string' ? v.goal.replace(/[<>\r\n]+/g, ' ').trim().slice(0, 300) : '' };
 };
 
 // Added to a request so the course fits this learner.

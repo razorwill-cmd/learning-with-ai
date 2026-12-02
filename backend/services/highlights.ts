@@ -50,7 +50,7 @@ export const setHighlightNote = async (userId: string, id: string, note: unknown
   const [r]: any = await pool.query('UPDATE highlights SET note = ?, updatedAt = ? WHERE id = ? AND userId = ?', [text(note, 4000).trim() || null, Date.now(), id, userId]);
   if (!r.affectedRows) return null;
   const [rows]: any[] = await pool.query('SELECT * FROM highlights WHERE id = ?', [id]);
-  return row(rows[0]);
+  return rows[0] ? row(rows[0]) : null;
 };
 
 export const removeHighlight = async (userId: string, id: string): Promise<boolean> => {

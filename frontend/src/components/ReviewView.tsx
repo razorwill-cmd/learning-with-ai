@@ -30,17 +30,21 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const weak = new URLSearchParams(useLocation().search).get('weak') === '1';
   const title = weak ? 'Practice weak spots' : 'Review';
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setError('');
     setSession(null);
     try {
       const fresh = await db.getReview(weak);
+      if (loadSeq.current !== seq) return;
       setSession(fresh);
       setQueue(fresh.cards);
       setMissed(new Set());
       setChosen(null);
       setResult(null);
     } catch (e) {
+      if (loadSeq.current !== seq) return;
       setError(messageOf(e, 'Your review could not be loaded.'));
     }
   }, [weak]);
@@ -79,7 +83,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   useEffect(() => { if (result) nextRef.current?.focus(); }, [result]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
       const option = card?.options[Number(e.key) - 1];
       if (option && !result) { e.preventDefault(); answer(option); }
     };

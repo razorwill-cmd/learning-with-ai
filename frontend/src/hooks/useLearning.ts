@@ -40,6 +40,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
       setPlans(fresh);
       setLoadError('');
     } catch (error) {
+      if (latestUser.current !== userId) return;
       console.error('Loading plans failed', error);
       setLoadError(messageOf(error, 'Your plans could not be loaded.'));
     } finally {

@@ -19,6 +19,19 @@ const useThemeKey = () => {
 
 const Caption: React.FC<{ children: React.ReactNode }> = ({ children }) => <figcaption className="mt-3 text-sm leading-relaxed text-brand-text-muted">{children}</figcaption>;
 
+// Keep only Mermaid's own #id-scoped CSS rules and strip @import/url() so diagram directives cannot style the rest of the page.
+const scopeSvgStyles = (svg: string, id: string): string => svg.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (_m, css: string) => {
+  const safe = css
+    .replace(/@import[^;]*;?/gi, '')
+    .replace(/url\s*\([^)]*\)/gi, 'none')
+    .replace(/expression\s*\([^)]*\)/gi, 'none')
+    .replace(/([^{}@]+)\{([^{}]*)\}/g, (_r, sel: string, body: string) => {
+      const parts = sel.split(',').map(s => s.trim()).filter(s => s.startsWith(`#${id}`));
+      return parts.length ? `${parts.join(', ')}{${body}}` : '';
+    });
+  return `<style>${safe}</style>`;
+});
+
 // Mermaid is large, so it loads only when a lesson has a diagram. A diagram that does not parse is left out.
 export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, caption }) => {
   const id = 'd' + useId().replace(/[^\w]/g, '');
@@ -28,6 +41,7 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     let live = true;
+    setFailed(false);
     (async () => {
       try {
         const mermaid = (await import('mermaid')).default;
@@ -46,7 +60,7 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
         });
         if (!(await mermaid.parse(code, { suppressErrors: true }))) throw new Error('bad diagram');
         const out = await mermaid.render(id, code);
-        if (live) setSvg(DOMPurify.sanitize(out.svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['style'] }));
+        if (live) setSvg(scopeSvgStyles(DOMPurify.sanitize(out.svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['style'] }), id));
       } catch {
         document.getElementById('d' + id)?.remove(); // Mermaid's leftover error box
         if (live) setFailed(true);
@@ -70,6 +84,7 @@ const httpLink = (u: string) => /^https?:\/\//.test(u) ? u : undefined;
 // eager: load now rather than when scrolled into view (the course book is printed without scrolling).
 export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image']>; eager?: boolean }> = ({ image, eager = false }) => {
   const [broken, setBroken] = useState(false);
+  useEffect(() => { setBroken(false); }, [image.src]);
   if (broken || !allowedImage(image.src)) return null;
   return (
     <figure className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface">

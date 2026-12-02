@@ -149,7 +149,10 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     if (typeof choice.emailHint === 'boolean') { paths.push(`'$.emailHint', CAST(? AS JSON)`); values.push(String(choice.emailHint)); }
     if (paths.length) await pool.query(`UPDATE users SET privacy = JSON_SET(IF(JSON_TYPE(privacy) = 'OBJECT', privacy, JSON_OBJECT()), ${paths.join(', ')}) WHERE id = ?`, [...values, userId]);
 
-    if (typeof password_plaintext === 'string' && password_plaintext.length >= 8 && Buffer.byteLength(password_plaintext) <= 72) {
+    if (password_plaintext !== undefined && password_plaintext !== '') {
+        if (typeof password_plaintext !== 'string' || password_plaintext.length < 8 || Buffer.byteLength(password_plaintext) > 72) {
+            throw Object.assign(new Error('Password must be between 8 and 72 characters.'), { status: 400 });
+        }
         updatePayload.passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);
     }
     
@@ -202,10 +205,10 @@ export const NEUTRAL_INVITE = 'If they have an account and accept invites, theyâ
 
 // `picked`: the person was chosen in the search, where they already showed as "In this course"; saying so again
 // reveals nothing. For a typed email, a member gets no invite and the inviter the same neutral answer as anyone.
-export const createInvitation = async (planId: string, inviterId: string, inviteeEmail: string, picked = false): Promise<Invitation | null> => {
+export const createInvitation = async (planId: string, inviterId: string, inviteeEmail: string, picked = false, isAdmin = false): Promise<Invitation | null> => {
     const plan = await getPlanMeta(planId);
-    if (!plan || plan.ownerId !== inviterId) {
-        throw new Error("Permission denied or plan not found.");
+    if (!plan || (plan.ownerId !== inviterId && !isAdmin)) {
+        throw Object.assign(new Error("Permission denied or plan not found."), { status: 403 });
     }
     const invitee = await getUserByEmail(inviteeEmail);
     if (invitee && (plan.collaborators.includes(invitee.id) || plan.ownerId === invitee.id)) {
@@ -247,20 +250,20 @@ export const respondToInvitation = async (invitationId: string, inviteeId: strin
     try {
         await connection.beginTransaction();
 
-        const [invitations]: any[] = await connection.query('SELECT * FROM invitations WHERE id = ? AND status = "pending"', [invitationId]);
+        const [invitations]: any[] = await connection.query('SELECT * FROM invitations WHERE id = ? AND status = "pending" FOR UPDATE', [invitationId]);
         if (invitations.length === 0) {
-            throw new Error("Invitation not found or already handled.");
+            throw Object.assign(new Error("Invitation not found or already handled."), { status: 404 });
         }
         const invitation = invitations[0];
         const user = await getUserById(inviteeId);
         if (!user || user.email.toLowerCase() !== invitation.inviteeEmail.toLowerCase()) {
-            throw new Error("User does not match invitation.");
+            throw Object.assign(new Error("User does not match invitation."), { status: 403 });
         }
         
         await connection.query('UPDATE invitations SET status = ? WHERE id = ?', [status, invitationId]);
         
         if (status === 'accepted') {
-            const [plans]: any[] = await connection.query('SELECT collaborators FROM learning_plans WHERE id = ?', [invitation.planId]);
+            const [plans]: any[] = await connection.query('SELECT collaborators FROM learning_plans WHERE id = ? FOR UPDATE', [invitation.planId]);
             if (plans.length > 0) {
                 let collaborators: string[] = [];
                 const rawCollaborators = plans[0].collaborators;
@@ -330,28 +333,32 @@ export const handleVote = async (collectionName: 'forumPosts' | 'forumComments',
         throw new Error(`Invalid collection for voting: ${collectionName}`);
     }
 
-    const [rows]: any[] = await pool.query(`SELECT userVotes FROM ${tableName} WHERE id = ?`, [docId]);
-    if (rows.length === 0) return;
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [rows]: any[] = await connection.query(`SELECT userVotes FROM ${tableName} WHERE id = ? FOR UPDATE`, [docId]);
+        if (rows.length === 0) { await connection.rollback(); return; }
 
-    const stored = rows[0].userVotes;
-    const userVotes = typeof stored === 'string' ? JSON.parse(stored || '{}') : (stored || {});
-    
-    const userVote = userVotes[userId];
-    let upvotesChange = 0;
-    let downvotesChange = 0;
+        const stored = rows[0].userVotes;
+        const userVotes: Record<string, string> = typeof stored === 'string' ? JSON.parse(stored || '{}') : (stored || {});
 
-    if (userVote === voteType) { // Toggle off
-        delete userVotes[userId];
-        if (voteType === 'up') upvotesChange--; else downvotesChange--;
-    } else if (userVote) { // Change vote
-        userVotes[userId] = voteType;
-        if (voteType === 'up') { upvotesChange++; downvotesChange--; } else { upvotesChange--; downvotesChange++; }
-    } else { // New vote
-        userVotes[userId] = voteType;
-        if (voteType === 'up') upvotesChange++; else downvotesChange++;
+        if (userVotes[userId] === voteType) delete userVotes[userId];
+        else userVotes[userId] = voteType;
+
+        let upvotes = 0, downvotes = 0;
+        for (const v of Object.values(userVotes)) {
+            if (v === 'up') upvotes++;
+            else if (v === 'down') downvotes++;
+        }
+
+        await connection.query(`UPDATE ${tableName} SET userVotes = ?, upvotes = ?, downvotes = ? WHERE id = ?`, [JSON.stringify(userVotes), upvotes, downvotes, docId]);
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
     }
-    
-    await pool.query(`UPDATE ${tableName} SET userVotes = ?, upvotes = upvotes + ?, downvotes = downvotes + ? WHERE id = ?`, [JSON.stringify(userVotes), upvotesChange, downvotesChange, docId]);
 };
 
 export const getPlanOfTheWeek = async (): Promise<ForumComment | null> => {
@@ -380,7 +387,7 @@ export const setPlanOfTheWeek = async (commentId: string): Promise<void> => {
 // --- Live Chat ---
 export const getLiveChatMessages = async (since: number = 0): Promise<LiveChatMessage[]> => {
     const query = since > 0
-        ? 'SELECT * FROM live_chat_messages WHERE createdAt > ? ORDER BY createdAt ASC'
+        ? 'SELECT * FROM live_chat_messages WHERE createdAt > ? ORDER BY createdAt ASC LIMIT 200'
         : 'SELECT * FROM (SELECT * FROM live_chat_messages ORDER BY createdAt DESC LIMIT 100) AS sub ORDER BY createdAt ASC';
     const params = since > 0 ? [since] : [];
     const [rows]: any[] = await pool.query(query, params);
@@ -403,9 +410,32 @@ export const addLiveChatMessage = async (userId: string, userName: string, userA
 
 // --- Admin ---
 export const getAllUsers = async () => { const [rows]: any[] = await pool.query('SELECT id, email, name, avatar, defaultTheme, model, isAdmin FROM users'); return rows.map(rowToUser); };
-export const deleteUserAndData = async (userId: string) => { await pool.query('DELETE FROM users WHERE id = ?', [userId]); }; // Cascade delete handles the rest
+export const deleteUserAndData = async (userId: string) => {
+    await pool.query('DELETE FROM ai_usage WHERE userId = ?', [userId]);
+    await pool.query('DELETE FROM users WHERE id = ?', [userId]); // Cascade delete handles the rest
+};
 export const deletePostAndComments = async (postId: string) => { await pool.query('DELETE FROM forum_posts WHERE id = ?', [postId]); };
-export const clearEntireDatabase = async () => { await Promise.all([ pool.query('DELETE FROM live_chat_messages'), pool.query('DELETE FROM invitations'), pool.query('DELETE FROM forum_comments'), pool.query('DELETE FROM forum_posts'), pool.query('DELETE FROM notes'), pool.query('DELETE FROM learning_plans'), pool.query('DELETE FROM users') ]); };
+export const clearEntireDatabase = async () => {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        await connection.query('DELETE FROM live_chat_messages');
+        await connection.query('DELETE FROM invitations');
+        await connection.query('DELETE FROM forum_comments');
+        await connection.query('DELETE FROM forum_posts');
+        await connection.query('DELETE FROM notes');
+        await connection.query('DELETE FROM learning_plans');
+        await connection.query('DELETE FROM signup_invites');
+        await connection.query('DELETE FROM ai_usage');
+        await connection.query('DELETE FROM users');
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
 
 // --- Database Seeding ---
 export const seedStaticPosts = async () => {

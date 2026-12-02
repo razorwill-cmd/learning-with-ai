@@ -9,7 +9,11 @@ self.addEventListener('push', (event) => {
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  let url = self.location.origin + '/';
+  try {
+    const parsed = new URL(event.notification.data?.url || '/', self.location.origin);
+    if (parsed.origin === self.location.origin) url = parsed.href;
+  } catch { /* fallback to app root */ }
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const open = list.find((c) => c.url.startsWith(self.location.origin));
     return open ? open.focus().then((c) => c.navigate(url)) : self.clients.openWindow(url);

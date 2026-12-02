@@ -12,8 +12,13 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
   const [comments, setComments] = useState<ForumComment[]>([]);
   const [missing, setMissing] = useState<string | null>(null);
   const openId = useRef<string | null>(null);
+  const latestUser = useRef(user?.id);
+  latestUser.current = user?.id;
 
-  const refresh = () => db.getForumPosts().then(setPosts).catch(error => console.error('Loading the forum failed', error));
+  const refresh = () => {
+    const owner = latestUser.current;
+    return db.getForumPosts().then(list => { if (latestUser.current === owner) setPosts(list); }).catch(error => console.error('Loading the forum failed', error));
+  };
   const loadComments = async (postId: string) => {
     const fresh = await db.getCommentsForPost(postId);
     if (openId.current === postId) setComments(fresh); // ignore answers for a post that was closed

@@ -12,7 +12,7 @@ export const recordActivity = async (userId: string, tz: number) => {
 };
 
 export const getStreak = async (userId: string, tz: number) => {
-  const [rows]: any[] = await pool.query("SELECT DATE_FORMAT(day, '%Y-%m-%d') AS d FROM activity_days WHERE userId = ? ORDER BY day DESC LIMIT 800", [userId]);
+  const [rows]: any[] = await pool.query("SELECT DATE_FORMAT(day, '%Y-%m-%d') AS d FROM activity_days WHERE userId = ? ORDER BY day DESC", [userId]);
   const days = new Set<string>(rows.map((r: any) => r.d));
   const today = localDay(tz);
   // A streak still counts today until the day is over, if yesterday was active.

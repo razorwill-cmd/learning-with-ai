@@ -21,7 +21,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
   const [state, setState] = useState<'idle' | 'loading' | 'running'>('idle');
   const stop = useRef<(() => void) | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { setText(code); setEditing(false); setLines(null); }, [code]);
+  useEffect(() => { stop.current?.(); setText(code); setEditing(false); setLines(null); }, [code]);
   useEffect(() => () => stop.current?.(), []);
   useEffect(() => { if (editing && area.current) { area.current.style.height = '0'; area.current.style.height = area.current.scrollHeight + 'px'; } }, [editing, text]);
 
@@ -31,6 +31,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
   };
   const run = () => {
     if (!runLang) return;
+    stop.current?.();
     setLines([]);
     setState('running');
     const add = (l: Line) => setLines(prev => {

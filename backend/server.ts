@@ -59,15 +59,16 @@ const authMiddleware = async (req: express.Request, res: express.Response, next:
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
+    let decoded: { id: string };
     try {
-      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
-      const user = await mysql.getUserById(decoded.id); 
-      if (user) {
-        req.user = user;
-        return next();
-      }
-    } catch (error) {
+      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
+    } catch {
       return res.status(401).json({ message: 'Token is invalid or expired' });
+    }
+    const user = await mysql.getUserById(decoded.id);
+    if (user) {
+      req.user = user;
+      return next();
     }
   }
   return res.status(401).json({ message: 'Authorization token required' });
@@ -105,11 +106,23 @@ const wordCount = (t: string) => [...words.segment(t)].filter(s => s.isWordLike)
 
 // Simple in-memory limiter for logins and sign-ups.
 const attempts = new Map<string, { n: number; until: number }>();
+const MAX_ATTEMPTS = 10_000;
+let lastPrune = 0;
 const limited = (key: string, max: number, ms: number): boolean => {
     const now = Date.now();
-    if (attempts.size > 5000) for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
+    if (now - lastPrune > 60_000) {
+        lastPrune = now;
+        for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
+    }
     const a = attempts.get(key);
-    if (!a || a.until < now) { attempts.set(key, { n: 1, until: now + ms }); return false; }
+    if (!a || a.until < now) {
+        if (attempts.size >= MAX_ATTEMPTS) {
+            const oldest = attempts.keys().next().value;
+            if (oldest !== undefined) attempts.delete(oldest);
+        }
+        attempts.set(key, { n: 1, until: now + ms });
+        return false;
+    }
     a.n += 1;
     return a.n > max;
 };
@@ -171,7 +184,7 @@ app.post('/api/auth/login', async (req: express.Request, res: express.Response) 
     if (!email || typeof password !== 'string' || !password) {
       return res.status(400).json({ message: 'Email and password are required.' });
     }
-    if (limited(`login:${req.ip}:${email}`, 10, MIN15)) return res.status(429).json({ message: 'Too many attempts. Please wait 15 minutes and try again.' });
+    if (limited(`login-ip:${req.ip}`, 60, MIN15) || limited(`login:${req.ip}:${email}`, 10, MIN15)) return res.status(429).json({ message: 'Too many attempts. Please wait 15 minutes and try again.' });
     const result = await mysql.signInWithEmailAndPassword(email, password);
     res.json(result);
   } catch (error: any) {
@@ -207,6 +220,7 @@ app.put('/api/users/:userId', authMiddleware, selfOnly, async (req: express.Requ
         const updatedUser = await mysql.updateUser(req.params.userId, req.body);
         res.json(updatedUser);
     } catch (error: any) {
+        if (error?.status) return res.status(error.status).json({ message: error.message });
         console.error('Update User Error:', error);
         res.status(500).json({ message: 'Failed to update user.' });
     }
@@ -239,15 +253,17 @@ app.get('/api/plans/:planId/people', authMiddleware, planOwner, async (req: expr
 // whatever happened, so nobody's account or settings are revealed.
 app.post('/api/plans/:planId/invitations', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
     try {
+        if (limited(`inv:${req.user!.id}`, 30, MIN15)) return res.status(429).json({ message: 'Too many invitations sent. Please wait a few minutes and try again.' });
         let inviteeEmail = text(req.body.inviteeEmail, 200);
         const picked = typeof req.body.userId === 'string';
         if (picked) {
             const person = await mysql.getUserById(text(req.body.userId, 255));
-            if (!person) return res.status(201).json({ message: mysql.NEUTRAL_INVITE });
+            const priv = person?.privacy;
+            if (!person || (priv?.nameSearch === 'nobody' && priv?.emailSearch === 'nobody')) return res.status(201).json({ message: mysql.NEUTRAL_INVITE });
             inviteeEmail = person.email;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail)) return res.status(400).json({ message: 'Enter a whole email address, like name@example.com.' });
-        await mysql.createInvitation(req.params.planId, req.user!.id, inviteeEmail, picked);
+        await mysql.createInvitation(req.params.planId, req.user!.id, inviteeEmail, picked, Boolean(req.user!.isAdmin));
         res.status(201).json({ message: mysql.NEUTRAL_INVITE });
     } catch (error: any) {
         if (error?.status === 400) return res.status(400).json({ message: error.message });
@@ -275,8 +291,9 @@ app.put('/api/invitations/:invitationId', authMiddleware, async (req: express.Re
         await mysql.respondToInvitation(invitationId, inviteeId, status);
         res.status(204).send();
     } catch (error: any) {
+        if (error?.status) return res.status(error.status).json({ message: error.message });
         console.error('Respond to Invitation Error:', error);
-        res.status(500).json({ message: error.message || 'Failed to respond to invitation.' });
+        res.status(500).json({ message: 'Failed to respond to invitation.' });
     }
 });
 
@@ -415,10 +432,18 @@ app.delete('/api/notes/:noteId', authMiddleware, noteOwner, async (req: express.
 // --- Forum Routes (Publicly readable, actions require auth) ---
 // Lesson pictures, fetched from Wikipedia (media.ts allows nothing else).
 // Plain <img> tags send no sign-in token, so this needs none.
+let mediaInFlight = 0;
 app.get('/api/media', async (req: express.Request, res: express.Response) => {
-  const img = await fetchImage(String(req.query.u || '').slice(0, 2000)).catch(() => null);
-  if (!img) return res.status(404).json({ message: 'Picture not found.' });
-  res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(img.body);
+  if (limited(`media:${req.ip}`, 120, 60_000)) return res.status(429).json({ message: 'Too many requests.' });
+  if (mediaInFlight >= 16) return res.status(503).json({ message: 'Busy.' });
+  mediaInFlight += 1;
+  try {
+    const img = await fetchImage(String(req.query.u || '').slice(0, 2000)).catch(() => null);
+    if (!img) return res.status(404).json({ message: 'Picture not found.' });
+    res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(img.body);
+  } finally {
+    mediaInFlight -= 1;
+  }
 });
 app.get('/api/forum/posts', async (req: express.Request, res: express.Response) => res.json(await mysql.getForumPosts()));
 app.get('/api/forum/posts/:postId', async (req: express.Request, res: express.Response) => res.json(await mysql.getForumPost(req.params.postId)));
@@ -545,6 +570,7 @@ app.post('/api/jobs', authMiddleware, async (req: express.Request, res: express.
 app.post('/api/plans/:planId/ahead', authMiddleware, planMember, async (req: express.Request, res: express.Response) => res.json(await prepareAhead(req.user!.id, req.params.planId, text(req.body.lessonId, 100), text(req.body.moduleId, 100))));
 // A learner's own material for a new course: turned into text now, attached when the course is made.
 app.post('/api/materials', authMiddleware, async (req: express.Request, res: express.Response) => {
+  if (limited(`mat:${req.user!.id}`, 30, MIN15)) return res.status(429).json({ message: 'Too many uploads. Please wait a few minutes and try again.' });
   try {
     res.json(await saveMaterial(req.user!.id, req.body));
   } catch (error: any) {
@@ -597,7 +623,7 @@ app.get('/api/streak', authMiddleware, async (req: express.Request, res: express
 app.get('/api/reminders/key', authMiddleware, (req: express.Request, res: express.Response) => res.json({ key: reminderKey() }));
 app.post('/api/reminders/status', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
 app.put('/api/reminders', authMiddleware, async (req: express.Request, res: express.Response) => {
-  try { await subscribe(req.user!.id, req.body); res.status(204).send(); } catch (e: any) { res.status(e?.status || 500).json({ message: e.message }); }
+  try { await subscribe(req.user!.id, req.body); res.status(204).send(); } catch (e: any) { res.status(e?.status || 500).json({ message: e?.status ? e.message : 'Failed to save reminder settings.' }); }
 });
 app.post('/api/reminders/off', authMiddleware, async (req: express.Request, res: express.Response) => { await unsubscribe(req.user!.id, req.body?.endpoint); res.status(204).send(); });
 app.post('/api/reminders/test', authMiddleware, async (req: express.Request, res: express.Response) => {

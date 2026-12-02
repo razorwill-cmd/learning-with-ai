@@ -23,15 +23,24 @@ export const getProject = async (userId: string, planId: string, moduleId: strin
   return { project: parse(rows[0]?.project, null) as Project | null, submissions: await submissions(userId, moduleId) };
 };
 
+const making = new Map<string, Promise<void>>();
+
 // Writes the brief the first time anyone opens it.
 export const makeProject = async (userId: string, planId: string, moduleId: string) => {
   const have = await getProject(userId, planId, moduleId);
   if (have.project) return have;
-  const [m, meta, own] = await Promise.all([getModule(moduleId, planId), getTutorContext(planId), planMaterial(planId)]);
-  if (!m) throw bad('Module not found.');
-  const about = `${m.title} ${m.description} ${m.lessons.map(l => l.title).join(' ')}`;
-  const project: Project = await GENERATE.project({ planTitle: meta?.title, title: m.title, description: m.description, lessons: m.lessons, preferences: meta?.preferences, material: own ? { name: own.name, text: relevant(own.text, about, 12_000) } : undefined });
-  await pool.query('UPDATE plan_modules SET project = ? WHERE id = ? AND project IS NULL', [JSON.stringify(project), moduleId]);
+  let work = making.get(moduleId);
+  if (!work) {
+    work = (async () => {
+      const [m, meta, own] = await Promise.all([getModule(moduleId, planId), getTutorContext(planId), planMaterial(planId)]);
+      if (!m) throw bad('Module not found.');
+      const about = `${m.title} ${m.description} ${m.lessons.map(l => l.title).join(' ')}`;
+      const project: Project = await GENERATE.project({ planTitle: meta?.title, title: m.title, description: m.description, lessons: m.lessons, preferences: meta?.preferences, material: own ? { name: own.name, text: relevant(own.text, about, 12_000) } : undefined });
+      await pool.query('UPDATE plan_modules SET project = ? WHERE id = ? AND project IS NULL', [JSON.stringify(project), moduleId]);
+    })().finally(() => making.delete(moduleId));
+    making.set(moduleId, work);
+  }
+  await work;
   return getProject(userId, planId, moduleId);
 };
 

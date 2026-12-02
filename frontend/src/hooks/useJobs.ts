@@ -33,12 +33,13 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
   const show = (next: db.Job[]) => { known.current = next; setJobs(next); };
 
   // Loads what was saved first, then moves on, so there is always something to show.
-  const finish = async (job: db.Job) => {
+  const finish = async (job: db.Job, owner = user.current) => {
     if (job.planId) await saved.current(job.planId).catch(error => console.error('Loading the result failed', error));
+    if (user.current !== owner) return;
     const path = jobPath(job), to = afterPath(job);
     if (to !== path && window.location.pathname === path) navigate(to, { replace: true });
     // Dropped a moment later, once the new page is on screen.
-    setTimeout(() => show(known.current.filter(j => j.id !== job.id)), to === path ? 0 : 60);
+    setTimeout(() => { if (user.current === owner) show(known.current.filter(j => j.id !== job.id)); }, to === path ? 0 : 60);
   };
 
   const poll = useCallback(async () => {
@@ -54,8 +55,8 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
       if (finishing.current.has(job.id)) continue;
       finishing.current.add(job.id);
       const last = await db.getJob(job.id).catch(() => null);
-      if (user.current !== owner) return;
-      if (last) await finish(last);
+      if (user.current !== owner) { finishing.current.delete(job.id); return; }
+      if (last) await finish(last, owner);
       else show(known.current.filter(j => j.id !== job.id)); // its plan was deleted
       finishing.current.delete(job.id);
     }

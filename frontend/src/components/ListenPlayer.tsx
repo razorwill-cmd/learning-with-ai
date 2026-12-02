@@ -75,7 +75,13 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
     return made.url;
   }, [partsOf]);
   const giveUp = useCallback((keep: Set<string>) => {
-    clips.current.forEach((c, key) => { if (!c.settled && !keep.has(key)) { c.stop.abort(); clips.current.delete(key); } });
+    clips.current.forEach((c, key) => {
+      if (!c.settled && !keep.has(key)) {
+        c.stop.abort();
+        c.url.then(u => URL.revokeObjectURL(u), () => undefined);
+        clips.current.delete(key);
+      }
+    });
   }, []);
   const resume = useRef({ at: -1, k: 0 }); // the part being heard, to carry on from after a pause
   useEffect(() => () => {

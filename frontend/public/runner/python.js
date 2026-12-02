@@ -6,10 +6,15 @@ importScripts(INDEX + 'pyodide.js');
 
 let ready = null;
 const start = () => (ready ??= (async () => {
-  const py = await loadPyodide({ indexURL: INDEX });
-  py.setStdin({ error: true }); // input() cannot wait for typing here
-  await py.runPythonAsync("import os\nos.environ['MPLBACKEND'] = 'AGG'");
-  return py;
+  try {
+    const py = await loadPyodide({ indexURL: INDEX });
+    py.setStdin({ error: true }); // input() cannot wait for typing here
+    await py.runPythonAsync("import os\nos.environ['MPLBACKEND'] = 'AGG'");
+    return py;
+  } catch (e) {
+    ready = null;
+    throw e;
+  }
 })());
 
 const FIGURES = `
@@ -48,9 +53,13 @@ self.onmessage = async ({ data }) => {
     } catch (e) {
       send({ err: (/EOFError/.test(e.message) ? 'input() is not available here. Put the value in the code instead, for example name = "Sam".' : tidy(e.message)) + '\n' });
     }
-    const figs = (await py.runPythonAsync(FIGURES, { globals: scope })).toJs();
-    for (const f of figs) send({ image: f });
-    scope.destroy();
+    const figProxy = await py.runPythonAsync(FIGURES, { globals: scope });
+    try {
+      for (const f of figProxy.toJs()) send({ image: f });
+    } finally {
+      figProxy?.destroy?.();
+      scope.destroy();
+    }
     send({ done: true });
   } catch (e) {
     send({ err: 'Python could not start: ' + (e && e.message ? e.message : e), done: true });

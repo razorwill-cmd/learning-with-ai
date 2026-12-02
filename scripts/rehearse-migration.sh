@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
 # Restores a backup into the separate test copy, starts the new backend on it, and compares the result.
 set -euo pipefail
+backup=$(realpath "${1:?Usage: scripts/rehearse-migration.sh BACKUP.sql.gz}")
 cd "$(dirname "$0")/.."
 dc() { docker compose -p lwa-test -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
-trap 'dc down -v >/dev/null 2>&1' EXIT
+TMP=$(mktemp -d)
+trap 'rm -rf -- "$TMP"; dc down -v >/dev/null 2>&1' EXIT
 # shellcheck disable=SC2016 # $MYSQL_PASSWORD is expanded inside the container
 sql() { dc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db -N'; }
 dc up -d --wait db >/dev/null 2>&1
 # shellcheck disable=SC2016 # expanded inside the container
-gunzip -c "$1" | dc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db'
+gunzip -c "$backup" | dc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db'
 dc up -d --build backend >/dev/null 2>&1
 for _ in $(seq 40); do dc logs --no-log-prefix backend 2>/dev/null | grep -q 'listening' && break; sleep 1; done
 dc logs --no-log-prefix backend | grep -E 'migration|Copied|rror' || true
 echo "--- restart must not repeat anything"; dc restart backend >/dev/null 2>&1; sleep 5; dc logs --no-log-prefix --since 6s backend | grep -E 'migration|Copied|rror' || echo "nothing repeated"
 echo "--- compare"
-echo "select json_object('id',id,'m',modules) from learning_plans;" | sql > /tmp/old.$$
-echo "select json_object('plan',m.planId,'pos',m.position,'title',m.title,'quiz',m.quiz,'passed',(select max(passed) from quiz_progress q where q.moduleId=m.id)) from plan_modules m order by m.planId,m.position;" | sql > /tmp/mods.$$
-echo "select json_object('plan',m.planId,'mp',m.position,'pos',l.position,'title',l.title,'desc',l.description,'concepts',l.concepts,'content',l.contentParts,'ex',l.exercises,'done',(select count(*) from lesson_progress p where p.lessonId=l.id)) from plan_lessons l join plan_modules m on m.id=l.moduleId order by m.planId,m.position,l.position;" | sql > /tmp/les.$$
-python3 -I - /tmp/old.$$ /tmp/mods.$$ /tmp/les.$$ <<'P'
+echo "select json_object('id',id,'m',modules) from learning_plans;" | sql > "$TMP/old"
+echo "select json_object('plan',m.planId,'pos',m.position,'title',m.title,'quiz',m.quiz,'passed',(select max(passed) from quiz_progress q where q.moduleId=m.id)) from plan_modules m order by m.planId,m.position;" | sql > "$TMP/mods"
+echo "select json_object('plan',m.planId,'mp',m.position,'pos',l.position,'title',l.title,'desc',l.description,'concepts',l.concepts,'content',l.contentParts,'ex',l.exercises,'done',(select count(*) from lesson_progress p where p.lessonId=l.id)) from plan_lessons l join plan_modules m on m.id=l.moduleId order by m.planId,m.position,l.position;" | sql > "$TMP/les"
+python3 -I - "$TMP/old" "$TMP/mods" "$TMP/les" <<'P'
 import json,sys
 un=lambda s: json.loads(s.replace('\\\\','\\'))
 rd=lambda f:[un(l) for l in open(f) if l.strip()]
@@ -33,4 +35,3 @@ for p in old:
 print(f'plans {len(old)}, modules {M}, lessons {L}, with content {C}, finished {D}, DIFFERENCES {bad}, extra {len(mods)-M+len(les)-L}')
 sys.exit(1 if bad else 0)
 P
-rm -f /tmp/old.$$ /tmp/mods.$$ /tmp/les.$$

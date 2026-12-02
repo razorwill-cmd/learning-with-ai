@@ -7,7 +7,7 @@
 # Never copied: .env (API key and passwords).
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
-drive="${BACKUP_DRIVE:-/run/media/$USER/Backup}"
+drive="${BACKUP_DRIVE:-/run/media/${USER:-$(id -un)}/Backup}"
 root="$drive/Software/learning-with-ai-backups"
 keep=8
 
@@ -18,7 +18,8 @@ if [ "${1:-}" != "--now" ] && [ -n "$last" ] && [ "$(find "$last" -maxdepth 0 -m
   echo "Last copy $(basename "$last") is under 7 days old; nothing to do."; exit 0
 fi
 
-day="$root/$(date +%F)"; tmp="$day.part"
+day="$root/$(date +%F)"; tmp="$day.part"; img_part=""
+trap 'rm -rf -- "$tmp"; [ -n "$img_part" ] && rm -f -- "$img_part"' EXIT
 rm -rf "$tmp"; mkdir "$tmp"
 db=$(scripts/backup.sh)
 cp "$db" "$tmp/database.sql.gz"
@@ -30,10 +31,12 @@ imgs="learning-with-ai-backend:latest learning-with-ai-frontend:latest mysql:8.4
 # shellcheck disable=SC2086 # word splitting of the image list is intended
 ids=$(docker image inspect --format '{{.Id}}' $imgs | sha256sum | cut -c1-12)
 if [ ! -f "$root/images/$ids.tar.gz" ]; then
+  img_part="$root/images/$ids.tar.gz.part"
   # shellcheck disable=SC2086
-  docker save $imgs | gzip -6 > "$root/images/$ids.tar.gz.part"
-  gzip -t "$root/images/$ids.tar.gz.part"
-  mv "$root/images/$ids.tar.gz.part" "$root/images/$ids.tar.gz"
+  docker save $imgs | gzip -6 > "$img_part"
+  gzip -t "$img_part"
+  mv "$img_part" "$root/images/$ids.tar.gz"
+  img_part=""
 fi
 echo "images/$ids.tar.gz" > "$tmp/images.txt"
 sed -e 's#build: ./backend#image: learning-with-ai-backend:latest#' -e 's#build: ./frontend#image: learning-with-ai-frontend:latest#' compose.yaml > "$tmp/compose.yaml"

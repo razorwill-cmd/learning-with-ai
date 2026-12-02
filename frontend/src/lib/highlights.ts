@@ -39,7 +39,8 @@ export const describe = (range: Range): Anchor | null => {
   while (start < end && /\s/.test(full[start])) start++;
   while (end > start && /\s/.test(full[end - 1])) end--;
   if (end - start < 1) return null;
-  return { part: Number(block.dataset.part), quote: full.slice(start, end).slice(0, 2000), prefix: full.slice(Math.max(0, start - CONTEXT), start), suffix: full.slice(end, end + CONTEXT) };
+  const clampedEnd = Math.min(end, start + 2000);
+  return { part: Number(block.dataset.part), quote: full.slice(start, clampedEnd), prefix: full.slice(Math.max(0, start - CONTEXT), start), suffix: full.slice(clampedEnd, clampedEnd + CONTEXT) };
 };
 
 // How well the text around an occurrence matches what was saved (the longer the match, the better).

@@ -21,15 +21,27 @@ export const createChat = (place: () => TutorPlace): Chat => {
                 const reader = body.getReader();
                 const decoder = new TextDecoder();
                 let full = '';
-                for (;;) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    const text = decoder.decode(value, { stream: true });
-                    full += text;
-                    yield { text };
+                let done = false;
+                try {
+                    for (;;) {
+                        const step = await reader.read();
+                        done = step.done;
+                        if (done) break;
+                        const text = decoder.decode(step.value, { stream: true });
+                        full += text;
+                        yield { text };
+                    }
+                    const tail = decoder.decode();
+                    if (tail) {
+                        full += tail;
+                        yield { text: tail };
+                    }
+                    // Saved only after a complete answer. Image data is dropped so later messages stay small.
+                    history.push({ role: 'user', text: turn.text || '(image)' }, { role: 'assistant', text: full || '(no answer)' });
+                } finally {
+                    if (!done) await reader.cancel().catch(() => undefined);
+                    reader.releaseLock();
                 }
-                // Saved only after a complete answer. Image data is dropped so later messages stay small.
-                history.push({ role: 'user', text: turn.text || '(image)' }, { role: 'assistant', text: full || '(no answer)' });
             })();
         },
     };

@@ -25,15 +25,18 @@ export const voices = async (): Promise<Voice[]> => {
 // A part of a lesson read aloud. Throws with a status: 400 when the service refuses the request, 503 when it can't
 // answer (or is busy). `stop` gives up (the listener has gone): the service then doesn't make it.
 export const speak = async (text: string, voice: string, stop: AbortSignal): Promise<{ type: string; data: Buffer }> => {
-  let r: Response;
   try {
-    r = await fetch(`${TTS_URL}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }), signal: AbortSignal.any([stop, AbortSignal.timeout(120_000)]) });
-  } catch {
+    const r = await fetch(`${TTS_URL}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }), signal: AbortSignal.any([stop, AbortSignal.timeout(120_000)]) });
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || !type.startsWith('audio/')) {
+      await r.body?.cancel().catch(() => undefined);
+      throw Object.assign(new Error('Kokoro couldn’t read this right now.'), { status: r.status === 400 ? 400 : 503 });
+    }
+    return { type, data: Buffer.from(await r.arrayBuffer()) };
+  } catch (e: any) {
+    if (e?.status) throw e;
     if (stop.aborted) throw Object.assign(new Error('Stopped.'), { status: 499 });
     known = { at: 0, voices: [] }; // ask again next time
     throw Object.assign(new Error('Kokoro voices aren’t answering right now.'), { status: 503 });
   }
-  const type = r.headers.get('content-type') || '';
-  if (!r.ok || !type.startsWith('audio/')) throw Object.assign(new Error('Kokoro couldn’t read this right now.'), { status: r.status === 400 ? 400 : 503 });
-  return { type, data: Buffer.from(await r.arrayBuffer()) };
 };

@@ -61,20 +61,36 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
   } else throw fail(400, 'Unknown kind of work.');
 
   const id = `job-${uuid()}`;
-  // The same lesson, quiz or exercise set can only be written once at a time, by anyone on the course.
-  const activeKey = kind === 'plan' ? id : `${kind === 'refresh' ? 'content' : kind}:${targetId}`; // updating and writing a lesson exclude each other
-  const [[busy]]: any[] = await pool.query("SELECT COUNT(*) AS n, SUM(activeKey = ?) AS same FROM ai_jobs WHERE status = 'running' AND (userId = ? OR activeKey = ?)", [activeKey, userId, activeKey]);
-  if (!Number(busy.same)) {
-    if (Number(busy.n) >= MAX_RUNNING) throw fail(429, 'A few things are already being written. Please wait for one to finish.');
-    await assertBudget(userId);
-    try {
-      await pool.query('INSERT INTO ai_jobs SET ?', [{ id, userId, kind, activeKey, status: 'running', step: 0, title: title.slice(0, 300), planId: planId || null, targetId: targetId || null, createdAt: Date.now(), updatedAt: Date.now() }]);
-      const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead, material)).finally(() => running.delete(id));
-      running.set(id, work);
-      return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
-    } catch (error: any) {
-      if (error?.code !== 'ER_DUP_ENTRY') throw error; // someone started it a moment ago: join theirs
+  // The same lesson, quiz, exercise set or uploaded material can only be written once at a time.
+  const activeKey = kind === 'plan' ? (material ? `material:${material.id}` : id) : `${kind === 'refresh' ? 'content' : kind}:${targetId}`; // updating and writing a lesson exclude each other
+  const limit = MAX_RUNNING + (ahead ? 1 : 0);
+  await assertBudget(userId);
+  const c = await pool.getConnection();
+  let started = false;
+  try {
+    await c.beginTransaction();
+    await c.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    const [[busy]]: any[] = await c.query("SELECT COUNT(*) AS n, SUM(activeKey = ?) AS same FROM ai_jobs WHERE status = 'running' AND (userId = ? OR activeKey = ?)", [activeKey, userId, activeKey]);
+    if (!Number(busy.same)) {
+      if (Number(busy.n) >= limit) throw fail(429, 'A few things are already being written. Please wait for one to finish.');
+      try {
+        await c.query('INSERT INTO ai_jobs SET ?', [{ id, userId, kind, activeKey, status: 'running', step: 0, title: title.slice(0, 300), planId: planId || null, targetId: targetId || null, createdAt: Date.now(), updatedAt: Date.now() }]);
+        started = true;
+      } catch (error: any) {
+        if (error?.code !== 'ER_DUP_ENTRY') throw error; // someone started it a moment ago: join theirs
+      }
     }
+    await c.commit();
+  } catch (error) {
+    await c.rollback();
+    throw error;
+  } finally {
+    c.release();
+  }
+  if (started) {
+    const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead, material)).finally(() => running.delete(id));
+    running.set(id, work);
+    return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
   }
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM ai_jobs WHERE activeKey = ?`, [activeKey]);
   if (!rows.length) throw fail(409, 'That just finished. Please refresh the page.');

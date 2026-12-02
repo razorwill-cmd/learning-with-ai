@@ -14,6 +14,37 @@ const bad = (m: string) => new MaterialError(400, m);
 
 const clean = (t: string) => t.replace(/\r\n?/g, '\n').replace(/[ \t\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
+const MAX_DOCX_UNCOMPRESSED = 25_000_000;
+const MAX_DOCX_ENTRIES = 2000;
+const MAX_PDF_PAGES = 1000;
+const MAX_PENDING_PER_USER = 20;
+
+// Inspect ZIP Central Directory uncompressed sizes before passing a .docx buffer to mammoth.
+const checkDocxZip = (buf: Buffer) => {
+  if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) throw bad('That Word file could not be read.');
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw bad('That Word file could not be read.');
+  const entries = buf.readUInt16LE(eocd + 10);
+  const cdSize = buf.readUInt32LE(eocd + 12);
+  const cdOffset = buf.readUInt32LE(eocd + 16);
+  if (entries > MAX_DOCX_ENTRIES || cdOffset + cdSize > buf.length) throw bad('That Word file is too large or damaged.');
+  let pos = cdOffset, total = 0;
+  for (let i = 0; i < entries; i++) {
+    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50) throw bad('That Word file could not be read.');
+    const uncomp = buf.readUInt32LE(pos + 24);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    if (uncomp === 0xffffffff) throw bad('That Word file is too large.');
+    total += uncomp;
+    if (total > MAX_DOCX_UNCOMPRESSED) throw bad('That Word file expands to too much data. Try a smaller document.');
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+};
+
 // Plain text from an uploaded file, or pasted text.
 const readText = async (name: string, data?: string, text?: string): Promise<string> => {
   if (typeof text === 'string' && text.trim()) return text;
@@ -23,15 +54,21 @@ const readText = async (name: string, data?: string, text?: string): Promise<str
   if (bytes.length > MAX_FILE_BYTES) throw bad('That file is too large. The limit is 7 MB.');
   const ext = name.toLowerCase().split('.').pop();
   if (ext === 'pdf' || bytes.subarray(0, 5).toString() === '%PDF-') {
+    let pdf: any = null;
     try {
-      const pdf = await getDocumentProxy(new Uint8Array(bytes));
+      pdf = await getDocumentProxy(new Uint8Array(bytes));
+      if (typeof pdf?.numPages === 'number' && pdf.numPages > MAX_PDF_PAGES) throw bad(`That PDF has too many pages (limit is ${MAX_PDF_PAGES}).`);
       const { text: pages } = await extractText(pdf, { mergePages: false });
       return (pages as string[]).join('\n\n');
-    } catch {
+    } catch (e) {
+      if (e instanceof MaterialError) throw e;
       throw bad('That PDF could not be read. It may be protected or damaged.');
+    } finally {
+      await pdf?.destroy?.().catch(() => undefined);
     }
   }
   if (ext === 'docx') {
+    checkDocxZip(bytes);
     try { return (await mammoth.extractRawText({ buffer: bytes })).value; } catch { throw bad('That Word file could not be read.'); }
   }
   if (['txt', 'md', 'markdown', 'text', 'csv'].includes(ext || '')) return bytes.toString('utf8');
@@ -41,13 +78,15 @@ const readText = async (name: string, data?: string, text?: string): Promise<str
 export interface Material { id: string; name: string; chars: number }
 
 export const saveMaterial = async (userId: string, body: any): Promise<Material> => {
+  // Uploads that never became a course are removed after a day.
+  await pool.query('DELETE FROM plan_materials WHERE planId IS NULL AND createdAt < ?', [Date.now() - 86_400_000]);
+  const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM plan_materials WHERE userId = ? AND planId IS NULL', [userId]);
+  if (Number(n) >= MAX_PENDING_PER_USER) throw new MaterialError(429, 'You have too many unused uploads right now. Start a course with one or try again later.');
   const name = String(body?.name || 'My notes').replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'My notes';
   const text = clean(await readText(name, body?.data, body?.text));
   if (text.length < 200) throw bad('There is too little text in that to build a course from. Scanned pages without real text cannot be read.');
   const kept = text.slice(0, MAX_CHARS);
   const id = `mat-${uuid()}`;
-  // Uploads that never became a course are removed after a day.
-  await pool.query('DELETE FROM plan_materials WHERE planId IS NULL AND createdAt < ?', [Date.now() - 86_400_000]);
   await pool.query('INSERT INTO plan_materials SET ?', [{ id, userId, planId: null, name, text: kept, createdAt: Date.now() }]);
   return { id, name, chars: kept.length };
 };
@@ -58,7 +97,7 @@ export const ownMaterial = async (id: unknown, userId: string): Promise<{ id: st
   if (!rows.length) throw bad('That material is no longer available. Please add it again.');
   return rows[0];
 };
-export const attachMaterial = async (id: string, planId: string) => { await pool.query('UPDATE plan_materials SET planId = ? WHERE id = ?', [planId, id]); };
+export const attachMaterial = async (id: string, planId: string) => { await pool.query('UPDATE plan_materials SET planId = ? WHERE id = ? AND planId IS NULL', [planId, id]); };
 export const planMaterial = async (planId: string): Promise<{ name: string; text: string } | null> => {
   const [rows]: any[] = await pool.query('SELECT name, text FROM plan_materials WHERE planId = ? LIMIT 1', [planId]);
   return rows[0] ?? null;
@@ -84,7 +123,7 @@ const passages = (text: string): string[] => {
 // The whole material if it is short, otherwise an even sample of it, for planning the course.
 export const overview = (text: string, max = 120_000): string => {
   if (text.length <= max) return text;
-  const ps = passages(text), step = ps.length / Math.floor(max / 1500);
+  const ps = passages(text), step = Math.max(1, ps.length / Math.max(1, Math.floor(max / 1500)));
   const picked: string[] = [];
   for (let i = 0; i < ps.length && picked.join('').length < max; i += step) picked.push(ps[Math.floor(i)]);
   return picked.join('\n\n[...]\n\n');

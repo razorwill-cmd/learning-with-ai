@@ -28,10 +28,18 @@ confirm "Go back to that version now?"
 # The switch below leaves the database alone (--no-deps), so a stopped one is started first, as it is.
 dca up -d --no-recreate --wait db > /dev/null 2>&1 || stop "the database is not running and did not start. Look at: docker compose --project-directory $APP_DIR logs db"
 trap '' INT HUP TERM # don't stop half way
+tagged=()
 for s in "${SERVICES[@]}"; do
-  docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${PREV_[$s]}" "${REF_[$s]}"
+  if ! docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" || ! docker tag "${PREV_[$s]}" "${REF_[$s]}"; then
+    for r in "${tagged[@]}"; do
+      docker tag "${PREV_[$r]}" "${BASE_[$r]}:previous" > /dev/null 2>&1 || true
+      docker tag "${ID_[$r]}" "${REF_[$r]}" > /dev/null 2>&1 || true
+    done
+    stop "failed to retag image for $s"
+  fi
+  tagged+=("$s")
 done
-detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > /dev/null 2>&1
+detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > /dev/null 2>&1 || true
 URL=$(app_url)
 if [ -n "$URL" ] && wait_for_app "$URL" 180; then
   say "Back on the previous version, and the app answers. The version you left is now :previous (run this again to"

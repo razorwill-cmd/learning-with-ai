@@ -29,7 +29,7 @@ export const addCards = async (db: Db, userId: string, moduleId: string, results
 // Quiz questions this person answered wrong last time in this course, newest first: lessons revisit them.
 export const weakSpots = async (userId: string, planId: string, max = 6): Promise<{ question: string; answer: string }[]> => {
   const [rows]: any[] = await pool.query(`SELECT c.position, m.quiz FROM review_cards c JOIN plan_modules m ON m.id = c.moduleId
-    WHERE c.userId = ? AND m.planId = ? AND c.stage = 0 ORDER BY c.dueAt DESC LIMIT ?`, [userId, planId, max]);
+    WHERE c.userId = ? AND m.planId = ? AND c.lapses > 0 AND c.stage = 0 ORDER BY c.dueAt DESC LIMIT ?`, [userId, planId, max]);
   return rows.map((r: any) => parse(r.quiz)[r.position]).filter(Boolean).map((q: QuizQuestion) => ({ question: String(q.question).slice(0, 300), answer: String(q.options[q.correctOptionIndex] ?? '').slice(0, 200) }));
 };
 
@@ -54,7 +54,7 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   const [rows]: any[] = weakOnly
     ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, m.quiz ${MINE} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT ?`, [...mine(userId), SESSION])
     : await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, m.quiz ${MINE} AND c.dueAt <= ? ORDER BY c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
-  const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE}`, [now, now, ...mine(userId)]);
+  const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE}`, [now, now, ...mine(userId)]);
   const tz = Number.isFinite(tzMinutes) ? Math.max(-900, Math.min(900, tzMinutes)) : 0;
   const dayOf = (at: number) => Math.floor((at - tz * 60000) / 86400000); // the person's own calendar day
   const [log]: any[] = await pool.query('SELECT DISTINCT FLOOR((reviewedAt - ?) / 86400000) AS day FROM review_log WHERE userId = ? AND reviewedAt > ? ORDER BY day DESC', [tz * 60000, userId, now - 400 * 86400000]);
@@ -63,7 +63,7 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   let streak = 0;
   for (let d = days[0] === today ? today : today - 1; days.includes(d); d--) streak++;
   return {
-    due: weakOnly ? rows.length : Number(sum.due), total: Number(sum.total), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
+    due: weakOnly ? Number(sum.weak) : Number(sum.due), total: Number(sum.total), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
     // The right answer stays on the server until the question is answered.
     cards: rows.map((r: any) => {
       const q = parse(r.quiz)[r.position];

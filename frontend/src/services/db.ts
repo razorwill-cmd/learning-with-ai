@@ -47,7 +47,8 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
     let response: Response;
     try {
         response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
-    } catch {
+    } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
         throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
     }
 
@@ -82,9 +83,10 @@ const notifyAuthListeners = () => {
     authListeners.forEach(listener => listener(currentUser));
 };
 
+let authInitStarted = false;
 const initializeAuth = async () => {
-    if (isAuthInitialized) return;
-    isAuthInitialized = true;
+    if (authInitStarted) return;
+    authInitStarted = true;
     const token = getToken();
     if (token) {
         try {
@@ -98,6 +100,7 @@ const initializeAuth = async () => {
             currentUser = null;
         }
     }
+    isAuthInitialized = true;
     notifyAuthListeners();
 };
 
@@ -487,15 +490,23 @@ export const aiTask = <T>(task: string, input: unknown = {}): Promise<T> =>
     apiFetch(`/ai/${task}`, { method: 'POST', body: JSON.stringify(input) });
 
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
-    const response = await fetch(`${API_BASE_URL}/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-        body: JSON.stringify(body),
-    });
-    if (response.status === 401) endSession();
+    const token = getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let response: Response;
+    try {
+        response = await fetch(`${API_BASE_URL}/ai/chat`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+        });
+    } catch {
+        throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
+    }
+    if (response.status === 401 && token && token === getToken()) endSession();
     if (!response.ok || !response.body) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(err.message || 'The AI service is unavailable.');
+        throw new ApiError(response.status, err.message || 'The AI service is unavailable.');
     }
     return response.body;
 };

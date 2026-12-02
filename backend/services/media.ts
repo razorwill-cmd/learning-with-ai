@@ -10,8 +10,8 @@ const ONLINE = process.env.WIKIPEDIA_ONLINE !== 'off';
 // app (or its source code) lives.
 const AGENT = { 'user-agent': `LearningWithAI/1.0 (+${process.env.APP_URL || 'http://localhost'})` };
 const decode = (t: string): string => t
-  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&#(\d+);/g, (m, n) => { const cp = Number(n); return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : m; })
+  .replace(/&#x([0-9a-f]+);/gi, (m, n) => { const cp = parseInt(n, 16); return cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : m; })
   .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 const text = (html: string) => decode(html.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
@@ -71,11 +71,37 @@ export const checkVideo = async (id: string): Promise<LessonVideo | null> => {
 // Picture proxy, so lesson pictures load from the app's own address: the page's content rules stay
 // strict and readers' browsers do not contact Wikipedia. Only Wikipedia's picture servers are allowed.
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const MAX_IMAGE_BYTES = 8_000_000;
+const validMediaUrl = (src: string): boolean => {
+  if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\/wikipedia\/[\w/%.()~,'-]+$/.test(src)) return false;
+  try {
+    const u = new URL(src);
+    if (u.protocol !== 'https:' || (u.hostname !== 'upload.wikimedia.org' && u.hostname !== 'thumb.wikimedia.org')) return false;
+    const decoded = decodeURIComponent(u.pathname);
+    if (!u.pathname.startsWith('/wikipedia/') || !decoded.startsWith('/wikipedia/')) return false;
+    if (u.pathname.includes('..') || decoded.includes('..') || decoded.includes('\\')) return false;
+    return true;
+  } catch { return false; }
+};
 export const fetchImage = async (src: string): Promise<{ type: string; body: Buffer } | null> => {
-  if (!ONLINE || !/^https:\/\/(upload|thumb)\.wikimedia\.org\/wikipedia\/[\w/%.()~,'-]+$/.test(src) || src.includes('..')) return null;
-  const r = await fetch(src, { headers: { ...AGENT, 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(10000) });
+  if (!ONLINE || !validMediaUrl(src)) return null;
+  const r = await fetch(src, { headers: { ...AGENT, 'accept-encoding': 'identity' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
   const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
-  if (!r.ok || !TYPES.includes(type) || Number(r.headers.get('content-length') || 0) > 8_000_000) { await r.body?.cancel().catch(() => undefined); return null; }
-  const body = Buffer.from(await r.arrayBuffer());
-  return body.length > 8_000_000 ? null : { type, body };
+  if (!r.ok || !TYPES.includes(type) || Number(r.headers.get('content-length') || 0) > MAX_IMAGE_BYTES || !r.body) {
+    await r.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const reader = r.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_IMAGE_BYTES) { await reader.cancel().catch(() => undefined); return null; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  return { type, body: Buffer.concat(chunks, total) };
 };

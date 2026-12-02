@@ -127,10 +127,12 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    setT(undefined); setUnreachable(false);
+    let live = true;
+    setT(undefined); setUnreachable(false); setMine(false); setError('');
     // Only a 404 means "no such transcript"; anything else must not look like a withdrawal.
-    db.getTranscript(code).then(setT).catch((e: any) => { if (e?.status === 404) setT(null); else { setUnreachable(true); setT(null); } });
-    if (db.isSignedIn()) db.myTranscripts().then(list => setMine(list.some(x => x.code === code))).catch(() => setMine(false));
+    db.getTranscript(code).then(v => { if (live) setT(v); }).catch((e: any) => { if (!live) return; if (e?.status === 404) setT(null); else { setUnreachable(true); setT(null); } });
+    if (db.isSignedIn()) db.myTranscripts().then(list => { if (live) setMine(list.some(x => x.code === code)); }).catch(() => { if (live) setMine(false); });
+    return () => { live = false; };
   }, [code]);
   useEffect(() => { // keep it out of search engines
     const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex'; document.head.appendChild(m);

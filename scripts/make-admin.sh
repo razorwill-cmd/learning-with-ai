@@ -7,7 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 email="${1:?Usage: scripts/make-admin.sh EMAIL [--remove]}"
 [[ "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || { echo "That does not look like an email address."; exit 1; }
-flag=1; [ "${2:-}" = "--remove" ] && flag=0
+[ $# -le 2 ] || { echo "Too many arguments. Usage: scripts/make-admin.sh EMAIL [--remove]" >&2; exit 1; }
+case "${2:-}" in
+  "") flag=1 ;;
+  --remove) flag=0 ;;
+  *) echo "Unknown option: $2 (use --remove)" >&2; exit 1 ;;
+esac
 # Only plain email characters get past the check above, so the address is safe inside the SQL.
 # shellcheck disable=SC2016 # expanded inside the container
 n=$(docker compose exec -T -e EMAIL="$email" -e FLAG="$flag" db sh -c \

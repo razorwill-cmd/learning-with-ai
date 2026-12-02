@@ -233,6 +233,19 @@ const migrations: Migration[] = [
         PRIMARY KEY (userId, day), INDEX idx_daily_day (day), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Key push subscriptions by (userId, SHA-256 of full endpoint) so long endpoints never collide on a 255-char
+    // prefix and one user can never overwrite another user's subscription.
+    id: '021-push-endpoint-hash',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'push_subscriptions' AND column_name = 'endpointHash'");
+      if (!has.length) {
+        await c.query("ALTER TABLE push_subscriptions ADD COLUMN endpointHash CHAR(64) NOT NULL DEFAULT '' AFTER endpoint");
+        await c.query('UPDATE push_subscriptions SET endpointHash = SHA2(endpoint, 256)');
+        await c.query('ALTER TABLE push_subscriptions DROP PRIMARY KEY, ADD PRIMARY KEY (userId, endpointHash)');
+      }
+    },
+  },
 ];
 
 export const runMigrations = async () => {

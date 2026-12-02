@@ -29,8 +29,8 @@ DEVICE = os.environ.get('TTS_DEVICE') or ('cuda' if torch.cuda.is_available() el
 model = KModel(repo_id=REPO).to(DEVICE).eval()
 pipes = {lang: KPipeline(lang_code=lang, repo_id=REPO, model=model) for lang in ('a', 'b')}  # a: American, b: British
 lock = threading.Lock()
-waiting = 0  # requests waiting for the lock (not the one speaking)
-count_lock = threading.Lock()
+admit = threading.BoundedSemaphore(QUEUE + 1)
+prune_lock = threading.Lock()
 
 
 class Busy(Exception):
@@ -64,19 +64,37 @@ last_prune = 0.0
 def prune():
     """Oldest answers go first once the cache is over its size (down to 90%)."""
     global last_prune
-    if time.time() - last_prune < 60:
+    if time.time() - last_prune < 60 or not prune_lock.acquire(blocking=False):
         return
-    last_prune = time.time()
-    files = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(CACHE) if e.is_file()]
-    total = sum(f[1] for f in files)
-    for _, size, path in sorted(files):
-        if total <= LIMIT * 0.9:
-            break
-        try:
-            os.remove(path)
-            total -= size
-        except OSError:
-            pass
+    try:
+        if time.time() - last_prune < 60:
+            return
+        suffix = '.' + EXT
+        files = []
+        for e in os.scandir(CACHE):
+            if not e.name.endswith(suffix):
+                continue
+            try:
+                if not e.is_file():
+                    continue
+                st = e.stat()
+            except OSError:
+                continue
+            files.append((st.st_mtime, st.st_size, e.path))
+        total = sum(f[1] for f in files)
+        last_prune = time.time()
+        if total <= LIMIT:
+            return
+        for _, size, path in sorted(files):
+            if total <= LIMIT * 0.9:
+                break
+            try:
+                os.remove(path)
+                total -= size
+            except OSError:
+                pass
+    finally:
+        prune_lock.release()
 
 
 def cached(path):
@@ -110,31 +128,24 @@ def keep(path, data):
 
 def speak(text, voice, gone):
     """The audio for this text, and whether it came from the cache. Busy: too many waiting. GaveUp: the asker left."""
-    global waiting
     path = os.path.join(CACHE, hashlib.sha256(f'{voice}\n{text}'.encode()).hexdigest() + '.' + EXT)
     data = cached(path)
     if data is not None:
         return data, True
-    with count_lock:
-        if waiting >= QUEUE and lock.locked():
-            raise Busy()
-        waiting += 1
+    if not admit.acquire(blocking=False):
+        raise Busy()
     try:
-        lock.acquire()
+        with lock:
+            data = cached(path)  # made while this one waited
+            if data is not None:
+                return data, True
+            if gone():
+                raise GaveUp()
+            buf = io.BytesIO()
+            sf.write(buf, synth(text, voice), RATE, **KW)
+            data = buf.getvalue()
     finally:
-        with count_lock:
-            waiting -= 1
-    try:
-        data = cached(path)  # made while this one waited
-        if data is not None:
-            return data, True
-        if gone():
-            raise GaveUp()
-        buf = io.BytesIO()
-        sf.write(buf, synth(text, voice), RATE, **KW)
-        data = buf.getvalue()
-    finally:
-        lock.release()
+        admit.release()
     keep(path, data)
     return data, False
 
@@ -198,9 +209,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, 'Send JSON.')
         if not isinstance(body, dict):
             return self.error(400, 'Send a JSON object.')
-        text, voice = str(body.get('text') or '').strip(), body.get('voice')
-        if voice not in IDS:
+        raw_text, voice = body.get('text'), body.get('voice')
+        if not isinstance(voice, str) or voice not in IDS:
             return self.error(400, 'Unknown voice.')
+        text = raw_text.strip() if isinstance(raw_text, str) else ''
         if not text or len(text) > MAX_TEXT:
             return self.error(400, f'Send 1 to {MAX_TEXT} characters.')
         try:

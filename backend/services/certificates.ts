@@ -26,7 +26,16 @@ export const issueCertificate = async (userId: string, planId: string): Promise<
   const [[user]]: any[] = await pool.query('SELECT name FROM users WHERE id = ?', [userId]);
   const score = Math.round(mods.reduce((n: number, m: any) => n + Number(m.bestScore || 0), 0) / mods.length);
   const cert = { code: code(), name: String(user?.name || 'Learner').slice(0, 120), course: String(plan.title).slice(0, 300), modules: mods.length, score, issuedAt: Date.now() };
-  await pool.query('INSERT INTO certificates SET ?', [{ ...cert, userId, planId }]);
+  try {
+    await pool.query('INSERT INTO certificates SET ?', [{ ...cert, userId, planId }]);
+  } catch (e: any) {
+    if (e?.code === 'ER_DUP_ENTRY') {
+      const existing = await mine(userId, planId);
+      if (existing) return existing;
+      cert.code = code();
+      await pool.query('INSERT INTO certificates SET ?', [{ ...cert, userId, planId }]);
+    } else throw e;
+  }
   return cert;
 };
 

@@ -1,7 +1,7 @@
 // AI calls go through the backend, which holds the Claude API key.
 // The `model` arguments are kept so existing callers work; the server picks the model.
 import * as db from './db';
-import { LearningPlan, FormattedCodePart, ExerciseFeedback, TopicOfTheDay, FurtherReadingResource } from '../types';
+import { LearningPlan, FormattedCodePart, ExerciseFeedback, FurtherReadingResource } from '../types';
 
 export interface Part { text?: string; inlineData?: { mimeType: string; data: string } }
 interface ChatTurn { role: 'user' | 'assistant'; text: string; image?: { mimeType: string; data: string } }
@@ -41,15 +41,6 @@ export const checkExerciseAnswer = async (exercisePart: FormattedCodePart, userA
     } catch (error) {
         console.error('Error checking exercise answer:', error);
         return null;
-    }
-};
-
-export const getTopicOfTheDay = async (_model: string): Promise<TopicOfTheDay> => {
-    try {
-        return await db.aiTask<TopicOfTheDay>('topic');
-    } catch (error) {
-        console.error('Error getting Topic of the Day:', error);
-        return { topic: 'The Science of Laughter', funFact: 'Did you know that laughing can increase your blood flow by 20%?' };
     }
 };
 

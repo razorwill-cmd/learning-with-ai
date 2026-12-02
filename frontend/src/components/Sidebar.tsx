@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LearningPlan, AppUser } from '../types';
 import { FAQ_POST_ID, REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
@@ -20,6 +20,9 @@ import { ShareIcon } from './icons/ShareIcon';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { UsersIcon } from './icons/UsersIcon';
 import { XIcon } from './icons/XIcon';
+import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllipsisIcon';
+import { HELP_READ } from './HelpDesk';
+import * as db from '../services/db';
 
 interface SidebarProps {
   reviewsDue: number;
@@ -42,6 +45,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(wasCollapsed);
+  // Replies on the help desk you haven't read: fetched again on each page, and when a report is opened.
+  const [helpUnread, setHelpUnread] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const fetchCount = () => db.getHelpUnread().then(r => { if (live) setHelpUnread(r.count); }).catch(() => {});
+    fetchCount();
+    window.addEventListener(HELP_READ, fetchCount);
+    return () => { live = false; window.removeEventListener(HELP_READ, fetchCount); };
+  }, [pathname]);
   const toggle = () => setCollapsed(c => { try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ } return !c; });
 
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
@@ -64,9 +76,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ['Share a plan', ShareIcon, posts[0]],
     ['Request a feature', LightBulbIcon, posts[1]],
     ['Questions and answers', QuestionMarkCircleIcon, posts[2]],
+    ['Help desk', ChatBubbleOvalLeftEllipsisIcon, paths.helpDesk],
   ];
+  const countOf = (to: string) => (to === paths.helpDesk ? helpUnread : 0);
+  const from = pathname.startsWith(paths.helpDesk) ? undefined : { from: pathname }; // the help desk attaches the page you came from
 
-  const helpActive = help.some(([, , to]) => to === pathname); // on a Help page (a forum post): Help is the active item
+  const helpActive = help.some(([, , to]) => to === pathname) || pathname.startsWith(paths.helpDesk); // on a Help page: Help is the active item
   const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-medium text-brand-bg ring-2 ring-brand-surface ${where}`}>{count > 99 ? '99+' : count}</span>;
   // Mac sidebar: the selected item is filled with the accent; others show their icon in the accent's text shade.
   const shape = (active: boolean) => `group relative flex h-9 items-center rounded-md text-sm transition ${collapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5'} ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`;
@@ -87,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
 
   // Phone and tablet drawer: always with names.
   const row = ([label, Icon, to, active, count = 0]: Item) => to && (
-    <Link key={label} to={to} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`}><Icon className={`h-5 w-5 ${iconTone(active)}`} />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
+    <Link key={label} to={to} state={to === paths.helpDesk ? from : undefined} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`}><Icon className={`h-5 w-5 ${iconTone(active)}`} />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
   );
   const heading = (title: string) => <p className="px-3 pb-1 pt-4 text-xs font-medium text-brand-text-muted">{title}</p>;
 
@@ -104,8 +119,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
           ))}
         </nav>
         <div className={`flex flex-col gap-1 border-t border-brand-border/70 pt-3 ${collapsed ? 'items-center' : ''}`}>
-          <Menu place="above-start" ariaLabel="Help" buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`} label={<><QuestionMarkCircleIcon className={`h-5 w-5 flex-shrink-0 ${iconTone(false)}`} />{!collapsed && <span>Help</span>}{helpActive && <span className="sr-only"> (you are on a Help page)</span>}{tip('Help')}</>}>
-            {help.map(([label, Icon, to]) => <Link key={label} to={to} className={menuItem}><Icon className="h-4 w-4" />{label}</Link>)}
+          <Menu place="above-start" ariaLabel="Help" buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`} label={<><QuestionMarkCircleIcon className={`h-5 w-5 flex-shrink-0 ${iconTone(false)}`} />{!collapsed && <span>Help</span>}{helpActive && <span className="sr-only"> (you are on a Help page)</span>}{helpUnread > 0 && <><span className={`h-2 w-2 rounded-full bg-brand-gold ${collapsed ? 'absolute right-1.5 top-1.5' : 'ml-auto'}`} aria-hidden="true" /><span className="sr-only">, a new reply on the help desk</span></>}{tip('Help')}</>}>
+            {help.map(([label, Icon, to]) => <Link key={label} to={to} state={from} className={menuItem}><Icon className="h-4 w-4" />{label}{countOf(to) > 0 && badge(countOf(to), 'ml-auto')}</Link>)}
           </Menu>
           <button type="button" onClick={toggle} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={shape(false)}>
             {collapsed ? <><ArrowRightIcon className="h-5 w-5" />{tip('Expand menu')}</> : <><ArrowLeftIcon className="h-5 w-5 flex-shrink-0" /><span>Collapse</span></>}
@@ -120,7 +135,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
           {groups.map(([title, items]) => <React.Fragment key={title}>{heading(title)}{items.map(row)}</React.Fragment>)}
           <div className="py-4"><MyPlansModule user={user} learningPlans={learningPlans} activePlan={activePlan} onSelectPlan={onSelectPlan} onStartNewPlan={() => navigate(paths.home)} onCloseSidebar={onClose} /></div>
           {heading('Help')}
-          {help.map(([label, Icon, to]) => row([label, Icon, to, pathname === to]))}
+          {help.map(([label, Icon, to]) => row([label, Icon, to, to === paths.helpDesk ? pathname.startsWith(to) : pathname === to, countOf(to)]))}
         </nav>
       </aside>
     </>

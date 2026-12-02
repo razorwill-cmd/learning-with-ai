@@ -2,6 +2,7 @@
 
 export type UserAvatar = 'avatar01' | 'avatar02' | 'avatar03' | 'avatar04' | 'avatar05' | 'avatar06' | 'avatar07' | 'avatar08' | 'avatar09' | 'avatar10' | 'avatar11' | 'avatar12';
 export type DefaultTheme = 'light' | 'dark' | 'mixed' | 'system'; // 'system': not chosen yet
+export interface Privacy { nameSearch: 'everyone' | 'nobody'; emailSearch: 'everyone' | 'nobody'; invites: 'everyone' | 'nobody'; emailHint: boolean }
 export type Accent = 'blue' | 'indigo' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'graphite'; // keep in step with frontend/src/lib/theme.ts
 export type Theme = 'light' | 'dark';
 
@@ -16,6 +17,7 @@ export interface AppUser {
   password_plaintext?: string;
   passwordHash?: string;
   isAdmin?: boolean;
+  privacy?: Privacy;
 }
 
 export interface Session {

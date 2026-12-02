@@ -34,13 +34,31 @@ const PlanPreview: React.FC = () => (
   </div>
 );
 
+// The app's best parts, each with a screenshot (the README's, in Dark with Teal) and two sentences.
+type Shot = { src: string; alt: string; phone?: boolean };
+const SHOWCASE: { title: string; text: string; shots: Shot[] }[] = [
+  { title: 'Code that runs in your browser', text: 'Programming lessons come with Python and JavaScript you can run right on the page, with nothing to install. Change the code, run it again, and see what happens.', shots: [{ src: 'lesson-code', alt: 'A lesson with a Python example and its output, run in the browser' }] },
+  { title: 'Highlights and notes', text: 'Select any sentence in a lesson to highlight it or write a note beside it. They stay where you put them, the next time you open the lesson too.', shots: [{ src: 'highlight-note', alt: 'A highlighted sentence in a lesson with a note attached' }] },
+  { title: 'Teach it back', text: 'Explain an idea in your own words, and get told what you got right and what you missed. If you can teach it, you’ve learned it.', shots: [{ src: 'teach-back', alt: 'A learner’s explanation with feedback on what was right and what was missing' }] },
+  { title: 'Listen to any lesson', text: 'Have a lesson read aloud by your device’s own voice, free, heading by heading. Good for a walk, the kitchen, or tired eyes.', shots: [{ src: 'phone-listen', alt: 'A lesson being read aloud on a phone', phone: true }] },
+  { title: 'Weak spots and spaced review', text: 'Questions you miss come back at growing intervals until they stick. Weak spots shows which topics need another look, and lets you practise just those.', shots: [{ src: 'weak-spots', alt: 'The Weak spots page, listing topics with missed questions' }] },
+  { title: 'A route through every course', text: 'Each course is a map of modules, and each module ends with a quiz. Pass it and the next one opens, so you always know what comes next.', shots: [{ src: 'course-map', alt: 'A course map with finished, current and locked modules' }] },
+  { title: 'On your phone, too', text: 'Lessons, quizzes and the course contents all fit a phone screen. Start on your laptop and finish on the bus.', shots: [{ src: 'phone-contents', alt: 'A lesson’s contents on a phone', phone: true }, { src: 'phone-quiz', alt: 'A quiz question on a phone', phone: true }] },
+];
+
+const Screenshot: React.FC<{ shot: Shot }> = ({ shot }) => (
+  <img data-shot src={`/landing/${shot.src}.webp`} alt={shot.alt} loading="lazy" decoding="async"
+    width={shot.phone ? 1170 : 2880} height={shot.phone ? 2532 : 1800}
+    className={`h-auto min-w-0 border border-brand-border shadow-float ${shot.phone ? 'w-full max-w-[240px] rounded-[28px]' : 'w-full rounded-xl'}`} />
+);
+
 const FEATURES = [
   ['A plan built for your topic', 'Type any subject. You get six to eight modules that go from first principles to advanced work.'],
   ['Lessons that explain, then check', 'Each lesson has clear sections, worked examples and short exercises with feedback on your answer.'],
-  ['A quiz before you move on', 'Ten questions close each module. Pass with 70% and the next one opens.'],
   ['A tutor for that subject', 'Ask anything while you study. The tutor takes on the role of an expert in your plan.'],
   ['Study with other people', 'Invite someone to a plan, share it on the forum, or talk in live chat.'],
-  ['Keep what you make', 'Save notes, export lessons as PDF or Markdown, and back up everything to a file.'],
+  ['Keep what you make', 'Export lessons as PDF or Markdown, earn a certificate, and back up everything to a file.'],
+  ['Make it yours', 'Light, dark or mixed, with ten accent colors, saved to your account.'],
 ];
 
 export const LandingPage: React.FC<Props> = ({ onNavigate }) => (
@@ -58,16 +76,33 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => (
         <PlanPreview />
       </div>
     </section>
-    <section className="mx-auto max-w-6xl px-4 py-20 sm:px-8">
-      <h2 className="max-w-2xl text-4xl font-semibold tracking-tight">Everything a course needs, for any topic</h2>
-      <dl className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURES.map(([t, d]) => <div key={t} className="card p-6"><dt className="font-display text-xl font-semibold">{t}</dt><dd className="mt-2 text-brand-text-muted">{d}</dd></div>)}
-      </dl>
+    <section className="mx-auto max-w-6xl px-4 py-20 sm:px-8" aria-labelledby="showcase">
+      <h2 id="showcase" className="max-w-2xl text-4xl font-semibold tracking-tight">More than lessons on a page</h2>
+      <p className="mt-3 max-w-2xl text-lg text-brand-text-muted">The parts people use most, as they look in the app.</p>
+      <div className="mt-14 space-y-20 lg:space-y-28">
+        {SHOWCASE.map((f, i) => (
+          <article key={f.title} className="grid items-center gap-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-14">
+            <div className={i % 2 ? 'lg:order-2' : ''}>
+              <h3 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{f.title}</h3>
+              <p className="mt-3 max-w-md text-brand-text-muted">{f.text}</p>
+            </div>
+            <div className={`flex min-w-0 justify-center gap-4 ${i % 2 ? 'lg:order-1' : ''}`}>{f.shots.map(s => <Screenshot key={s.src} shot={s} />)}</div>
+          </article>
+        ))}
+      </div>
+    </section>
+    <section className="border-t border-brand-border">
+      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8">
+        <h2 className="max-w-2xl text-3xl font-semibold tracking-tight">Everything a course needs, for any topic</h2>
+        <dl className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(([t, d]) => <div key={t} className="card p-6"><dt className="font-display text-xl font-semibold">{t}</dt><dd className="mt-2 text-brand-text-muted">{d}</dd></div>)}
+        </dl>
+      </div>
     </section>
     <section className="border-t border-brand-border bg-brand-surface">
       <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-8 md:flex-row md:items-center">
         <h2 className="text-3xl font-semibold tracking-tight">What do you want to understand next?</h2>
-        <button onClick={() => onNavigate('REGISTER')} className="btn-quiet px-7 py-3.5 text-base">Create account</button>
+        <button onClick={() => onNavigate('REGISTER')} className="btn-quiet px-7 py-3.5 text-base">Create your first plan</button>
       </div>
     </section>
     <footer className="px-4 py-8 text-center text-sm text-brand-text-muted">Designed by William McFarland</footer>

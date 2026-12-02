@@ -2,10 +2,20 @@
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
-import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage } from '../types';
+import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage, Privacy } from '../types';
 import { pool } from './database';
 import { getPlanMeta } from './planMeta';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
+
+// Who can find you and invite you. Anything not chosen is the default: everyone, with the email hint shown.
+export const DEFAULT_PRIVACY: Privacy = { nameSearch: 'everyone', emailSearch: 'everyone', invites: 'everyone', emailHint: true };
+const either = (v: unknown, fallback: 'everyone' | 'nobody') => (v === 'everyone' || v === 'nobody' ? v : fallback);
+export const privacyOf = (raw: unknown, base: Privacy = DEFAULT_PRIVACY): Privacy => {
+  let p: any = raw;
+  if (typeof raw === 'string') { try { p = JSON.parse(raw); } catch { p = null; } }
+  if (!p || typeof p !== 'object') return { ...base };
+  return { nameSearch: either(p.nameSearch, base.nameSearch), emailSearch: either(p.emailSearch, base.emailSearch), invites: either(p.invites, base.invites), emailHint: typeof p.emailHint === 'boolean' ? p.emailHint : base.emailHint };
+};
 
 const rowToUser = (row: any): AppUser => ({
   id: row.id,
@@ -16,7 +26,8 @@ const rowToUser = (row: any): AppUser => ({
   accent: row.accent ?? null,
   model: row.model,
   passwordHash: row.passwordHash,
-  isAdmin: Boolean(row.isAdmin)
+  isAdmin: Boolean(row.isAdmin),
+  privacy: privacyOf(row.privacy),
 });
 
 const rowToPost = (row: any): ForumPost => ({
@@ -130,6 +141,10 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     if (/^avatar(0[1-9]|1[0-2])$/.test(String(updates.avatar))) updatePayload.avatar = updates.avatar;
     if (['light', 'dark', 'mixed', 'system'].includes(String(updates.defaultTheme))) updatePayload.defaultTheme = updates.defaultTheme;
     if (ACCENTS.includes(updates.accent as Accent)) updatePayload.accent = updates.accent;
+    if (updates.privacy && typeof updates.privacy === 'object') { // a partial choice changes only what it names
+        const [now]: any[] = await pool.query('SELECT privacy FROM users WHERE id = ?', [userId]);
+        updatePayload.privacy = JSON.stringify(privacyOf(updates.privacy, privacyOf(now[0]?.privacy)));
+    }
 
     if (typeof password_plaintext === 'string' && password_plaintext.length >= 8 && Buffer.byteLength(password_plaintext) <= 72) {
         updatePayload.passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);
@@ -146,6 +161,35 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
 
 // --- Invitations ---
 
+// --- Finding people to invite ---
+// Names match anywhere in the name; an email only when typed in full. Each person's privacy choices decide whether
+// they can be found that way at all, whether they take invites, and whether a hint of their email is shown.
+export interface Person { id: string; name: string; avatar: UserAvatar; emailHint: string; status: 'invite' | 'invited' | 'member' }
+const hint = (email: string) => { const [local, domain] = email.split('@'); return `${local.slice(0, 1)}•••@${domain}`; };
+const like = (q: string) => `%${q.replace(/[\\%_]/g, c => '\\' + c)}%`;
+export const searchPeople = async (planId: string, searcherId: string, query: string): Promise<Person[]> => {
+    const q = query.trim().slice(0, 200);
+    if (q.length < 2) return [];
+    const plan = await getPlanMeta(planId);
+    if (!plan) return [];
+    const byEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q);
+    const [rows]: any[] = await pool.query(byEmail ? 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND email = ? LIMIT 1'
+        : 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND name LIKE ? ORDER BY name LIMIT 40', [searcherId, byEmail ? q.toLowerCase() : like(q)]);
+    const found = rows.map((r: any) => ({ r, p: privacyOf(r.privacy) }))
+        .filter(({ p }: any) => p.invites === 'everyone' && (byEmail ? p.emailSearch === 'everyone' : p.nameSearch === 'everyone'))
+        .slice(0, 8);
+    if (!found.length) return [];
+    const [pending]: any[] = await pool.query("SELECT inviteeEmail FROM invitations WHERE planId = ? AND status = 'pending'", [planId]);
+    const invited = new Set(pending.map((x: any) => String(x.inviteeEmail).toLowerCase()));
+    return found.map(({ r, p }: any) => ({
+        id: r.id, name: r.name, avatar: r.avatar, emailHint: p.emailHint ? hint(r.email) : '',
+        status: plan.ownerId === r.id || plan.collaborators.includes(r.id) ? 'member' : invited.has(String(r.email).toLowerCase()) ? 'invited' : 'invite',
+    }));
+};
+
+// The same words whatever happened, so nobody's settings or account are revealed by inviting them.
+export const NEUTRAL_INVITE = 'If they have an account and accept invites, they’ll see it in their Invitations.';
+
 export const createInvitation = async (planId: string, inviterId: string, inviteeEmail: string): Promise<Invitation> => {
     const plan = await getPlanMeta(planId);
     if (!plan || plan.ownerId !== inviterId) {
@@ -153,8 +197,11 @@ export const createInvitation = async (planId: string, inviterId: string, invite
     }
     const invitee = await getUserByEmail(inviteeEmail);
     if (invitee && (plan.collaborators.includes(invitee.id) || plan.ownerId === invitee.id)) {
-        throw new Error("User is already a collaborator on this plan.");
+        throw Object.assign(new Error('They’re already in this course.'), { status: 400 });
     }
+    // Someone who takes no invites gets none (the inviter isn't told); and a pending invite isn't made twice.
+    const [same]: any[] = await pool.query("SELECT * FROM invitations WHERE planId = ? AND inviteeEmail = ? AND status = 'pending' LIMIT 1", [planId, inviteeEmail.toLowerCase()]);
+    if ((invitee && invitee.privacy?.invites === 'nobody') || same.length) return same[0] || { id: '', planId, inviterId, inviteeEmail: inviteeEmail.toLowerCase(), status: 'pending', createdAt: Date.now() };
     const newInvitation = {
         id: `invite-${uuidv4()}`,
         planId,

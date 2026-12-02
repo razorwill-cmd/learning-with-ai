@@ -202,6 +202,28 @@ const migrations: Migration[] = [
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (lessonId) REFERENCES plan_lessons(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Who can find you in the people search, and who can invite you: NULL means the defaults (everyone).
+    id: '018-privacy',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'privacy'");
+      if (!has.length) await c.query('ALTER TABLE users ADD COLUMN privacy JSON NULL');
+    },
+  },
+  {
+    // The help desk: a report is a conversation between its sender and the admins, with a status.
+    id: '019-help-desk',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS help_tickets (
+        id VARCHAR(64) PRIMARY KEY, userId VARCHAR(255) NOT NULL, kind VARCHAR(20) NOT NULL, title VARCHAR(200) NOT NULL,
+        page VARCHAR(500) NOT NULL DEFAULT '', agent VARCHAR(300) NOT NULL DEFAULT '', status VARCHAR(20) NOT NULL DEFAULT 'new',
+        userUnread BOOLEAN NOT NULL DEFAULT FALSE, adminUnread BOOLEAN NOT NULL DEFAULT TRUE, createdAt BIGINT NOT NULL, updatedAt BIGINT NOT NULL,
+        INDEX idx_help_user (userId), INDEX idx_help_updated (updatedAt), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS help_messages (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY, ticketId VARCHAR(64) NOT NULL, authorId VARCHAR(255) NULL, fromAdmin BOOLEAN NOT NULL, body TEXT NOT NULL, createdAt BIGINT NOT NULL,
+        INDEX idx_help_ticket (ticketId), FOREIGN KEY (ticketId) REFERENCES help_tickets(id) ON DELETE CASCADE, FOREIGN KEY (authorId) REFERENCES users(id) ON DELETE SET NULL)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

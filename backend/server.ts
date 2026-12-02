@@ -9,7 +9,7 @@ import { getStreak, recordActivity, tzOf } from './services/activity';
 import { reminderKey, reminderSettings, sendTest, startReminders, subscribe, unsubscribe } from './services/reminders';
 import express from 'express';
 import * as mysql from './services/mysqlService';
-import { connectToDatabase } from './services/database';
+import { connectToDatabase, pool } from './services/database';
 import { dismissJob, drainJobs, getJob, listJobs, prepareAfterFinishing, prepareAhead, recoverJobs, startJob } from './services/jobs';
 import * as review from './services/reviewService';
 import * as plans from './services/planService';
@@ -17,8 +17,9 @@ import { runMigrations } from './services/migrations';
 import { announceSetup, claimSetup } from './services/setup';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './services/sampleCourse';
 import { claimInvite, clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
-import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion } from './services/aiService';
+import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion, topicFor } from './services/aiService';
 import * as highlights from './services/highlights';
+import * as help from './services/helpdesk';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
 
@@ -226,17 +227,27 @@ app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req: e
 });
 
 // --- Invitation Routes ---
+// People to invite: by name as you type, or by a full email; each person's privacy choices apply.
+app.get('/api/plans/:planId/people', authMiddleware, planOwner, async (req: express.Request, res: express.Response) =>
+    res.json(await mysql.searchPeople(req.params.planId, req.user!.id, text(req.query.q, 200))));
+
+// An invite to someone picked in the search (userId) or to a typed email. The answer is the same neutral wording
+// whatever happened, so nobody's account or settings are revealed.
 app.post('/api/plans/:planId/invitations', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
     try {
-        const inviteeEmail = text(req.body.inviteeEmail, 200);
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail)) return res.status(400).json({ message: 'Please enter a valid email.' });
-        const { planId } = req.params;
-        const inviterId = req.user!.id;
-        const invitation = await mysql.createInvitation(planId, inviterId, inviteeEmail);
-        res.status(201).json(invitation);
+        let inviteeEmail = text(req.body.inviteeEmail, 200);
+        if (typeof req.body.userId === 'string') {
+            const person = await mysql.getUserById(text(req.body.userId, 255));
+            if (!person) return res.status(201).json({ message: mysql.NEUTRAL_INVITE });
+            inviteeEmail = person.email;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail)) return res.status(400).json({ message: 'Enter a whole email address, like name@example.com.' });
+        await mysql.createInvitation(req.params.planId, req.user!.id, inviteeEmail);
+        res.status(201).json({ message: mysql.NEUTRAL_INVITE });
     } catch (error: any) {
+        if (error?.status === 400) return res.status(400).json({ message: error.message });
         console.error('Invitation Error:', error);
-        res.status(500).json({ message: error.message || 'Failed to send invitation.' });
+        res.status(500).json({ message: 'The invite could not be sent. Try again.' });
     }
 });
 
@@ -285,6 +296,30 @@ app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMe
 
 // --- Review Routes ---
 app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1')));
+
+// --- Topic of the day, picked for each person ---
+app.get('/api/topic-of-the-day', authMiddleware, async (req: express.Request, res: express.Response) => {
+    try {
+        await assertBudget(req.user!.id);
+        const [rows]: any[] = await pool.query('SELECT title FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON)) LIMIT 12', [req.user!.id, JSON.stringify(req.user!.id)]);
+        res.json(await runAs(req.user!.id, () => topicFor(req.user!.id, rows.map((r: any) => String(r.title)))));
+    } catch (error) {
+        const e = toAiError(error);
+        res.status(e.status).json({ message: e.message });
+    }
+});
+
+// --- Help desk: a report is a conversation with the admins ---
+const found = (res: express.Response, v: unknown) => (v ? res.json(v) : res.status(404).json({ message: 'That report isn’t here.' }));
+app.get('/api/help', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await help.myReports(req.user!.id)));
+app.get('/api/help/unread', authMiddleware, async (req: express.Request, res: express.Response) => res.json({ count: await help.myUnread(req.user!.id), admin: req.user!.isAdmin ? await help.adminUnread() : 0 }));
+app.post('/api/help', authMiddleware, async (req: express.Request, res: express.Response) => res.status(201).json(await help.createReport(req.user!.id, req.body)));
+app.get('/api/help/:id', authMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.myReport(req.user!.id, req.params.id)));
+app.post('/api/help/:id/messages', authMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.addToMyReport(req.user!.id, req.params.id, req.body)));
+app.get('/api/admin/help', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => res.json(await help.allReports()));
+app.get('/api/admin/help/:id', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.anyReport(req.params.id)));
+app.post('/api/admin/help/:id/messages', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.replyToReport(req.user!.id, req.params.id, req.body)));
+app.put('/api/admin/help/:id', authMiddleware, adminMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.setReportStatus(req.params.id, req.body?.status)));
 
 // --- Weak spots: questions missed and not yet answered right twice in a row ---
 app.get('/api/weak-spots', authMiddleware, async (req: express.Request, res: express.Response) => res.json({ items: await review.weakSpotList(req.user!.id) }));

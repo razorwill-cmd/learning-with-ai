@@ -8,8 +8,9 @@ import { ContinueCard } from './ContinueCard';
 import { UpNext } from './UpNext';
 import { StreakTag } from './Streak';
 import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
-import { AppUser, LearningPlan, Lesson, Module, TopicOfTheDay, FurtherReadingResource, ForumComment } from '../types';
-import { getTopicOfTheDay, getFurtherReading } from '../services/aiService';
+import { AppUser, LearningPlan, Lesson, Module, FurtherReadingResource, ForumComment } from '../types';
+import { getFurtherReading } from '../services/aiService';
+import { TopicCard } from './TopicCard';
 import { paths } from '../lib/paths';
 import { isSample } from '../lib/sample';
 import { NewspaperIcon } from './icons/NewspaperIcon';
@@ -36,9 +37,7 @@ const greeting = (name: string, hour = new Date().getHours()) =>
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, notice }) => {
   const [topic, setTopic] = useState('');
-  const [topicOfTheDay, setTopicOfTheDay] = useState<TopicOfTheDay | null>(null);
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
-  const [isLoadingTopic, setIsLoadingTopic] = useState(false);
   const [isLoadingReading, setIsLoadingReading] = useState(false);
   const [planOfTheWeek, setPlanOfTheWeek] = useState<ForumComment | null>(null);
   const topicField = useRef<HTMLInputElement>(null);
@@ -53,12 +52,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   }, []);
 
   useEffect(() => {
-    const fetchTopic = async () => {
-      setIsLoadingTopic(true);
-      const topicData = await getTopicOfTheDay(user.model);
-      setTopicOfTheDay(topicData);
-      setIsLoadingTopic(false);
-    };
     const fetchPlanOfWeek = async () => {
         try {
             const plan = await db.getPlanOfTheWeek();
@@ -67,10 +60,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             console.error("Failed to fetch plan of the week", error);
         }
     };
-    fetchTopic();
     fetchPlanOfWeek();
-    // Once per person: asking again when the model setting changes would cost another AI call.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
 
   // The course to continue: one under way first, else any with a lesson left, else the newest.
@@ -129,16 +119,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     </form>
   );
 
-  const topicCard = (
-    <article className="card flex flex-1 flex-col p-5">
-      <h2 className={label}>Topic of the day</h2>
-      {isLoadingTopic || !topicOfTheDay ? <div className="mt-4"><LoadingSpinner /></div> : <>
-        <h3 className="mt-2 text-lg font-semibold leading-snug">{topicOfTheDay.topic}</h3>
-        <p className="mt-2 text-sm leading-relaxed text-brand-text-muted">{topicOfTheDay.funFact}</p>
-        <button onClick={() => onCreatePlan(topicOfTheDay.topic)} className="btn-quiet mt-4 self-start">Build this plan</button>
-      </>}
-    </article>
-  );
+  const topicCard = <TopicCard userId={user.id} onBuild={onCreatePlan} />;
 
   if (!focus) {
     return (

@@ -24,6 +24,8 @@ export const paths = {
   liveChat: '/live-chat',
   tutor: '/tutor',
   invitations: '/invitations',
+  helpDesk: '/help-desk',
+  helpReport: (id: string) => `/help-desk/${id}`,
   profile: '/profile',
   settings: '/settings',
   admin: '/admin',

@@ -8,7 +8,6 @@ import { shortTitle } from '../lib/progress';
 import { useConfirm } from '../components/Confirm';
 import { exportBackup } from '../lib/backup';
 import { useJobs } from './useJobs';
-import { Result } from './useAuth';
 
 // Plans, lessons and quizzes: everything about studying a course.
 export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
@@ -81,15 +80,6 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     await attempt('Deleting all plans', async () => { await db.deleteAllPlansForUser(user.id); await refreshPlans(); });
   };
 
-  const inviteUser = async (planId: string, email: string): Promise<Result> => {
-    try {
-      await db.sendInvitation(planId, email);
-      return { success: true, message: `Invitation sent to ${email}.` };
-    } catch (error) {
-      return { success: false, message: messageOf(error, 'Could not send the invitation.') };
-    }
-  };
-
   // --- Lessons ---
   const startLesson = (lesson: Lesson, plan: LearningPlan) => {
     if (lesson.contentParts?.length) navigate(paths.lesson(plan.id, lesson.id));
@@ -147,7 +137,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
 
   return {
     plans, jobs, isLoaded, loadError, answers, refreshPlans, addSample,
-    openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans, inviteUser,
+    openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans,
     startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };
 };

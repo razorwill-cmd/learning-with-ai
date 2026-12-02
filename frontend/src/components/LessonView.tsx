@@ -25,6 +25,7 @@ import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { primeSpeech, speechAvailable } from '../lib/speech';
+import { scrollBehavior } from '../lib/motion';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -38,6 +39,9 @@ interface LessonViewProps {
   onRestore: () => void;
   onTakeQuiz?: () => void; // the module quiz, for the bar under the last lesson
   onGenerateExercises: (lesson: Lesson, plan: LearningPlan) => void;
+  // The knowledge check being written for this lesson, if any: its step while running, or its error.
+  checkJob?: { step: string; error: string | null } | null;
+  onRetryCheck?: () => void;
   model: string;
 }
 
@@ -53,16 +57,28 @@ export const LessonView: React.FC<LessonViewProps> = ({
   onRestore,
   onTakeQuiz,
   onGenerateExercises,
+  checkJob,
+  onRetryCheck,
   model,
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
+  // When a knowledge check arrives while you wait for it, it's brought into view (it replaces the button you pressed).
+  const checkRef = useRef<HTMLDivElement>(null);
+  const waitingForCheck = useRef(false);
+  if (checkJob && !checkJob.error) waitingForCheck.current = true;
+  useEffect(() => {
+    if (!waitingForCheck.current || !lesson.exercises?.length) return;
+    waitingForCheck.current = false;
+    checkRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+  }, [lesson.exercises]);
   const [isCompleting, setIsCompleting] = useState(false);
   const pdfExportRef = useRef<HTMLDivElement>(null);
 
+  // Opening a lesson starts at its top. Only for another lesson: the course reloads (the next lesson written in the
+  // background, a knowledge check written) give this lesson a new object, and must leave the page where it is.
   useEffect(() => {
-    // Scroll to top when lesson changes
     contentRef.current?.scrollTo(0, 0);
-  }, [lesson]);
+  }, [lesson.id]);
   
   const fileName = `${plan.title}-${lesson.title}`.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 120);
 
@@ -155,7 +171,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     const hasExercises = lesson.exercises && lesson.exercises.length > 0;
     if (hasExercises) {
         return (
-            <div className="mt-10 pt-6 border-t border-brand-border">
+            <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border">
                 <h3 className="text-2xl font-semibold text-brand-text mb-6">Knowledge Check</h3>
                 <div className="space-y-8">
                     {lesson.exercises!.map((exercise, index) => (
@@ -171,12 +187,14 @@ export const LessonView: React.FC<LessonViewProps> = ({
              <span className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-brand-gold/15 text-brand-gold-text"><ClipboardCheckIcon className="h-7 w-7" /></span>
             <h3 className="text-2xl font-semibold text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
-            <button 
-                onClick={() => onGenerateExercises(lesson, plan)}
-                className="btn-quiet"
-            >
-                Generate Knowledge Check
-            </button>
+            {/* Written here, in place: the lesson stays on screen and the page doesn't move. */}
+            <div aria-live="polite">
+              {checkJob?.error
+                ? <><p className="notice-bad mx-auto max-w-lg text-left">{checkJob.error}</p><button onClick={onRetryCheck} className="btn-quiet mt-4">Try again</button></>
+                : checkJob
+                ? <p className="inline-flex items-center gap-2 text-brand-text-muted"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-border border-t-brand-gold-text" aria-hidden="true" />{checkJob.step || 'Writing your knowledge check…'}</p>
+                : <button onClick={() => onGenerateExercises(lesson, plan)} className="btn-quiet">Generate Knowledge Check</button>}
+            </div>
         </div>
     );
   }

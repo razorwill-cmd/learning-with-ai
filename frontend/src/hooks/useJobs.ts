@@ -108,6 +108,6 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
     await finish(job);
   };
 
-  return { jobs, isLoaded, start, ahead, doing, dismiss, at: (path: string) => jobs.find(j => jobPath(j) === path) };
+  return { jobs, isLoaded, start, ahead, doing, dismiss, at: (path: string) => jobs.find(j => j.kind !== 'exercises' && jobPath(j) === path) }; // a knowledge check is written in place, on the lesson
 };
 export type Jobs = ReturnType<typeof useJobs>;

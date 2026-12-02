@@ -18,6 +18,7 @@ import { WeakSpotsView } from '../components/WeakSpotsView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { FinishSetup, SetupView } from '../components/SetupView';
 import { SampleCourseView } from '../components/SampleCourseView';
+import { HelpDeskView, HelpReportView } from '../components/HelpDesk';
 import { AiSetup } from '../hooks/useAiSetup';
 import { useAuth } from '../hooks/useAuth';
 import { Forum } from '../hooks/useForum';
@@ -86,8 +87,10 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={goBack} />} />
       <Route path={paths.tutor} element={<ChatView subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onBack={goBack} activePlan={plan} />} />
       <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={goBack} />} />
+      <Route path={paths.helpDesk} element={<HelpDeskView onBack={goBack} />} />
+      <Route path="/help-desk/:reportId" element={<HelpReportView />} />
       <Route path={paths.profile} element={<ProfileView user={user} learningPlans={learning.plans} onSave={auth.updateUser} onBack={goBack} />} />
-      <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} />} />
+      <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} onUpdateUser={auth.updateUser} />} />
       <Route path={paths.issueTranscript} element={<IssueTranscript onBack={() => navigate(paths.settings)} />} />
       <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={goBack} onKeyChange={setup.saved} /> : <Navigate to={paths.home} replace />} />
       <Route path={paths.sample} element={<SampleCourseView userId={user.id} plans={learning.plans} isLoaded={learning.isLoaded} onAdd={learning.addSample} onRefresh={learning.refreshPlans} onOpen={learning.openPlan} onBack={goBack} />} />

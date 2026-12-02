@@ -2,7 +2,7 @@ import { BookOpenIcon } from './icons/BookOpenIcon';
 import { paths } from '../lib/paths';
 import { Link } from 'react-router-dom';
 import { LESSON_MINUTES } from '../lib/progress';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LearningPlan, Lesson, Module, AppUser } from '../types';
 import { Menu } from './Menu';
 import { RouteMap } from './RouteMap';
@@ -12,8 +12,7 @@ import { isUnlocked, planPercent, quizAverage, lessonsOf } from '../lib/progress
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
-import { XIcon } from './icons/XIcon';
-import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
+import { InviteDialog } from './InviteDialog';
 import { scrollBehavior } from '../lib/motion';
 
 interface LearningPlanViewProps {
@@ -23,79 +22,7 @@ interface LearningPlanViewProps {
   onStartModuleQuiz: (module: Module) => void;
   onGenerateLessons: (module: Module) => void;
   onSettings: (settings: { useSources?: boolean; autoWrite?: boolean }) => void;
-  onInviteUser: (planId: string, email: string) => Promise<{success: boolean, message: string}>;
 }
-
-const InviteModal: React.FC<{
-    isOpen: boolean;
-    onClose: () => void;
-    onInvite: (email: string) => Promise<{success: boolean, message: string}>;
-}> = ({ isOpen, onClose, onInvite }) => {
-    const [email, setEmail] = useState('');
-    const [message, setMessage] = useState('');
-    const [error, setError] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
-
-    const handleInvite = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setError('');
-        setMessage('');
-        setIsLoading(true);
-        const result = await onInvite(email);
-        if (result.success) {
-            setMessage(result.message);
-            setEmail('');
-            setTimeout(() => {
-                onClose();
-                setMessage('');
-            }, 2000);
-        } else {
-            setError(result.message);
-        }
-        setIsLoading(false);
-    };
-
-    if (!isOpen) return null;
-
-    return (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={onClose}>
-            <div role="dialog" aria-modal="true" aria-label="Invite someone" className="card w-full max-w-md shadow-float" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-center p-4 border-b border-brand-border">
-                    <h3 className="text-lg font-bold text-brand-text">Invite to Collaborate</h3>
-                    <button onClick={onClose} className="p-2 rounded-full text-brand-text-muted hover:bg-brand-surface-light">
-                        <XIcon className="w-5 h-5" />
-                    </button>
-                </div>
-                <form onSubmit={handleInvite} className="p-6">
-                    <p className="text-sm text-brand-text-muted mb-4">
-                        Enter the email address of the user you'd like to invite. They will be able to see and share progress on this plan.
-                    </p>
-                    {error && <p className="mb-4 notice-bad">{error}</p>}
-                    {message && <p className="mb-4 notice-good">{message}</p>}
-
-                    <div className="relative">
-                        <input
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="friend@example.com"
-                            required
-                            className="field-sm pr-14"
-                        />
-                        <button
-                            type="submit"
-                            disabled={isLoading || !email}
-                            className="absolute right-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full bg-brand-gold text-brand-ink disabled:opacity-40"
-                        >
-                            <PaperPlaneIcon className="w-4 h-4" />
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    );
-};
-
 
 interface ModuleProps { plan: LearningPlan; module: Module; index: number; focusAt: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void }
 
@@ -164,8 +91,9 @@ const TAB_KEY = 'planTab';
 type Tab = 'outline' | 'map';
 const savedTab = (): Tab => { try { return localStorage.getItem(TAB_KEY) === 'map' ? 'map' : 'outline'; } catch { return 'outline'; } };
 
-export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onInviteUser, onSettings }) => {
+export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onSettings }) => {
     const [inviteOpen, setInviteOpen] = useState(false);
+    const closeInvite = useCallback(() => setInviteOpen(false), []);
     const [tab, setTabState] = useState<Tab>(savedTab);
     const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* private window */ } };
     const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
@@ -191,7 +119,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
 
     return (
         <>
-            <InviteModal isOpen={inviteOpen} onClose={() => setInviteOpen(false)} onInvite={email => onInviteUser(plan.id, email)} />
+            {inviteOpen && <InviteDialog planId={plan.id} onClose={closeInvite} />}
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2 xl:flex-row xl:items-end xl:justify-between">
                     <h1 className="max-w-3xl text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>

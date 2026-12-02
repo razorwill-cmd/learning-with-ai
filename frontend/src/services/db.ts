@@ -186,13 +186,6 @@ export const submitQuiz = (planId: string, moduleId: string, answers: number[]):
 
 // --- Invitations ---
 
-export const sendInvitation = (planId: string, inviteeEmail: string): Promise<Invitation> => {
-    return apiFetch(`/plans/${planId}/invitations`, {
-        method: 'POST',
-        body: JSON.stringify({ inviteeEmail }),
-    });
-};
-
 export const getInvitations = (): Promise<Invitation[]> => {
     return apiFetch('/invitations');
 };
@@ -437,6 +430,32 @@ export const getReview = (weakOnly = false): Promise<Review> => apiFetch(`/revie
 export interface WeakSpot { planId: string; planTitle: string; moduleId: string; moduleTitle: string; position: number; question: string; answer: string; missed: number }
 export const getWeakSpots = (): Promise<{ items: WeakSpot[] }> => apiFetch('/weak-spots');
 export const explainWeakSpot = (w: WeakSpot): Promise<{ explanation: string }> => apiFetch(`/weak-spots/${w.moduleId}/${w.position}/explain`, { method: 'POST' });
+
+// --- Inviting people to a course ---
+export interface Person { id: string; name: string; avatar: UserAvatar; emailHint: string; status: 'invite' | 'invited' | 'member' }
+export const searchPeople = (planId: string, q: string): Promise<Person[]> => apiFetch(`/plans/${planId}/people?q=${encodeURIComponent(q)}`);
+export const invitePerson = (planId: string, to: { userId: string } | { inviteeEmail: string }): Promise<{ message: string }> =>
+    apiFetch(`/plans/${planId}/invitations`, { method: 'POST', body: JSON.stringify(to) });
+
+// --- Help desk ---
+export type HelpKind = 'broken' | 'confusing' | 'idea';
+export type HelpStatus = 'new' | 'in-progress' | 'done';
+export interface HelpReport { id: string; kind: HelpKind; title: string; page: string; agent: string; status: HelpStatus; unread: boolean; createdAt: number; updatedAt: number; userName?: string }
+export interface HelpMessage { id: number; fromAdmin: boolean; body: string; createdAt: number; authorName: string }
+export interface HelpThread extends HelpReport { messages: HelpMessage[] }
+export const getHelpReports = (): Promise<HelpReport[]> => apiFetch('/help');
+export const getHelpUnread = (): Promise<{ count: number; admin: number }> => apiFetch('/help/unread');
+export const sendHelpReport = (r: { kind: HelpKind; text: string; page: string; agent: string }): Promise<{ id: string }> => apiFetch('/help', { method: 'POST', body: JSON.stringify(r) });
+export const getHelpReport = (id: string): Promise<HelpThread> => apiFetch(`/help/${id}`);
+export const addToHelpReport = (id: string, text: string): Promise<HelpThread> => apiFetch(`/help/${id}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
+export const getAllHelpReports = (): Promise<HelpReport[]> => apiFetch('/admin/help');
+export const getAnyHelpReport = (id: string): Promise<HelpThread> => apiFetch(`/admin/help/${id}`);
+export const replyToHelpReport = (id: string, text: string): Promise<HelpThread> => apiFetch(`/admin/help/${id}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
+export const setHelpStatus = (id: string, status: HelpStatus): Promise<HelpThread> => apiFetch(`/admin/help/${id}`, { method: 'PUT', body: JSON.stringify({ status }) });
+
+// --- Topic of the day, picked for you ---
+export interface DailyTopic { topic: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null }
+export const getTopicOfTheDay = (): Promise<DailyTopic> => apiFetch('/topic-of-the-day');
 
 // --- Teach it back ---
 export interface TeachBackResult { verdict: 'spot-on' | 'mostly' | 'not-yet'; right: string[]; missing: string[]; tip: string }

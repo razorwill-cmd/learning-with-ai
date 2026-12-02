@@ -10,6 +10,7 @@ import { UploadIcon } from './icons/UploadIcon';
 import { TrashIcon } from './icons/TrashIcon';
 import { useConfirm } from './Confirm';
 import { TranscriptPanel } from './Transcript';
+import { PrivacyPanel } from './PrivacyPanel';
 
 interface SettingsViewProps {
   user: AppUser;
@@ -20,9 +21,10 @@ interface SettingsViewProps {
   onExportData: () => void;
   onImportData: (file: File) => Promise<{ success: boolean, message: string }>;
   onClearDatabase: () => void;
+  onUpdateUser: (updates: Partial<AppUser>) => Promise<{ success: boolean; message: string }>;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans, onBack, onDeleteAllPlans, onDeletePlan, onExportData, onImportData, onClearDatabase }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans, onBack, onDeleteAllPlans, onDeletePlan, onExportData, onImportData, onClearDatabase, onUpdateUser }) => {
   const confirm = useConfirm();
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
@@ -63,6 +65,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, learningPlans,
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Panel title="Appearance" intro="Light, dark or mixed, and an accent color."><AppearanceButton variant="text" /></Panel>
+          <PrivacyPanel user={user} onSave={onUpdateUser} />
           <div id="reminders" className="scroll-mt-6"><Panel title="Reminders"><ReminderSettings /></Panel></div>
           <Panel title="AI models"><dl className="space-y-2"><div className="row"><dt>Lessons, quizzes and tutor</dt><dd className="chip">Claude Sonnet</dd></div><div className="row"><dt>Research, answer checks and topic of the day</dt><dd className="chip">Claude Haiku</dd></div></dl></Panel>
           <Panel title="Backup" intro="Save your plans and profile to a file, or bring them back.">

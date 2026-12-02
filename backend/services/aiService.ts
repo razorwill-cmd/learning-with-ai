@@ -97,6 +97,10 @@ const SCHEMAS = {
   review: obj({ issues: list(obj({ part: { type: 'integer', description: 'The part number.' }, problem: str(), fix: str('The exact correction.') }), 'Real errors only. Empty if none.') }),
   fixes: obj({ parts: list(obj({ part: { type: 'integer', description: 'The part number being replaced.' }, header: str(), content: str(), language: str(), caption: str() }, ['header', 'language', 'caption'])) }),
   explain: obj({ explanation: str('Markdown.') }),
+  daily: obj({
+    topic: str('2 to 6 words.'), explainer: str('80 to 110 words, plain text.'),
+    teaser: obj({ question: str(), options: list(str(), 'Exactly 4 options.'), correctOptionIndex: { type: 'integer', description: '0-based.' }, explanation: str('One sentence.') }),
+  }),
   teach: obj({
     verdict: { type: 'string', enum: ['spot-on', 'mostly', 'not-yet'] },
     right: list(str(), '1 to 3 points.'), missing: list(str(), '0 to 3 points.'), tip: str('One sentence.'),
@@ -440,6 +444,25 @@ const WAYS: Record<string, string> = {
   simpler: 'More simply: short sentences, everyday words, no jargon, as if to a curious 12-year-old.',
   example: 'Through one concrete example, worked through step by step.',
   analogy: 'With a different everyday analogy, then connect the analogy back to the real idea and say where it stops fitting.',
+};
+
+// Topic of the day, for one person: picked with their courses in mind, with a short taste and a quick question.
+// Made once a day per person (the fast model); if that fails, the day's shared topic stands in.
+export type DailyTopic = { topic: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null };
+export const topicFor = async (userId: string, courses: string[]): Promise<DailyTopic> => {
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    return await cached(`daily:${userId}:${day}`, DAY, async () => {
+      const r = await askJson('topic', FAST, 'low', SCHEMAS.daily, P.DAILY_TOPIC_PROMPT,
+        `Today is ${new Date().toDateString()}.\n<courses>\n${courses.slice(0, 12).map(c => `- ${s(c, 200)}`).join('\n') || '(none yet)'}\n</courses>\n\nChoose their topic of the day.`, 2000);
+      const t = r?.teaser, ok = t && typeof t.question === 'string' && Array.isArray(t.options) && t.options.length === 4 && Number.isInteger(t.correctOptionIndex) && t.correctOptionIndex >= 0 && t.correctOptionIndex < 4;
+      if (!s(r?.topic, 120)) throw new AiError(502, 'No topic came back.');
+      return { topic: s(r.topic, 120), explainer: s(r?.explainer, 1500), teaser: ok ? { question: s(t.question, 400), options: t.options.map((o: unknown) => s(o, 200)), correctOptionIndex: t.correctOptionIndex, explanation: s(t.explanation, 400) } : null };
+    });
+  } catch (e) {
+    const shared = await TASKS.topic({});
+    return { topic: s(shared?.topic, 120), explainer: s(shared?.funFact, 1500), teaser: null };
+  }
 };
 
 // Teach it back: the learner's own explanation, checked against the lesson (which the server looked up itself).

@@ -6,6 +6,9 @@ import type { Accent } from './lib/theme'; // the one front-end accent list live
 export type { Accent };
 export type Theme = 'light' | 'dark';
 
+// Who can find you in the people search and invite you to a course (Settings → Privacy).
+export interface Privacy { nameSearch: 'everyone' | 'nobody'; emailSearch: 'everyone' | 'nobody'; invites: 'everyone' | 'nobody'; emailHint: boolean }
+
 export interface AppUser {
   id: string;
   email: string;
@@ -16,6 +19,7 @@ export interface AppUser {
   model: string;
   password_plaintext?: string; // Used for registration/updates, not stored
   isAdmin?: boolean;
+  privacy?: Privacy;
 }
 
 export interface Session {
@@ -174,11 +178,6 @@ export interface ExportData {
 export interface ProgressStep {
   name: string;
   status: 'pending' | 'in-progress' | 'complete' | 'error';
-}
-
-export interface TopicOfTheDay {
-  topic: string;
-  funFact: string;
 }
 
 export interface FurtherReadingResource {

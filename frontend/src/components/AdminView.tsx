@@ -8,6 +8,7 @@ import { TrashIcon } from './icons/TrashIcon';
 import { AiKeyPanel } from './AiKeyPanel';
 import { useConfirm } from './Confirm';
 import { InvitesPanel } from './InvitesPanel';
+import { HelpDeskPanel } from './HelpDesk';
 import { notify } from './Toast';
 
 interface AdminViewProps {
@@ -80,8 +81,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
 
     return (
         <div className="page">
-            <PageHeader title="Admin" intro="AI settings, invites, users, plans and posts across the app." onBack={onBack} />
+            <PageHeader title="Admin" intro="AI settings, invites, the help desk, and users, plans and posts across the app." onBack={onBack} />
             <div className="mb-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2"><AiKeyPanel onChange={onKeyChange} /><InvitesPanel /></div>
+            <div className="mb-4"><HelpDeskPanel /></div>
             {isLoading ? <LoadingSpinner /> : <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                 {table('Users', ['Name', 'Email'], users.map(u => ({ key: u.id, label: u.name, cells: [<>{u.name}{u.isAdmin && <span className="chip ml-2">Admin</span>}</>, u.email], onDelete: () => handleDeleteUser(u.id, u.name), disabled: u.id === user.id })))}
                 {table('Plans', ['Title', 'Owner'], plans.map(p => ({ key: p.id, label: p.title, cells: [p.title, getUserForPlan(p.ownerId)?.name || 'Unknown'], onDelete: () => handleDeletePlan(p.id, p.title) })))}

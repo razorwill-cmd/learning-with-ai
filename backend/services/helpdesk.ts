@@ -59,6 +59,8 @@ export const myReport = async (userId: string, id: string) => {
 };
 export const addToMyReport = async (userId: string, id: string, input: any) => {
   const t = body(input?.text);
+  const [mine]: any[] = await pool.query('SELECT id FROM help_tickets WHERE id = ? AND userId = ?', [id, userId]);
+  if (!mine.length) return null; // not found, whatever the daily cap
   await roomForMore(userId);
   const [r]: any = await pool.query("UPDATE help_tickets SET adminUnread = TRUE, status = IF(status = 'done', 'new', status), updatedAt = ? WHERE id = ? AND userId = ?", [Date.now(), id, userId]);
   if (!r.affectedRows) return null;

@@ -191,6 +191,7 @@ codes=[r('POST','/auth/login',{'email':'rl-'+TAG+'@example.invalid','password':'
 s,hr=r('POST','/help',{'kind':'idea','text':'one'},td); ck('report sent',s==201,hr)
 adds=[r('POST','/help/'+hr['id']+'/messages',{'text':'more'},td)[0] for _ in range(60)]
 ck('help messages: 60 a day',adds[:59]==[200]*59 and adds[59]==400,adds)
+ck('a missing report is not found, even at the cap',r('POST','/help/help-none/messages',{'text':'x'},td)[0]==404)
 ck('help unread is only your count',set(r('GET','/help/unread',t=td)[1])=={'count'})
 ck('alive',r('GET','')[0]==200)
 import os

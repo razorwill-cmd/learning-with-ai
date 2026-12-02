@@ -18,17 +18,21 @@ export const PrivacyPanel: React.FC<{ user: AppUser; onSave: (updates: Partial<A
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const saved = useRef<Privacy>({ ...DEFAULTS, ...user.privacy }); // what the account has
   const latest = useRef<Partial<Record<keyof Privacy, number>>>({}), count = useRef(0);
+  const queue = useRef<Partial<Record<keyof Privacy, Promise<void>>>>({}); // saves of one choice go one after another
   const value = (c: Choice) => (c.key === 'emailHint' ? (p.emailHint ? 'show' : 'hide') : String(p[c.key]));
-  const change = async (c: Choice, v: string) => {
+  const change = (c: Choice, v: string) => {
     const val = c.key === 'emailHint' ? v === 'show' : v;
     const n = ++count.current;
     latest.current[c.key] = n;
     setP(x => ({ ...x, [c.key]: val })); setNote(null);
-    const r = await onSave({ privacy: { [c.key]: val } as unknown as Privacy }); // a partial choice
-    if (r.success) saved.current = { ...saved.current, [c.key]: val };
-    if (latest.current[c.key] !== n) return; // a newer change to this choice decides what it shows
-    if (r.success) setNote({ good: true, text: 'Saved.' });
-    else { setP(x => ({ ...x, [c.key]: saved.current[c.key] })); setNote({ good: false, text: r.message || 'That didn’t save. Try again.' }); }
+    const save = async () => {
+      const r = await onSave({ privacy: { [c.key]: val } as unknown as Privacy }); // a partial choice
+      if (r.success) saved.current = { ...saved.current, [c.key]: val };
+      if (latest.current[c.key] !== n) return; // a newer change to this choice decides what it shows
+      if (r.success) setNote({ good: true, text: 'Saved.' });
+      else { setP(x => ({ ...x, [c.key]: saved.current[c.key] })); setNote({ good: false, text: r.message || 'That didn’t save. Try again.' }); }
+    };
+    queue.current[c.key] = (queue.current[c.key] || Promise.resolve()).then(save, save);
   };
   return (
     <Panel title="Privacy" intro="Who can find you when they invite people to a course.">

@@ -97,9 +97,8 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
           })}
         </ul>
         <div role="status" aria-live="polite" className="text-sm">
-          {searched && searched === typed && !rows.length && (searchError
-            ? <p className="px-3 py-2 text-brand-bad">{searchError}</p>
-            : <p className="px-3 py-2 text-brand-text-muted">No one found. Try a different name, or type their whole email.</p>)}
+          {searched && searched === typed && searchError && <p className="px-3 py-2 text-brand-bad">{searchError}</p>}
+          {searched && searched === typed && !searchError && !rows.length && <p className="px-3 py-2 text-brand-text-muted">No one found. Try a different name, or type their whole email.</p>}
           {note && <p className="notice-good mt-2">{note}</p>}
         </div>
         {error && <p role="alert" className="notice-bad mt-2">{error}</p>}

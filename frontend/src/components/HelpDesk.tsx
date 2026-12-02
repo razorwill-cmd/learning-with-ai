@@ -74,7 +74,7 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   };
 
   return (
-    <div className="page max-w-3xl">
+    <div className="page"><div className="mx-auto max-w-3xl">
       <PageHeader title="Help desk" intro="Tell us when something’s broken or confusing, or share an idea. We reply here." onBack={onBack}>
         {!writing && <button onClick={() => setWriting(true)} className="btn-primary">Report a problem</button>}
       </PageHeader>
@@ -114,7 +114,7 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               </li>
             ))}</ul>}
       </Panel>
-    </div>
+    </div></div>
   );
 };
 
@@ -137,14 +137,14 @@ export const HelpReportView: React.FC = () => {
   if (failed && !thread) return <Notice title="Your report couldn’t be loaded" text={failed} action="Try again" onAction={() => { setFailed(''); setAttempt(a => a + 1); }} />;
   if (!thread) return <div className="page"><LoadingSpinner /></div>;
   return (
-    <div className="page max-w-3xl">
+    <div className="page"><div className="mx-auto max-w-3xl">
       <PageHeader title="Your report" intro={`${KIND[thread.kind]} · sent ${when(thread.createdAt)}`} onBack={() => navigate(paths.helpDesk)}><StatusChip status={thread.status} /></PageHeader>
       <Panel>
         <Conversation thread={thread} mine />
         {thread.status === 'done' && <p className="mt-4 text-sm text-brand-text-muted">Marked done. If it’s still happening, add a message and it opens again.</p>}
         <Reply id="help-add" label="Add a message" action="Send" primary onSend={async t => setThread(await db.addToHelpReport(thread.id, t))} />
       </Panel>
-    </div>
+    </div></div>
   );
 };
 

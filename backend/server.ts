@@ -308,7 +308,8 @@ app.get('/api/topic-of-the-day', authMiddleware, async (req: express.Request, re
         const day = localDay(tzOf(req.get('x-timezone-offset')));
         const kept = await storedTopic(req.user!.id, day);
         if (kept) return res.json(kept);
-        await assertBudget(req.user!.id);
+        try { await assertBudget(req.user!.id); }
+        catch (e) { const old = await storedTopic(req.user!.id, day, true); if (old) return res.json(old); throw e; } // past the limit: an older fallback beats nothing
         const [rows]: any[] = await pool.query('SELECT title FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON)) LIMIT 12', [req.user!.id, JSON.stringify(req.user!.id)]);
         res.json(await runAs(req.user!.id, () => newTopic(req.user!.id, day, rows.map((r: any) => String(r.title)))));
     } catch (error) {

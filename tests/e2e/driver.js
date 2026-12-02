@@ -21,7 +21,7 @@ const visit = async p => { F.contentWindow.location.href = p; await sleep(1500);
 const ACCENTS = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'teal', 'graphite'];
 const errors = [];
 // Nothing may spill past the page or out of its card.
-const fits = () => { const w = F.clientWidth; const root = doc().documentElement; if (root.scrollWidth > w + 1) throw new Error('page is wider than the window'); for (const p of doc().querySelectorAll('.page')) if (p.scrollWidth > p.clientWidth + 1) throw new Error('sideways scroll'); for (const c of doc().querySelectorAll('.card')) { const r = c.getBoundingClientRect(); for (const x of c.querySelectorAll('a, p, h1, h2, h3, button, li, input')) { if (x.closest('.card') !== c || x.closest('pre, table, .overflow-hidden, .overflow-auto') && !x.closest('.card').contains(x)) continue; const q = x.getBoundingClientRect(); if (q.width && getComputedStyle(x).position !== 'absolute' && q.right > r.right + 2) throw new Error('spills out of its card: ' + x.textContent.slice(0, 40)); } } };
+const fits = () => { const w = F.clientWidth; const root = doc().documentElement; if (root.scrollWidth > w + 1) throw new Error('page is wider than the window'); for (const p of doc().querySelectorAll('.page')) if (p.scrollWidth > p.clientWidth + 1) throw new Error('sideways scroll'); if (w >= 1000) for (const p of doc().querySelectorAll('.page')) { const cs = F.contentWindow.getComputedStyle(p), inner = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); if (inner < 600) throw new Error('the page content is squeezed to ' + Math.round(inner) + 'px'); } for (const c of doc().querySelectorAll('.card')) { const r = c.getBoundingClientRect(); for (const x of c.querySelectorAll('a, p, h1, h2, h3, button, li, input')) { if (x.closest('.card') !== c || x.closest('pre, table, .overflow-hidden, .overflow-auto') && !x.closest('.card').contains(x)) continue; const q = x.getBoundingClientRect(); if (q.width && getComputedStyle(x).position !== 'absolute' && q.right > r.right + 2) throw new Error('spills out of its card: ' + x.textContent.slice(0, 40)); } } };
 // A column that stays in place must never reach below the window, or its end cannot be seen.
 const sticks = () => { for (const x of doc().querySelectorAll('aside')) { const c = F.contentWindow.getComputedStyle(x); const r = x.getBoundingClientRect(); if (r.width && c.position === 'sticky' && r.bottom > F.clientHeight) throw new Error('column is cut off at the bottom: ' + Math.round(r.bottom) + ' of ' + F.clientHeight); } };
 // Design rules: no text under 12px, plain cards with 12px corners, no page glow.
@@ -90,8 +90,8 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       fits();
       // At phone width the pictures come in smaller copies, not the full-size screenshots.
       await soft('small copies', async () => {
-        F.contentWindow.location.reload(); await sleep(1200); await until('the front page again', () => doc().readyState === 'complete' && doc().querySelectorAll('img[data-shot]').length >= want.length);
-        for (const img of doc().querySelectorAll('img[data-shot]')) { img.scrollIntoView(); await until('picture loads: ' + img.alt, () => img.complete && img.naturalWidth > 0); if (img.naturalWidth >= Number(img.getAttribute('width'))) throw new Error('a phone loads the full-size picture: ' + img.currentSrc); }
+        const old = doc(); F.contentWindow.location.reload(); await until('the front page again', () => doc() !== old && doc().readyState === 'complete' && doc().querySelectorAll('img[data-shot]').length >= want.length);
+        for (const img of doc().querySelectorAll('img[data-shot]')) { img.scrollIntoView(); await until('picture loads: ' + img.alt, () => img.complete && img.naturalWidth > 0); if (!/-(720|480)\.webp$/.test(img.currentSrc)) throw new Error('a phone does not load the small copy: ' + img.currentSrc); }
       });
     } finally { F.style.width = ''; await sleep(300); }
     doc().querySelector('#root')?.scrollIntoView(); if (!btn('Create your first plan')) throw new Error('no way to sign up from the front page');
@@ -465,9 +465,13 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
   });
   await step('home shows finished plan', async () => { await click('Home'); await see('Dashboard'); await see('Finished'); });
   await step('topic of the day: a taste and a quick question', async () => {
+    const uid = (await (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('authToken') } })).json()).id;
+    localStorage.setItem(`topic-answer:${uid}:2099-01-01`, '1'); localStorage.setItem(`topic-answer:${uid}:2000-01-01`, '1');
     await visit('/');
     const card = await until('the card', () => [...doc().querySelectorAll('article, section')].find(e => e.querySelector('h2')?.textContent.trim() === 'Topic of the day'));
     await until('the taste', () => card.textContent.includes('A short explainer.'));
+    await soft('earlier answers only are forgotten', async () => { if (localStorage.getItem(`topic-answer:${uid}:2000-01-01`) !== null || localStorage.getItem(`topic-answer:${uid}:2099-01-01`) === null) throw new Error('kept: ' + Object.keys(localStorage).filter(k => k.startsWith('topic-answer:'))); });
+    localStorage.removeItem(`topic-answer:${uid}:2099-01-01`);
     const right = await until('its question', () => [...card.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Right')));
     right.click(); await until('answered', () => card.textContent.includes('Correct') && card.textContent.includes('Because.'));
     await soft('words, not colour', async () => { if (!right.textContent.includes('Correct answer')) throw new Error('the right answer is shown by colour only'); });
@@ -982,9 +986,10 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         // A search that fails says so (not "No one found").
         const realFetch = F.contentWindow.fetch; F.contentWindow.fetch = () => Promise.reject(new TypeError('offline'));
         await soft('failed search', async () => { try { await search('Tess'); await until('the failed search is said', () => dlg.textContent.includes('Search didn’t work')); } finally { F.contentWindow.fetch = realFetch; } });
+        await soft('failed search with an email', async () => { F.contentWindow.fetch = () => Promise.reject(new TypeError('offline')); try { await search('tess@example.invalid'); await until('the failed search is said', () => dlg.textContent.includes('Search didn’t work')); } finally { F.contentWindow.fetch = realFetch; } });
         // Arrow keys keep the highlighted person in view (8 "Zz Scroll" people overflow the list).
         await soft('arrow keys', async () => {
-          await search('Zz Scroll'); await until('8 people', () => options().length >= 8);
+          await search('Zz Scroll'); await until('8 "Zz Scroll" people (made by tests/e2e/people-search.py)', () => options().length >= 8);
           const box = dlg.querySelector('[role=listbox]'), field = doc().querySelector('#invite-search');
           for (let i = 0; i < 7; i++) { field.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await sleep(60); }
           await sleep(400); const lit = dlg.querySelector('[role=option][aria-selected=true]'), lr = lit?.getBoundingClientRect(), br = box.getBoundingClientRect();
@@ -1035,6 +1040,16 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         } finally { F.contentWindow.fetch = realFetch; } });
         await privacy({ nameSearch: 'everyone', emailSearch: 'everyone' }); await visit('/settings'); await until('the choices again', () => doc().querySelector('#privacy-email')?.value === 'everyone');
       }
+      await soft('one choice changed twice', async () => {
+        const byName = doc().querySelector('#privacy-name'), realFetch = F.contentWindow.fetch; let puts = 0;
+        F.contentWindow.fetch = (url, o) => { if (String(url).includes('/api/users/') && o?.method === 'PUT') { const n = puts++; if (n === 0) return new Promise(ok => setTimeout(() => ok(realFetch(url, o)), 700)); if (n === 1) return Promise.reject(new TypeError('offline')); } return realFetch(url, o); };
+        try {
+          byName.value = 'nobody'; change(byName); await sleep(50); byName.value = 'everyone'; change(byName); await sleep(2000);
+          const v = (await me(tester)).privacy;
+          if (byName.value !== v?.nameSearch) throw new Error(`the page shows ${byName.value} but the account has ${v?.nameSearch}`);
+        } finally { F.contentWindow.fetch = realFetch; }
+        await privacy({ nameSearch: 'everyone' }); await visit('/settings'); await until('the choices again', () => doc().querySelector('#privacy-name')?.value === 'everyone');
+      });
       const sel2 = doc().querySelector('#privacy-name'); sel2.value = 'nobody'; change(sel2);
       let u = await me(tester); for (let i = 0; i < 20 && u.privacy?.nameSearch !== 'nobody'; i++) { await sleep(200); u = await me(tester); }
       if (u.privacy?.nameSearch !== 'nobody') throw new Error('the Settings choice was not saved: ' + JSON.stringify(u.privacy));
@@ -1104,12 +1119,14 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       localStorage.setItem('authToken', tester); await visit('/notes');
       await click('Help'); (await until('Help desk in the Help menu', menuLink)).click(); await on(/^\/help-desk$/);
       await until('the page is named in the tab', () => doc().title.startsWith('Help desk'));
+      await soft('room on the help desk page', async () => { F.style.width = '2200px'; await sleep(300); try { fits(); } finally { F.style.width = ''; await sleep(300); } }); // (a wide screen: where it showed)
       await click('Report a problem');
       (await until('the kind', () => [...doc().querySelectorAll('label')].find(l => l.textContent.includes('Something’s broken')))).click();
       await fill('#help-text', 'The quiz button does nothing on my phone.'); await click('Send report');
       await until('sent', () => /\/help-desk\/[\w-]+$/.test(at()) && text().includes('The quiz button does nothing') && text().includes('New'));
       const id = at().split('/').pop();
       await until('the report page is named in the tab', () => /^Your report/.test(doc().title));
+      await soft('room on the report page', async () => { F.style.width = '2200px'; await sleep(300); try { fits(); } finally { F.style.width = ''; await sleep(300); } }); // (a wide screen: where it showed)
       if (lee && (await fetch('/api/help/' + id, { headers: lee.H })).status !== 404) throw new Error('someone else can read the report');
       await visit('/help-desk'); const link = await until('the report in the list', () => [...doc().querySelectorAll('main a')].find(a => a.textContent.includes('The quiz button')));
       { const realFetch = F.contentWindow.fetch; F.contentWindow.fetch = () => Promise.reject(new TypeError('offline'));

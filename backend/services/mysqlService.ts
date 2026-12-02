@@ -141,10 +141,13 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     if (/^avatar(0[1-9]|1[0-2])$/.test(String(updates.avatar))) updatePayload.avatar = updates.avatar;
     if (['light', 'dark', 'mixed', 'system'].includes(String(updates.defaultTheme))) updatePayload.defaultTheme = updates.defaultTheme;
     if (ACCENTS.includes(updates.accent as Accent)) updatePayload.accent = updates.accent;
-    if (updates.privacy && typeof updates.privacy === 'object') { // a partial choice changes only what it names
-        const [now]: any[] = await pool.query('SELECT privacy FROM users WHERE id = ?', [userId]);
-        updatePayload.privacy = JSON.stringify(privacyOf(updates.privacy, privacyOf(now[0]?.privacy)));
-    }
+    // Privacy: a partial choice changes only what it names, in one statement, so two saved at the same moment are
+    // both kept.
+    const choice: any = updates.privacy && typeof updates.privacy === 'object' ? updates.privacy : {};
+    const paths: string[] = [], values: string[] = [];
+    for (const k of ['nameSearch', 'emailSearch', 'invites']) if (choice[k] === 'everyone' || choice[k] === 'nobody') { paths.push(`'$.${k}', ?`); values.push(choice[k]); }
+    if (typeof choice.emailHint === 'boolean') { paths.push(`'$.emailHint', CAST(? AS JSON)`); values.push(String(choice.emailHint)); }
+    if (paths.length) await pool.query(`UPDATE users SET privacy = JSON_SET(IF(JSON_TYPE(privacy) = 'OBJECT', privacy, JSON_OBJECT()), ${paths.join(', ')}) WHERE id = ?`, [...values, userId]);
 
     if (typeof password_plaintext === 'string' && password_plaintext.length >= 8 && Buffer.byteLength(password_plaintext) <= 72) {
         updatePayload.passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);

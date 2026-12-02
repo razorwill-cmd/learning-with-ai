@@ -22,8 +22,8 @@ SETUP_CODE=$(code) BASE=$base python3 -I tests/e2e/setup.py | tee -a "$prof/sec"
 python3 -I tests/e2e/restart.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml restart backend | tee -a "$prof/sec"
 up; { [ "$(dc logs backend 2>/dev/null | grep -c 'Setup code:')" = 1 ] && echo 'PASS no code printed once there is an admin' || echo 'FAIL no code printed once there is an admin'; } | tee -a "$prof/sec"
 DC=(docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml)
-python3 -I tests/e2e/topic-day.py "${DC[@]}" | tee -a "$prof/sec"; up  # (it restarts the backend once)
 python3 -I tests/e2e/people-search.py "${DC[@]}" | tee -a "$prof/sec"
+python3 -I tests/e2e/topic-day.py "${DC[@]}" | tee -a "$prof/sec"; up  # its restart also clears the sign-up count before security.py
 BASE=$base python3 -I tests/security.py | grep -v '^PASS' | tee -a "$prof/sec"
 # Back to "no admin yet", so the click-through can set the site up through the pages. The restart prints a new code.
 demote; dc restart backend >/dev/null 2>&1; up

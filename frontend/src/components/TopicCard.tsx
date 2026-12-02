@@ -6,12 +6,13 @@ import { XIcon } from './icons/XIcon';
 
 // Topic of the day, picked for this person from their courses: a short taste and one quick question, answered
 // right here. The answer is remembered in this browser under the person's day (as the server counts it), and
-// answers from earlier days are forgotten.
+// answers from earlier days are forgotten (a later day's stays: another time zone may be there already).
 const answerKey = (userId: string, day: string) => `topic-answer:${userId}:${day}`;
 const recall = (userId: string, day: string) => {
   try {
     const mine = `topic-answer:${userId}:`, key = answerKey(userId, day);
-    Object.keys(localStorage).filter(k => k.startsWith(mine) && k !== key).forEach(k => localStorage.removeItem(k));
+    const earlier = (k: string) => { const d = k.slice(mine.length); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < day; }; // (or an older kind of key)
+    Object.keys(localStorage).filter(k => k.startsWith(mine) && earlier(k)).forEach(k => localStorage.removeItem(k));
     const v = localStorage.getItem(key);
     return v === null ? null : Number(v);
   } catch { return null; }

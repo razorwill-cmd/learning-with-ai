@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
 # The Kokoro speech service (tts/), for real: the image builds; the container runs with no network at all (the model
-# and voices are in the image) and as a non-root user; it lists its six voices; a sentence becomes audio of a
-# sensible length; the same sentence again comes from its cache. Image: $IMAGE (default: built here as lwa-tts-test).
+# and voices are in the image), read-only, as a non-root user; it lists its six voices; a sentence becomes audio of a
+# sensible length; the same sentence again comes from its cache; odd requests get an answer, not a dropped line; a
+# full queue is refused; speech isn't made for someone who has given up; a cache it can't write to still answers.
+# Image: $IMAGE (default: built here as lwa-tts-test).
 cd "$(dirname "$0")/../.." || exit 1
 IMAGE=${IMAGE:-lwa-tts-test}
 [ "$IMAGE" = lwa-tts-test ] && { docker build -q -t lwa-tts-test tts >/dev/null || { echo "FAIL the image builds"; exit 1; }; echo "PASS the image builds"; }
 NAME=lwa-tts-check-$$
-trap 'docker rm -f "$NAME" >/dev/null 2>&1' EXIT
-docker run -d --name "$NAME" --network none --tmpfs /cache:uid=10001 "$IMAGE" >/dev/null || { echo "FAIL it starts"; exit 1; }
-# Asked from inside the container (it has no network): Python's own HTTP client.
-ask() { docker exec -i "$NAME" python -c "$@"; }
-for _ in $(seq 90); do ask 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8880/health", timeout=2)' 2>/dev/null && break; sleep 1; done
+trap 'docker rm -f "$NAME" "$NAME-ro" >/dev/null 2>&1' EXIT
+start() { # name, extra docker options...
+  local n=$1; shift
+  docker run -d --name "$n" --network none --read-only --tmpfs /tmp --init --cap-drop ALL --security-opt no-new-privileges "$@" "$IMAGE" >/dev/null || return 1
+  for _ in $(seq 90); do docker exec "$n" python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8880/health", timeout=2)' 2>/dev/null && return 0; sleep 1; done
+  return 1
+}
+start "$NAME" --tmpfs /cache:uid=10001 -e TTS_QUEUE=1 || { echo "FAIL it starts"; docker logs "$NAME" 2>&1 | tail -5; exit 1; }
+ask() { docker exec -i "$NAME" python -c "$@"; } # asked from inside the container: it has no network
 bad=0
 ck() { if [ "$2" = ok ]; then echo "PASS $1"; else echo "FAIL $1 ${3:-}"; bad=$((bad + 1)); fi; }
-ck 'it answers with no network' "$(ask 'import urllib.request; print("ok" if urllib.request.urlopen("http://127.0.0.1:8880/health").status == 200 else "no")' 2>&1)"
+ck 'it answers with no network, read-only' ok
 ck 'it runs as a non-root user' "$(docker exec "$NAME" id -u | grep -qv '^0$' && echo ok)"
 ck 'six voices' "$(ask 'import json, urllib.request; v = json.load(urllib.request.urlopen("http://127.0.0.1:8880/voices"))["voices"]; print("ok" if len(v) == 6 and v[0]["id"] == "af_heart" else v)')"
 SPEAK='
@@ -23,11 +29,41 @@ t = time.time(); r = urllib.request.urlopen(req, timeout=120); data = r.read()
 print(r.headers["Content-Type"], r.headers["X-Cache"], len(data), round(time.time() - t, 2))'
 first=$(ask "$SPEAK" af_heart 2>&1 | tail -1); again=$(ask "$SPEAK" af_heart 2>&1 | tail -1); uk=$(ask "$SPEAK" bm_george 2>&1 | tail -1)
 echo "    first: $first | again: $again | British: $uk"
-read -r mime cache bytes secs <<<"$first"
+read -r mime cache bytes _ <<<"$first"
 ck 'a sentence becomes audio' "$([[ "$mime" == audio/* && "$cache" == miss && "$bytes" -gt 8000 ]] && echo ok)" "$first"
 ck 'the same sentence again comes from the cache' "$([[ "$(cut -d' ' -f2 <<<"$again")" == hit ]] && echo ok)" "$again"
 ck 'a British voice works too' "$([[ "$(cut -d' ' -f1 <<<"$uk")" == audio/* ]] && echo ok)" "$uk"
-ck 'an unknown voice is refused' "$(ask 'import json, urllib.request, urllib.error
-try: urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8880/speak", data=json.dumps({"text": "x", "voice": "nope"}).encode())); print("no")
-except urllib.error.HTTPError as e: print("ok" if e.code == 400 else e.code)')"
+# Odd requests: each gets a 400, not a dropped connection.
+ck 'odd requests are answered with 400' "$(ask '
+import json, socket, urllib.request, urllib.error
+def post(body, headers=None):
+    try: urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8880/speak", data=body, headers=headers or {"Content-Type": "application/json"}), timeout=30); return 200
+    except urllib.error.HTTPError as e: return e.code
+def raw(length):
+    s = socket.create_connection(("127.0.0.1", 8880), timeout=10)
+    s.sendall(b"POST /speak HTTP/1.1\r\nHost: x\r\nContent-Length: " + length + b"\r\n\r\n{}")
+    data = s.recv(100); s.close(); return data[9:12]
+got = [post(json.dumps({"text": "x", "voice": "nope"}).encode()), post(json.dumps({"text": "x" * 501, "voice": "af_heart"}).encode()),
+       post(b"[1, 2]"), post(b"not json"), raw(b"abc"), raw(b"-5")]
+print("ok" if got == [400, 400, 400, 400, b"400", b"400"] else got)')"
+# One speaking (a long passage), one waiting whose asker gives up, one more: the queue (TTS_QUEUE=1 here) is full,
+# so the last is refused at once; the one given up on is never made.
+ck 'a full queue is refused, and given-up speech is not made' "$(ask '
+import json, threading, time, urllib.request, urllib.error
+def post(text, timeout=180):
+    req = urllib.request.Request("http://127.0.0.1:8880/speak", data=json.dumps({"text": text, "voice": "af_heart"}).encode(), headers={"Content-Type": "application/json"})
+    try: r = urllib.request.urlopen(req, timeout=timeout); r.read(); return r.status, r.headers.get("X-Cache")
+    except urllib.error.HTTPError as e: return e.code, None
+    except Exception as e: return type(e).__name__, None
+res = {}
+a = threading.Thread(target=lambda: res.__setitem__("a", post("A long passage keeps the voice busy for a good while, sentence after sentence. " * 2))); a.start(); time.sleep(1.5)
+b = threading.Thread(target=lambda: res.__setitem__("b", post("Nobody waits for this one.", timeout=1.5))); b.start(); time.sleep(0.4)
+res["c"] = post("The queue is full for this one.", timeout=10)
+a.join(); b.join(); time.sleep(0.5)
+res["again"] = post("Nobody waits for this one.")
+print("ok" if res["c"][0] == 503 and res["a"][0] == 200 and res["again"][1] == "miss" else res)')"
+# A cache it can't write to (here: root-owned, read-only): speech is still made and returned, every time.
+start "$NAME-ro" --tmpfs /cache:mode=0555 || { echo "FAIL it starts with a read-only cache"; exit 1; }
+ro=$(docker exec -i "$NAME-ro" python -c "$SPEAK" af_heart 2>&1 | tail -1); ro2=$(docker exec -i "$NAME-ro" python -c "$SPEAK" af_heart 2>&1 | tail -1)
+ck 'a cache it cannot write still answers' "$([[ "$ro" == audio/*' miss '* && "$ro2" == audio/*' miss '* ]] && echo ok)" "$ro | $ro2"
 echo "TTS FAILED $bad"; exit $((bad > 0))

@@ -204,9 +204,19 @@ s,v=r('GET','/tts/voices',t=tf); ck('Kokoro voices are listed',s==200 and [x['id
 ck('speech needs sign-in',speak({'text':'Hi.','voice':'af_heart'})[0]==401)
 s,mime,n=speak({'text':'Hello there.','voice':'af_heart'},tf); ck('a paragraph becomes audio',s==200 and mime.startswith('audio/') and n>1000,(s,mime,n))
 ck('an unknown voice is refused',speak({'text':'Hi.','voice':'nope'},tf)[0]==400)
-ck('no text, or too much, is refused',speak({'text':'  ','voice':'af_heart'},tf)[0]==400 and speak({'text':'x'*3001,'voice':'af_heart'},tf)[0]==400)
-codes=[speak({'text':'Hi.','voice':'af_heart'},tf)[0] for _ in range(300)]  # 4 above + 300: the 301st is refused
-ck('300 paragraphs in 15 minutes, then a pause',429 in codes and codes.index(429)==296 and set(codes[:296])=={200},codes[290:300])
+ck('no text, or too much, is refused',speak({'text':'  ','voice':'af_heart'},tf)[0]==400 and speak({'text':'x'*501,'voice':'af_heart'},tf)[0]==400 and speak({'text':'x '*250,'voice':'af_heart'},tf)[0]==200)
+# At most 4 at once for one person (the speech service makes one at a time, for everyone).
+import threading
+FAKE=os.environ.get('BASE','http://127.0.0.1:8095')
+urllib.request.urlopen(FAKE+'/tts-slow')
+try:
+    at_once=[]; ths=[threading.Thread(target=lambda k=k: at_once.append(speak({'text':f'At once {k}.','voice':'af_heart'},tf)[0])) for k in range(6)]
+    [x.start() for x in ths]; [x.join() for x in ths]
+finally: urllib.request.urlopen(FAKE+'/tts-fast')
+ck('4 at once for one person, then wait',sorted(at_once)==[200]*4+[429]*2,sorted(at_once))
+asked=11  # the 1 + 1 + 3 above and these 6, all counted towards the quarter-hour limit
+codes=[speak({'text':'Hi.','voice':'af_heart'},tf)[0] for _ in range(300)]
+ck('300 parts in 15 minutes, then a pause',429 in codes and codes.index(429)==300-asked and set(codes[:300-asked])=={200},codes[300-asked-3:300-asked+2])
 ck('alive',r('GET','')[0]==200)
 import os
 if os.environ.get('TOKEN_FILE'): open(os.environ['TOKEN_FILE'],'w').write(ta)

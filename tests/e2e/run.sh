@@ -3,6 +3,7 @@
 # Browser: Google Chrome by default; set CHROME to use another Chromium, e.g. CHROME=brave-browser tests/e2e/run.sh
 cd "$(dirname "$0")/../.." || exit 1
 # Throwaway secrets for the test copy (never your real .env values).
+export COMPOSE_PROFILES=  # never the real speech service (a .env may ask for it): the test copy has a fake one
 export DB_PASSWORD="${DB_PASSWORD:-test-$RANDOM$RANDOM}" JWT_SECRET="${JWT_SECRET:-test-$(head -c 24 /dev/urandom | base64)}"
 dc() { docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
 prof=$(mktemp -d); trap 'dc down -v >/dev/null 2>&1; rm -rf "$prof"' EXIT

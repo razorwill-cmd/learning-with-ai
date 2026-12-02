@@ -457,7 +457,7 @@ export const setHelpStatus = (id: string, status: HelpStatus): Promise<HelpThrea
 // --- Listen: Kokoro voices, when the site runs the speech service ---
 export interface Voice { id: string; name: string; accent: string }
 export const getVoices = (): Promise<{ voices: Voice[] }> => apiFetch('/tts/voices');
-export const speakAloud = (text: string, voice: string): Promise<Blob> => apiFetch('/tts', { method: 'POST', body: JSON.stringify({ text, voice }) });
+export const speakAloud = (text: string, voice: string, signal?: AbortSignal): Promise<Blob> => apiFetch('/tts', { method: 'POST', body: JSON.stringify({ text, voice }), signal });
 
 // --- Topic of the day, picked for you ---
 export interface DailyTopic { topic: string; day: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null }

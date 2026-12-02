@@ -1,12 +1,14 @@
-// Kokoro voices for "Listen", from the optional speech service (tts/, compose profile "tts"). Without it there are
-// simply no Kokoro voices, and the Listen bar uses the device's own.
-const TTS_URL = (process.env.TTS_URL || 'http://tts:8880').replace(/\/+$/, '');
+// Kokoro voices for "Listen", from the optional speech service (tts/, compose profile "tts"), at TTS_URL. Unset, it
+// is off: no Kokoro voices, and the Listen bar uses the device's own. (There is no default address: with the
+// service not running, a name like "tts" could be answered by some other machine on the network.)
+const TTS_URL = (process.env.TTS_URL || '').trim().replace(/\/+$/, '');
 
 export interface Voice { id: string; name: string; accent: string }
 let known: { at: number; voices: Voice[] } = { at: 0, voices: [] };
 
 // The service's voices, asked for at most once a minute (every 30 s while it doesn't answer).
 export const voices = async (): Promise<Voice[]> => {
+  if (!TTS_URL) return [];
   if (Date.now() - known.at < (known.voices.length ? 60_000 : 30_000)) return known.voices;
   let list: Voice[] = [];
   try {
@@ -20,12 +22,14 @@ export const voices = async (): Promise<Voice[]> => {
   return list;
 };
 
-// One paragraph read aloud. Throws with a status: 400 when the service refuses the request, 503 when it can't answer.
-export const speak = async (text: string, voice: string): Promise<{ type: string; data: Buffer }> => {
+// A part of a lesson read aloud. Throws with a status: 400 when the service refuses the request, 503 when it can't
+// answer (or is busy). `stop` gives up (the listener has gone): the service then doesn't make it.
+export const speak = async (text: string, voice: string, stop: AbortSignal): Promise<{ type: string; data: Buffer }> => {
   let r: Response;
   try {
-    r = await fetch(`${TTS_URL}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }), signal: AbortSignal.timeout(120_000) });
+    r = await fetch(`${TTS_URL}/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }), signal: AbortSignal.any([stop, AbortSignal.timeout(120_000)]) });
   } catch {
+    if (stop.aborted) throw Object.assign(new Error('Stopped.'), { status: 499 });
     known = { at: 0, voices: [] }; // ask again next time
     throw Object.assign(new Error('Kokoro voices aren’t answering right now.'), { status: 503 });
   }

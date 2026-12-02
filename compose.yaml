@@ -36,6 +36,8 @@ services:
       AI_DAILY_LIMIT_TOTAL_USD: ${AI_DAILY_LIMIT_TOTAL_USD:-3}
       CLAUDE_MODEL_MAIN: ${CLAUDE_MODEL_MAIN:-claude-sonnet-5-5}
       CLAUDE_MODEL_FAST: ${CLAUDE_MODEL_FAST:-claude-haiku-5-5}
+      TTS_URL: ${TTS_URL:-}  # http://tts:8880 with the speech service on (see "Natural voices" in the README)
+    networks: [default, speech]
     depends_on:
       db:
         condition: service_healthy
@@ -52,8 +54,18 @@ services:
     build: ./tts
     profiles: ["tts"]
     restart: unless-stopped
+    networks: [speech]  # only the back end reaches it, and it reaches nothing (it runs offline)
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - tts-cache:/cache
+networks:
+  default:
+  speech:
+    internal: true
 volumes:
   db-data:
   tts-cache:

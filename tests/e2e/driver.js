@@ -69,7 +69,7 @@ const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).
 // Waits for running CSS transitions to end (spinners and other endless animations aside), so the design checks see the
 // settled page and not, say, a sidebar link still fading out of its accent background.
 const settle = () => until('transitions settle', () => !doc().getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.getTiming().iterations !== Infinity)).catch(() => undefined);
-const step = async (name, fn) => { missed = []; try { await fn(); await settle(); fits(); looks(); out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
+const step = async (name, fn) => { missed = []; try { await fn(); await settle(); fits(); looks(); out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + (missed.length ? ' ; also: ' + missed.join(' ; ') : '') + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {
   localStorage.clear();
   F.src = '/';
@@ -935,32 +935,56 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       localStorage.removeItem('listen-voice');
       await visit(leeLesson()); await see('Why we forget');
       const w = F.contentWindow, P = w.HTMLMediaElement.prototype, realPlay = P.play, realPause = P.pause;
+      // The site's own rules must let the audio load (a blocked clip never plays for real).
+      const blocked = []; doc().addEventListener('securitypolicyviolation', e => blocked.push(e.violatedDirective + ' ' + e.blockedURI));
       // The audio, stood in for: play() "plays" for 300 ms and then ends; each play is recorded with its source and speed.
-      const played = []; let gen = 0;
       // (A moment of silence played in the Listen tap, to unlock audio on iPhones, is not a paragraph.)
-      P.play = function () { const el = this, g = ++gen; if (!el.src.startsWith('data:')) played.push({ src: el.src, rate: el.playbackRate }); setTimeout(() => { if (g === gen) el.dispatchEvent(new w.Event('ended')); }, 300); return Promise.resolve(); };
+      const played = []; let gen = 0, el = null;
+      P.play = function () { el = this; const g = ++gen; if (!this.src.startsWith('data:')) played.push({ src: this.src, rate: this.playbackRate }); setTimeout(() => { if (g === gen) el.dispatchEvent(new w.Event('ended')); }, 300); return Promise.resolve(); };
       P.pause = function () { gen++; };
       // A device voice is there too, but a Kokoro voice is the first choice.
       const said = [];
       Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: { speak(u) { said.push(u); setTimeout(() => u.onend && u.onend(new w.Event('end')), 30); }, cancel() {}, pause() {}, resume() {}, getVoices: () => [], addEventListener() {}, removeEventListener() {} } });
       const count = async () => Number(await (await fetch('/tts-count')).text());
+      const stats = async () => (await fetch('/tts-stats')).json();
       const waitFor = async (what, test) => { for (let i = 0; i < 100; i++) { if (await test()) return; await sleep(100); } throw new Error('timed out: ' + what); };
       const ctl = (player, label) => [...player.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label);
       try {
-        const c0 = await count();
+        // The speech service at its real pace (made more slowly than it plays): what is heard next is asked for first,
+        // only a little is asked ahead, and what is skipped past is given up.
+        await fetch('/tts-slow'); await fetch('/tts-stats', { method: 'DELETE' });
         await click('Listen');
         const player = await until('the player', () => doc().querySelector('[role=region][aria-label="Listening"]'));
+        await soft('it says the voice is being prepared', async () => { await until('"Preparing the voice"', () => player.textContent.includes('Preparing the voice')); });
         const voice = await until('the voice menu', () => player.querySelector('#listen-voice'));
         if (!voice.labels?.[0]) throw new Error('the voice menu has no label');
         if (voice.value !== 'af_heart') throw new Error('Kokoro is not the first choice: ' + voice.value);
         const names = [...voice.options].map(o => o.textContent);
         if (!names.some(n => n.includes('Heart')) || !names.some(n => n.includes('George')) || !names.includes('Device voice')) throw new Error('voices: ' + names.join(', '));
-        await until('reading, one paragraph after another', () => played.length >= 2);
+        await until('reading, one part after another', () => played.length >= 2);
         if (said.some(u => u.text.trim())) throw new Error('the device voice spoke too');
         if (!doc().querySelector('[data-reading]')) throw new Error('the passage being read is not marked');
-        await waitFor('the next paragraph fetched ahead', async () => (await count()) - c0 > played.length);
+        await soft('what is heard first is asked for first, and little at once', async () => { const st = await stats(); if (st.log[0] !== 'Why we forget' || st.maxInFlight > 2) throw new Error(`first asked: "${st.log[0]}", most at once: ${st.maxInFlight}`); });
+        await soft('skipped parts are given up', async () => {
+          await fetch('/tts-stats', { method: 'DELETE' });
+          for (let i = 0; i < 3; i++) { ctl(player, 'Next paragraph').click(); await sleep(120); }
+          await waitFor('a part given up', async () => (await stats()).aborted > 0);
+        });
+        await fetch('/tts-fast');
+        await soft('the audio is allowed to load', async () => { await sleep(300); if (blocked.length || !el || el.error) throw new Error('blocked: ' + (blocked.join(', ') || (el && el.error ? 'media error ' + el.error.code : 'no audio'))); });
+        // On a phone the line saying what is read stays readable, and the buttons keep their size.
+        await soft('fits a phone', async () => {
+          F.style.width = '390px'; await sleep(300);
+          try {
+            const line = player.querySelector('p'), small = [...player.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width < 40);
+            if (line.getBoundingClientRect().width < 150 || small.length) throw new Error(`the line is ${Math.round(line.getBoundingClientRect().width)}px; ${small.length} buttons under 40px`);
+          } finally { F.style.width = ''; await sleep(300); }
+        });
+        // (The test lesson is short: if it has been read to the end by now, start it again.)
+        if (ctl(player, 'Play')) { ctl(player, 'Play').click(); await until('reading again from the top', () => ctl(player, 'Pause')); }
+        await waitFor('the next part fetched ahead', async () => (await count()) > played.length || !ctl(player, 'Pause'));
         // Pause and Play: the same audio carries on (not fetched or started again).
-        ctl(player, 'Pause').click(); await sleep(150); const paused = played.length, src = played[played.length - 1].src, c1 = await count();
+        ctl(player, 'Pause').click(); await sleep(150); const paused = played.length, src = played[played.length - 1].src;
         await sleep(500); if (played.length !== paused) throw new Error('pausing kept playing');
         ctl(player, 'Play').click(); await until('playing again', () => played.length > paused);
         if (played[paused].src !== src) throw new Error('Play started another paragraph');
@@ -970,10 +994,11 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         // A paragraph heard again isn't fetched again.
         const c2 = await count(); ctl(player, 'Previous paragraph').click(); await sleep(400);
         if (await count() !== c2) throw new Error('a paragraph heard before was fetched again');
-        if (c1 > c2) throw new Error('counting went wrong');
-        // The speech service stops answering: the device voice takes over, and the player says so.
+        // The speech service stops answering: the device voice takes over, and the player says so. (Another voice,
+        // so there is something not yet fetched: the short test lesson may be fetched to its end by now.)
         await fetch('/tts-break');
-        await until('the device voice takes over', () => said.some(u => u.text.trim()) && /device voice/i.test(player.textContent));
+        const pick = player.querySelector('#listen-voice'); pick.value = 'bm_george'; pick.dispatchEvent(new w.Event('change', { bubbles: true }));
+        await until('the device voice takes over', () => said.some(u => u.text.trim()) && /device voice is reading/i.test(player.textContent));
         await fetch('/tts-mend');
         await click('Listen'); await until('closed', () => !doc().querySelector('[role=region][aria-label="Listening"]'));
         // No device voice in this browser: Listen is still there (Kokoro), and the menu has no "Device voice".
@@ -983,7 +1008,8 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         const menu = await until('the voice menu again', () => doc().querySelector('#listen-voice'));
         if ([...menu.options].some(o => o.textContent === 'Device voice')) throw new Error('"Device voice" offered with no device voice');
         await click('Listen');
-      } finally { P.play = realPlay; P.pause = realPause; await fetch('/tts-mend'); localStorage.removeItem('listen-voice'); }
+        flush();
+      } finally { P.play = realPlay; P.pause = realPause; await fetch('/tts-mend'); await fetch('/tts-fast'); localStorage.removeItem('listen-voice'); }
     });
   });
   await step('learning tools: weak spots', async () => {

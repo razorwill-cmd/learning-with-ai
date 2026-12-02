@@ -270,11 +270,23 @@ All in `.env`. [`.env.example`](.env.example) explains each one.
 
 Listen can read lessons in six natural English voices from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open (Apache-2.0) speech model that runs on your own server, with no GPU and no cost per use. Without it, Listen uses each device's own voice.
 
-```bash
-docker compose --profile tts up -d --build
+To turn it on, add these two lines to `.env`, then build and start it:
+
+```
+COMPOSE_PROFILES=tts
+TTS_URL=http://tts:8880
 ```
 
-The speech image is about 2.8 GB: it holds PyTorch (for processors), the model and the voices, so it runs offline. Each paragraph is made once, in a few seconds, and then kept (up to 1 GB, oldest first; `TTS_CACHE_MB` on the `tts` service changes that). To keep it running after updates, add `COMPOSE_PROFILES=tts` to `.env`.
+```bash
+docker compose up -d --build
+```
+
+What to expect:
+- **Image:** the speech image is about 2.8 GB. It holds PyTorch for processors, the model and the voices, so it runs offline, on a network of its own with the back end.
+- **Speed:** on an ordinary processor, Kokoro makes speech about as fast as it is heard. A 4-core desktop processor makes 15 seconds of speech in 13 to 17 seconds. So Listen reads a sentence or two at a time: the first words take a few seconds, and it keeps up at normal speed. At 1.5× it may pause briefly the first time a lesson is read. It serves one listener at that pace, and more people listening at once hear gaps.
+- **Cache:** what has been read once is kept, up to 1 GB and oldest first (`TTS_CACHE_MB` on the `tts` service), and then plays at once for everyone.
+- **Threads:** the service uses all processor threads while it speaks. `TTS_THREADS` on the `tts` service limits that.
+- **Updates:** `scripts/update.sh` updates the app but not the speech service. When `tts/` changes in a new version, run `docker compose up -d --build tts` as well.
 
 ## Backups
 

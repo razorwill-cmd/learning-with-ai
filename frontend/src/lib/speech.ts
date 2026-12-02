@@ -5,10 +5,11 @@ import * as db from '../services/db';
 
 export interface Piece { el: HTMLElement; text: string }
 
-// The site's Kokoro voices, asked for once per visit (again after a failure).
+// The site's Kokoro voices, asked for once per visit; none (or a failure) is asked again next time, as the speech
+// service may still have been starting.
 let voicesOnce: Promise<db.Voice[]> | null = null;
 export const kokoroVoices = (): Promise<db.Voice[]> =>
-  (voicesOnce ??= db.getVoices().then(r => r.voices || []).catch(() => { voicesOnce = null; return []; }));
+  (voicesOnce ??= db.getVoices().then(r => { if (!r.voices?.length) voicesOnce = null; return r.voices || []; }).catch(() => { voicesOnce = null; return []; }));
 
 // One audio element for the whole visit: iPhones and iPads only let a page play sound it started in a tap, so the
 // Listen tap plays a moment of silence on it, and the paragraphs then play on the same element.
@@ -45,7 +46,7 @@ export const readable = (root: HTMLElement): Piece[] => {
 };
 
 // A long passage in pieces that end at a sentence (some voices stop part-way through long ones); a sentence that
-// is itself too long is cut between words.
+// is itself too long is cut between words, and a word too long for a piece (a link) is cut too.
 export const chunks = (text: string, max = 220): string[] => {
   const out: string[] = [];
   let cur = '';
@@ -55,7 +56,10 @@ export const chunks = (text: string, max = 220): string[] => {
   };
   for (const s of text.match(/[^.!?]+[.!?]*\s*/g) || [text]) {
     if (s.length <= max) { push(s); continue; }
-    for (const w of s.match(/\S+\s*/g) || [s]) push(w);
+    for (const w of s.match(/\S+\s*/g) || [s]) {
+      if (w.length <= max) { push(w); continue; }
+      for (let i = 0; i < w.length; i += max) push(w.slice(i, i + max)); // a "word" too long to say whole (a link)
+    }
   }
   if (cur.trim()) out.push(cur.trim());
   return out;

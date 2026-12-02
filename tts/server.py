@@ -1,11 +1,12 @@
-"""Kokoro-82M speech for Learning with AI's "Listen": a paragraph of a lesson in, MP3 out (WAV if this libsndfile
-can't write MP3). One model, one American and one British pipeline; speech is made one request at a time.
-Answers are kept on disk (TTS_CACHE, capped at TTS_CACHE_MB) so a paragraph is only made once.
+"""Kokoro-82M speech for Learning with AI's "Listen": a part of a lesson (a sentence or two) in, MP3 out (WAV if
+this libsndfile can't write MP3). One model, one American and one British pipeline; speech is made one request at a
+time, with at most TTS_QUEUE waiting (more are refused at once), and not at all for someone who has stopped waiting.
+Answers are kept on disk when it can (TTS_CACHE, capped at TTS_CACHE_MB) so a part is only made once.
 
   GET  /voices                      {"voices": [{"id", "name", "accent"}]}
   POST /speak {"text", "voice"}     audio; header X-Cache: hit | miss
 """
-import hashlib, io, json, os, sys, threading, time
+import hashlib, io, json, os, socket, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from voices import REPO, VOICES  # noqa: E402  (fetched into the image while it is built: see fetch.py)
@@ -13,7 +14,8 @@ from voices import REPO, VOICES  # noqa: E402  (fetched into the image while it 
 IDS = {v[0] for v in VOICES}
 CACHE = os.environ.get('TTS_CACHE', '/cache')
 LIMIT = int(os.environ.get('TTS_CACHE_MB', '1024')) * 1024 * 1024
-MAX_TEXT, RATE = 3000, 24000
+MAX_TEXT, RATE = 500, 24000
+QUEUE = int(os.environ.get('TTS_QUEUE', '8'))
 
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
@@ -25,6 +27,16 @@ torch.set_num_threads(int(os.environ.get('TTS_THREADS') or os.cpu_count() or 4))
 model = KModel(repo_id=REPO).eval()
 pipes = {lang: KPipeline(lang_code=lang, repo_id=REPO, model=model) for lang in ('a', 'b')}  # a: American, b: British
 lock = threading.Lock()
+waiting = 0  # requests waiting for the lock (not the one speaking)
+count_lock = threading.Lock()
+
+
+class Busy(Exception):
+    pass
+
+
+class GaveUp(Exception):
+    pass
 
 
 def synth(text, voice):
@@ -65,34 +77,69 @@ def prune():
             pass
 
 
-def speak(text, voice):
-    path = os.path.join(CACHE, hashlib.sha256(f'{voice}\n{text}'.encode()).hexdigest() + '.' + EXT)
-    for attempt in (1, 2):
+def cached(path):
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+    except OSError:
+        return None
+    try:
+        os.utime(path)  # recently heard: kept longer
+    except OSError:
+        pass  # a read-only cache still serves what it has
+    return data
+
+
+def keep(path, data):
+    """Best effort: a cache that can't be written (full, read-only) only means the part is made again next time."""
+    tmp = f'{path}.{threading.get_ident()}.tmp'
+    try:
+        with open(tmp, 'wb') as f:
+            f.write(data)
+        os.replace(tmp, path)
+        prune()
+    except OSError as e:
+        print('[tts] not cached:', e, file=sys.stderr)
         try:
-            with open(path, 'rb') as f:
-                data = f.read()
-            os.utime(path)  # recently heard: kept longer
-            return data, True
+            os.remove(tmp)
         except OSError:
-            if attempt == 2:
-                break
-        with lock:  # one at a time; a request for the same text waiting here finds it in the cache
-            if os.path.exists(path):
-                continue
-            buf = io.BytesIO()
-            sf.write(buf, synth(text, voice), RATE, **KW)
-            data = buf.getvalue()
-            tmp = f'{path}.{threading.get_ident()}.tmp'
-            with open(tmp, 'wb') as f:
-                f.write(data)
-            os.replace(tmp, path)
-            prune()
-            return data, False
-    raise RuntimeError('the cache could not be read')
+            pass
+
+
+def speak(text, voice, gone):
+    """The audio for this text, and whether it came from the cache. Busy: too many waiting. GaveUp: the asker left."""
+    global waiting
+    path = os.path.join(CACHE, hashlib.sha256(f'{voice}\n{text}'.encode()).hexdigest() + '.' + EXT)
+    data = cached(path)
+    if data is not None:
+        return data, True
+    with count_lock:
+        if waiting >= QUEUE and lock.locked():
+            raise Busy()
+        waiting += 1
+    try:
+        lock.acquire()
+    finally:
+        with count_lock:
+            waiting -= 1
+    try:
+        data = cached(path)  # made while this one waited
+        if data is not None:
+            return data, True
+        if gone():
+            raise GaveUp()
+        buf = io.BytesIO()
+        sf.write(buf, synth(text, voice), RATE, **KW)
+        data = buf.getvalue()
+    finally:
+        lock.release()
+    keep(path, data)
+    return data, False
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = 'kokoro-tts'
+    timeout = 30  # a client that stops sending doesn't hold a thread for ever
 
     def log_message(self, *args):  # quiet: lesson text stays out of the logs
         pass
@@ -109,6 +156,19 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, code, message):
         self.reply(code, json.dumps({'message': message}).encode())
 
+    def gone(self):
+        """Whether the asker has closed the connection (a peek that doesn't wait)."""
+        try:
+            self.connection.setblocking(False)
+            try:
+                return self.connection.recv(1, socket.MSG_PEEK) == b''
+            finally:
+                self.connection.settimeout(self.timeout)
+        except (BlockingIOError, InterruptedError):
+            return False
+        except OSError:
+            return True
+
     def do_GET(self):
         if self.path == '/voices':
             self.reply(200, json.dumps({'voices': [{'id': i, 'name': n, 'accent': a} for i, n, a in VOICES]}).encode())
@@ -120,20 +180,34 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != '/speak':
             return self.error(404, 'Not found.')
-        size = int(self.headers.get('Content-Length') or 0)
+        try:
+            size = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            size = -1
+        if size < 0:
+            self.close_connection = True
+            return self.error(400, 'Send a Content-Length.')
         if size > 64 * 1024:
+            self.close_connection = True
             return self.error(413, 'Too long.')
         try:
             body = json.loads(self.rfile.read(size) or b'{}')
-        except ValueError:
+        except (ValueError, OSError):
             return self.error(400, 'Send JSON.')
+        if not isinstance(body, dict):
+            return self.error(400, 'Send a JSON object.')
         text, voice = str(body.get('text') or '').strip(), body.get('voice')
         if voice not in IDS:
             return self.error(400, 'Unknown voice.')
         if not text or len(text) > MAX_TEXT:
             return self.error(400, f'Send 1 to {MAX_TEXT} characters.')
         try:
-            data, hit = speak(text, voice)
+            data, hit = speak(text, voice, self.gone)
+        except Busy:
+            return self.error(503, 'Busy: too many waiting.')
+        except GaveUp:
+            self.close_connection = True
+            return
         except Exception as e:  # noqa: BLE001
             print('[tts]', type(e).__name__, e, file=sys.stderr)
             return self.error(500, 'The speech could not be made.')
@@ -144,5 +218,5 @@ if __name__ == '__main__':
     os.makedirs(CACHE, exist_ok=True)
     server = ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8880'))), Handler)
     server.daemon_threads = True
-    print(f'Kokoro speech ready on {server.server_address[1]} ({len(VOICES)} voices, {EXT}, {torch.get_num_threads()} threads)', flush=True)
+    print(f'Kokoro speech ready on {server.server_address[1]} ({len(VOICES)} voices, {EXT}, {torch.get_num_threads()} threads, {QUEUE} may wait)', flush=True)
     server.serve_forever()

@@ -3,7 +3,7 @@ export const paths = {
   home: '/',
   login: '/login',
   register: '/register',
-  start: (topic: string) => `/start?topic=${encodeURIComponent(topic)}`,
+  start: (topic = '') => (topic ? `/start?topic=${encodeURIComponent(topic)}` : '/start'),
   building: (id: string) => `/new/${id}`,
   plan: (planId: string) => `/plans/${planId}`,
   lesson: (planId: string, lessonId: string) => `/plans/${planId}/lessons/${lessonId}`,

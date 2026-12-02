@@ -3,6 +3,7 @@ import { ChatMessage } from '../types';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { LoadingSpinner } from './LoadingSpinner';
 import { CodeBlock } from './CodeBlock';
+import { Diagram } from './LessonMedia';
 import { renderMarkdown } from '../lib/markdown';
 
 // Also matches a code block that is still being streamed.
@@ -25,7 +26,11 @@ export const Message: React.FC<{ message: ChatMessage }> = ({ message }) => {
       <div className="min-w-0 flex-1 pt-0.5">
         {!message.content ? <LoadingSpinner /> : split(message.content).map((part, i) => {
           const m = part.match(/^```([^\n`]*)\n([\s\S]*?)(?:\n```)?$/);
-          if (m) return <CodeBlock key={i} code={m[2]} lang={m[1].trim()} />;
+          if (m) {
+            const lang = m[1].trim().toLowerCase();
+            if (lang === 'mermaid' && part.endsWith('```')) return <div key={i} className="my-3"><Diagram code={m[2].trim()} /></div>;
+            return <CodeBlock key={i} code={m[2]} lang={m[1].trim()} />;
+          }
           return part.trim() ? <div key={i} className="prose prose-sm max-w-none text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(part) }} /> : null;
         })}
       </div>

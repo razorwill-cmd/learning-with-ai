@@ -1,6 +1,9 @@
 import express from 'express';
 import * as plans from '../services/planService';
 import * as courseShares from '../services/courseShares';
+import * as placement from '../services/placement';
+import * as knowledgeGraph from '../services/knowledgeGraph';
+import * as portfolios from '../services/portfolios';
 import * as review from '../services/reviewService';
 import * as highlights from '../services/highlights';
 import * as flashcards from '../services/flashcards';
@@ -44,6 +47,16 @@ export const mountLearningRoutes = (app: express.Express) => {
       return cloned ? res.status(201).json(cloned) : res.status(404).json({ message: 'This shared course link is invalid or has been revoked.' });
     } catch (e: any) { sendError(res, e); }
   });
+  app.post('/api/plans/:planId/placement/start', authMiddleware, planMember, async (req, res) => {
+    try { res.json(await placement.startPlacement(req.params.planId, req.user!.id)); } catch (error: any) {
+      if (error?.status) return res.status(error.status).json({ message: error.message });
+      const e = toAiError(error); res.status(e.status).json({ message: e.message });
+    }
+  });
+  app.post('/api/plans/:planId/placement/submit', authMiddleware, planMember, learned, async (req, res) => {
+    try { res.json(await placement.submitPlacement(req.params.planId, req.user!.id, req.body?.sessionId, req.body?.answers)); } catch (e: any) { sendError(res, e); }
+  });
+
   app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req, res) => { await plans.deletePlan(req.params.planId); res.status(204).send(); });
 
   app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req, res) => {
@@ -88,6 +101,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     return result ? res.json(result) : res.status(404).json({ message: 'That question is no longer available.' });
   });
   app.get('/api/weak-spots', authMiddleware, async (req, res) => res.json({ items: await review.weakSpotList(req.user!.id) }));
+  app.get('/api/knowledge-graph', authMiddleware, async (req, res) => res.json(await knowledgeGraph.getKnowledgeGraph(req.user!.id)));
   app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (req, res) => {
     const position = Number(req.params.position);
     const q = Number.isInteger(position) && position >= 0 ? await review.weakSpot(req.user!.id, req.params.moduleId, position) : null;
@@ -175,6 +189,14 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.get('/api/transcripts/:code', async (req, res) => {
     const t = await transcripts.lookupTranscript(req.params.code);
     return t ? res.json(t) : res.status(404).json({ message: 'No transcript has this code. It may have been withdrawn by its owner.' });
+  });
+
+  app.get('/api/portfolio/me', authMiddleware, async (req, res) => res.json({ portfolio: await portfolios.getMyPortfolio(req.user!.id) }));
+  app.put('/api/portfolio/me', authMiddleware, async (req, res) => res.json(await portfolios.saveMyPortfolio(req.user!.id, req.body)));
+  app.delete('/api/portfolio/me', authMiddleware, async (req, res) => { await portfolios.removeMyPortfolio(req.user!.id); res.status(204).send(); });
+  app.get('/api/portfolios/:code', async (req, res) => {
+    const p = await portfolios.lookupPortfolio(req.params.code);
+    return p ? res.json(p) : res.status(404).json({ message: 'No portfolio exists at this link.' });
   });
 
   app.get('/api/streak', authMiddleware, async (req, res) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));

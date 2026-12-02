@@ -13,6 +13,7 @@ import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
 import { InviteDialog } from './InviteDialog';
+import { PlacementModal } from './PlacementModal';
 import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
 import { notify } from './Toast';
@@ -24,6 +25,7 @@ interface LearningPlanViewProps {
   onStartModuleQuiz: (module: Module) => void;
   onGenerateLessons: (module: Module) => void;
   onSettings: (settings: { useSources?: boolean; autoWrite?: boolean }) => void;
+  onRefresh?: () => void;
 }
 
 interface ModuleProps { plan: LearningPlan; module: Module; index: number; focusAt: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void }
@@ -93,9 +95,10 @@ const TAB_KEY = 'planTab';
 type Tab = 'outline' | 'map';
 const savedTab = (): Tab => { try { return localStorage.getItem(TAB_KEY) === 'map' ? 'map' : 'outline'; } catch { return 'outline'; } };
 
-export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onSettings }) => {
+export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, onStartLesson, onStartModuleQuiz, onGenerateLessons, onSettings, onRefresh }) => {
     const [inviteOpen, setInviteOpen] = useState(false);
     const closeInvite = useCallback(() => setInviteOpen(false), []);
+    const [placementOpen, setPlacementOpen] = useState(false);
     const [share, setShare] = useState<db.CourseShare | null>(null);
     const [shareBusy, setShareBusy] = useState(false);
     const [tab, setTabState] = useState<Tab>(savedTab);
@@ -150,11 +153,13 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     return (
         <>
             {inviteOpen && <InviteDialog planId={plan.id} onClose={closeInvite} />}
+            {placementOpen && <PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} />}
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2 xl:flex-row xl:items-end xl:justify-between">
                     <h1 className="max-w-3xl text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
                     <div className="flex flex-shrink-0 flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
+                        {!finished && plan.modules.length > 0 && <button onClick={() => setPlacementOpen(true)} className="btn-quiet">Test out</button>}
                         <Link to={paths.book(plan.id)} className="btn-quiet"><BookOpenIcon className="h-4 w-4" />Course book</Link>
                         <button onClick={async () => {
                             try {

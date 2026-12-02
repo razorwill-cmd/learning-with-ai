@@ -1,9 +1,13 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { Field } from './AuthLayout';
 import { AppUser, UserAvatar, LearningPlan } from '../types';
 import { Avatar, AVATARS, avatarName } from './Avatar';
+import * as db from '../services/db';
+import { paths } from '../lib/paths';
+import { notify } from './Toast';
 
 
 interface ProfileViewProps {
@@ -22,6 +26,57 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const [portfolio, setPortfolio] = useState<db.MyPortfolio | null>(null);
+  const [headline, setHeadline] = useState('');
+  const [bio, setBio] = useState('');
+  const [showCertificates, setShowCertificates] = useState(true);
+  const [showProjects, setShowProjects] = useState(true);
+  const [portfolioBusy, setPortfolioBusy] = useState(false);
+
+  useEffect(() => {
+    db.getMyPortfolio().then(({ portfolio: p }) => {
+      if (!p) return;
+      setPortfolio(p);
+      setHeadline(p.headline);
+      setBio(p.bio);
+      setShowCertificates(p.showCertificates);
+      setShowProjects(p.showProjects);
+    }).catch(() => undefined);
+  }, []);
+
+  const savePortfolio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPortfolioBusy(true);
+    try {
+      const saved = await db.saveMyPortfolio({ headline, bio, showCertificates, showProjects });
+      setPortfolio(saved);
+      notify('Portfolio saved.');
+    } catch (err: any) {
+      notify(err?.message || 'Could not save portfolio.');
+    } finally {
+      setPortfolioBusy(false);
+    }
+  };
+
+  const unpublishPortfolio = async () => {
+    setPortfolioBusy(true);
+    try {
+      await db.deleteMyPortfolio();
+      setPortfolio(null);
+      notify('Portfolio unpublished.');
+    } catch (err: any) {
+      notify(err?.message || 'Could not unpublish portfolio.');
+    } finally {
+      setPortfolioBusy(false);
+    }
+  };
+
+  const copyPortfolioLink = async () => {
+    if (!portfolio) return;
+    const url = `${window.location.origin}${paths.portfolio(portfolio.code)}`;
+    try { await navigator.clipboard.writeText(url); notify('Portfolio link copied.'); } catch { notify(url); }
+  };
 
   const stats = useMemo(() => {
     const allModules = learningPlans.flatMap(p => p.modules);
@@ -110,6 +165,48 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
             <Field id="confirm-password" label="New password again" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
             {error && <p className="notice-bad" role="alert">{error}</p>}{message && <p className="notice-good" role="status">{message}</p>}
             <button type="submit" disabled={!isFormChanged || isLoading} className="btn-primary w-full py-3">{isLoading ? 'Saving…' : 'Save changes'}</button>
+          </div>
+        </Panel>
+      </form>
+
+      <form onSubmit={savePortfolio} className="mt-6">
+        <Panel title="Public proof-of-work portfolio" intro="Share your verified certificates, graded module projects, and completed courses via one clean link.">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-4">
+              <Field id="portfolio-headline" label="Headline" maxLength={200} value={headline} onChange={e => setHeadline(e.target.value)} placeholder="e.g. Self-taught Systems Programmer & ML Builder" />
+              <div>
+                <label htmlFor="portfolio-bio" className="mb-1.5 block text-sm font-medium">Short bio</label>
+                <textarea id="portfolio-bio" rows={3} maxLength={1500} className="field" value={bio} onChange={e => setBio(e.target.value)} placeholder="What you're learning and building…" />
+              </div>
+            </div>
+            <div className="space-y-4">
+              <label className="flex cursor-pointer items-center gap-3 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={showCertificates} onChange={e => setShowCertificates(e.target.checked)} />
+                <span>Show verified certificates</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-3 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={showProjects} onChange={e => setShowProjects(e.target.checked)} />
+                <span>Show graded module projects</span>
+              </label>
+              {portfolio && (
+                <div className="rounded-lg border border-brand-border bg-brand-surface-light/40 p-3 text-xs">
+                  <p className="text-brand-text-muted">Public link</p>
+                  <p className="mt-1 truncate font-mono">{`${window.location.origin}${paths.portfolio(portfolio.code)}`}</p>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="submit" disabled={portfolioBusy} className="btn-primary">
+                  {portfolioBusy ? 'Saving…' : portfolio ? 'Update portfolio' : 'Publish portfolio'}
+                </button>
+                {portfolio && (
+                  <>
+                    <button type="button" onClick={copyPortfolioLink} className="btn-quiet">Copy link</button>
+                    <Link to={paths.portfolio(portfolio.code)} className="btn-quiet">Open portfolio</Link>
+                    <button type="button" disabled={portfolioBusy} onClick={unpublishPortfolio} className="btn-quiet text-brand-bad">Unpublish</button>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </Panel>
       </form>

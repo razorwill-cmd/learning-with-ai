@@ -25,6 +25,7 @@ import { MainView } from './views/MainView';
 import { PublicCertificate } from './components/Certificate';
 import { PublicTranscript } from './components/Transcript';
 import { SharedCourseView } from './components/SharedCourseView';
+import { PortfolioView } from './components/PortfolioView';
 import { Search } from './components/Search';
 
 const App: React.FC = () => {
@@ -83,6 +84,8 @@ const App: React.FC = () => {
   if (transcript) return <PublicTranscript code={transcript} />; // public; the owner also gets Copy link and Withdraw
   const shared = matchPath('/shared/:token', pathname)?.params.token;
   if (shared) return <SharedCourseView token={shared} user={user} onCloned={async () => { await learning.refreshPlans(); }} />;
+  const portfolio = matchPath('/portfolio/:code', pathname)?.params.code;
+  if (portfolio) return <PortfolioView code={portfolio} />;
   if (!auth.isReady) return <div className="h-dvh" />;
   return (
     <div className="relative h-dvh w-full overflow-hidden">

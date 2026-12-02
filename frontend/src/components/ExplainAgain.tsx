@@ -2,13 +2,17 @@ import React, { useState } from 'react';
 import * as db from '../services/db';
 import { renderMarkdown } from '../lib/markdown';
 import { Menu, menuItem } from './Menu';
+import { Diagram } from './LessonMedia';
 import { LightBulbIcon } from './icons/LightBulbIcon';
 
 const WAYS = [
   { way: 'simpler', label: 'Simpler' },
   { way: 'example', label: 'With an example' },
   { way: 'analogy', label: 'Another analogy' },
+  { way: 'visual', label: 'Visually (diagram)' },
 ] as const;
+
+const splitMermaid = (text: string) => text.split(/(```mermaid\n[\s\S]*?\n```)/g);
 
 // Under a lesson section: one small menu to ask for the same idea explained another way. Not saved; about 1 cent each.
 export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; header?: string; content: string }> = ({ planTitle, lessonTitle, header, content }) => {
@@ -32,9 +36,13 @@ export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; he
       </Menu>
       {error && <p role="alert" className="mt-2 text-sm text-brand-bad">{error}</p>}
       {answer && (
-        <div className="mt-3 rounded-xl border border-brand-border border-l-4 border-l-brand-gold bg-brand-well p-5" aria-live="polite">
-          <div className="prose max-w-none text-[16px] leading-[1.7]" dangerouslySetInnerHTML={{ __html: renderMarkdown(answer.text) }} />
-          <button onClick={() => setAnswer(null)} className="mt-3 text-sm text-brand-text-muted hover:text-brand-text">Hide</button>
+        <div className="mt-3 space-y-3 rounded-xl border border-brand-border border-l-4 border-l-brand-gold bg-brand-well p-5" aria-live="polite">
+          {splitMermaid(answer.text).map((part, i) => {
+            const m = part.match(/^```mermaid\n([\s\S]*?)\n```$/);
+            if (m) return <Diagram key={i} code={m[1].trim()} />;
+            return part.trim() ? <div key={i} className="prose max-w-none text-[16px] leading-[1.7]" dangerouslySetInnerHTML={{ __html: renderMarkdown(part) }} /> : null;
+          })}
+          <button onClick={() => setAnswer(null)} className="mt-1 text-sm text-brand-text-muted hover:text-brand-text">Hide</button>
         </div>
       )}
     </div>

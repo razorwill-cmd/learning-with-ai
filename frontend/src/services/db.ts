@@ -511,6 +511,45 @@ export const revokeCourseShare = (planId: string): Promise<void> => apiFetch(`/p
 export const getSharedCourse = (token: string): Promise<SharedCoursePreview> => apiFetch(`/shared/${encodeURIComponent(token)}`);
 export const cloneSharedCourse = (token: string): Promise<{ planId: string }> => apiFetch(`/shared/${encodeURIComponent(token)}/clone`, { method: 'POST' });
 
+export interface PlacementQuestion { id: string; moduleId: string; moduleTitle: string; question: string; options: string[] }
+export interface PlacementStart { sessionId: string; questions: PlacementQuestion[] }
+export interface PlacementResult {
+  score: number; total: number;
+  skippedModules: { id: string; title: string }[];
+  results: { id: string; moduleId: string; moduleTitle: string; question: string; correct: boolean; chosenOption: string | null; correctOption: string; explanation: string }[];
+}
+export const startPlacement = (planId: string): Promise<PlacementStart> => apiFetch(`/plans/${planId}/placement/start`, { method: 'POST' });
+export const submitPlacement = (planId: string, sessionId: string, answers: Record<string, number>): Promise<PlacementResult> =>
+  apiFetch(`/plans/${planId}/placement/submit`, { method: 'POST', body: JSON.stringify({ sessionId, answers }) });
+
+export type MemoryStrength = 'strong' | 'fading' | 'weak' | 'unstarted';
+export interface GraphConcept {
+  id: string; label: string; planId: string; planTitle: string;
+  moduleId: string; moduleTitle: string; lessonId: string; lessonTitle: string;
+  strength: MemoryStrength; completedAt: number | null;
+}
+export interface KnowledgeGraph {
+  summary: { totalConcepts: number; strong: number; fading: number; weak: number; courses: number };
+  courses: { id: string; title: string; percent: number; concepts: GraphConcept[] }[];
+  connections: { from: string; to: string; sharedTerm: string }[];
+}
+export const getKnowledgeGraph = (): Promise<KnowledgeGraph> => apiFetch('/knowledge-graph');
+
+export interface MyPortfolio {
+  code: string; headline: string; bio: string; showProjects: boolean; showCertificates: boolean; updatedAt: number;
+}
+export interface PublicPortfolio {
+  code: string; name: string; avatar: string; headline: string; bio: string; updatedAt: number;
+  certificates: { code: string; course: string; modules: number; score: number; issuedAt: number }[];
+  courses: { id: string; title: string; totalModules: number; passedModules: number; avgScore: number | null }[];
+  projects: { id: string; courseTitle: string; moduleTitle: string; projectTitle: string; verdict: string; summary: string; strengths: string[]; workExcerpt: string; createdAt: number }[];
+}
+export const getMyPortfolio = (): Promise<{ portfolio: MyPortfolio | null }> => apiFetch('/portfolio/me');
+export const saveMyPortfolio = (p: { headline: string; bio: string; showProjects: boolean; showCertificates: boolean }): Promise<MyPortfolio> =>
+  apiFetch('/portfolio/me', { method: 'PUT', body: JSON.stringify(p) });
+export const deleteMyPortfolio = (): Promise<void> => apiFetch('/portfolio/me', { method: 'DELETE' });
+export const getPublicPortfolio = (code: string): Promise<PublicPortfolio> => apiFetch(`/portfolios/${encodeURIComponent(code)}`);
+
 export interface Flashcard {
     id: string;
     planId: string | null;

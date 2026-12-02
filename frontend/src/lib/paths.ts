@@ -16,6 +16,7 @@ export const paths = {
   issueTranscript: '/settings/transcript',
   project: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/project`,
   review: '/review',
+  knowledgeMap: '/knowledge-map',
   weakSpots: '/weak-spots',
   practiceWeak: '/review?weak=1',
   notes: '/notes',
@@ -32,6 +33,7 @@ export const paths = {
   reset: '/admin/reset',
   resetPassword: (code: string) => `/reset/${code}`,
   sharedCourse: (token: string) => `/shared/${token}`,
+  portfolio: (code: string) => `/portfolio/${code}`,
   setup: '/setup',
   sample: '/sample',
 };

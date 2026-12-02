@@ -119,6 +119,21 @@ if my_plans:
 st, _, _ = req('POST', '/api/materials', {'url': 'http://127.0.0.1:4000/api/health'}, opener=cookie_opener)
 check(st == 400, 'URL material importer rejects private/loopback addresses (400)')
 
+# 3d. Knowledge Graph
+st, kg, _ = req('GET', '/api/knowledge-graph', opener=cookie_opener)
+check(st == 200 and 'summary' in kg and 'courses' in kg and kg['summary'].get('courses', 0) >= 1, 'knowledge graph returns courses and summary')
+
+# 3e. Shareable Proof-of-Work Portfolio
+st, pf, _ = req('PUT', '/api/portfolio/me', {'headline': 'Rust Learner', 'bio': 'Building cool stuff', 'showProjects': True, 'showCertificates': True}, opener=cookie_opener)
+check(st == 200 and pf.get('code'), 'user publishes proof-of-work portfolio')
+pcode = pf.get('code', '')
+st, pub_pf, _ = req('GET', f'/api/portfolios/{pcode}')
+check(st == 200 and pub_pf.get('headline') == 'Rust Learner' and 'email' not in pub_pf, 'public portfolio works without auth and omits email')
+st, _, _ = req('DELETE', '/api/portfolio/me', opener=cookie_opener)
+check(st == 204, 'user unpublishes portfolio')
+st, _, _ = req('GET', f'/api/portfolios/{pcode}')
+check(st == 404, 'unpublished portfolio returns 404')
+
 # 4. Flashcards CRUD & spaced review
 st, card, _ = req('POST', '/api/flashcards', {'front': 'What is TCP?', 'back': 'Transmission Control Protocol'}, opener=cookie_opener)
 check(st == 201 and card.get('id', '').startswith('fc-'), 'create flashcard')

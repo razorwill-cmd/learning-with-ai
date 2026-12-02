@@ -197,6 +197,15 @@ const SCHEMAS = {
   topic: obj({ topic: str(), funFact: str() }),
   faq: obj({ faqs: list(obj({ question: str(), answer: str() })) }),
   summary: obj({ description: str('2-3 sentences.') }),
+  placement: obj({
+    questions: list(obj({
+      moduleIndex: { type: 'integer', description: '0-based index from the provided module list.' },
+      question: str('Clear diagnostic question testing real understanding of that module.'),
+      options: list(str(), 'Exactly 4 distinct options.'),
+      correctOptionIndex: { type: 'integer', description: '0-based index of the correct option (0-3).' },
+      explanation: str('One concise sentence explaining why the answer is right.'),
+    }), 'Up to 5 diagnostic questions.'),
+  }),
 };
 
 // --- Cost log (approximate list prices, USD per million tokens) ---
@@ -575,6 +584,7 @@ const WAYS: Record<string, string> = {
   simpler: 'More simply: short sentences, everyday words, no jargon, as if to a curious 12-year-old.',
   example: 'Through one concrete example, worked through step by step.',
   analogy: 'With a different everyday analogy, then connect the analogy back to the real idea and say where it stops fitting.',
+  visual: 'Visually: include one clean, concise Mermaid diagram (flowchart TD, flowchart LR, sequenceDiagram, or stateDiagram-v2) inside a ```mermaid fenced code block with short quoted node labels (e.g. A["Label"]), followed by 2–3 short sentences walking through it.',
 };
 
 // Topic of the day, for one person: picked with their courses in mind, with a short taste and a quick question.
@@ -615,6 +625,31 @@ export const explainQuestion = async (q: { planTitle: string; moduleTitle: strin
   const r = await askJson('explain', MAIN, 'low', SCHEMAS.explain, P.EXPLAIN_QUESTION_PROMPT,
     `Course: "${s(q.planTitle, 300)}"\nModule: "${s(q.moduleTitle, 300)}"\n\nQuestion: ${s(q.question, 1000)}\nRight answer: ${s(q.answer, 500)}${q.explanation ? `\nThe quiz's own note on it: ${s(q.explanation, 1000)}` : ''}`, 2000);
   return { explanation: s(r?.explanation, 4000) };
+};
+
+export const generatePlacementQuiz = async (planTitle: string, modules: { title: string; description: string }[]) => {
+  const listText = modules.map((m, i) => `${i}. ${s(m.title, 200)} — ${s(m.description, 300)}`).join('\n');
+  const count = Math.min(5, Math.max(1, modules.length));
+  const r = await askJson(
+    'placement',
+    MAIN,
+    'low',
+    SCHEMAS.placement,
+    'You create short, fair diagnostic placement tests so learners who already know a module can test out of it. Each question must have 4 plausible options with one unambiguous correct answer.',
+    `Course: "${s(planTitle, 300)}"\n\nModules to test (0-based index):\n${listText}\n\nWrite exactly ${count} diagnostic multiple-choice questions (one per module index from 0 to ${count - 1}) to check whether the learner already masters each module.`,
+    3000,
+  );
+  const qs = Array.isArray(r?.questions) ? r.questions : [];
+  return qs
+    .filter((q: any) => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length >= 2)
+    .slice(0, 5)
+    .map((q: any, idx: number) => ({
+      moduleIndex: Math.max(0, Math.min(modules.length - 1, Number.isInteger(q.moduleIndex) ? q.moduleIndex : idx % modules.length)),
+      question: s(q.question, 1000),
+      options: (q.options as any[]).slice(0, 4).map(x => s(x, 400)),
+      correctOptionIndex: Math.max(0, Math.min((q.options as any[]).length - 1, Number(q.correctOptionIndex) || 0)),
+      explanation: s(q.explanation, 600),
+    }));
 };
 
 // Short requests a browser may make directly.

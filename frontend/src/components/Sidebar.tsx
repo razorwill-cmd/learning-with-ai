@@ -63,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
       ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
       ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
+      ['Knowledge map', LightBulbIcon, paths.knowledgeMap, pathname === paths.knowledgeMap],
       ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
       ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
     ]],

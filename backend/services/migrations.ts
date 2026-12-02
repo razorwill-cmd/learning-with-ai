@@ -283,6 +283,16 @@ const migrations: Migration[] = [
         FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Shareable proof-of-work learner portfolios (portfolios.ts).
+    id: '025-portfolios',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS portfolios (
+        code VARCHAR(32) PRIMARY KEY, userId VARCHAR(255) NOT NULL UNIQUE, headline VARCHAR(200) NOT NULL DEFAULT '',
+        bio TEXT, showProjects BOOLEAN NOT NULL DEFAULT TRUE, showCertificates BOOLEAN NOT NULL DEFAULT TRUE, updatedAt BIGINT NOT NULL,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

@@ -63,7 +63,7 @@ export const ProjectPage: React.FC = () => {
 
 export const PlanPage: React.FC = () => {
   const { plan, user, learning } = useOutletContext<Context>();
-  return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onSettings={s => learning.saveSettings(plan, s)} />;
+  return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onSettings={s => learning.saveSettings(plan, s)} onRefresh={() => learning.refreshPlans()} />;
 };
 
 export const LessonPage: React.FC = () => {

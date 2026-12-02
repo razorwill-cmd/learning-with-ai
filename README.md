@@ -10,11 +10,12 @@ A calm, self-hosted learning platform for you, your family, your class, or your 
 Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Ollama).
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL_v3-40c8e0?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/razorwill-cmd/learning-with-ai?style=flat-square&color=40c8e0)](https://github.com/razorwill-cmd/learning-with-ai/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?label=CI&style=flat-square)](.github/workflows/ci.yml)
 [![Runs with Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square)](#quick-start)
-[![AI Providers](https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Ollama-40c8e0?style=flat-square)](#ai-providers)
+[![AI Providers](https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Gemini%20%7C%20Ollama-40c8e0?style=flat-square)](#ai-providers)
 
-[Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Natural voices](#natural-voices-optional) · [Updating](#updating) · [Options](#options)
+[Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
 
 </div>
 
@@ -23,6 +24,20 @@ Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Olla
 <p align="center">
   <img src="docs/screenshots/lesson.webp" alt="A lesson in Learning with AI with key concepts, highlights, and On this page navigation">
 </p>
+
+---
+
+## Why Learning with AI?
+
+Chatbots give you a wall of text and forget you tomorrow. Static courses can't adapt to what you already know or what's in your own notes.
+
+**Learning with AI** turns any topic, **PDF, Word doc, Markdown note, web article, or YouTube video** into a full, structured course — then helps you actually keep it:
+
+- **Start at your real edge:** Take a 5-question **Test Out** diagnostic to skip modules you already know.
+- **See what you're learning:** Generate **Mermaid diagrams on demand** inside lessons or tutor replies, and explore your **Personal Knowledge Map** showing strong, fading, and weak concepts across every course.
+- **Remember it long-term:** **Today's Review** blends due quiz questions and flashcards in one keyboard-driven queue, backed by streaks and weak-spot drills.
+- **Share what you built & learned:** Share any course with a **one-click preview & zero-AI-cost clone link**, export printable PDF course books, or publish a **public Proof-of-Work Portfolio** with verified certificates and graded projects.
+- **100% yours:** Self-hosted with Docker (`amd64` & `arm64`), works with **Claude, OpenAI, Gemini, or local Ollama**, plus optional **offline Kokoro natural voices** (CPU or NVIDIA GPU).
 
 ---
 
@@ -83,11 +98,11 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/screenshots/dashboard.webp" alt="Dashboard with continue learning, up next, review, weak spots, and plans"><br><b>Pick up where you left off.</b> Your current lesson, what's up next, due reviews, weak spots, and a daily streak — all on one calm dashboard.</td>
-<td width="50%" valign="top"><img src="docs/screenshots/course-map.webp" alt="A course shown as a route map of modules"><br><b>Every course is a route.</b> See the whole journey at a glance as a map or outline. Each module unlocks when you pass the quiz before it.</td>
+<td width="50%" valign="top"><img src="docs/screenshots/course-map.webp" alt="A course shown as a route map of modules"><br><b>Every course is a route.</b> See the whole journey at a glance as a map or outline. Unlock modules via quizzes — or use <b>Test Out</b> to skip what you already know.</td>
 </tr>
 <tr>
 <td valign="top"><img src="docs/screenshots/lesson-code.webp" alt="In-browser Python code runner with output"><br><b>Run code right in the lesson.</b> Python (NumPy, pandas, Matplotlib, scikit-learn) and JavaScript run safely inside a sandboxed browser iframe. Nothing to install.</td>
-<td valign="top"><img src="docs/screenshots/lesson-diagram.webp" alt="Lesson with Mermaid diagram and pause-and-think exercise"><br><b>Lessons that actually teach.</b> In depth, checked against web sources, with diagrams, pictures, and embedded videos only where they help.</td>
+<td valign="top"><img src="docs/screenshots/lesson-diagram.webp" alt="Lesson with Mermaid diagram and pause-and-think exercise"><br><b>Lessons that actually teach.</b> Checked against web sources, with on-demand Mermaid diagrams (in lessons, <i>Explain visually</i>, and Tutor replies), Wikipedia figures, and verified videos.</td>
 </tr>
 <tr>
 <td valign="top"><img src="docs/screenshots/teach-back.webp" alt="Teach it back feedback"><br><b>Teach it back.</b> Explain the main idea in your own words; AI tells you what you nailed, what's missing, and one thing to try next.</td>
@@ -95,7 +110,7 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 </tr>
 <tr>
 <td valign="top"><img src="docs/screenshots/weak-spots.webp" alt="Weak spots practice list"><br><b>Weak spots.</b> Questions you keep missing stay here until you get them right twice in a row, with <i>Practice these</i> and <i>Explain it</i>.</td>
-<td valign="top"><img src="docs/screenshots/review.webp" alt="Spaced review of quiz questions"><br><b>Spaced review &amp; flashcards.</b> Quiz questions and personal flashcards return right before you forget them. A few minutes a day keeps whole courses fresh.</td>
+<td valign="top"><img src="docs/screenshots/review.webp" alt="Spaced review of quiz questions"><br><b>Today's Review &amp; flashcards.</b> One keyboard-driven queue interleaves due quiz questions and flashcards right before you forget them, with streaks to keep momentum.</td>
 </tr>
 </table>
 
@@ -118,11 +133,11 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 
 | Learn | Practise & Remember | Keep, Share & Host |
 |---|---|---|
-| **Courses on any topic** tailored to your level, lesson length, and depth | **Module quizzes** with instant explanations and unlock progression | **Printable Course Books** (full course + answer key as PDF) |
-| **Build from your own material** — upload PDF, Word (`.docx`), Markdown, or notes | **Spaced review &amp; Flashcards** — quiz cards + flip-cards from key concepts | **Export &amp; import single courses** — share ready-made courses at zero AI cost |
-| **Web-checked sources**, Mermaid diagrams, Wikipedia figures &amp; verified YouTube embeds | **Weak spots** — missed questions surfaced until answered right twice | **Verifiable Certificates &amp; Transcripts** with public check links |
-| **Sandboxed Python &amp; JS runner** right in the browser (no server RCE) | **Teach it back**, **Explain differently**, and **Ask the tutor** | **Study together** with invites, forum, live chat, and **PWA offline mode** |
-| **Listen aloud** with 13 offline Kokoro voices or device speech | **Highlights, notes, streaks &amp; browser push reminders** | **Admin panel** with encrypted keys, AI spend charts, invite &amp; password-reset links |
+| **Guided 4-step course wizard** tailored to your topic, level, lesson length, and depth | **Adaptive "Test Out" placement** — 5-question diagnostic skips modules you already know | **One-click Shareable Course Links** — public read-only preview + zero-AI-cost **Clone to my library** |
+| **Build from your own material** — upload PDF, Word (`.docx`), Markdown, notes, **any web URL, or YouTube video** | **Personal Knowledge Map** — interactive memory constellation across all courses (`strong`, `fading`, `weak`) | **Public Proof-of-Work Portfolio** — showcase verified certificates, graded projects &amp; coursework |
+| **Visual learning** — web-checked sources, live Mermaid diagrams (lessons, *Explain visually*, Tutor), Wikipedia figures &amp; YouTube embeds | **Unified Today's Review &amp; Flashcards** — keyboard-driven queue blending due quizzes &amp; flip-cards | **Printable Course Books** (full course + answer key as PDF) &amp; single-course export/import |
+| **Sandboxed Python &amp; JS runner** right in the browser (no server RCE) | **Weak spots**, **Teach it back**, **Explain differently**, and **Ask the tutor** | **Study together** with invites, forum, live chat, and **PWA offline mode** |
+| **Listen aloud** with 13 offline Kokoro voices (CPU or NVIDIA GPU) or device speech | **Highlights, notes, streaks &amp; browser push reminders** | **Admin panel** with encrypted keys, AI spend charts, invite &amp; password-reset links |
 
 ---
 

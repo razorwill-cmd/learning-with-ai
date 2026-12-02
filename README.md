@@ -45,7 +45,7 @@ A self-hosted learning app for you, your family, your class or your team.<br>You
 <tr>
 <td width="33%" valign="top"><img src="docs/screenshots/phone-contents.webp" alt="On a phone: the lesson's contents in a sheet"><br><b>Made for phones too.</b> The lesson's contents, one tap away.</td>
 <td width="33%" valign="top"><img src="docs/screenshots/phone-quiz.webp" alt="On a phone: a quiz with right and wrong answers so far"><br><b>Quizzes that keep score</b> as you go, and what you need to pass.</td>
-<td width="33%" valign="top"><img src="docs/screenshots/phone-listen.webp" alt="On a phone: a lesson being read aloud, with a highlighted passage"><br><b>Listen.</b> Your device reads the lesson aloud, following along on the page.</td>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-listen.webp" alt="On a phone: a lesson being read aloud, with a highlighted passage"><br><b>Listen.</b> The lesson read aloud in a natural Kokoro voice (or your device's own), with the page and its contents following along.</td>
 </tr>
 </table>
 

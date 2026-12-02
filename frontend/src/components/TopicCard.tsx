@@ -1,11 +1,21 @@
 import React, { useEffect, useId, useState } from 'react';
 import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
+import { CheckIcon } from './icons/CheckIcon';
+import { XIcon } from './icons/XIcon';
 
 // Topic of the day, picked for this person from their courses: a short taste and one quick question, answered
-// right here. The answer is remembered in this browser for the day, so a reload doesn't ask again.
-const answerKey = (userId: string, topic: string) => `topic-answer:${userId}:${new Date().toDateString()}:${topic}`;
-const recall = (key: string) => { try { const v = localStorage.getItem(key); return v === null ? null : Number(v); } catch { return null; } };
+// right here. The answer is remembered in this browser under the person's day (as the server counts it), and
+// answers from earlier days are forgotten.
+const answerKey = (userId: string, day: string) => `topic-answer:${userId}:${day}`;
+const recall = (userId: string, day: string) => {
+  try {
+    const mine = `topic-answer:${userId}:`, key = answerKey(userId, day);
+    Object.keys(localStorage).filter(k => k.startsWith(mine) && k !== key).forEach(k => localStorage.removeItem(k));
+    const v = localStorage.getItem(key);
+    return v === null ? null : Number(v);
+  } catch { return null; }
+};
 
 export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => void }> = ({ userId, onBuild }) => {
   const id = useId();
@@ -15,14 +25,14 @@ export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => v
 
   useEffect(() => {
     let live = true;
-    db.getTopicOfTheDay().then(x => { if (!live) return; setT(x); setPicked(recall(answerKey(userId, x.topic))); }).catch(() => { if (live) setFailed(true); });
+    db.getTopicOfTheDay().then(x => { if (!live) return; setT(x); setPicked(recall(userId, x.day)); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [userId]);
 
   const pick = (i: number) => {
     if (picked !== null || !t) return;
     setPicked(i);
-    try { localStorage.setItem(answerKey(userId, t.topic), String(i)); } catch { /* private window */ }
+    try { localStorage.setItem(answerKey(userId, t.day), String(i)); } catch { /* private window */ }
   };
   const q = t?.teaser;
   const right = q && picked !== null && picked === q.correctOptionIndex;
@@ -44,7 +54,9 @@ export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => v
                   return (
                     <button key={i} type="button" onClick={() => pick(i)} aria-pressed={mine} aria-disabled={shown || undefined}
                       className={`flex items-start gap-2.5 rounded-md border px-3 py-2 text-left text-sm transition ${tone} ${shown ? 'cursor-default' : ''}`}>
-                      <span className="font-medium text-brand-text-muted" aria-hidden="true">{'ABCD'[i]}</span><span>{o}</span>
+                      <span className="font-medium text-brand-text-muted" aria-hidden="true">{'ABCD'[i]}</span><span className="min-w-0 flex-1">{o}</span>
+                      {shown && isRight && <span className="flex flex-shrink-0 items-center gap-1 text-xs font-medium text-brand-good"><CheckIcon className="h-3.5 w-3.5" />Correct answer</span>}
+                      {shown && mine && !isRight && <span className="flex flex-shrink-0 items-center gap-1 text-xs font-medium text-brand-bad"><XIcon className="h-3.5 w-3.5" />Your answer</span>}
                     </button>
                   );
                 })}

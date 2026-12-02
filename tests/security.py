@@ -136,6 +136,7 @@ if os.environ.get('BASE'):
 # The answer to an invite is the same neutral wording whatever happened; the invitee finds it in their own list.
 pending=lambda plan,t:[x for x in r('GET','/invitations',t=t)[1] if x['planId']==plan]
 s,i=r('POST',f'/plans/{pid}/invitations',{'inviteeEmail':'smoketest-b-'+TAG+'@example.invalid'},ta); ck('invite',s==201); ck('invite answer reveals nothing',set(i)=={'message'},i); i=pending(pid,tb)[0]; ck('A cannot accept',r('PUT','/invitations/'+i['id'],{'status':'accepted'},ta)[0]>=400); ck('bad status',r('PUT','/invitations/'+i['id'],{'status':'x'},tb)[0]==400); ck('B accepts',r('PUT','/invitations/'+i['id'],{'status':'accepted'},tb)[0]==204); mb1=r('GET','/plans/'+pid,t=tb)[1]['modules'][0]; ck('B reads content, not A progress','contentParts' in mb1['lessons'][0] and not mb1['quizPassed'] and 'quizScore' not in mb1 and not any(l['completed'] for l in mb1['lessons']),mb1); r('POST',f'/plans/{pid}/lessons/{L[1]}/complete',{},tb); r('POST',quiz+'/result',{'answers':[0]*10},tb); ck('progress is separate',[l['completed'] for l in one(tb)['lessons']]==[False,True] and not one(tb)['quizPassed'] and one(ta)['quizPassed'] and all(l['completed'] for l in one(ta)['lessons']));
+ck('a member\'s typed email gets the neutral answer',r('POST',f'/plans/{pid}/invitations',{'inviteeEmail':'smoketest-b-'+TAG+'@example.invalid'},ta)==(201,{'message':'If they have an account and accept invites, they’ll see it in their Invitations.'}))
 ck('collaborator cannot change settings',r('PUT',f'/plans/{pid}/settings',{'useSources':True},tb)[0]==403); bl=r('GET','/plans/'+pid,t=tb)[1]['modules'][0]['lessons'][0]['id']; ck('collaborator cannot update a lesson',r('POST','/jobs',{'kind':'refresh','planId':pid,'targetId':bl},tb)[0]==403 and r('POST',f'/plans/{pid}/lessons/{bl}/restore',{},tb)[0]==403);
 s,ex=r('GET',f'/users/{b}/export',t=tb); ck('export has only own plans',[p['id'] for p in ex['plans']]==[pbid],ex);
 s,ex=r('GET',f'/users/{a}/export',t=ta); r('POST',f'/users/{a}/import',ex,ta); ip=[p for p in r('GET',f'/users/{a}/plans',t=ta)[1]][0]; ck('backup round trip',ip['id']!=pid and ip['modules'][0]['quizPassed'] and ip['modules'][0]['quizScore']==70 and len(ip['modules'][0]['quiz'])==10 and all(l['completed'] for l in ip['modules'][0]['lessons']) and ip['modules'][0]['lessons'][0]['contentParts'][0]['content']=='first',ip); pid=ip['id']; ck('import removed the old plan',r('GET',f'/plans/{pl["id"]}',t=tb)[0]==404); ck('B cannot delete',r('DELETE','/plans/'+pid,t=tb)[0]==404)
@@ -186,6 +187,11 @@ ck('learning since is the study day, not midnight in some zone',ri['learningSinc
 codes=[r('POST','/transcripts',{'planIds':[pe['id']]},te)[0] for _ in range(20)]
 ck('transcript_rate_limited',codes[:19]==[201]*19 and codes[-1]==429,codes)
 codes=[r('POST','/auth/login',{'email':'rl-'+TAG+'@example.invalid','password':'x'})[0] for _ in range(12)]; ck('login limit',codes[0]==401 and codes[-1]==429,codes)
+# Help desk: at most 60 messages a day per person (first messages included); the badge count is all /help/unread gives.
+s,hr=r('POST','/help',{'kind':'idea','text':'one'},td); ck('report sent',s==201,hr)
+adds=[r('POST','/help/'+hr['id']+'/messages',{'text':'more'},td)[0] for _ in range(60)]
+ck('help messages: 60 a day',adds[:59]==[200]*59 and adds[59]==400,adds)
+ck('help unread is only your count',set(r('GET','/help/unread',t=td)[1])=={'count'})
 ck('alive',r('GET','')[0]==200)
 import os
 if os.environ.get('TOKEN_FILE'): open(os.environ['TOKEN_FILE'],'w').write(ta)

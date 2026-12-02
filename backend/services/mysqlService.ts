@@ -173,9 +173,12 @@ export const searchPeople = async (planId: string, searcherId: string, query: st
     const plan = await getPlanMeta(planId);
     if (!plan) return [];
     const byEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q);
-    const [rows]: any[] = await pool.query(byEmail ? 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND email = ? LIMIT 1'
+    // Privacy is applied here, before the limit, so hidden people can't crowd out people who can be found (and again
+    // below with the same rules as everywhere else). A missing setting means "everyone".
+    const allows = (field: string) => `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(privacy, '$.${field}')), 'everyone') <> 'nobody'`;
+    const [rows]: any[] = await pool.query(byEmail ? `SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND email = ? AND ${allows('invites')} AND ${allows('emailSearch')} LIMIT 1`
         // Names that start with what was typed come first, then a later word that does, then the rest.
-        : 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND name LIKE ? ORDER BY name LIKE ? DESC, name LIKE ? DESC, name LIMIT 40',
+        : `SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND name LIKE ? AND ${allows('invites')} AND ${allows('nameSearch')} ORDER BY name LIKE ? DESC, name LIKE ? DESC, name LIMIT 40`,
         byEmail ? [searcherId, q.toLowerCase()] : [searcherId, `%${esc(q)}%`, `${esc(q)}%`, `% ${esc(q)}%`]);
     const found = rows.map((r: any) => ({ r, p: privacyOf(r.privacy) }))
         .filter(({ p }: any) => p.invites === 'everyone' && (byEmail ? p.emailSearch === 'everyone' : p.nameSearch === 'everyone'))
@@ -194,15 +197,20 @@ export const searchPeople = async (planId: string, searcherId: string, query: st
 // The same words whatever happened, so nobody's settings or account are revealed by inviting them.
 export const NEUTRAL_INVITE = 'If they have an account and accept invites, they’ll see it in their Invitations.';
 
-export const createInvitation = async (planId: string, inviterId: string, inviteeEmail: string): Promise<Invitation> => {
+// `picked`: the person was chosen in the search, where they already showed as "In this course"; saying so again
+// reveals nothing. For a typed email, a member gets no invite and the inviter the same neutral answer as anyone.
+export const createInvitation = async (planId: string, inviterId: string, inviteeEmail: string, picked = false): Promise<Invitation | null> => {
     const plan = await getPlanMeta(planId);
     if (!plan || plan.ownerId !== inviterId) {
         throw new Error("Permission denied or plan not found.");
     }
     const invitee = await getUserByEmail(inviteeEmail);
     if (invitee && (plan.collaborators.includes(invitee.id) || plan.ownerId === invitee.id)) {
-        throw Object.assign(new Error('They’re already in this course.'), { status: 400 });
+        if (picked) throw Object.assign(new Error('They’re already in this course.'), { status: 400 });
+        return null;
     }
+    // (Someone who takes no invites gets no row, an unknown email does: a few milliseconds apart. Accepted: the answer
+    // and status are the same, and a dummy write to hide it would cost more than it protects.)
     // Someone who takes no invites gets none (the inviter isn't told); and a pending invite isn't made twice.
     const [same]: any[] = await pool.query("SELECT * FROM invitations WHERE planId = ? AND inviteeEmail = ? AND status = 'pending' LIMIT 1", [planId, inviteeEmail.toLowerCase()]);
     if ((invitee && invitee.privacy?.invites === 'nobody') || same.length) return same[0] || { id: '', planId, inviterId, inviteeEmail: inviteeEmail.toLowerCase(), status: 'pending', createdAt: Date.now() };

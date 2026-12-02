@@ -17,15 +17,16 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
   const [people, setPeople] = useState<db.Person[]>([]);
   const [searched, setSearched] = useState('');
   const [active, setActive] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(''); // the row being invited
+  const [searchError, setSearchError] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const root = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
 
   // (onClose must be stable — the course page passes a useCallback — or focus would jump back on every render.)
   useEffect(() => {
+    const back = document.activeElement as HTMLElement | null; // read before the page behind is made inert
     const release = root.current ? holdInert(root.current) : () => {};
-    const back = document.activeElement as HTMLElement | null;
     input.current?.focus();
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', key);
@@ -35,9 +36,11 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
   // A short pause after typing, and only the latest answer counts.
   useEffect(() => {
     const t = q.trim();
-    if (t.length < 2) { setPeople([]); setSearched(''); return; }
+    if (t.length < 2) { setPeople([]); setSearched(''); setSearchError(''); return; }
     let live = true;
-    const wait = setTimeout(() => db.searchPeople(planId, t).then(r => { if (live) { setPeople(r); setSearched(t); setActive(0); } }).catch(() => { if (live) { setPeople([]); setSearched(t); } }), 250);
+    const wait = setTimeout(() => db.searchPeople(planId, t)
+      .then(r => { if (live) { setPeople(r); setSearched(t); setSearchError(''); setActive(0); } })
+      .catch((e: any) => { if (live) { setPeople([]); setSearched(t); setSearchError(e?.status === 429 ? e.message : 'Search didn’t work. Check your connection and try again.'); } }), 250);
     return () => { live = false; clearTimeout(wait); };
   }, [q, planId]);
 
@@ -45,16 +48,19 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
   const rows: Row[] = [...people.map(person => ({ kind: 'person' as const, person })), ...(EMAIL.test(typed) && searched === typed && !people.length ? [{ kind: 'email' as const, email: typed }] : [])];
   const usable = (r: Row) => r.kind === 'email' || r.person.status === 'invite';
   const optionId = (i: number) => `${id}-opt-${i}`;
+  const rowKey = (r: Row) => (r.kind === 'person' ? r.person.id : 'email');
+  // Arrow keys move the highlight; keep it in view in the scrolling list.
+  useEffect(() => { document.getElementById(`${id}-opt-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, id]);
 
   const invite = async (r: Row) => {
     if (busy || !usable(r)) return;
-    setBusy(true); setError(''); setNote('');
+    setBusy(rowKey(r)); setError(''); setNote('');
     try {
       const res = await db.invitePerson(planId, r.kind === 'person' ? { userId: r.person.id } : { inviteeEmail: r.email });
       if (r.kind === 'person') { setPeople(ps => ps.map(p => (p.id === r.person.id ? { ...p, status: 'invited' } : p))); setNote(`Invite sent to ${r.person.name}. They’ll see it in their Invitations.`); }
       else setNote(res.message);
     } catch (e: any) { setError(e?.message || 'The invite could not be sent. Try again.'); }
-    finally { setBusy(false); }
+    finally { setBusy(''); }
   };
   const keys = (e: React.KeyboardEvent) => {
     if (!rows.length) return;
@@ -78,20 +84,22 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
           {rows.map((r, i) => {
             const on = i === active, ok = usable(r);
             return (
-              <li key={r.kind === 'person' ? r.person.id : 'email'} id={optionId(i)} role="option" aria-selected={on} aria-disabled={!ok || undefined}
+              <li key={rowKey(r)} id={optionId(i)} role="option" aria-selected={on} aria-disabled={!ok || undefined}
                 onClick={() => invite(r)} onMouseMove={() => setActive(i)}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2 ${ok ? 'cursor-pointer' : ''} ${on ? 'bg-brand-text/[.07]' : ''}`}>
                 {r.kind === 'person'
                   ? <><Avatar avatar={r.person.avatar} className="h-8 w-8 flex-shrink-0" />
                       <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.person.name}</span>{r.person.emailHint && <span className="block truncate text-xs text-brand-text-muted">{r.person.emailHint}</span>}</span>
-                      <span className={`flex-shrink-0 text-sm ${ok ? 'text-brand-gold-text' : 'text-brand-text-muted'}`}>{LABEL[r.person.status]}</span></>
-                  : <span className="min-w-0 flex-1 truncate text-sm">Invite <span className="font-medium">{r.email}</span></span>}
+                      <span className={`flex-shrink-0 text-sm ${ok ? 'text-brand-gold-text' : 'text-brand-text-muted'}`}>{busy === rowKey(r) ? 'Sending…' : LABEL[r.person.status]}</span></>
+                  : <span className="min-w-0 flex-1 truncate text-sm">{busy === rowKey(r) ? 'Sending… ' : 'Invite '}<span className="font-medium">{r.email}</span></span>}
               </li>
             );
           })}
         </ul>
         <div role="status" aria-live="polite" className="text-sm">
-          {searched && searched === typed && !rows.length && <p className="px-3 py-2 text-brand-text-muted">No one found. Try a different name, or type their whole email.</p>}
+          {searched && searched === typed && !rows.length && (searchError
+            ? <p className="px-3 py-2 text-brand-bad">{searchError}</p>
+            : <p className="px-3 py-2 text-brand-text-muted">No one found. Try a different name, or type their whole email.</p>)}
           {note && <p className="notice-good mt-2">{note}</p>}
         </div>
         {error && <p role="alert" className="notice-bad mt-2">{error}</p>}

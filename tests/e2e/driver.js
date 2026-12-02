@@ -9,6 +9,10 @@ const see = s => until('text ' + s, () => text().includes(s));
 const gone = s => until('gone ' + s, () => !text().includes(s));
 const at = () => F.contentWindow.location.pathname;
 const on = re => until('address ' + re, () => re.test(at()));
+// A check that notes its failure and lets the step go on; flush() fails the step with all of them at its end.
+let missed = [];
+const soft = async (name, fn) => { try { await fn(); } catch (e) { missed.push(name + ': ' + (e && e.message || e)); } };
+const flush = () => { const m = missed; missed = []; if (m.length) throw new Error(m.join(' ; ')); };
 // The app must never use the browser's own confirm() pop-up: it has its own dialog. Any call is reported as an error.
 const noConfirm = () => { errors.push('browser confirm() used'); return true; };
 // Answers the app's confirmation dialog by pressing one of its own buttons, then waits for it to close.
@@ -65,7 +69,7 @@ const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).
 // Waits for running CSS transitions to end (spinners and other endless animations aside), so the design checks see the
 // settled page and not, say, a sidebar link still fading out of its accent background.
 const settle = () => until('transitions settle', () => !doc().getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.getTiming().iterations !== Infinity)).catch(() => undefined);
-const step = async (name, fn) => { try { await fn(); await settle(); fits(); looks(); out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
+const step = async (name, fn) => { missed = []; try { await fn(); await settle(); fits(); looks(); out.push('PASS ' + name); } catch (e) { out.push('FAIL ' + name + ' | ' + e.message + ' | screen: ' + (() => { const s = text().replace(/\s+/g, ' '); return s.slice(0, 120) + ' ... ' + s.slice(-200); })()); } document.getElementById('r').textContent = out.join('\n'); };
 (async () => {
   localStorage.clear();
   F.src = '/';
@@ -81,8 +85,17 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const shots = [...doc().querySelectorAll('img[data-shot]')];
     if (shots.length < want.length) throw new Error('pictures: ' + shots.length);
     for (const img of shots) { img.scrollIntoView(); await until('picture loads: ' + img.alt, () => img.complete && img.naturalWidth > 0); if (!img.alt) throw new Error('a picture has no description'); }
-    F.style.width = '390px'; await sleep(300); try { fits(); } finally { F.style.width = ''; await sleep(300); }
+    F.style.width = '390px'; await sleep(300);
+    try {
+      fits();
+      // At phone width the pictures come in smaller copies, not the full-size screenshots.
+      await soft('small copies', async () => {
+        F.contentWindow.location.reload(); await sleep(1200); await until('the front page again', () => doc().readyState === 'complete' && doc().querySelectorAll('img[data-shot]').length >= want.length);
+        for (const img of doc().querySelectorAll('img[data-shot]')) { img.scrollIntoView(); await until('picture loads: ' + img.alt, () => img.complete && img.naturalWidth > 0); if (img.naturalWidth >= Number(img.getAttribute('width'))) throw new Error('a phone loads the full-size picture: ' + img.currentSrc); }
+      });
+    } finally { F.style.width = ''; await sleep(300); }
     doc().querySelector('#root')?.scrollIntoView(); if (!btn('Create your first plan')) throw new Error('no way to sign up from the front page');
+    flush();
   });
   await step('register', async () => { await click('Create your first plan'); await fill('#name', 'Tester'); await fill('#email-register', mail); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your account is ready'); });
   await step('wrong password message', async () => { await fill('#email', mail); await fill('#password', 'nope12345'); doc().querySelector('form').requestSubmit(); await see('Invalid credentials'); });
@@ -295,13 +308,15 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     let left = false; const watch = setInterval(() => { if (!doc().querySelector('article h1')) left = true; }, 40);
     const entry = () => F.contentWindow.history.state?.idx; // the router's place in history (history.length stops at 50)
     const entries = entry(); if (typeof entries !== 'number') throw new Error('no history position to compare');
-    gen.click();
+    gen.focus(); gen.click();
     await until('exercise', () => btn('Check answer') || text().includes('Check answer')); await sleep(900); clearInterval(watch);
     if (left) throw new Error('the lesson left the screen while its knowledge check was written');
+    await soft('focus', async () => { const ae = doc().activeElement; if (!ae || ae === doc().body || !ae.textContent.includes('Knowledge Check')) throw new Error('keyboard focus was lost after Generate Knowledge Check: ' + (ae && ae.tagName)); });
     if (entry() !== entries) throw new Error('writing the knowledge check added a history entry for the same page (Back seems to do nothing)');
     const after = pageEl().scrollTop; if (after < before - 200) throw new Error(`the page jumped from ${Math.round(before)} to ${Math.round(after)}`);
     const kc = [...doc().querySelectorAll('article h3')].find(h => h.textContent.includes('Knowledge Check'));
     const kr = kc?.getBoundingClientRect(); if (!kr || kr.top > F.clientHeight || kr.bottom < -400) throw new Error('the knowledge check is not in view'); const o = await until('option', () => [...doc().querySelectorAll('article button')].find(b => b.textContent.trim() === 'a')); o.click(); await sleep(100); await click('Check answer'); await see('ok');  } finally { F.style.height = ''; await sleep(300); }
+  flush();
   });
   await step('finish lesson opens quiz', async () => { await click('Finish and take the quiz'); await see('Question 1 of 1'); await on(/\/modules\/mod-.*\/quiz$/); });
   await step('quiz passes', async () => { const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim())));
@@ -455,9 +470,12 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     await until('the taste', () => card.textContent.includes('A short explainer.'));
     const right = await until('its question', () => [...card.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Right')));
     right.click(); await until('answered', () => card.textContent.includes('Correct') && card.textContent.includes('Because.'));
+    await soft('words, not colour', async () => { if (!right.textContent.includes('Correct answer')) throw new Error('the right answer is shown by colour only'); });
     if (![...card.querySelectorAll('button')].some(b => b.textContent.includes('Build this plan'))) throw new Error('no Build this plan');
-    const again = await (await fetch('/api/topic-of-the-day', { headers: { Authorization: 'Bearer ' + localStorage.getItem('authToken') } })).json();
+    const again = await (await fetch('/api/topic-of-the-day', { headers: { Authorization: 'Bearer ' + localStorage.getItem('authToken'), 'X-Timezone-Offset': String(new Date().getTimezoneOffset()) } })).json();
     if (!again.topic || !again.teaser || again.teaser.options.length !== 4) throw new Error('the topic route: ' + JSON.stringify(again).slice(0, 120));
+    await soft('the day', async () => { if (!again.day || !Object.keys(localStorage).some(k => k.startsWith('topic-answer:') && k.endsWith(':' + again.day))) throw new Error('the answer is not remembered under the person\'s day: ' + again.day + ' ' + Object.keys(localStorage).filter(k => k.startsWith('topic-answer:'))); });
+    flush();
   });
   await step('setup answers shape the course', async () => { await fill('#topic', 'Chess'); await click('Build plan'); await see('How much do you know'); if (doc().querySelector('#plan-topic').value !== 'Chess') throw new Error('topic'); for (const x of ['Experienced', 'In depth', '40 minutes']) { [...doc().querySelectorAll('label')].find(l => l.textContent.startsWith(x)).click(); await sleep(60); } await fill('#plan-goal', 'win games'); await click('Create my course'); await see('Tailored plan'); await until('chips', () => text().includes('40 minute lessons') && text().includes('Goal: win games')); await visit('/start'); await see('Dashboard'); await visit('/start?topic=Go%20%26%20Rust%3F'); await until('odd topic', () => doc().querySelector('#plan-topic').value === 'Go & Rust?'); await until('remembered', () => [...doc().querySelectorAll('input[name=level]')][2].checked); await click('Back'); await click('Home'); await see('Dashboard'); });
   await step('refresh while building keeps going, billed once', async () => { await fill('#topic', 'Refreshed'); await click('Build plan'); await see('How much do you know'); const n = Number(await (await fetch('/count')).text()); await click('Create my course'); await see('Building your learning plan'); const p = at(); await visit(p); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Invite someone')); const m = Number(await (await fetch('/count')).text()); if (m - n !== 2) throw new Error('AI calls: ' + (m - n)); });
@@ -955,12 +973,23 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const invites = async () => (await (await fetch('/api/invitations', { headers: { Authorization: 'Bearer ' + tester } })).json()).filter(i => i.planTitle === 'Memory Course').length;
     try {
       await asLee(async () => {
-        await visit(`/plans/${lee.plan.id}`); await click('Invite someone');
+        await visit(`/plans/${lee.plan.id}`); const opener = await until('Invite someone', () => btn('Invite someone')); opener.focus(); opener.click();
         const dlg = await until('the invite pop-up', () => doc().querySelector('[role=dialog][aria-label="Invite someone"]'));
         if (dlg.getAttribute('aria-modal') !== 'true' || !dlg.contains(doc().activeElement)) throw new Error('not a modal with focus inside');
         const options = () => [...dlg.querySelectorAll('[role=option]')], find = t => options().find(o => o.textContent.includes(t));
         const search = async q => { await fill('#invite-search', q); await sleep(600); };
         await search('T'); if (options().length) throw new Error('one letter already searches');
+        // A search that fails says so (not "No one found").
+        const realFetch = F.contentWindow.fetch; F.contentWindow.fetch = () => Promise.reject(new TypeError('offline'));
+        await soft('failed search', async () => { try { await search('Tess'); await until('the failed search is said', () => dlg.textContent.includes('Search didn’t work')); } finally { F.contentWindow.fetch = realFetch; } });
+        // Arrow keys keep the highlighted person in view (8 "Zz Scroll" people overflow the list).
+        await soft('arrow keys', async () => {
+          await search('Zz Scroll'); await until('8 people', () => options().length >= 8);
+          const box = dlg.querySelector('[role=listbox]'), field = doc().querySelector('#invite-search');
+          for (let i = 0; i < 7; i++) { field.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await sleep(60); }
+          await sleep(400); const lit = dlg.querySelector('[role=option][aria-selected=true]'), lr = lit?.getBoundingClientRect(), br = box.getBoundingClientRect();
+          if (!lit || !lit.textContent.includes('Zz Scroll 8') || lr.bottom > br.bottom + 1 || lr.top < br.top - 1) throw new Error('the highlighted person is out of view: ' + (lit && lit.textContent));
+        });
         await search('Tes'); const t = await until('Tester found by name', () => find('Tester'));
         if (options()[0] !== t) throw new Error('a name that starts with what you typed is not first: ' + options().map(o => o.textContent).join(' / ').slice(0, 160));
         if (t.textContent.includes(mail)) throw new Error('the full email is shown');
@@ -988,13 +1017,28 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
         fallback.click(); await until('the neutral answer', () => dlg.textContent.includes('If they have an account and accept invites'));
         if (await invites() !== 1) throw new Error('an invite reached someone who takes none');
         doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed', () => !doc().querySelector('[role=dialog][aria-label="Invite someone"]'));
+        await soft('focus back', async () => { if (doc().activeElement !== opener) throw new Error('focus did not go back to Invite someone'); });
       });
       // The choices on the Settings page, saved to the account.
       await visit('/settings'); const sel = await until('Who can find you by name', () => doc().querySelector('#privacy-name'));
       for (const id of ['#privacy-name', '#privacy-email', '#privacy-invites', '#privacy-hint']) if (!doc().querySelector(id)?.labels?.[0]) throw new Error('no label for ' + id);
-      sel.value = 'nobody'; sel.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true }));
+      const change = e => e.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true }));
+      {
+        const realFetch = F.contentWindow.fetch; let puts = 0;
+        F.contentWindow.fetch = (url, o) => (String(url).includes('/api/users/') && o?.method === 'PUT' && puts++ === 0 ? new Promise((_, no) => setTimeout(() => no(new TypeError('offline')), 700)) : realFetch(url, o));
+        await soft('two quick changes', async () => { try {
+          const byName = doc().querySelector('#privacy-name'), byEmail = doc().querySelector('#privacy-email');
+          byName.value = 'nobody'; change(byName); await sleep(50); byEmail.value = 'nobody'; change(byEmail); await sleep(1500);
+          const v = (await me(tester)).privacy;
+          if (v?.emailSearch !== 'nobody' || v?.nameSearch !== 'everyone') throw new Error('two quick changes saved as ' + JSON.stringify(v));
+          if (byName.value !== 'everyone' || byEmail.value !== 'nobody') throw new Error(`the page shows name ${byName.value}, email ${byEmail.value}, not what the account has`);
+        } finally { F.contentWindow.fetch = realFetch; } });
+        await privacy({ nameSearch: 'everyone', emailSearch: 'everyone' }); await visit('/settings'); await until('the choices again', () => doc().querySelector('#privacy-email')?.value === 'everyone');
+      }
+      const sel2 = doc().querySelector('#privacy-name'); sel2.value = 'nobody'; change(sel2);
       let u = await me(tester); for (let i = 0; i < 20 && u.privacy?.nameSearch !== 'nobody'; i++) { await sleep(200); u = await me(tester); }
       if (u.privacy?.nameSearch !== 'nobody') throw new Error('the Settings choice was not saved: ' + JSON.stringify(u.privacy));
+      flush();
     } finally { await privacy({ nameSearch: 'everyone', emailSearch: 'everyone', invites: 'everyone', emailHint: true }); await put({ name: testerUser.name }); }
   });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
@@ -1067,11 +1111,17 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       const id = at().split('/').pop();
       await until('the report page is named in the tab', () => /^Your report/.test(doc().title));
       if (lee && (await fetch('/api/help/' + id, { headers: lee.H })).status !== 404) throw new Error('someone else can read the report');
+      await visit('/help-desk'); const link = await until('the report in the list', () => [...doc().querySelectorAll('main a')].find(a => a.textContent.includes('The quiz button')));
+      { const realFetch = F.contentWindow.fetch; F.contentWindow.fetch = () => Promise.reject(new TypeError('offline'));
+        await soft('load failure', async () => { try { link.click(); await until('a load failure is said, not "not found"', () => text().includes('couldn’t be loaded') && !text().includes('Report not found')); } finally { F.contentWindow.fetch = realFetch; }
+          await click('Try again'); await see('The quiz button does nothing on my phone.'); }); }
+      await visit('/help-desk/help-none'); await see('Report not found');
       // The admin: sees it with who sent it and from where, replies, and marks it done.
       localStorage.setItem('authToken', admin); await visit('/admin');
       const desk = await until('Help desk on the Admin page', () => [...doc().querySelectorAll('section')].find(x => x.querySelector('h2')?.textContent.includes('Help desk') && x.textContent.includes('The quiz button')));
       const who = (await (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + tester } })).json()).name;
       if (!who || !desk.textContent.includes(who) || !desk.textContent.includes('New')) throw new Error('the admin list: ' + desk.innerText.slice(0, 160));
+      await soft('unread read out', async () => { if (![...desk.querySelectorAll('button')].find(b => b.textContent.includes('The quiz button'))?.textContent.includes('Unread')) throw new Error('the unread mark is not read out'); });
       [...desk.querySelectorAll('a, button')].find(b => b.textContent.includes('The quiz button')).click();
       await until('the report, with its page', () => text().includes('/notes') && text().includes('The quiz button does nothing'));
       await fill('#help-reply', 'Thanks, it is fixed in the next update.'); await click('Send reply'); await see('Thanks, it is fixed');
@@ -1086,6 +1136,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       await see('Thanks, it is fixed in the next update.');
       await visit('/'); await click('Help'); await sleep(300); if (/\d/.test(menuLink()?.textContent || '')) throw new Error('the badge stays after reading');
       doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      flush();
     } finally { localStorage.setItem('authToken', admin); }
   });
   out.push(errors.length ? 'ERRORS ' + errors.join(' ; ') : 'no page errors'); out.push('DONE');

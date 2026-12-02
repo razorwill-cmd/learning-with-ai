@@ -181,7 +181,6 @@ const cached = async (key: string, ms: number, make: () => Promise<any>) => {
   return value;
 };
 const DAY = 24 * 60 * 60 * 1000;
-const peek = (key: string) => { const hit = cache.get(key); return hit && hit.until > Date.now() ? hit.value : undefined; };
 
 const s = (v: unknown, max = 2000): string => String(v ?? '').slice(0, max);
 const sl = (v: unknown, max = 40): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
@@ -450,23 +449,26 @@ const WAYS: Record<string, string> = {
 // Topic of the day, for one person: picked with their courses in mind, with a short taste and a quick question.
 // Made once a day per person (the fast model); if that fails, the day's shared topic stands in.
 export type DailyTopic = { topic: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null };
-const today = () => new Date().toISOString().slice(0, 10);
-// Today's topic if it was already made: showing it again costs nothing, so the AI limit doesn't apply.
-export const topicMadeToday = (userId: string): DailyTopic | undefined => peek(`daily:${userId}:${today()}`);
-export const topicFor = async (userId: string, courses: string[]): Promise<DailyTopic> => {
-  const day = today();
-  try {
-    return await cached(`daily:${userId}:${day}`, DAY, async () => {
-      const r = await askJson('topic', FAST, 'low', SCHEMAS.daily, P.DAILY_TOPIC_PROMPT,
-        `Today is ${new Date().toDateString()}.\n<courses>\n${courses.slice(0, 12).map(c => `- ${s(c, 200)}`).join('\n') || '(none yet)'}\n</courses>\n\nChoose their topic of the day.`, 2000);
-      const t = r?.teaser, ok = t && typeof t.question === 'string' && Array.isArray(t.options) && t.options.length === 4 && Number.isInteger(t.correctOptionIndex) && t.correctOptionIndex >= 0 && t.correctOptionIndex < 4;
-      if (!s(r?.topic, 120)) throw new AiError(502, 'No topic came back.');
-      return { topic: s(r.topic, 120), explainer: s(r?.explainer, 1500), teaser: ok ? { question: s(t.question, 400), options: t.options.map((o: unknown) => s(o, 200)), correctOptionIndex: t.correctOptionIndex, explanation: s(t.explanation, 400) } : null };
-    });
-  } catch (e) {
-    const shared = await TASKS.topic({});
-    return { topic: s(shared?.topic, 120), explainer: s(shared?.funFact, 1500), teaser: null };
-  }
+// One person's topic for their day, from Claude. The question is kept only when it is well formed. Throws on failure.
+// (Course titles are other people's words too: they stay inside their tags.)
+export const makeDailyTopic = async (courses: string[], day: string): Promise<DailyTopic> => {
+  const titles = courses.slice(0, 12).map(c => `- ${s(c, 200).replace(/[<>\r\n]+/g, ' ')}`).join('\n') || '(none yet)';
+  const r = await askJson('topic', FAST, 'low', SCHEMAS.daily, P.DAILY_TOPIC_PROMPT,
+    `Today is ${new Date(day + 'T12:00:00Z').toDateString()}.\n<courses>\n${titles}\n</courses>\n\nChoose their topic of the day.`, 2000);
+  if (!s(r?.topic, 120).trim()) throw new AiError(502, 'No topic came back.');
+  return { topic: s(r.topic, 120).trim(), explainer: s(r?.explainer, 1500), teaser: teaserOf(r?.teaser) };
+};
+const teaserOf = (t: any): DailyTopic['teaser'] => {
+  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const options: string[] = Array.isArray(t?.options) ? t.options.map((o: unknown) => text(o, 200)) : [];
+  const ok = options.length === 4 && options.every(Boolean) && new Set(options.map(o => o.toLowerCase())).size === 4
+    && Number.isInteger(t?.correctOptionIndex) && t.correctOptionIndex >= 0 && t.correctOptionIndex < 4 && text(t?.question, 400) && text(t?.explanation, 400);
+  return ok ? { question: text(t.question, 400), options, correctOptionIndex: t.correctOptionIndex, explanation: text(t.explanation, 400) } : null;
+};
+// The topic everyone shares (cached for the day), used when one person's topic can't be made.
+export const sharedTopic = async (): Promise<DailyTopic> => {
+  const shared = await TASKS.topic({});
+  return { topic: s(shared?.topic, 120), explainer: s(shared?.funFact, 1500), teaser: null };
 };
 
 // Teach it back: the learner's own explanation, checked against the lesson (which the server looked up itself).

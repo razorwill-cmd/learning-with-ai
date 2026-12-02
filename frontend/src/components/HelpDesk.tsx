@@ -124,12 +124,17 @@ export const HelpReportView: React.FC = () => {
   const navigate = useNavigate();
   const [thread, setThread] = useState<db.HelpThread | null>(null);
   const [missing, setMissing] = useState(false);
+  const [failed, setFailed] = useState(''); // could not be loaded (network, server): not the same as not found
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    db.getHelpReport(reportId).then(t => { if (!live) return; setThread(t); window.dispatchEvent(new Event(HELP_READ)); }).catch(() => { if (live) setMissing(true); });
+    db.getHelpReport(reportId)
+      .then(t => { if (!live) return; setThread(t); setFailed(''); window.dispatchEvent(new Event(HELP_READ)); })
+      .catch((e: any) => { if (!live) return; if (e?.status === 404) setMissing(true); else setFailed(e?.message || 'Check your connection.'); });
     return () => { live = false; };
-  }, [reportId]);
+  }, [reportId, attempt]);
   if (missing) return <Notice title="Report not found" text="It may have been deleted, or it belongs to someone else." />;
+  if (failed && !thread) return <Notice title="Your report couldn’t be loaded" text={failed} action="Try again" onAction={() => { setFailed(''); setAttempt(a => a + 1); }} />;
   if (!thread) return <div className="page"><LoadingSpinner /></div>;
   return (
     <div className="page max-w-3xl">
@@ -186,7 +191,7 @@ export const HelpDeskPanel: React.FC = () => {
         <ul className="max-h-[50vh] space-y-2 overflow-y-auto">{reports.map(r => (
           <li key={r.id}>
             <button type="button" onClick={() => show(r.id)} className="row w-full text-left hover:bg-brand-text/[.07]">
-              <span className="min-w-0"><span className="block truncate font-medium">{r.unread && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-brand-gold align-middle" aria-label="Unread" />}{r.title}</span>
+              <span className="min-w-0"><span className="block truncate font-medium">{r.unread && <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-brand-gold align-middle" aria-hidden="true" /><span className="sr-only">Unread: </span></>}{r.title}</span>
                 <span className="block text-sm text-brand-text-muted">{r.userName} · {KIND[r.kind]} · {when(r.updatedAt)}</span></span>
               <StatusChip status={r.status} />
             </button>

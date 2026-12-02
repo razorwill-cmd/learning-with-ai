@@ -25,10 +25,17 @@ const messages = async (ticketId: string) => {
 const add = (ticketId: string, authorId: string, fromAdmin: boolean, t: string) =>
   pool.query('INSERT INTO help_messages SET ?', [{ ticketId, authorId, fromAdmin, body: t, createdAt: Date.now() }]);
 
+// At most 60 messages a day from one person, across their reports (first messages included).
+const roomForMore = async (userId: string) => {
+  const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM help_messages WHERE authorId = ? AND fromAdmin = FALSE AND createdAt > ?', [userId, Date.now() - 86400000]);
+  if (Number(n) >= 60) throw bad('That’s a lot of messages today. We’ll read what you sent; you can write again tomorrow.');
+};
+
 // --- The person who reports ---
 export const createReport = async (userId: string, input: any) => {
   const kind = KINDS.includes(input?.kind) ? input.kind as Kind : 'broken';
   const first = body(input?.text);
+  await roomForMore(userId);
   const [[{ n }]]: any = await pool.query("SELECT COUNT(*) AS n FROM help_tickets WHERE userId = ? AND createdAt > ?", [userId, Date.now() - 86400000]);
   if (Number(n) >= 20) throw bad('That’s a lot of reports today. Add to an earlier one, or try again tomorrow.');
   const now = Date.now(), id = `help-${uuid()}`;
@@ -52,6 +59,7 @@ export const myReport = async (userId: string, id: string) => {
 };
 export const addToMyReport = async (userId: string, id: string, input: any) => {
   const t = body(input?.text);
+  await roomForMore(userId);
   const [r]: any = await pool.query("UPDATE help_tickets SET adminUnread = TRUE, status = IF(status = 'done', 'new', status), updatedAt = ? WHERE id = ? AND userId = ?", [Date.now(), id, userId]);
   if (!r.affectedRows) return null;
   await add(id, userId, false, t);
@@ -86,8 +94,4 @@ export const setReportStatus = async (id: string, status: unknown) => {
   // (MySQL applies these left to right: the unread flag must see the old status.)
   const [r]: any = await pool.query('UPDATE help_tickets SET userUnread = IF(status <> ?, TRUE, userUnread), status = ?, updatedAt = ? WHERE id = ?', [status, status, Date.now(), id]);
   return r.affectedRows ? anyReport(id) : null;
-};
-export const adminUnread = async () => {
-  const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM help_tickets WHERE adminUnread');
-  return Number(n);
 };

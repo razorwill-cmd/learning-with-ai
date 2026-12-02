@@ -46,8 +46,10 @@ const SHOWCASE: { title: string; text: string; shots: Shot[] }[] = [
   { title: 'On your phone, too', text: 'Lessons, quizzes and the course contents all fit a phone screen. Start on your laptop and finish on the bus.', shots: [{ src: 'phone-contents', alt: 'A lesson’s contents on a phone', phone: true }, { src: 'phone-quiz', alt: 'A quiz question on a phone', phone: true }] },
 ];
 
+// Smaller copies for smaller screens: 720 and 1440 px wide for screens, 480 px for phones (the full size stays the fallback).
+const srcSet = (shot: Shot) => (shot.phone ? [480, 1170] : [720, 1440, 2880]).map((w, i, all) => `/landing/${shot.src}${i === all.length - 1 ? '' : `-${w}`}.webp ${w}w`).join(', ');
 const Screenshot: React.FC<{ shot: Shot }> = ({ shot }) => (
-  <img data-shot src={`/landing/${shot.src}.webp`} alt={shot.alt} loading="lazy" decoding="async"
+  <img data-shot src={`/landing/${shot.src}.webp`} srcSet={srcSet(shot)} sizes={shot.phone ? '240px' : '(min-width: 1024px) 640px, calc(100vw - 32px)'} alt={shot.alt} loading="lazy" decoding="async"
     width={shot.phone ? 1170 : 2880} height={shot.phone ? 2532 : 1800}
     className={`h-auto min-w-0 border border-brand-border shadow-float ${shot.phone ? 'w-full max-w-[240px] rounded-[28px]' : 'w-full rounded-xl'}`} />
 );

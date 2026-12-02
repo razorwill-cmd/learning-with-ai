@@ -5,7 +5,7 @@ import { MaterialError, saveMaterial } from './services/materials';
 import * as projects from './services/projectService';
 import * as certs from './services/certificates';
 import * as transcripts from './services/transcripts';
-import { getStreak, recordActivity, tzOf } from './services/activity';
+import { getStreak, localDay, recordActivity, tzOf } from './services/activity';
 import { reminderKey, reminderSettings, sendTest, startReminders, subscribe, unsubscribe } from './services/reminders';
 import express from 'express';
 import * as mysql from './services/mysqlService';
@@ -17,7 +17,8 @@ import { runMigrations } from './services/migrations';
 import { announceSetup, claimSetup } from './services/setup';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './services/sampleCourse';
 import { claimInvite, clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
-import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion, topicFor, topicMadeToday } from './services/aiService';
+import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion } from './services/aiService';
+import { newTopic, storedTopic } from './services/dailyTopic';
 import * as highlights from './services/highlights';
 import * as help from './services/helpdesk';
 import { AppUser, UserAvatar } from './types';
@@ -228,21 +229,24 @@ app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req: e
 
 // --- Invitation Routes ---
 // People to invite: by name as you type, or by a full email; each person's privacy choices apply.
-app.get('/api/plans/:planId/people', authMiddleware, planOwner, async (req: express.Request, res: express.Response) =>
-    res.json(await mysql.searchPeople(req.params.planId, req.user!.id, text(req.query.q, 200))));
+app.get('/api/plans/:planId/people', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
+    if (limited(`people:${req.user!.id}`, 60, MIN15)) return res.status(429).json({ message: 'That’s a lot of searches. Wait a few minutes, then try again.' });
+    res.json(await mysql.searchPeople(req.params.planId, req.user!.id, text(req.query.q, 200)));
+});
 
 // An invite to someone picked in the search (userId) or to a typed email. The answer is the same neutral wording
 // whatever happened, so nobody's account or settings are revealed.
 app.post('/api/plans/:planId/invitations', authMiddleware, planOwner, async (req: express.Request, res: express.Response) => {
     try {
         let inviteeEmail = text(req.body.inviteeEmail, 200);
-        if (typeof req.body.userId === 'string') {
+        const picked = typeof req.body.userId === 'string';
+        if (picked) {
             const person = await mysql.getUserById(text(req.body.userId, 255));
             if (!person) return res.status(201).json({ message: mysql.NEUTRAL_INVITE });
             inviteeEmail = person.email;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteeEmail)) return res.status(400).json({ message: 'Enter a whole email address, like name@example.com.' });
-        await mysql.createInvitation(req.params.planId, req.user!.id, inviteeEmail);
+        await mysql.createInvitation(req.params.planId, req.user!.id, inviteeEmail, picked);
         res.status(201).json({ message: mysql.NEUTRAL_INVITE });
     } catch (error: any) {
         if (error?.status === 400) return res.status(400).json({ message: error.message });
@@ -300,11 +304,13 @@ app.get('/api/review', authMiddleware, async (req: express.Request, res: express
 // --- Topic of the day, picked for each person ---
 app.get('/api/topic-of-the-day', authMiddleware, async (req: express.Request, res: express.Response) => {
     try {
-        const made = topicMadeToday(req.user!.id);
-        if (made) return res.json(made);
+        // The person's own day. Once made, today's topic is shown again at no cost, so the AI limit doesn't apply.
+        const day = localDay(tzOf(req.get('x-timezone-offset')));
+        const kept = await storedTopic(req.user!.id, day);
+        if (kept) return res.json(kept);
         await assertBudget(req.user!.id);
         const [rows]: any[] = await pool.query('SELECT title FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON)) LIMIT 12', [req.user!.id, JSON.stringify(req.user!.id)]);
-        res.json(await runAs(req.user!.id, () => topicFor(req.user!.id, rows.map((r: any) => String(r.title)))));
+        res.json(await runAs(req.user!.id, () => newTopic(req.user!.id, day, rows.map((r: any) => String(r.title)))));
     } catch (error) {
         const e = toAiError(error);
         res.status(e.status).json({ message: e.message });
@@ -314,7 +320,7 @@ app.get('/api/topic-of-the-day', authMiddleware, async (req: express.Request, re
 // --- Help desk: a report is a conversation with the admins ---
 const found = (res: express.Response, v: unknown) => (v ? res.json(v) : res.status(404).json({ message: 'That report isn’t here.' }));
 app.get('/api/help', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await help.myReports(req.user!.id)));
-app.get('/api/help/unread', authMiddleware, async (req: express.Request, res: express.Response) => res.json({ count: await help.myUnread(req.user!.id), admin: req.user!.isAdmin ? await help.adminUnread() : 0 }));
+app.get('/api/help/unread', authMiddleware, async (req: express.Request, res: express.Response) => res.json({ count: await help.myUnread(req.user!.id) }));
 app.post('/api/help', authMiddleware, async (req: express.Request, res: express.Response) => res.status(201).json(await help.createReport(req.user!.id, req.body)));
 app.get('/api/help/:id', authMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.myReport(req.user!.id, req.params.id)));
 app.post('/api/help/:id/messages', authMiddleware, async (req: express.Request, res: express.Response) => found(res, await help.addToMyReport(req.user!.id, req.params.id, req.body)));

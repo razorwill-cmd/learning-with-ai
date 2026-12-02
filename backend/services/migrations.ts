@@ -224,6 +224,15 @@ const migrations: Migration[] = [
         INDEX idx_help_ticket (ticketId), FOREIGN KEY (ticketId) REFERENCES help_tickets(id) ON DELETE CASCADE, FOREIGN KEY (authorId) REFERENCES users(id) ON DELETE SET NULL)`);
     },
   },
+  {
+    // Topic of the day, one per person per day, so a restart doesn't change it.
+    id: '020-daily-topics',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS daily_topics (
+        userId VARCHAR(255) NOT NULL, day DATE NOT NULL, data JSON NOT NULL, keepUntil BIGINT NOT NULL, createdAt BIGINT NOT NULL,
+        PRIMARY KEY (userId, day), INDEX idx_daily_day (day), FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SourceList } from './SourceList';
 import { shortTitle } from '../lib/progress';
@@ -66,11 +66,26 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const checkRef = useRef<HTMLDivElement>(null);
   const waitingForCheck = useRef(false);
   if (checkJob && !checkJob.error) waitingForCheck.current = true;
+  // Keyboard focus follows the knowledge check when its button was pressed (the button itself goes away): to the
+  // "Writing…" line, then to the error or the check's heading. Only if focus hasn't been moved somewhere else.
+  const pressed = useRef(false);
+  const statusRef = useRef<HTMLParagraphElement>(null), errorRef = useRef<HTMLParagraphElement>(null), headingRef = useRef<HTMLHeadingElement>(null);
+  const follow = useCallback((el: HTMLElement | null) => {
+    const a = document.activeElement;
+    if (pressed.current && el && (!a || a === document.body || checkRef.current?.contains(a))) el.focus({ preventScroll: true });
+  }, []);
+  const checkState = checkJob ? (checkJob.error ? 'error' : 'writing') : 'idle';
+  useEffect(() => {
+    if (checkState === 'writing') follow(statusRef.current);
+    else if (checkState === 'error') follow(errorRef.current);
+  }, [checkState, follow]);
   useEffect(() => {
     if (!waitingForCheck.current || !lesson.exercises?.length) return;
     waitingForCheck.current = false;
+    follow(headingRef.current);
+    pressed.current = false;
     checkRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
-  }, [lesson.exercises]);
+  }, [lesson.exercises, follow]);
   const [isCompleting, setIsCompleting] = useState(false);
   const pdfExportRef = useRef<HTMLDivElement>(null);
 
@@ -172,7 +187,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     if (hasExercises) {
         return (
             <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border">
-                <h3 className="text-2xl font-semibold text-brand-text mb-6">Knowledge Check</h3>
+                <h3 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-brand-text mb-6 focus:outline-none">Knowledge Check</h3>
                 <div className="space-y-8">
                     {lesson.exercises!.map((exercise, index) => (
                         <InteractiveExercise key={`${lesson.id}-${index}`} part={exercise} model={model} />
@@ -183,17 +198,17 @@ export const LessonView: React.FC<LessonViewProps> = ({
     }
 
     return (
-        <div className="mt-10 pt-6 border-t border-brand-border text-center">
+        <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border text-center">
              <span className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-brand-gold/15 text-brand-gold-text"><ClipboardCheckIcon className="h-7 w-7" /></span>
             <h3 className="text-2xl font-semibold text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
             {/* Written here, in place: the lesson stays on screen and the page doesn't move. */}
             <div aria-live="polite">
               {checkJob?.error
-                ? <><p className="notice-bad mx-auto max-w-lg text-left">{checkJob.error}</p><button onClick={onRetryCheck} className="btn-quiet mt-4">Try again</button></>
+                ? <><p ref={errorRef} tabIndex={-1} className="notice-bad mx-auto max-w-lg text-left focus:outline-none">{checkJob.error}</p><button onClick={() => { pressed.current = true; onRetryCheck?.(); }} className="btn-quiet mt-4">Try again</button></>
                 : checkJob
-                ? <p className="inline-flex items-center gap-2 text-brand-text-muted"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-border border-t-brand-gold-text" aria-hidden="true" />{checkJob.step || 'Writing your knowledge check…'}</p>
-                : <button onClick={() => onGenerateExercises(lesson, plan)} className="btn-quiet">Generate Knowledge Check</button>}
+                ? <p ref={statusRef} tabIndex={-1} className="inline-flex items-center gap-2 text-brand-text-muted focus:outline-none"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-border border-t-brand-gold-text" aria-hidden="true" />{checkJob.step || 'Writing your knowledge check…'}</p>
+                : <button onClick={() => { pressed.current = true; onGenerateExercises(lesson, plan); }} className="btn-quiet">Generate Knowledge Check</button>}
             </div>
         </div>
     );

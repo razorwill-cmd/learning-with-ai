@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Panel } from './Page';
 import { AppUser, Privacy } from '../types';
 
@@ -11,18 +11,24 @@ const CHOICES: Choice[] = [
   { id: 'privacy-hint', key: 'emailHint', label: 'Part of your email in search results', hint: 'Like a•••@example.com, so people can tell who’s who.', options: [['show', 'Show'], ['hide', 'Hide']] },
 ];
 
-// Settings → Privacy: who can find you, and who can invite you. Each choice saves as soon as it changes.
+// Settings → Privacy: who can find you, and who can invite you. Each choice saves as soon as it changes, and only
+// itself (the server merges it in), so quick changes can't overwrite each other; a failed save puts back only that one.
 export const PrivacyPanel: React.FC<{ user: AppUser; onSave: (updates: Partial<AppUser>) => Promise<{ success: boolean; message: string }> }> = ({ user, onSave }) => {
   const [p, setP] = useState<Privacy>({ ...DEFAULTS, ...user.privacy });
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
+  const saved = useRef<Privacy>({ ...DEFAULTS, ...user.privacy }); // what the account has
+  const latest = useRef<Partial<Record<keyof Privacy, number>>>({}), count = useRef(0);
   const value = (c: Choice) => (c.key === 'emailHint' ? (p.emailHint ? 'show' : 'hide') : String(p[c.key]));
   const change = async (c: Choice, v: string) => {
-    const next: Privacy = { ...p, [c.key]: c.key === 'emailHint' ? v === 'show' : v };
-    const before = p;
-    setP(next); setNote(null);
-    const r = await onSave({ privacy: next });
+    const val = c.key === 'emailHint' ? v === 'show' : v;
+    const n = ++count.current;
+    latest.current[c.key] = n;
+    setP(x => ({ ...x, [c.key]: val })); setNote(null);
+    const r = await onSave({ privacy: { [c.key]: val } as unknown as Privacy }); // a partial choice
+    if (r.success) saved.current = { ...saved.current, [c.key]: val };
+    if (latest.current[c.key] !== n) return; // a newer change to this choice decides what it shows
     if (r.success) setNote({ good: true, text: 'Saved.' });
-    else { setP(before); setNote({ good: false, text: r.message || 'That didn’t save. Try again.' }); }
+    else { setP(x => ({ ...x, [c.key]: saved.current[c.key] })); setNote({ good: false, text: r.message || 'That didn’t save. Try again.' }); }
   };
   return (
     <Panel title="Privacy" intro="Who can find you when they invite people to a course.">

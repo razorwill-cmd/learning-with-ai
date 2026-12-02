@@ -18,10 +18,12 @@ echo 'SECURITY'; SETUP_CODE=$(code) BASE=$base python3 -I tests/e2e/invite-only.
 # Then open sign-up (the rest of the tests need it), with no admin again: a new container prints a new code.
 demote; dc up -d --no-deps backend >/dev/null 2>&1; up
 SETUP_CODE=$(code) BASE=$base python3 -I tests/e2e/setup.py | tee -a "$prof/sec"
-BASE=$base python3 -I tests/e2e/topic-budget.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml | tee -a "$prof/sec"
 # The restart also clears the sign-up rate limit (10 per 15 minutes) before the security checks.
 python3 -I tests/e2e/restart.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml restart backend | tee -a "$prof/sec"
 up; { [ "$(dc logs backend 2>/dev/null | grep -c 'Setup code:')" = 1 ] && echo 'PASS no code printed once there is an admin' || echo 'FAIL no code printed once there is an admin'; } | tee -a "$prof/sec"
+DC=(docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml)
+python3 -I tests/e2e/topic-day.py "${DC[@]}" | tee -a "$prof/sec"; up  # (it restarts the backend once)
+python3 -I tests/e2e/people-search.py "${DC[@]}" | tee -a "$prof/sec"
 BASE=$base python3 -I tests/security.py | grep -v '^PASS' | tee -a "$prof/sec"
 # Back to "no admin yet", so the click-through can set the site up through the pages. The restart prints a new code.
 demote; dc restart backend >/dev/null 2>&1; up
@@ -31,4 +33,4 @@ if [ -n "$CHROME" ]; then  # any Chromium; read over DevTools (--dump-dom hangs 
 else
   timeout 600 google-chrome-stable --headless=new --disable-gpu --user-data-dir="$prof" --window-size=1720,1300 --dump-dom "http://localhost:${LWA_TEST_PORT:-8091}/driver.html?setup=$(code)" 2>/dev/null
 fi | sed -n '/<pre id="r">/,/<\/pre>/p' | sed 's/<[^>]*>//g' | tee "$prof/out"
-grep -q '^INVITE-ONLY FAILED 0' "$prof/sec" && grep -q '^SETUP FAILED 0' "$prof/sec" && grep -q '^FAILED 0' "$prof/sec" && ! grep -q '^FAIL ' "$prof/sec" && grep -q '^PASS job survives' "$prof/sec" && grep -q '^DONE' "$prof/out" && ! grep -qE '^(FAIL|ERRORS|CRASH)' "$prof/out"
+grep -q '^INVITE-ONLY FAILED 0' "$prof/sec" && grep -q '^SETUP FAILED 0' "$prof/sec" && grep -q '^FAILED 0' "$prof/sec" && ! grep -q '^FAIL ' "$prof/sec" && grep -q '^PASS job survives' "$prof/sec" && grep -q '^TOPIC-DAY FAILED 0' "$prof/sec" && grep -q '^PEOPLE-SEARCH FAILED 0' "$prof/sec" && grep -q '^DONE' "$prof/out" && ! grep -qE '^(FAIL|ERRORS|CRASH)' "$prof/out"

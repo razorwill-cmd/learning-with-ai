@@ -31,7 +31,7 @@ Asked 2026-12-02: "https://huggingface.co/hexgrad/Kokoro-82M get this running fo
 - `tests/tts/run.sh`, the real service:
   - The image builds.
   - The container runs with no network.
-  - It lists six voices.
+  - It lists its voices (13 since 2026-12-02: the English voices graded C or better), and every one speaks.
   - `/speak` gives audio longer than a second for a sentence.
   - The same request again is a cache hit.
   - It runs as a non-root user.
@@ -58,3 +58,4 @@ Asked 2026-12-02: "https://huggingface.co/hexgrad/Kokoro-82M get this running fo
 - **Per-browser voice choice**, like the speed. Cost if wrong: a person picks it again on another device.
 - **Six English voices.** Kokoro has 54 voices in 8 languages; lessons are in English. Cost if wrong: more can be added to the list later.
 - **No GPU.** A CPU is enough for an 82M model. Cost if wrong: the first read of each paragraph takes a few seconds.
+- **Voices.** More English voices were added on request (2026-12-02): all those graded C or better in VOICES.md, 13 in all. The voices graded D and F are left out, because they had too little training audio. Cost if wrong: someone misses a particular low-graded voice.

@@ -268,7 +268,7 @@ All in `.env`. [`.env.example`](.env.example) explains each one.
 
 ### Natural voices (optional)
 
-Listen can read lessons in six natural English voices from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open (Apache-2.0) speech model that runs on your own server, with no GPU and no cost per use. Without it, Listen uses each device's own voice.
+Listen can read lessons in 13 natural English voices (9 American, 4 British) from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open (Apache-2.0) speech model that runs on your own server, with no GPU and no cost per use. Without it, Listen uses each device's own voice.
 
 To turn it on, add these two lines to `.env`, then build and start it:
 

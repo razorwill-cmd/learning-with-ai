@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Kokoro speech service (tts/), for real: the image builds; the container runs with no network at all (the model
-# and voices are in the image), read-only, as a non-root user; it lists its six voices; a sentence becomes audio of a
+# and voices are in the image), read-only, as a non-root user; it lists its 13 voices; a sentence becomes audio of a
 # sensible length; the same sentence again comes from its cache; odd requests get an answer, not a dropped line; a
 # full queue is refused; speech isn't made for someone who has given up; a cache it can't write to still answers.
 # Image: $IMAGE (default: built here as lwa-tts-test). GPU=1: the image is the graphics-card build
@@ -25,7 +25,7 @@ ck 'it answers with no network, read-only' ok
 WANT=cpu; [ "${GPU:-}" = 1 ] && WANT=cuda
 ck "it speaks on the $WANT" "$(ask 'import json, sys, urllib.request; d = json.load(urllib.request.urlopen("http://127.0.0.1:8880/health")).get("device"); print("ok" if d == sys.argv[1] else d)' "$WANT")"
 ck 'it runs as a non-root user' "$(docker exec "$NAME" id -u | grep -qv '^0$' && echo ok)"
-ck 'six voices' "$(ask 'import json, urllib.request; v = json.load(urllib.request.urlopen("http://127.0.0.1:8880/voices"))["voices"]; print("ok" if len(v) == 6 and v[0]["id"] == "af_heart" else v)')"
+ck '13 voices, Heart first' "$(ask 'import json, urllib.request; v = json.load(urllib.request.urlopen("http://127.0.0.1:8880/voices"))["voices"]; print("ok" if len(v) == 13 and v[0]["id"] == "af_heart" and len({x["id"] for x in v}) == 13 else [x["id"] for x in v])')"
 SPEAK='
 import io, json, sys, time, urllib.request
 req = urllib.request.Request("http://127.0.0.1:8880/speak", data=json.dumps({"text": "Spaced practice beats cramming: you remember more, for longer.", "voice": sys.argv[1]}).encode(), headers={"Content-Type": "application/json"})
@@ -48,6 +48,15 @@ print(round(sf.info(io.BytesIO(data)).duration / took, 1))' 2>&1 | tail -1)
   echo "    on the card: ${pace}x as fast as heard"
   ck 'on the card it speaks at least 3× faster than heard' "$(python3 -c "import sys; print('ok' if float(sys.argv[1]) >= 3 else 'no')" "$pace" 2>/dev/null)" "$pace"
 fi
+ck 'every voice speaks' "$(ask '
+import io, json, urllib.request
+import soundfile as sf
+bad = []
+for v in json.load(urllib.request.urlopen("http://127.0.0.1:8880/voices"))["voices"]:
+    req = urllib.request.Request("http://127.0.0.1:8880/speak", data=json.dumps({"text": "Hello, I can read your lessons.", "voice": v["id"]}).encode(), headers={"Content-Type": "application/json"})
+    secs = sf.info(io.BytesIO(urllib.request.urlopen(req, timeout=120).read())).duration
+    if secs < 0.8: bad.append((v["id"], secs))
+print("ok" if not bad else bad)' 2>&1 | tail -1)"
 # Odd requests: each gets a 400, not a dropped connection.
 ck 'odd requests are answered with 400' "$(ask '
 import json, socket, urllib.request, urllib.error

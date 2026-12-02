@@ -1,0 +1,176 @@
+import express from 'express';
+import * as plans from '../services/planService';
+import * as review from '../services/reviewService';
+import * as highlights from '../services/highlights';
+import * as flashcards from '../services/flashcards';
+import * as projects from '../services/projectService';
+import * as certs from '../services/certificates';
+import * as transcripts from '../services/transcripts';
+import { MaterialError, saveMaterial } from '../services/materials';
+import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
+import { assertBudget, explainQuestion, runAs, teachBack, toAiError } from '../services/aiService';
+import { getStreak, recordActivity, tzOf } from '../services/activity';
+import { reminderKey, reminderSettings, sendTest, subscribe, unsubscribe } from '../services/reminders';
+import { DAY, MIN15, authMiddleware, learned, lessonOk, limited, moduleOk, planMember, planOwner, saved, selfOnly, sendError, text, wordCount } from './shared';
+
+const projectRoute = (fn: (req: express.Request) => Promise<any>) => async (req: express.Request, res: express.Response) => {
+  try { res.json(await fn(req)); } catch (error: any) {
+    if (error?.status === 400) return res.status(400).json({ message: error.message });
+    const e = toAiError(error); res.status(e.status).json({ message: e.message });
+  }
+};
+
+export const mountLearningRoutes = (app: express.Express) => {
+  // --- Plans ---
+  app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => res.json(await plans.getPlansForUser(req.params.userId)));
+  app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => { await plans.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
+
+  app.get('/api/plans/:planId', authMiddleware, planMember, async (req, res) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
+  app.get('/api/plans/:planId/export', authMiddleware, planMember, async (req, res) => res.json(await plans.exportSingleCourse(req.params.planId, req.user!.id)));
+  app.post('/api/plans/import', authMiddleware, async (req, res) => {
+    try { res.status(201).json(await plans.importSingleCourse(req.user!.id, req.body)); } catch (e: any) { sendError(res, e); }
+  });
+  app.delete('/api/plans/:planId', authMiddleware, planOwner, async (req, res) => { await plans.deletePlan(req.params.planId); res.status(204).send(); });
+
+  app.put('/api/plans/:planId/settings', authMiddleware, planMember, async (req, res) => {
+    if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
+    const settings: { useSources?: boolean; autoWrite?: boolean } = {};
+    for (const name of ['useSources', 'autoWrite'] as const) if (typeof req.body[name] === 'boolean') settings[name] = req.body[name];
+    if (!Object.keys(settings).length) return res.status(400).json({ message: 'Invalid setting.' });
+    await plans.setPlanSettings(req.params.planId, settings);
+    return res.status(204).send();
+  });
+
+  // --- Lessons, Quizzes & Teach-back ---
+  app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, learned, async (req, res) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
+  app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req, res) => {
+    if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
+    await plans.restoreContent(req.params.lessonId);
+    return res.status(204).send();
+  });
+  app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, learned, saved(async req => {
+    await plans.completeLesson(req.user!.id, req.params.lessonId);
+    await prepareAfterFinishing(req.user!.id, req.params.planId, req.params.lessonId);
+  }));
+  app.post('/api/plans/:planId/lessons/:lessonId/teach-back', authMiddleware, planMember, lessonOk, async (req, res) => {
+    const explanation = text(req.body?.explanation, 3000);
+    if (wordCount(explanation) < 15) return res.status(400).json({ message: 'Write at least 15 words.' });
+    try {
+      const context = await plans.getTutorContext(req.params.planId, req.params.lessonId);
+      if (!context?.lesson?.text.trim()) return res.status(404).json({ message: 'This lesson is not written yet.' });
+      await assertBudget(req.user!.id);
+      res.json(await runAs(req.user!.id, () => teachBack(context.lesson!, context.title, explanation)));
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  // --- Review, Weak Spots, Highlights & Flashcards ---
+  app.get('/api/review', authMiddleware, async (req, res) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1')));
+  app.post('/api/review/:moduleId/:position', authMiddleware, learned, async (req, res) => {
+    const position = Number(req.params.position);
+    const result = Number.isInteger(position) && position >= 0 ? await review.answerCard(req.user!.id, req.params.moduleId, position, req.body.answer) : null;
+    return result ? res.json(result) : res.status(404).json({ message: 'That question is no longer available.' });
+  });
+  app.get('/api/weak-spots', authMiddleware, async (req, res) => res.json({ items: await review.weakSpotList(req.user!.id) }));
+  app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (req, res) => {
+    const position = Number(req.params.position);
+    const q = Number.isInteger(position) && position >= 0 ? await review.weakSpot(req.user!.id, req.params.moduleId, position) : null;
+    if (!q) return res.status(404).json({ message: 'That question is no longer available.' });
+    try {
+      await assertBudget(req.user!.id);
+      res.json(await runAs(req.user!.id, () => explainQuestion(q)));
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  app.get('/api/highlights', authMiddleware, async (req, res) => res.json(await highlights.listHighlights(req.user!.id)));
+  app.get('/api/plans/:planId/lessons/:lessonId/highlights', authMiddleware, planMember, lessonOk, async (req, res) => res.json(await highlights.lessonHighlights(req.user!.id, req.params.lessonId)));
+  app.post('/api/plans/:planId/lessons/:lessonId/highlights', authMiddleware, planMember, lessonOk, async (req, res) =>
+    res.status(201).json(await highlights.addHighlight(req.user!.id, req.params.planId, req.params.lessonId, req.body)));
+  app.put('/api/highlights/:id', authMiddleware, async (req, res) => {
+    const h = await highlights.setHighlightNote(req.user!.id, req.params.id, req.body?.note);
+    return h ? res.json(h) : res.status(404).json({ message: 'Highlight not found.' });
+  });
+  app.delete('/api/highlights/:id', authMiddleware, async (req, res) =>
+    (await highlights.removeHighlight(req.user!.id, req.params.id)) ? res.status(204).end() : res.status(404).json({ message: 'Highlight not found.' }));
+
+  app.get('/api/flashcards', authMiddleware, async (req, res) => res.json(await flashcards.listFlashcards(req.user!.id)));
+  app.post('/api/flashcards', authMiddleware, async (req, res) => {
+    try { res.status(201).json(await flashcards.addFlashcard(req.user!.id, req.body)); } catch (e: any) { sendError(res, e); }
+  });
+  app.post('/api/flashcards/:id/review', authMiddleware, async (req, res) => {
+    const card = await flashcards.reviewFlashcard(req.user!.id, req.params.id, Boolean(req.body?.knew));
+    if (!card) return res.status(404).json({ message: 'Flashcard not found.' });
+    await recordActivity(req.user!.id, tzOf(req.get('x-timezone-offset'))).catch(() => undefined);
+    return res.json(card);
+  });
+  app.delete('/api/flashcards/:id', authMiddleware, async (req, res) =>
+    (await flashcards.removeFlashcard(req.user!.id, req.params.id)) ? res.status(204).send() : res.status(404).json({ message: 'Flashcard not found.' }));
+
+  // --- Jobs, Materials, Projects ---
+  app.post('/api/jobs', authMiddleware, async (req, res) => {
+    try { res.status(202).json(await startJob(req.user!.id, req.body)); } catch (error) {
+      const e = toAiError(error); res.status(e.status).json({ message: e.message });
+    }
+  });
+  app.get('/api/jobs', authMiddleware, async (req, res) => res.json(await listJobs(req.user!.id)));
+  app.get('/api/jobs/:id', authMiddleware, async (req, res) => {
+    const job = await getJob(req.params.id, req.user!.id);
+    return job ? res.json(job) : res.status(404).json({ message: 'Not found.' });
+  });
+  app.delete('/api/jobs/:id', authMiddleware, async (req, res) => { await dismissJob(req.params.id, req.user!.id); res.status(204).send(); });
+  app.post('/api/plans/:planId/ahead', authMiddleware, planMember, async (req, res) => res.json(await prepareAhead(req.user!.id, req.params.planId, text(req.body.lessonId, 100), text(req.body.moduleId, 100))));
+
+  app.post('/api/materials', authMiddleware, async (req, res) => {
+    if (limited(`mat:${req.user!.id}`, 30, MIN15)) return res.status(429).json({ message: 'Too many uploads. Please wait a few minutes and try again.' });
+    try { res.json(await saveMaterial(req.user!.id, req.body)); } catch (error: any) {
+      if (error instanceof MaterialError) return res.status(error.status).json({ message: error.message });
+      throw error;
+    }
+  });
+
+  app.get('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(req => projects.getProject(req.user!.id, req.params.planId, req.params.moduleId)));
+  app.post('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.makeProject(req.user!.id, req.params.planId, req.params.moduleId)); }));
+  app.post('/api/plans/:planId/modules/:moduleId/project/submissions', authMiddleware, planMember, moduleOk, learned, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.submitProject(req.user!.id, req.params.planId, req.params.moduleId, req.body?.work)); }));
+
+  // --- Certificates, Transcripts, Streaks & Reminders ---
+  app.get('/api/plans/:planId/certificate', authMiddleware, planMember, async (req, res) => res.json(await certs.getMyCertificate(req.user!.id, req.params.planId)));
+  app.post('/api/plans/:planId/certificate', authMiddleware, planMember, async (req, res) => {
+    try { res.json(await certs.issueCertificate(req.user!.id, req.params.planId)); } catch (error: any) { sendError(res, error); }
+  });
+  app.delete('/api/plans/:planId/certificate', authMiddleware, planMember, async (req, res) => { await certs.removeCertificate(req.user!.id, req.params.planId); res.status(204).send(); });
+  app.get('/api/certificates/:code', async (req, res) => {
+    const cert = await certs.lookupCertificate(req.params.code);
+    return cert ? res.json(cert) : res.status(404).json({ message: 'No certificate has this code. It may have been removed.' });
+  });
+
+  app.get('/api/transcripts/courses', authMiddleware, async (req, res) => res.json(await transcripts.eligibleCourses(req.user!.id)));
+  app.get('/api/transcripts', authMiddleware, async (req, res) => res.json(await transcripts.listTranscripts(req.user!.id)));
+  app.post('/api/transcripts', authMiddleware, async (req, res) => {
+    const ids = req.body?.planIds;
+    if (!Array.isArray(ids) || ids.length > 200 || !ids.every(x => typeof x === 'string' && x.length <= 255)) return res.status(400).json({ message: 'Choose at least one course.' });
+    if (limited(`transcript:${req.user!.id}`, 20, DAY)) return res.status(429).json({ message: 'You have issued many transcripts today. Please try again tomorrow.' });
+    try { res.status(201).json(await transcripts.issueTranscript(req.user!.id, ids)); } catch (error: any) { sendError(res, error); }
+  });
+  app.delete('/api/transcripts/:code', authMiddleware, async (req, res) =>
+    (await transcripts.withdrawTranscript(req.user!.id, req.params.code)) ? res.status(204).send() : res.status(404).json({ message: 'Transcript not found.' }));
+  app.get('/api/transcripts/:code', async (req, res) => {
+    const t = await transcripts.lookupTranscript(req.params.code);
+    return t ? res.json(t) : res.status(404).json({ message: 'No transcript has this code. It may have been withdrawn by its owner.' });
+  });
+
+  app.get('/api/streak', authMiddleware, async (req, res) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));
+  app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));
+  app.post('/api/reminders/status', authMiddleware, async (req, res) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
+  app.put('/api/reminders', authMiddleware, async (req, res) => {
+    try { await subscribe(req.user!.id, req.body); res.status(204).send(); } catch (e: any) { res.status(e?.status || 500).json({ message: e?.status ? e.message : 'Failed to save reminder settings.' }); }
+  });
+  app.post('/api/reminders/off', authMiddleware, async (req, res) => { await unsubscribe(req.user!.id, req.body?.endpoint); res.status(204).send(); });
+  app.post('/api/reminders/test', authMiddleware, async (req, res) => {
+    try { await sendTest(req.user!.id, req.body?.endpoint); res.status(204).send(); } catch (e: any) { res.status(e?.status || 502).json({ message: e?.status ? e.message : 'The test reminder could not be sent.' }); }
+  });
+};

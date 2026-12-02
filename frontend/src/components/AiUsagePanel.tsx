@@ -27,7 +27,7 @@ export const AiUsagePanel: React.FC = () => {
     <Panel title="AI spending" intro={`Today: ${usd(report.today.cost)} of ${usd(report.today.limit)} daily limit (${report.today.calls} calls) · Last 30 days: ${usd(monthTotal)} (${monthCalls} calls)`}>
       <div className="mb-4">
         <div className="h-2 w-full overflow-hidden rounded-full bg-brand-well">
-          <div className="h-full rounded-full bg-brand-primary transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${Math.max(pct, report.today.cost > 0 ? 2 : 0)}%` }} />
         </div>
         <p className="mt-1.5 text-xs text-brand-text-muted">Per-user daily limit: {usd(report.today.perUserLimit)} · App daily limit: {usd(report.today.limit)}</p>
       </div>
@@ -38,7 +38,7 @@ export const AiUsagePanel: React.FC = () => {
           <div className="flex h-20 items-end gap-1.5 rounded-lg bg-brand-well/60 p-2">
             {recent.map(d => (
               <div key={d.day} className="group relative flex flex-1 flex-col items-center justify-end h-full" title={`${d.day}: ${usd(d.cost)} (${d.calls} calls)`}>
-                <div className="w-full rounded-t bg-brand-primary/80 transition-opacity group-hover:bg-brand-primary" style={{ height: `${Math.max(6, Math.round((d.cost / maxDay) * 100))}%` }} />
+                <div className="w-full rounded-t bg-brand-gold/80 transition-opacity group-hover:bg-brand-gold" style={{ height: `${Math.max(8, Math.round((d.cost / maxDay) * 100))}%` }} />
               </div>
             ))}
           </div>

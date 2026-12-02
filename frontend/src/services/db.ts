@@ -19,23 +19,24 @@ let isAuthInitialized = false;
 
 // --- Helper Functions ---
 
-const getToken = (): string | null => localStorage.getItem('authToken');
-const setToken = (token: string): void => localStorage.setItem('authToken', token);
-const clearToken = (): void => localStorage.removeItem('authToken');
+// Legacy token helper: used only to seamlessly migrate existing localStorage sessions to HttpOnly cookies.
+const legacyToken = (): string | null => localStorage.getItem('authToken');
+const clearLegacyToken = (): void => localStorage.removeItem('authToken');
 
 class ApiError extends Error {
     constructor(public status: number, message: string) { super(message); }
 }
 
 const endSession = () => {
-    clearToken();
+    clearLegacyToken();
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' }); } catch { /* ignore */ }
     if (!currentUser) return;
     currentUser = null;
     notifyAuthListeners();
 };
 
 const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<any> => {
-    const token = getToken();
+    const token = legacyToken();
     const headers = new Headers(options.headers);
     headers.set('Content-Type', 'application/json');
     headers.set('X-Timezone-Offset', String(new Date().getTimezoneOffset())); // for streak days in the learner's time zone
@@ -46,7 +47,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
 
     let response: Response;
     try {
-        response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+        response = await fetch(`${API_BASE_URL}${endpoint}`, { credentials: 'same-origin', ...options, headers });
     } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') throw err;
         throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
@@ -60,7 +61,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
             errorData = { message: [502, 503, 504].includes(response.status) ? 'The app was restarting. Please try again in a few seconds.' : `Something went wrong (error ${response.status}).` };
         }
         // An expired session signs the user out instead of failing everywhere.
-        if (response.status === 401 && token && token === getToken() && endpoint !== '/auth/login') endSession();
+        if (response.status === 401 && currentUser && endpoint !== '/auth/login') endSession();
         throw new ApiError(response.status, errorData.message || 'Something went wrong.');
     }
 
@@ -87,18 +88,14 @@ let authInitStarted = false;
 const initializeAuth = async () => {
     if (authInitStarted) return;
     authInitStarted = true;
-    const token = getToken();
-    if (token) {
-        try {
-            // Verify token with backend and get user data
-            const user = await apiFetch('/auth/me');
-            currentUser = user;
-        } catch (error) {
-            console.error("Session token is invalid, clearing.", error);
-            // Only a rejected token ends the session; a server hiccup should not.
-            if (error instanceof ApiError && error.status === 401) clearToken();
-            currentUser = null;
-        }
+    try {
+        // Verify HttpOnly session cookie (or migrate legacy localStorage token once).
+        const user = await apiFetch('/auth/me');
+        currentUser = user;
+        clearLegacyToken();
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 401) clearLegacyToken();
+        currentUser = null;
     }
     isAuthInitialized = true;
     notifyAuthListeners();
@@ -128,11 +125,11 @@ export const registerUser = async (name: string, email: string, password_plainte
 };
 
 export const loginUser = async (email: string, password_plaintext: string): Promise<AppUser> => {
-    const { user, token } = await apiFetch('/auth/login', {
+    const { user } = await apiFetch('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password: password_plaintext }),
     });
-    setToken(token);
+    clearLegacyToken();
     currentUser = user;
     notifyAuthListeners();
     return user;
@@ -144,7 +141,7 @@ export const logoutUser = async () => {
     } catch (error) {
         console.warn("Could not notify server of logout. Clearing session locally.", error);
     }
-    clearToken();
+    clearLegacyToken();
     currentUser = null;
     try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' }); } catch { /* ignore */ }
     notifyAuthListeners();
@@ -352,7 +349,7 @@ export interface TranscriptData {
 }
 export interface Transcript { code: string; issuedAt: number; data: TranscriptData; certificatesLive: Record<string, boolean> }
 export interface TranscriptListItem { code: string; issuedAt: number; courses: number }
-export const isSignedIn = (): boolean => Boolean(getToken());
+export const isSignedIn = (): boolean => Boolean(currentUser);
 export const transcriptCourses = (): Promise<{ id: string; title: string; percent: number }[]> => apiFetch('/transcripts/courses');
 export const issueTranscript = (planIds: string[]): Promise<{ code: string; issuedAt: number }> => apiFetch('/transcripts', { method: 'POST', body: JSON.stringify({ planIds }) });
 export const myTranscripts = (): Promise<TranscriptListItem[]> => apiFetch('/transcripts');
@@ -370,7 +367,7 @@ export const testReminder = (endpoint: string): Promise<void> => apiFetch('/remi
 
 // --- Admin Functions ---
 
-export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean }
+export interface AiStatus { configured: boolean; source: 'admin' | 'env' | null; last4: string; envKey: boolean; provider?: 'anthropic' | 'openai-compatible'; baseUrl?: string; modelMain?: string; modelFast?: string }
 export interface Invite { code: string; note: string; createdAt: number; expiresAt: number; usedAt: number | null; usedByName: string | null }
 export const getInvites = (): Promise<{ inviteOnly: boolean; invites: Invite[] }> => apiFetch('/admin/invites');
 export const createInvite = (note: string, days: number): Promise<Invite> => apiFetch('/admin/invites', { method: 'POST', body: JSON.stringify({ note, days }) });
@@ -384,6 +381,8 @@ export const deleteInvite = (code: string): Promise<void> => apiFetch(`/admin/in
 export const getAiStatus = (): Promise<AiStatus> => apiFetch('/admin/ai');
 export const saveAiKey = (key: string): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'PUT', body: JSON.stringify({ key }) });
 export const removeAiKey = (): Promise<AiStatus> => apiFetch('/admin/ai/key', { method: 'DELETE' });
+export const saveAiProvider = (cfg: { provider: 'anthropic' | 'openai-compatible'; baseUrl?: string; apiKey?: string; modelMain?: string; modelFast?: string }): Promise<AiStatus> =>
+    apiFetch('/admin/ai/provider', { method: 'PUT', body: JSON.stringify(cfg) });
 
 export const getAllUsers = (): Promise<AppUser[]> => {
     return apiFetch('/admin/users');
@@ -526,12 +525,13 @@ export const aiTask = <T>(task: string, input: unknown = {}): Promise<T> =>
     apiFetch(`/ai/${task}`, { method: 'POST', body: JSON.stringify(input) });
 
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
-    const token = getToken();
+    const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
     let response: Response;
     try {
         response = await fetch(`${API_BASE_URL}/ai/chat`, {
+            credentials: 'same-origin',
             method: 'POST',
             headers,
             body: JSON.stringify(body),
@@ -539,7 +539,7 @@ export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>>
     } catch {
         throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
     }
-    if (response.status === 401 && token && token === getToken()) endSession();
+    if (response.status === 401 && currentUser) endSession();
     if (!response.ok || !response.body) {
         const err = await response.json().catch(() => ({}));
         throw new ApiError(response.status, err.message || 'The AI service is unavailable.');

@@ -15,6 +15,7 @@ interface ProfileViewProps {
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, onSave, onBack }) => {
   const [name, setName] = useState(user.name);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState<UserAvatar>(user.avatar);
@@ -53,11 +54,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
         return;
     }
 
+    if (password && !currentPassword) {
+        setError('Enter your current password to set a new one.');
+        return;
+    }
+
     const updates: Partial<AppUser> = {};
 
     if(name.trim() !== user.name) updates.name = name.trim();
     if(selectedAvatar !== user.avatar) updates.avatar = selectedAvatar;
-    if(password) updates.password_plaintext = password;
+    if(password) { updates.password_plaintext = password; updates.currentPassword = currentPassword; }
     
     if (Object.keys(updates).length === 0) {
         setMessage('No changes to save.');
@@ -71,6 +77,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
     
     if(result.success) {
         setMessage(result.message);
+        setCurrentPassword('');
         setPassword('');
         setConfirmPassword('');
         setTimeout(() => setMessage(''), 3000); // Clear message after 3 seconds
@@ -79,7 +86,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
     }
   };
 
-  const isFormChanged = name.trim() !== user.name || (password !== '' && password === confirmPassword) || selectedAvatar !== user.avatar;
+  const isFormChanged = name.trim() !== user.name || (password !== '' && password === confirmPassword && currentPassword !== '') || selectedAvatar !== user.avatar;
 
   return (
     <div className="page">
@@ -99,6 +106,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
           <div className="space-y-4">
             <Field id="name" label="Name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
             <Field id="new-password" label="New password" hint="Leave empty to keep your current one." type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
+            {password && <Field id="current-password" label="Current password" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />}
             <Field id="confirm-password" label="New password again" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
             {error && <p className="notice-bad" role="alert">{error}</p>}{message && <p className="notice-good" role="status">{message}</p>}
             <button type="submit" disabled={!isFormChanged || isLoading} className="btn-primary w-full py-3">{isLoading ? 'Saving…' : 'Save changes'}</button>

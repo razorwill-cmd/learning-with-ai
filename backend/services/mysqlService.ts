@@ -119,6 +119,9 @@ export const signInWithEmailAndPassword = async (email: string, password_plainte
     return { user: userToReturn, token };
 };
 
+export const signSessionToken = (user: { id: string; isAdmin?: boolean; tokenVersion?: number }) =>
+    jwt.sign({ id: user.id, isAdmin: Boolean(user.isAdmin), tv: user.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '7d' });
+
 export const revokeUserSessions = async (userId: string) => {
     await pool.query('UPDATE users SET tokenVersion = tokenVersion + 1 WHERE id = ?', [userId]);
 };
@@ -158,6 +161,11 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     if (password_plaintext !== undefined && password_plaintext !== '') {
         if (typeof password_plaintext !== 'string' || password_plaintext.length < 8 || Buffer.byteLength(password_plaintext) > 72) {
             throw Object.assign(new Error('Password must be between 8 and 72 characters.'), { status: 400 });
+        }
+        const [pwRows]: any[] = await pool.query('SELECT passwordHash FROM users WHERE id = ?', [userId]);
+        const current = updates.currentPassword;
+        if (!pwRows.length || typeof current !== 'string' || !current || !(await bcrypt.compare(current, pwRows[0].passwordHash))) {
+            throw Object.assign(new Error('Current password is incorrect.'), { status: 400 });
         }
         updatePayload.passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);
         passwordChanged = true;

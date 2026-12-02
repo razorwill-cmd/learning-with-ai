@@ -15,6 +15,7 @@ export interface AppUser {
   accent?: Accent | null; // null: not chosen yet
   model: string;
   password_plaintext?: string;
+  currentPassword?: string;
   passwordHash?: string;
   isAdmin?: boolean;
   privacy?: Privacy;

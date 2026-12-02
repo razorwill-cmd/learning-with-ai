@@ -9,12 +9,28 @@ import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './m
 
 // Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks, topic of the day.
 // (Sonnet research was tried: similar sources at about 6 times the cost.)
-const PROVIDER = (process.env.AI_PROVIDER || 'anthropic').trim().toLowerCase();
-const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || '').trim().replace(/\/+$/, '');
-const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || '').trim();
-const USE_OPENAI = PROVIDER === 'openai-compatible' && Boolean(OPENAI_BASE_URL);
-const MAIN = USE_OPENAI ? (process.env.OPENAI_MODEL_MAIN || 'gpt-4o') : (process.env.CLAUDE_MODEL_MAIN || 'claude-sonnet-5-5');
-const FAST = USE_OPENAI ? (process.env.OPENAI_MODEL_FAST || MAIN) : (process.env.CLAUDE_MODEL_FAST || 'claude-haiku-5-5');
+const ENV_PROVIDER = (process.env.AI_PROVIDER || 'anthropic').trim().toLowerCase() === 'openai-compatible' ? 'openai-compatible' : 'anthropic';
+const ENV_OPENAI_BASE = (process.env.OPENAI_BASE_URL || '').trim().replace(/\/+$/, '');
+const ENV_OPENAI_KEY = (process.env.OPENAI_API_KEY || '').trim();
+const ENV_OPENAI_MAIN = (process.env.OPENAI_MODEL_MAIN || 'gpt-4o').trim();
+const ENV_OPENAI_FAST = (process.env.OPENAI_MODEL_FAST || ENV_OPENAI_MAIN).trim();
+const CLAUDE_MAIN = process.env.CLAUDE_MODEL_MAIN || 'claude-sonnet-5-5';
+const CLAUDE_FAST = process.env.CLAUDE_MODEL_FAST || 'claude-haiku-5-5';
+
+let activeProvider: 'anthropic' | 'openai-compatible' = ENV_PROVIDER;
+let OPENAI_BASE_URL = ENV_OPENAI_BASE;
+let OPENAI_API_KEY = ENV_OPENAI_KEY;
+let OPENAI_MAIN = ENV_OPENAI_MAIN;
+let OPENAI_FAST = ENV_OPENAI_FAST;
+let providerSource: 'admin' | 'env' = 'env';
+
+const useOpenAi = () => activeProvider === 'openai-compatible' && Boolean(OPENAI_BASE_URL);
+const mainModel = () => (useOpenAi() ? OPENAI_MAIN : CLAUDE_MAIN);
+const fastModel = () => (useOpenAi() ? OPENAI_FAST : CLAUDE_FAST);
+// Kept as getters via helper calls below; MAIN/FAST aliases for existing call sites:
+let MAIN = mainModel();
+let FAST = fastModel();
+const syncModels = () => { MAIN = mainModel(); FAST = fastModel(); };
 
 // The API key comes from the Admin page if one was saved there, otherwise from ANTHROPIC_API_KEY.
 const ENV_KEY = process.env.ANTHROPIC_API_KEY || '';
@@ -28,10 +44,58 @@ useKey(ENV_KEY, 'env');
 export const loadApiKey = async (): Promise<void> => {
   const saved = await getSecret('anthropic_api_key').catch(() => null);
   useKey(saved || ENV_KEY, saved ? 'admin' : 'env');
+  const rawProv = await getSecret('ai_provider_config').catch(() => null);
+  if (rawProv) {
+    try {
+      const cfg = JSON.parse(rawProv);
+      if (cfg?.provider === 'openai-compatible' && typeof cfg.baseUrl === 'string' && cfg.baseUrl) {
+        activeProvider = 'openai-compatible';
+        OPENAI_BASE_URL = cfg.baseUrl.replace(/\/+$/, '');
+        OPENAI_API_KEY = typeof cfg.apiKey === 'string' ? cfg.apiKey : '';
+        OPENAI_MAIN = typeof cfg.modelMain === 'string' && cfg.modelMain ? cfg.modelMain : ENV_OPENAI_MAIN;
+        OPENAI_FAST = typeof cfg.modelFast === 'string' && cfg.modelFast ? cfg.modelFast : OPENAI_MAIN;
+        providerSource = 'admin';
+      } else {
+        activeProvider = 'anthropic';
+        providerSource = 'admin';
+      }
+    } catch { /* ignore malformed saved config */ }
+  }
+  syncModels();
 };
-export const aiStatus = () => USE_OPENAI
-  ? { configured: true, source: 'env' as const, last4: OPENAI_API_KEY.slice(-4), envKey: true, provider: 'openai-compatible' as const }
-  : { configured: Boolean(client), source: keyInfo.source, last4: keyInfo.last4, envKey: Boolean(ENV_KEY), provider: 'anthropic' as const };
+export const aiStatus = () => useOpenAi()
+  ? { configured: true, source: providerSource, last4: OPENAI_API_KEY.slice(-4), envKey: Boolean(ENV_KEY || ENV_OPENAI_BASE), provider: 'openai-compatible' as const, baseUrl: OPENAI_BASE_URL, modelMain: OPENAI_MAIN, modelFast: OPENAI_FAST }
+  : { configured: Boolean(client), source: keyInfo.source, last4: keyInfo.last4, envKey: Boolean(ENV_KEY), provider: 'anthropic' as const, baseUrl: OPENAI_BASE_URL, modelMain: CLAUDE_MAIN, modelFast: CLAUDE_FAST };
+
+export const saveProviderConfig = async (input: { provider?: string; baseUrl?: string; apiKey?: string; modelMain?: string; modelFast?: string }) => {
+  if (input.provider === 'anthropic') {
+    activeProvider = 'anthropic';
+    providerSource = 'admin';
+    await setSecret('ai_provider_config', JSON.stringify({ provider: 'anthropic' }));
+    syncModels();
+    return aiStatus();
+  }
+  if (input.provider !== 'openai-compatible') throw new AiError(400, 'Choose either Anthropic (Claude) or OpenAI-compatible.');
+  const baseUrl = String(input.baseUrl || '').trim().replace(/\/+$/, '');
+  try {
+    const u = new URL(baseUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad');
+  } catch {
+    throw new AiError(400, 'Enter a valid http:// or https:// base URL (e.g. https://api.openai.com/v1 or http://host.docker.internal:11434/v1).');
+  }
+  const modelMain = String(input.modelMain || '').trim().slice(0, 120) || 'gpt-4o';
+  const modelFast = String(input.modelFast || '').trim().slice(0, 120) || modelMain;
+  const apiKey = typeof input.apiKey === 'string' && input.apiKey.trim() ? input.apiKey.trim().slice(0, 400) : OPENAI_API_KEY;
+  activeProvider = 'openai-compatible';
+  OPENAI_BASE_URL = baseUrl;
+  OPENAI_API_KEY = apiKey;
+  OPENAI_MAIN = modelMain;
+  OPENAI_FAST = modelFast;
+  providerSource = 'admin';
+  syncModels();
+  await setSecret('ai_provider_config', JSON.stringify({ provider: 'openai-compatible', baseUrl, apiKey, modelMain, modelFast }));
+  return aiStatus();
+};
 
 // Checks a key with a free request before it is saved.
 export const saveApiKey = async (apiKey: string): Promise<void> => {
@@ -198,7 +262,7 @@ const askOpenAiJson = async (task: string, model: string, schema: Schema, system
 };
 
 const askJson = async (task: string, model: string, effort: Effort, schema: Schema, system: string | undefined, user: string, maxTokens = 16000): Promise<any> => {
-  if (USE_OPENAI) return askOpenAiJson(task, model, schema, system, user, maxTokens);
+  if (useOpenAi()) return askOpenAiJson(task, model, schema, system, user, maxTokens);
   const c = requireClient();
   const est = model.includes('haiku') ? 0.005 : 0.05;
   const params: any = {
@@ -290,7 +354,7 @@ const webUrl = (u: unknown): u is string => { try { return typeof u === 'string'
 
 // Looks a lesson up on the web. Only pages that really came back from the search can become sources.
 export const research = async (i: { planTitle: unknown; title: unknown; description: unknown; concepts: unknown }): Promise<Research> => {
-  if (USE_OPENAI) return { notes: '', sources: [] };
+  if (useOpenAi()) return { notes: '', sources: [] };
   const c = requireClient();
   const messages: any[] = [{ role: 'user', content: `Research this lesson so it can be written accurately and up to date.
 
@@ -585,7 +649,7 @@ const tutorSystem = (ctx: TutorContext): string => {
 };
 
 export const streamChat = (context: TutorContext, turns: ChatTurn[]): any => {
-  if (USE_OPENAI) {
+  if (useOpenAi()) {
     const sys = tutorSystem(context);
     const msgs = [
       { role: 'system', content: sys },

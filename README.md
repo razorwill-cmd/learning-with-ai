@@ -1,45 +1,89 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="76" alt="">
+
 # Learning with AI
 
-A self-hosted learning app. Name a topic, or upload your own notes, and Claude builds a full course:
-modules, in-depth lessons taught the way a teacher would, quizzes, hands-on projects, and a tutor you can ask questions.
+**Name anything you want to learn. Claude builds the course, teaches it the way a good teacher would,<br>quizzes you, and brings it back just before you forget.**
 
-![A lesson with Python code that runs in the browser, and its output](docs/screenshots/lesson-code.png)
+A self-hosted learning app for you, your family, your class or your team.<br>Your server, your data, your Claude key.
 
-| | |
-|---|---|
-| ![Dashboard with the course map](docs/screenshots/dashboard.png) | ![A lesson with an embedded video](docs/screenshots/lesson-video.png) |
-| **Dashboard.** Your courses, progress, streak and review queue, with the course drawn as a route of modules. | **Lessons with media.** Diagrams, pictures and videos appear only where a lesson calls for them. |
-| ![End-of-lesson quiz](docs/screenshots/lesson-quiz.png) | ![Course outline](docs/screenshots/course-outline.png) |
-| **Quizzes.** Each lesson ends with a check of what you learned; questions you miss come back later. | **Course outline.** Modules and lessons, with what's done and what's next. |
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL_v3-40c8e0?style=flat-square)](LICENSE)
+[![Runs with Docker](https://img.shields.io/badge/runs_with-Docker-40c8e0?style=flat-square)](#quick-start)
+[![Powered by Claude](https://img.shields.io/badge/powered_by-Claude-40c8e0?style=flat-square)](https://www.anthropic.com/claude)
 
-<details>
-<summary>More screens</summary>
+[A quick tour](#a-quick-tour) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Updating](#updating) · [Options](#options)
 
-![A lesson's text, with key concepts and an outline of the page](docs/screenshots/lesson-text.png)
-![The landing page](docs/screenshots/landing.png)
+</div>
 
-</details>
+<br>
+
+<img src="docs/screenshots/lesson.webp" alt="A lesson in Learning with AI: the course's lesson with its key concepts, a highlighted passage, and the On this page contents with progress on the right">
+
+## A quick tour
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/dashboard.webp" alt="The dashboard: pick up where you left off, what's up next, review and weak spots"><br><b>Your dashboard.</b> Pick up where you left off, see what's next, and what's waiting in Review and Weak spots.</td>
+<td width="50%" valign="top"><img src="docs/screenshots/course-map.webp" alt="A course drawn as a route of modules"><br><b>Every course is a route.</b> Twelve modules from first idea to capstone; each unlocks when you pass the one before.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/screenshots/lesson-code.webp" alt="A lesson's Python example, run in the browser, with its output"><br><b>Code that runs in the lesson.</b> Python, with NumPy, pandas and Matplotlib, and JavaScript run right in the browser. Nothing to install.</td>
+<td valign="top"><img src="docs/screenshots/lesson-diagram.webp" alt="A lesson with a diagram and a pause-and-think exercise"><br><b>Lessons that teach.</b> In depth, checked against sources, with diagrams, pictures and videos only where they help, and practice built in.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/screenshots/teach-back.webp" alt="Teach it back: the learner's explanation and Claude's feedback"><br><b>Teach it back.</b> Explain the main idea in your own words; Claude says what you got right, what's missing, and one thing to try next.</td>
+<td valign="top"><img src="docs/screenshots/highlight-note.webp" alt="A highlighted passage with a note"><br><b>Highlights and notes.</b> Mark any passage and add a note. Everything you mark collects in Notes, one tap from the lesson.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/screenshots/weak-spots.webp" alt="Weak spots: the questions missed, with their right answers"><br><b>Weak spots.</b> The questions you keep missing, until you've answered them right twice in a row, with <i>Practice these</i> and <i>Explain it</i>.</td>
+<td valign="top"><img src="docs/screenshots/review.webp" alt="Spaced review of quiz questions"><br><b>Spaced review.</b> Quiz questions come back just before you'd forget them. A few minutes a day keeps a whole course fresh.</td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-contents.webp" alt="On a phone: the lesson's contents in a sheet"><br><b>Made for phones too.</b> The lesson's contents, one tap away.</td>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-quiz.webp" alt="On a phone: a quiz with right and wrong answers so far"><br><b>Quizzes that keep score</b> as you go, and what you need to pass.</td>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-listen.webp" alt="On a phone: a lesson being read aloud, with a highlighted passage"><br><b>Listen.</b> Your device reads the lesson aloud, following along on the page.</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/screenshots/appearance.webp" width="760" alt="The Appearance pop-up: Light, Dark or Mixed, and ten accent colors"><br><sub>Light, Dark or Mixed, with ten accent colors. Every picture here is Dark with Teal.</sub></p>
 
 ## What it does
 
-- **Courses on any topic.** Each course has an outline of modules and lessons. Lessons are long and in depth, and are checked for mistakes before you see them.
+**Learn**
+- **Courses on any topic.** Name it, say how much you know and how long you have, and Claude writes an outline of modules and in-depth lessons, each checked for mistakes before you see it.
 - **Courses from your own material.** Upload a PDF, Word file or text, or paste notes, and the course is built from that material.
-- **Diagrams, pictures and videos, but only where a lesson calls for them.** Pictures come from Wikipedia and videos from YouTube. Each video is checked to exist and to allow embedding.
-- **Code you can run in the lesson.** Python (with NumPy, pandas, Matplotlib and scikit-learn) and JavaScript run in the browser, with nothing to install.
-- **Adaptive teaching.**
-  - *Explain it differently* rewrites a section: simpler, with an example, or with another analogy.
-  - Quiz questions you miss come back in later lessons.
-  - Spaced review keeps older material fresh.
-- **Projects with feedback.** Each module has a hands-on brief. Hand in your work and get teacher-style feedback as often as you like.
-- **Course book.** The whole course as a printable book or PDF, with a contents page and the quiz answer key. For example, a 12-module course on building and training AI models came out as a 139-page book.
-- **Certificates you can share.** Pass every quiz in a course to earn one, then share its public link (anyone can open it to check it's real) or save it as a PDF.
-- **Transcripts.** An official, printable record of your chosen courses and quiz scores, with a link anyone can open to check it.
-- **Streaks and reminders.** A daily learning streak, plus an optional browser reminder on days you haven't studied.
-- **Study together.** Invite other users to your course and learn it side by side, sharing progress.
-- **Active learning tools.** *Teach it back*: explain a lesson's main idea in your own words, and Claude says what you got right and what's missing. *Highlights*: mark passages and add notes, collected in Notes. *Listen*: your device reads the lesson aloud, free. *Weak spots*: the questions you keep missing, to practise until they stick.
-- **Tutor chat, notes and a forum.**
-- **A sample course for new accounts:** "Learn How to Learn", six short lessons on how memory works that also show you around the app. It costs no AI credit. Older accounts can add it from **Help → Sample course**.
-- **Invite-only sign-up** and daily spending limits, so a public copy can't run up your Claude bill.
+- **Lessons that teach.** Key concepts up front, worked examples and "pause and think" moments, sources you can check, and diagrams, pictures and videos only where a lesson calls for them. Videos are checked to exist and to allow embedding.
+- **Code you can run.** Python (with NumPy, pandas, Matplotlib and scikit-learn) and JavaScript run in the browser.
+- **Listen.** Your device's own voices read a lesson aloud, free, with pause, skip and speed.
+
+**Practise**
+- **Quizzes** at the end of each module, with explanations; pass one to unlock the next module.
+- **Teach it back.** Explain a lesson's main idea in your own words, and Claude checks it against the lesson.
+- **Explain it differently.** Any section again: simpler, with an example, or with another analogy.
+- **Ask the tutor** about the lesson you're on.
+- **Projects with feedback.** Each module has a hands-on brief; hand in your work and get teacher-style feedback as often as you like.
+
+**Remember**
+- **Spaced review** of quiz questions, with a count on the dashboard and in the menu.
+- **Weak spots:** the questions you keep missing, until they stick.
+- **Highlights and notes,** all in one place under Notes.
+- **Streaks and reminders.** A daily learning streak, and an optional browser reminder on days you haven't studied.
+
+**Keep and share**
+- **Course book.** The whole course as a printable book or PDF, with a contents page and the quiz answer key. A 12-module course came out as a 139-page book.
+- **Certificates** for passing every quiz in a course, with a public link anyone can open to check it's real.
+- **Transcripts.** An official, printable record of your courses and scores, with a verify link.
+- **Study together.** Invite people to your course and learn it side by side, plus a forum and live chat.
+
+**Run it your way**
+- **Self-hosted** with Docker: your data stays on your server.
+- **Invite-only or open sign-up,** switchable from the Admin page, with daily spending limits so a public copy can't run up your Claude bill.
+- **A sample course for new accounts,** "Learn How to Learn": six short lessons on how memory works that also show you around the app, at no AI cost.
+- **Light, Dark or Mixed,** ten accent colors, and a layout that works from a phone to a wide screen.
 
 ## What you need
 
@@ -48,10 +92,10 @@ modules, in-depth lessons taught the way a teacher would, quizzes, hands-on proj
   - A full lesson costs a few cents.
   - Smaller AI features, such as explanations and project feedback, cost about a cent each.
 
-## Run it
+## Quick start
 
 ```bash
-git clone <this repository> learning-with-ai
+git clone https://github.com/razorwill-cmd/learning-with-ai.git
 cd learning-with-ai
 cp .env.example .env
 ```
@@ -189,7 +233,7 @@ On the course page (owner only):
 
 ### Settings page (every user)
 
-- **Appearance:** light or dark, and an accent color (blue, purple, pink, orange, green or graphite).
+- **Appearance:** Light, Dark or Mixed (a dark sidebar and top bar around light pages), and one of ten accent colors: blue, indigo, purple, pink, red, orange, yellow, green, teal or graphite. It follows your account to every device.
 - **Reminders:** an optional daily browser reminder on days you haven't studied.
 - **AI models:** shows which Claude model does what.
 - **Backup:** save your plans and profile to a file, or bring them back (importing replaces your current plans).

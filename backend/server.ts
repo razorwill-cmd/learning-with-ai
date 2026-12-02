@@ -17,7 +17,7 @@ import { runMigrations } from './services/migrations';
 import { announceSetup, claimSetup } from './services/setup';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './services/sampleCourse';
 import { claimInvite, clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode, signupStatus } from './services/invites';
-import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion, topicFor } from './services/aiService';
+import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey, removeApiKey, saveApiKey, teachBack, explainQuestion, topicFor, topicMadeToday } from './services/aiService';
 import * as highlights from './services/highlights';
 import * as help from './services/helpdesk';
 import { AppUser, UserAvatar } from './types';
@@ -300,6 +300,8 @@ app.get('/api/review', authMiddleware, async (req: express.Request, res: express
 // --- Topic of the day, picked for each person ---
 app.get('/api/topic-of-the-day', authMiddleware, async (req: express.Request, res: express.Response) => {
     try {
+        const made = topicMadeToday(req.user!.id);
+        if (made) return res.json(made);
         await assertBudget(req.user!.id);
         const [rows]: any[] = await pool.query('SELECT title FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON)) LIMIT 12', [req.user!.id, JSON.stringify(req.user!.id)]);
         res.json(await runAs(req.user!.id, () => topicFor(req.user!.id, rows.map((r: any) => String(r.title)))));

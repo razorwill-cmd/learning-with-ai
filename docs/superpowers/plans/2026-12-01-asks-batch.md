@@ -58,3 +58,9 @@ One failing click-through run for J2–J5 (J1's checks already failed on the old
 ## Rulings
 - The help desk is for signed-in people. Someone who can't sign in asks the person who runs the site, as before. Cost if wrong: a sign-in problem can't be reported through the app.
 - Topic of the day calls Claude once per person per day when the dashboard opens, without a click, as the shared topic did (one call a day for everyone). Cost if wrong: a few cents a day across a site's users.
+- The old email-only invite pop-up and its helpers are gone; the new dialog is the one way to invite. Cost if wrong: none (nothing else used them).
+- People search lists names that start with what you typed first, then names with a later word that does, then the rest. Cost if wrong: only the order.
+- "Invited" shows only for people who can be found by email; for others the row keeps saying "Invite" (a second invite is skipped quietly). Otherwise inviting a typed email and then searching by name would show whose email it was. Cost if wrong: an owner may press Invite twice for such a person, harmlessly.
+- Today's topic, once made, is shown again even after you reach your daily AI limit (it costs nothing). Someone over the limit with no topic made yet today sees "Today’s topic isn’t available right now". Cost if wrong: that person waits until tomorrow.
+- Your answer to the topic's question is remembered in this browser for the day. Cost if wrong: another device asks again.
+- Starting a job for the page you're on (a knowledge check) replaces the history entry instead of adding one, so Back still leaves the lesson.

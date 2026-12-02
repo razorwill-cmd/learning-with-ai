@@ -166,7 +166,7 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
 // they can be found that way at all, whether they take invites, and whether a hint of their email is shown.
 export interface Person { id: string; name: string; avatar: UserAvatar; emailHint: string; status: 'invite' | 'invited' | 'member' }
 const hint = (email: string) => { const [local, domain] = email.split('@'); return `${local.slice(0, 1)}•••@${domain}`; };
-const like = (q: string) => `%${q.replace(/[\\%_]/g, c => '\\' + c)}%`;
+const esc = (q: string) => q.replace(/[\\%_]/g, c => '\\' + c);
 export const searchPeople = async (planId: string, searcherId: string, query: string): Promise<Person[]> => {
     const q = query.trim().slice(0, 200);
     if (q.length < 2) return [];
@@ -174,7 +174,9 @@ export const searchPeople = async (planId: string, searcherId: string, query: st
     if (!plan) return [];
     const byEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q);
     const [rows]: any[] = await pool.query(byEmail ? 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND email = ? LIMIT 1'
-        : 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND name LIKE ? ORDER BY name LIMIT 40', [searcherId, byEmail ? q.toLowerCase() : like(q)]);
+        // Names that start with what was typed come first, then a later word that does, then the rest.
+        : 'SELECT id, name, avatar, email, privacy FROM users WHERE id <> ? AND name LIKE ? ORDER BY name LIKE ? DESC, name LIKE ? DESC, name LIMIT 40',
+        byEmail ? [searcherId, q.toLowerCase()] : [searcherId, `%${esc(q)}%`, `${esc(q)}%`, `% ${esc(q)}%`]);
     const found = rows.map((r: any) => ({ r, p: privacyOf(r.privacy) }))
         .filter(({ p }: any) => p.invites === 'everyone' && (byEmail ? p.emailSearch === 'everyone' : p.nameSearch === 'everyone'))
         .slice(0, 8);
@@ -183,7 +185,9 @@ export const searchPeople = async (planId: string, searcherId: string, query: st
     const invited = new Set(pending.map((x: any) => String(x.inviteeEmail).toLowerCase()));
     return found.map(({ r, p }: any) => ({
         id: r.id, name: r.name, avatar: r.avatar, emailHint: p.emailHint ? hint(r.email) : '',
-        status: plan.ownerId === r.id || plan.collaborators.includes(r.id) ? 'member' : invited.has(String(r.email).toLowerCase()) ? 'invited' : 'invite',
+        // "Invited" only for someone who can be found by email: otherwise inviting a typed email and then seeing
+        // who shows as Invited would tell which account the email belongs to.
+        status: plan.ownerId === r.id || plan.collaborators.includes(r.id) ? 'member' : p.emailSearch === 'everyone' && invited.has(String(r.email).toLowerCase()) ? 'invited' : 'invite',
     }));
 };
 

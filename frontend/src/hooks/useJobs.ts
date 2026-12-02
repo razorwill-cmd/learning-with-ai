@@ -87,7 +87,8 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
     const old = known.current.filter(j => j.status === 'failed' && j.kind === job.kind && j.targetId === job.targetId && job.kind !== 'plan');
     old.forEach(j => { db.dismissJob(j.id).catch(() => undefined); });
     show([...known.current.filter(j => j.id !== job.id && !old.includes(j)), job]);
-    navigate(jobPath(job));
+    // A knowledge check is written on the lesson you're on: replace, so Back still leaves the lesson.
+    navigate(jobPath(job), { replace: jobPath(job) === window.location.pathname });
   });
 
   // Prepares what comes after the page being read. Never moves the reader, and never complains.

@@ -293,9 +293,12 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     gen.scrollIntoView({ block: 'center' }); await sleep(300);
     const before = pageEl().scrollTop; if (before < 50) throw new Error('the test could not scroll down to the knowledge check');
     let left = false; const watch = setInterval(() => { if (!doc().querySelector('article h1')) left = true; }, 40);
+    const entry = () => F.contentWindow.history.state?.idx; // the router's place in history (history.length stops at 50)
+    const entries = entry(); if (typeof entries !== 'number') throw new Error('no history position to compare');
     gen.click();
     await until('exercise', () => btn('Check answer') || text().includes('Check answer')); await sleep(900); clearInterval(watch);
     if (left) throw new Error('the lesson left the screen while its knowledge check was written');
+    if (entry() !== entries) throw new Error('writing the knowledge check added a history entry for the same page (Back seems to do nothing)');
     const after = pageEl().scrollTop; if (after < before - 200) throw new Error(`the page jumped from ${Math.round(before)} to ${Math.round(after)}`);
     const kc = [...doc().querySelectorAll('article h3')].find(h => h.textContent.includes('Knowledge Check'));
     const kr = kc?.getBoundingClientRect(); if (!kr || kr.top > F.clientHeight || kr.bottom < -400) throw new Error('the knowledge check is not in view'); const o = await until('option', () => [...doc().querySelectorAll('article button')].find(b => b.textContent.trim() === 'a')); o.click(); await sleep(100); await click('Check answer'); await see('ok');  } finally { F.style.height = ''; await sleep(300); }
@@ -946,7 +949,9 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     const tester = localStorage.getItem('authToken');
     const me = async t => (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + t } })).json();
     const testerUser = await me(tester);
-    const privacy = p => fetch('/api/users/' + testerUser.id, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tester }, body: JSON.stringify({ privacy: p }) });
+    const put = body => fetch('/api/users/' + testerUser.id, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tester }, body: JSON.stringify(body) });
+    const privacy = p => put({ privacy: p });
+    await put({ name: 'Tester' }); // (an earlier step renamed this account; its name is put back at the end)
     const invites = async () => (await (await fetch('/api/invitations', { headers: { Authorization: 'Bearer ' + tester } })).json()).filter(i => i.planTitle === 'Memory Course').length;
     try {
       await asLee(async () => {
@@ -957,6 +962,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
         const search = async q => { await fill('#invite-search', q); await sleep(600); };
         await search('T'); if (options().length) throw new Error('one letter already searches');
         await search('Tes'); const t = await until('Tester found by name', () => find('Tester'));
+        if (options()[0] !== t) throw new Error('a name that starts with what you typed is not first: ' + options().map(o => o.textContent).join(' / ').slice(0, 160));
         if (t.textContent.includes(mail)) throw new Error('the full email is shown');
         if (!/e•+@example\.invalid/.test(t.textContent)) throw new Error('no partial email: ' + t.textContent);
         await search('Lee'); if (find('Lee')) throw new Error('you can find yourself');
@@ -974,6 +980,8 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
         if (plain.textContent.includes('@')) throw new Error('the email hint shows though hidden');
         await privacy({ emailSearch: 'nobody' });
         await search(mail); if (find('Tester')) throw new Error('found by email with that turned off');
+        await search('Teste'); const named = await until('found by name', () => find('Tester')); // (not the next step's query: the same text starts no new search)
+        if (named.textContent.includes('Invited')) throw new Error('"Invited" shows on someone who hides their email, so an invite to a typed email gives them away');
         await privacy({ emailSearch: 'everyone', invites: 'nobody' });
         await search('Tester'); if (find('Tester')) throw new Error('someone who takes no invites is offered');
         await search(mail); const fallback = await until('invite by the typed email', () => options().find(o => o.textContent.includes('Invite ' + mail)));
@@ -987,7 +995,7 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
       sel.value = 'nobody'; sel.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true }));
       let u = await me(tester); for (let i = 0; i < 20 && u.privacy?.nameSearch !== 'nobody'; i++) { await sleep(200); u = await me(tester); }
       if (u.privacy?.nameSearch !== 'nobody') throw new Error('the Settings choice was not saved: ' + JSON.stringify(u.privacy));
-    } finally { await privacy({ nameSearch: 'everyone', emailSearch: 'everyone', invites: 'everyone', emailHint: true }); }
+    } finally { await privacy({ nameSearch: 'everyone', emailSearch: 'everyone', invites: 'everyone', emailHint: true }); await put({ name: testerUser.name }); }
   });
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await see('hey'); F.contentWindow.confirm = noConfirm; });
@@ -1051,21 +1059,25 @@ const step = async (name, fn) => { try { await fn(); await settle(); fits(); loo
     try {
       localStorage.setItem('authToken', tester); await visit('/notes');
       await click('Help'); (await until('Help desk in the Help menu', menuLink)).click(); await on(/^\/help-desk$/);
+      await until('the page is named in the tab', () => doc().title.startsWith('Help desk'));
       await click('Report a problem');
       (await until('the kind', () => [...doc().querySelectorAll('label')].find(l => l.textContent.includes('Something’s broken')))).click();
       await fill('#help-text', 'The quiz button does nothing on my phone.'); await click('Send report');
       await until('sent', () => /\/help-desk\/[\w-]+$/.test(at()) && text().includes('The quiz button does nothing') && text().includes('New'));
       const id = at().split('/').pop();
+      await until('the report page is named in the tab', () => /^Your report/.test(doc().title));
       if (lee && (await fetch('/api/help/' + id, { headers: lee.H })).status !== 404) throw new Error('someone else can read the report');
       // The admin: sees it with who sent it and from where, replies, and marks it done.
       localStorage.setItem('authToken', admin); await visit('/admin');
       const desk = await until('Help desk on the Admin page', () => [...doc().querySelectorAll('section')].find(x => x.querySelector('h2')?.textContent.includes('Help desk') && x.textContent.includes('The quiz button')));
-      if (!desk.textContent.includes('Tester') || !desk.textContent.includes('New')) throw new Error('the admin list: ' + desk.innerText.slice(0, 160));
+      const who = (await (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + tester } })).json()).name;
+      if (!who || !desk.textContent.includes(who) || !desk.textContent.includes('New')) throw new Error('the admin list: ' + desk.innerText.slice(0, 160));
       [...desk.querySelectorAll('a, button')].find(b => b.textContent.includes('The quiz button')).click();
       await until('the report, with its page', () => text().includes('/notes') && text().includes('The quiz button does nothing'));
       await fill('#help-reply', 'Thanks, it is fixed in the next update.'); await click('Send reply'); await see('Thanks, it is fixed');
       const st = doc().querySelector('#help-status'); st.value = 'done'; st.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true }));
-      for (let i = 0; i < 20; i++) { const r = await (await fetch('/api/help/' + id, { headers: { Authorization: 'Bearer ' + tester } })).json(); if (r.status === 'done') break; await sleep(200); }
+      // (the list, not the report itself: opening a report marks its reply read)
+      for (let i = 0; i < 20; i++) { const r = (await (await fetch('/api/help', { headers: { Authorization: 'Bearer ' + tester } })).json()).find(x => x.id === id); if (r?.status === 'done') break; await sleep(200); }
       // The person: a badge in the Help menu, the reply and the status; the badge goes once read.
       localStorage.setItem('authToken', tester); await visit('/');
       await click('Help'); await until('the badge', () => /1/.test(menuLink()?.textContent || ''));

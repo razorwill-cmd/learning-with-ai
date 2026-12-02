@@ -18,6 +18,7 @@ echo 'SECURITY'; SETUP_CODE=$(code) BASE=$base python3 -I tests/e2e/invite-only.
 # Then open sign-up (the rest of the tests need it), with no admin again: a new container prints a new code.
 demote; dc up -d --no-deps backend >/dev/null 2>&1; up
 SETUP_CODE=$(code) BASE=$base python3 -I tests/e2e/setup.py | tee -a "$prof/sec"
+BASE=$base python3 -I tests/e2e/topic-budget.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml | tee -a "$prof/sec"
 # The restart also clears the sign-up rate limit (10 per 15 minutes) before the security checks.
 python3 -I tests/e2e/restart.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml restart backend | tee -a "$prof/sec"
 up; { [ "$(dc logs backend 2>/dev/null | grep -c 'Setup code:')" = 1 ] && echo 'PASS no code printed once there is an admin' || echo 'FAIL no code printed once there is an admin'; } | tee -a "$prof/sec"

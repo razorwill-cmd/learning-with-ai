@@ -181,6 +181,7 @@ const cached = async (key: string, ms: number, make: () => Promise<any>) => {
   return value;
 };
 const DAY = 24 * 60 * 60 * 1000;
+const peek = (key: string) => { const hit = cache.get(key); return hit && hit.until > Date.now() ? hit.value : undefined; };
 
 const s = (v: unknown, max = 2000): string => String(v ?? '').slice(0, max);
 const sl = (v: unknown, max = 40): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
@@ -449,8 +450,11 @@ const WAYS: Record<string, string> = {
 // Topic of the day, for one person: picked with their courses in mind, with a short taste and a quick question.
 // Made once a day per person (the fast model); if that fails, the day's shared topic stands in.
 export type DailyTopic = { topic: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null };
+const today = () => new Date().toISOString().slice(0, 10);
+// Today's topic if it was already made: showing it again costs nothing, so the AI limit doesn't apply.
+export const topicMadeToday = (userId: string): DailyTopic | undefined => peek(`daily:${userId}:${today()}`);
 export const topicFor = async (userId: string, courses: string[]): Promise<DailyTopic> => {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = today();
   try {
     return await cached(`daily:${userId}:${day}`, DAY, async () => {
       const r = await askJson('topic', FAST, 'low', SCHEMAS.daily, P.DAILY_TOPIC_PROMPT,

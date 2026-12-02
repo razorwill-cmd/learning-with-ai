@@ -288,6 +288,23 @@ What to expect:
 - **Threads:** the service uses all processor threads while it speaks. `TTS_THREADS` on the `tts` service limits that.
 - **Updates:** `scripts/update.sh` updates the app but not the speech service. When `tts/` changes in a new version, run `docker compose up -d --build tts` as well.
 
+**With an NVIDIA graphics card** Kokoro is much faster: on a GTX 1650 Super it makes speech about 16 times faster than it is heard, against about once on a 4-core processor. It needs two things:
+- the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) on the server, with its device description (`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`)
+- an image built for the card, about 10 GB, because CUDA PyTorch brings NVIDIA's libraries
+
+Put this in a `compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+services:
+  tts:
+    build:
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/cu126
+    devices: ["nvidia.com/gpu=all"]
+```
+
+Then run `docker compose up -d --build tts`. `GPU=1 IMAGE=… tests/tts/run.sh` checks that it really speaks on the card.
+
 ## Backups
 
 `scripts/backup.sh` saves the database to `~/learning-with-ai-backups`. Set `BACKUP_DIR` to save it somewhere else. It keeps the newest 14 copies.

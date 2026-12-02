@@ -3,7 +3,8 @@
 # and voices are in the image), read-only, as a non-root user; it lists its six voices; a sentence becomes audio of a
 # sensible length; the same sentence again comes from its cache; odd requests get an answer, not a dropped line; a
 # full queue is refused; speech isn't made for someone who has given up; a cache it can't write to still answers.
-# Image: $IMAGE (default: built here as lwa-tts-test).
+# Image: $IMAGE (default: built here as lwa-tts-test). GPU=1: the image is the graphics-card build
+# (TORCH_INDEX=…/cu126): it is given the NVIDIA card (CDI) and must use it, and speak at least 3× faster than heard.
 cd "$(dirname "$0")/../.." || exit 1
 IMAGE=${IMAGE:-lwa-tts-test}
 [ "$IMAGE" = lwa-tts-test ] && { docker build -q -t lwa-tts-test tts >/dev/null || { echo "FAIL the image builds"; exit 1; }; echo "PASS the image builds"; }
@@ -15,11 +16,14 @@ start() { # name, extra docker options...
   for _ in $(seq 90); do docker exec "$n" python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8880/health", timeout=2)' 2>/dev/null && return 0; sleep 1; done
   return 1
 }
-start "$NAME" --tmpfs /cache:uid=10001 -e TTS_QUEUE=1 || { echo "FAIL it starts"; docker logs "$NAME" 2>&1 | tail -5; exit 1; }
+CARD=(); [ "${GPU:-}" = 1 ] && CARD=(--device nvidia.com/gpu=all)
+start "$NAME" "${CARD[@]}" --tmpfs /cache:uid=10001 -e TTS_QUEUE=1 || { echo "FAIL it starts"; docker logs "$NAME" 2>&1 | tail -5; exit 1; }
 ask() { docker exec -i "$NAME" python -c "$@"; } # asked from inside the container: it has no network
 bad=0
 ck() { if [ "$2" = ok ]; then echo "PASS $1"; else echo "FAIL $1 ${3:-}"; bad=$((bad + 1)); fi; }
 ck 'it answers with no network, read-only' ok
+WANT=cpu; [ "${GPU:-}" = 1 ] && WANT=cuda
+ck "it speaks on the $WANT" "$(ask 'import json, sys, urllib.request; d = json.load(urllib.request.urlopen("http://127.0.0.1:8880/health")).get("device"); print("ok" if d == sys.argv[1] else d)' "$WANT")"
 ck 'it runs as a non-root user' "$(docker exec "$NAME" id -u | grep -qv '^0$' && echo ok)"
 ck 'six voices' "$(ask 'import json, urllib.request; v = json.load(urllib.request.urlopen("http://127.0.0.1:8880/voices"))["voices"]; print("ok" if len(v) == 6 and v[0]["id"] == "af_heart" else v)')"
 SPEAK='
@@ -33,6 +37,17 @@ read -r mime cache bytes _ <<<"$first"
 ck 'a sentence becomes audio' "$([[ "$mime" == audio/* && "$cache" == miss && "$bytes" -gt 8000 ]] && echo ok)" "$first"
 ck 'the same sentence again comes from the cache' "$([[ "$(cut -d' ' -f2 <<<"$again")" == hit ]] && echo ok)" "$again"
 ck 'a British voice works too' "$([[ "$(cut -d' ' -f1 <<<"$uk")" == audio/* ]] && echo ok)" "$uk"
+if [ "${GPU:-}" = 1 ]; then
+  pace=$(ask '
+import io, json, time, urllib.request
+import soundfile as sf
+t = "We forget most of a list within a day, unless we come back to it. The forgetting curve shows how memory fades: steeply at first, then more slowly. Each time you review at the right moment, the curve flattens."
+req = urllib.request.Request("http://127.0.0.1:8880/speak", data=json.dumps({"text": t, "voice": "af_bella"}).encode(), headers={"Content-Type": "application/json"})
+s = time.time(); data = urllib.request.urlopen(req, timeout=120).read(); took = time.time() - s
+print(round(sf.info(io.BytesIO(data)).duration / took, 1))' 2>&1 | tail -1)
+  echo "    on the card: ${pace}x as fast as heard"
+  ck 'on the card it speaks at least 3× faster than heard' "$(python3 -c "import sys; print('ok' if float(sys.argv[1]) >= 3 else 'no')" "$pace" 2>/dev/null)" "$pace"
+fi
 # Odd requests: each gets a 400, not a dropped connection.
 ck 'odd requests are answered with 400' "$(ask '
 import json, socket, urllib.request, urllib.error
@@ -56,8 +71,9 @@ def post(text, timeout=180):
     except urllib.error.HTTPError as e: return e.code, None
     except Exception as e: return type(e).__name__, None
 res = {}
-a = threading.Thread(target=lambda: res.__setitem__("a", post("A long passage keeps the voice busy for a good while, sentence after sentence. " * 2))); a.start(); time.sleep(1.5)
-b = threading.Thread(target=lambda: res.__setitem__("b", post("Nobody waits for this one.", timeout=1.5))); b.start(); time.sleep(0.4)
+# (480 characters: long enough to keep even a graphics card busy for a second or two.)
+a = threading.Thread(target=lambda: res.__setitem__("a", post("A long passage keeps the voice busy for a good while, sentence after sentence. " * 6))); a.start(); time.sleep(0.3)
+b = threading.Thread(target=lambda: res.__setitem__("b", post("Nobody waits for this one.", timeout=0.8))); b.start(); time.sleep(0.2)
 res["c"] = post("The queue is full for this one.", timeout=10)
 a.join(); b.join(); time.sleep(0.5)
 res["again"] = post("Nobody waits for this one.")

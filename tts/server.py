@@ -24,7 +24,9 @@ from kokoro import KModel, KPipeline  # noqa: E402
 
 # All the processor's threads by default: speech is only made while someone listens. TTS_THREADS limits it.
 torch.set_num_threads(int(os.environ.get('TTS_THREADS') or os.cpu_count() or 4))
-model = KModel(repo_id=REPO).eval()
+# An NVIDIA card when the image was built for one and the container was given it; else the processor.
+DEVICE = os.environ.get('TTS_DEVICE') or ('cuda' if torch.cuda.is_available() else 'cpu')
+model = KModel(repo_id=REPO).to(DEVICE).eval()
 pipes = {lang: KPipeline(lang_code=lang, repo_id=REPO, model=model) for lang in ('a', 'b')}  # a: American, b: British
 lock = threading.Lock()
 waiting = 0  # requests waiting for the lock (not the one speaking)
@@ -173,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/voices':
             self.reply(200, json.dumps({'voices': [{'id': i, 'name': n, 'accent': a} for i, n, a in VOICES]}).encode())
         elif self.path == '/health':
-            self.reply(200, b'{"ok":true}')
+            self.reply(200, json.dumps({'ok': True, 'device': DEVICE}).encode())
         else:
             self.error(404, 'Not found.')
 
@@ -218,5 +220,5 @@ if __name__ == '__main__':
     os.makedirs(CACHE, exist_ok=True)
     server = ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8880'))), Handler)
     server.daemon_threads = True
-    print(f'Kokoro speech ready on {server.server_address[1]} ({len(VOICES)} voices, {EXT}, {torch.get_num_threads()} threads, {QUEUE} may wait)', flush=True)
+    print(f'Kokoro speech ready on {server.server_address[1]} ({len(VOICES)} voices, {EXT}, on the {DEVICE}, {torch.get_num_threads()} threads, {QUEUE} may wait)', flush=True)
     server.serve_forever()

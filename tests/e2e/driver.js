@@ -889,6 +889,23 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       await visit(leeLesson()); await see('Why we forget'); await sleep(500); if (marks().length) throw new Error('a removed highlight is still marked');
     });
   });
+  await step('highlights: a selection that starts on a heading', async () => {
+    if (!lee) throw new Error('no learner (the teach-back step failed first)');
+    await asLee(async () => {
+      const w = F.contentWindow;
+      await visit(leeLesson()); await see('Why we forget');
+      // Selected from the section's heading into its first words: the bar is offered, and the heading is left out.
+      const h = await until('the first heading', () => doc().querySelector('#part-0 h2'));
+      const p = [...doc().querySelectorAll('#part-0 p')].find(x => x.textContent.startsWith('We forget most of a list'));
+      const range = doc().createRange(); range.setStart(h.firstChild, 0); range.setEnd(p.firstChild, 2);
+      const sel = w.getSelection(); sel.removeAllRanges(); sel.addRange(range); p.dispatchEvent(new w.MouseEvent('mouseup', { bubbles: true }));
+      const bar = await until('the highlight toolbar', () => doc().querySelector('[role=toolbar][aria-label="Highlight"]'));
+      [...bar.querySelectorAll('button')].find(b => b.textContent.trim() === 'Highlight').click();
+      const mark = await until('the words are marked', () => [...doc().querySelectorAll('#part-0 mark[data-highlight]')].find(m => m.textContent === 'We'));
+      if (h.querySelector('mark')) throw new Error('the heading was marked too');
+      await fetch('/api/highlights/' + mark.dataset.highlight, { method: 'DELETE', headers: lee.H });
+    });
+  });
   await step('learning tools: listen', async () => {
     if (!lee) throw new Error('no learner (the teach-back step failed first)');
     await asLee(async () => {

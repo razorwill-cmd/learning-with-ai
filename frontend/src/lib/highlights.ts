@@ -12,12 +12,30 @@ const offsetIn = (block: HTMLElement, node: Node, offset: number) => {
   return r.toString().length;
 };
 
-// The selection as an anchor, or null unless it is all inside one part's text (and not just spaces).
+// The one part's text a selection touches, or null when it touches none or more than one. A selection that starts
+// or ends just outside that text (on the section's heading, say) counts as the text it covers.
+const blockOf = (range: Range): HTMLElement | null => {
+  const start = partOf(range.startContainer);
+  if (start && start === partOf(range.endContainer)) return start;
+  const common = range.commonAncestorContainer;
+  const within = (common instanceof Element ? common : common.parentElement)?.querySelectorAll<HTMLElement>('[data-part]') ?? [];
+  const touched = [...within].filter(b => range.intersectsNode(b) && (b.textContent || '').trim());
+  return touched.length === 1 ? touched[0] : null; // (a part holding either end is always among those touched)
+};
+
+// The selection as an anchor, or null unless it covers one part's text (and not just spaces); what lies outside that
+// text, such as the heading above it, is left out.
 export const describe = (range: Range): Anchor | null => {
-  const block = partOf(range.startContainer);
-  if (!block || block !== partOf(range.endContainer) || range.collapsed) return null;
+  if (range.collapsed) return null;
+  const block = blockOf(range);
+  if (!block) return null;
+  const inside = document.createRange();
+  inside.selectNodeContents(block);
+  const r = range.cloneRange();
+  if (r.compareBoundaryPoints(Range.START_TO_START, inside) < 0) r.setStart(block, 0);
+  if (r.compareBoundaryPoints(Range.END_TO_END, inside) > 0) r.setEnd(block, block.childNodes.length);
   const full = block.textContent || '';
-  let start = offsetIn(block, range.startContainer, range.startOffset), end = offsetIn(block, range.endContainer, range.endOffset);
+  let start = offsetIn(block, r.startContainer, r.startOffset), end = offsetIn(block, r.endContainer, r.endOffset);
   while (start < end && /\s/.test(full[start])) start++;
   while (end > start && /\s/.test(full[end - 1])) end--;
   if (end - start < 1) return null;

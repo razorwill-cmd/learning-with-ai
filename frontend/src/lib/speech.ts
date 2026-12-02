@@ -1,6 +1,21 @@
-// Listen to a lesson with the device's own voices (free, no AI). The lesson is read in order: headings and text;
-// code, diagrams, pictures and videos are skipped with a short spoken note.
+// Listen to a lesson: with a Kokoro voice when the site runs the speech service, or the device's own voice (free,
+// no AI). The lesson is read in order: headings and text; code, diagrams, pictures and videos are skipped with a
+// short spoken note.
+import * as db from '../services/db';
+
 export interface Piece { el: HTMLElement; text: string }
+
+// The site's Kokoro voices, asked for once per visit (again after a failure).
+let voicesOnce: Promise<db.Voice[]> | null = null;
+export const kokoroVoices = (): Promise<db.Voice[]> =>
+  (voicesOnce ??= db.getVoices().then(r => r.voices || []).catch(() => { voicesOnce = null; return []; }));
+
+// One audio element for the whole visit: iPhones and iPads only let a page play sound it started in a tap, so the
+// Listen tap plays a moment of silence on it, and the paragraphs then play on the same element.
+let audioEl: HTMLAudioElement | null = null;
+export const sharedAudio = () => (audioEl ??= new Audio());
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+export const primeAudio = () => { try { const a = sharedAudio(); a.src = SILENCE; a.play().catch(() => { /* nothing to unlock */ }); } catch { /* no audio */ } };
 
 export const speechAvailable = () =>
   typeof window !== 'undefined' && typeof window.speechSynthesis?.speak === 'function' && typeof window.SpeechSynthesisUtterance === 'function';

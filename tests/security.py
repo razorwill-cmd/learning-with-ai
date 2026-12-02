@@ -193,6 +193,20 @@ adds=[r('POST','/help/'+hr['id']+'/messages',{'text':'more'},td)[0] for _ in ran
 ck('help messages: 60 a day',adds[:59]==[200]*59 and adds[59]==400,adds)
 ck('a missing report is not found, even at the cap',r('POST','/help/help-none/messages',{'text':'x'},td)[0]==404)
 ck('help unread is only your count',set(r('GET','/help/unread',t=td)[1])=={'count'})
+# Kokoro voices (the test copy's fake speech service): signed in only, known voices, sensible text, a limit.
+def speak(b,t=None):
+    q=urllib.request.Request(U+'/tts',data=json.dumps(b).encode(),method='POST',headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+t} if t else {})})
+    try: x=urllib.request.urlopen(q,timeout=30)
+    except urllib.error.HTTPError as e: x=e
+    return x.status,x.headers.get('Content-Type',''),len(x.read())
+ck('voices need sign-in',r('GET','/tts/voices')[0]==401)
+s,v=r('GET','/tts/voices',t=tf); ck('Kokoro voices are listed',s==200 and [x['id'] for x in v.get('voices',[])]==['af_heart','bm_george'],v)
+ck('speech needs sign-in',speak({'text':'Hi.','voice':'af_heart'})[0]==401)
+s,mime,n=speak({'text':'Hello there.','voice':'af_heart'},tf); ck('a paragraph becomes audio',s==200 and mime.startswith('audio/') and n>1000,(s,mime,n))
+ck('an unknown voice is refused',speak({'text':'Hi.','voice':'nope'},tf)[0]==400)
+ck('no text, or too much, is refused',speak({'text':'  ','voice':'af_heart'},tf)[0]==400 and speak({'text':'x'*3001,'voice':'af_heart'},tf)[0]==400)
+codes=[speak({'text':'Hi.','voice':'af_heart'},tf)[0] for _ in range(300)]  # 4 above + 300: the 301st is refused
+ck('300 paragraphs in 15 minutes, then a pause',429 in codes and codes.index(429)==296 and set(codes[:296])=={200},codes[290:300])
 ck('alive',r('GET','')[0]==200)
 import os
 if os.environ.get('TOKEN_FILE'): open(os.environ['TOKEN_FILE'],'w').write(ta)

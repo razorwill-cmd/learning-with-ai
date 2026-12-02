@@ -24,7 +24,7 @@ import { TeachBack } from './TeachBack';
 import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
 import { SpeakerIcon } from './icons/SpeakerIcon';
-import { primeSpeech, speechAvailable } from '../lib/speech';
+import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';
 import { scrollBehavior } from '../lib/motion';
 
 interface LessonViewProps {
@@ -238,6 +238,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const textRoot = useRef<HTMLDivElement>(null);
   const written = Boolean(lesson.contentParts?.length);
   const [listening, setListening] = useState(false);
+  // Listen is offered with a device voice or a Kokoro voice (when the site runs the speech service).
+  const [kokoro, setKokoro] = useState(false);
+  useEffect(() => { let live = true; kokoroVoices().then(v => { if (live) setKokoro(v.length > 0); }); return () => { live = false; }; }, []);
   // The drawer is a modal dialog, rendered outside the app: focus moves into it, nothing behind it can be reached
   // (so one Escape closes only the drawer), and focus comes back to Lessons. The hold is released in the cleanup,
   // so closing the drawer or leaving the page (Back, the course link, another lesson) always frees the app.
@@ -277,7 +280,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
-                  {written && speechAvailable() && <button type="button" onClick={() => { if (!listening) primeSpeech(); setListening(l => !l); }} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
+                  {written && (speechAvailable() || kokoro) && <button type="button" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>

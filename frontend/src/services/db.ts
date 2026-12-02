@@ -71,6 +71,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
     if (contentType && contentType.indexOf("application/json") !== -1) {
         return response.json();
     }
+    if (contentType?.startsWith('audio/')) return response.blob(); // a paragraph read aloud
     return;
 };
 
@@ -452,6 +453,11 @@ export const getAllHelpReports = (): Promise<HelpReport[]> => apiFetch('/admin/h
 export const getAnyHelpReport = (id: string): Promise<HelpThread> => apiFetch(`/admin/help/${id}`);
 export const replyToHelpReport = (id: string, text: string): Promise<HelpThread> => apiFetch(`/admin/help/${id}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
 export const setHelpStatus = (id: string, status: HelpStatus): Promise<HelpThread> => apiFetch(`/admin/help/${id}`, { method: 'PUT', body: JSON.stringify({ status }) });
+
+// --- Listen: Kokoro voices, when the site runs the speech service ---
+export interface Voice { id: string; name: string; accent: string }
+export const getVoices = (): Promise<{ voices: Voice[] }> => apiFetch('/tts/voices');
+export const speakAloud = (text: string, voice: string): Promise<Blob> => apiFetch('/tts', { method: 'POST', body: JSON.stringify({ text, voice }) });
 
 // --- Topic of the day, picked for you ---
 export interface DailyTopic { topic: string; day: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null }

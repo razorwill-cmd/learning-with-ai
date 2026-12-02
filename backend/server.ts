@@ -21,6 +21,7 @@ import { TASKS, streamChat, toAiError, runAs, assertBudget, aiStatus, loadApiKey
 import { forgetTopicFailures, newTopic, storedTopic } from './services/dailyTopic';
 import * as highlights from './services/highlights';
 import * as help from './services/helpdesk';
+import * as tts from './services/tts';
 import { AppUser, UserAvatar } from './types';
 import jwt from 'jsonwebtoken';
 
@@ -302,6 +303,24 @@ app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMe
 app.get('/api/review', authMiddleware, async (req: express.Request, res: express.Response) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1')));
 
 // --- Topic of the day, picked for each person ---
+// --- Listen: Kokoro voices (the optional speech service) ---
+app.get('/api/tts/voices', authMiddleware, async (req: express.Request, res: express.Response) => res.json({ voices: await tts.voices() }));
+// A paragraph read aloud. Any text a signed-in person sends, within limits: 3000 characters, 300 a quarter hour.
+app.post('/api/tts', authMiddleware, async (req: express.Request, res: express.Response) => {
+    if (limited(`tts:${req.user!.id}`, 300, MIN15)) return res.status(429).json({ message: 'That’s a lot of reading aloud. Wait a few minutes, then try again.' });
+    const words = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!words || words.length > 3000) return res.status(400).json({ message: 'Send 1 to 3000 characters.' });
+    const list = await tts.voices();
+    if (!list.length) return res.status(503).json({ message: 'Kokoro voices aren’t set up on this site.' });
+    if (!list.some(v => v.id === req.body?.voice)) return res.status(400).json({ message: 'Choose one of the voices.' });
+    try {
+        const audio = await tts.speak(words, req.body.voice);
+        res.set({ 'Content-Type': audio.type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).send(audio.data);
+    } catch (e: any) {
+        res.status(e?.status === 400 ? 400 : 503).json({ message: e?.message || 'Kokoro couldn’t read this right now.' });
+    }
+});
+
 app.get('/api/topic-of-the-day', authMiddleware, async (req: express.Request, res: express.Response) => {
     try {
         // The person's own day. Once made, today's topic is shown again at no cost, so the AI limit doesn't apply.

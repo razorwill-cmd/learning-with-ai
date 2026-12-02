@@ -1,0 +1,4 @@
+# Kokoro-82M (Apache-2.0) and its English text-to-phonemes; CPU-only PyTorch is installed first, from PyTorch's index.
+kokoro==0.9.4
+misaki[en]==0.9.4
+soundfile==0.13.1

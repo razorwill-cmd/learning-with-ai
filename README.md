@@ -58,7 +58,7 @@ A self-hosted learning app for you, your family, your class or your team.<br>You
 - **Courses from your own material.** Upload a PDF, Word file or text, or paste notes, and the course is built from that material.
 - **Lessons that teach.** Key concepts up front, worked examples and "pause and think" moments, sources you can check, and diagrams, pictures and videos only where a lesson calls for them. Videos are checked to exist and to allow embedding.
 - **Code you can run.** Python (with NumPy, pandas, Matplotlib and scikit-learn) and JavaScript run in the browser.
-- **Listen.** Your device's own voices read a lesson aloud, free, with pause, skip and speed.
+- **Listen.** A lesson read aloud, with pause, skip and speed: in natural Kokoro voices if your site runs them (see [Natural voices](#natural-voices-optional)), or your device's own voices, free.
 
 **Practise**
 - **Quizzes** at the end of each module, with explanations; pass one to unlock the next module.
@@ -222,7 +222,7 @@ On the course page (owner only):
 - **Weak spots:** questions you got wrong, until you've answered them right twice in a row in Review, with *Practice these* and *Explain it*.
 - **Teach it back:** at the end of a lesson, explain its main idea in your own words for Claude to check (one call, never needed to finish).
 - **Highlights and notes:** select lesson text to highlight it or add a note; find them all under Notes → Highlights.
-- **Listen:** reads the lesson aloud with your device's voices, with pause, skip and speed.
+- **Listen:** reads the lesson aloud with pause, skip and speed, and a choice of voice: Kokoro voices when the site runs them, or your device's own.
 
 ### Certificates
 
@@ -266,6 +266,16 @@ All in `.env`. [`.env.example`](.env.example) explains each one.
 | `CLAUDE_MODEL_MAIN` | `claude-sonnet-5-5` | Writes lessons, quizzes, projects and the tutor's replies |
 | `CLAUDE_MODEL_FAST` | `claude-haiku-5-5` | Research, video search, answer checks and the topic of the day |
 
+### Natural voices (optional)
+
+Listen can read lessons in six natural English voices from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open (Apache-2.0) speech model that runs on your own server, with no GPU and no cost per use. Without it, Listen uses each device's own voice.
+
+```bash
+docker compose --profile tts up -d --build
+```
+
+The speech image is about 2.8 GB: it holds PyTorch (for processors), the model and the voices, so it runs offline. Each paragraph is made once, in a few seconds, and then kept (up to 1 GB, oldest first; `TTS_CACHE_MB` on the `tts` service changes that). To keep it running after updates, add `COMPOSE_PROFILES=tts` to `.env`.
+
 ## Backups
 
 `scripts/backup.sh` saves the database to `~/learning-with-ai-backups`. Set `BACKUP_DIR` to save it somewhere else. It keeps the newest 14 copies.
@@ -289,6 +299,7 @@ gunzip -c BACKUP.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PAS
 | Database | MySQL 8.4. Database changes are applied automatically at startup (`backend/services/migrations.ts`). |
 | AI | The Anthropic SDK. Lessons, quizzes, projects and the tutor use Claude Sonnet. Research and quick checks use Claude Haiku. |
 | Code runner | Pyodide and a JavaScript sandbox, each in a Web Worker |
+| Natural voices (optional) | Kokoro-82M in a small Python service (`tts/`), reached only by the back end |
 
 ### Checks and tests
 
@@ -298,6 +309,7 @@ npm run check        # type checks, lint, shell script checks
 tests/e2e/run.sh     # full app test in a separate copy with a fake AI (no cost); CHROME=brave-browser to use Brave
 tests/browser/run.sh # browser tests at desktop, laptop and phone sizes (no cost)
 tests/update/run.sh  # the update and rollback scripts, on a throwaway copy of the app (port 8094)
+tests/tts/run.sh     # the Kokoro speech service for real (builds its 2.8 GB image; runs it with no network)
 ```
 
 The tests run in their own copy of the app on port 8091. They never touch your data or spend Claude credit.

@@ -902,6 +902,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       const fake = { gen: 0, speaking: false, paused: false, pending: false, getVoices: () => [], addEventListener() {}, removeEventListener() {}, pause() {}, resume() {},
         speak(u) { said.push(u); const g = fake.gen; setTimeout(() => { if (g === fake.gen && u.onend) u.onend(new w.Event('end')); }, 50); }, cancel() { fake.gen++; } };
       Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: fake });
+      localStorage.setItem('listen-voice', 'device'); // (this step is about the device's own voice)
       // Speech starts inside the tap (iPhones and iPads stay silent otherwise).
       { const b = await until('the Listen button', () => btn('Listen')); const n0 = said.length; b.click(); if (said.length === n0) throw new Error('nothing was started during the tap'); }
       const real = () => said.filter(u => u.text.trim());
@@ -914,7 +915,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       [...player.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Play').click(); await until('reading again', () => said.length > n);
       await until('the code is skipped, said so', () => said.some(u => u.text === 'Code example, skipped.'));
       if (said.some(u => u.text.includes('print('))) throw new Error('the code itself was read out');
-      const speed = player.querySelector('select'); speed.value = '1.5'; speed.dispatchEvent(new w.Event('change', { bubbles: true }));
+      const speed = player.querySelector('#listen-speed'); speed.value = '1.5'; speed.dispatchEvent(new w.Event('change', { bubbles: true }));
       await until('faster', () => said.some(u => u.rate === 1.5));
       const g = fake.gen; await click('Notes'); await on(/^\/notes$/); await until('stopped on leaving', () => fake.gen > g);
       { const n2 = said.length; await sleep(400); if (said.length !== n2) throw new Error('still reading after leaving the lesson'); }
@@ -926,11 +927,63 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       await sleep(500); if (tried.filter(u => u.text.trim()).length > 2) throw new Error('a failing voice raced through the lesson: ' + tried.length);
       await click('Listen'); await until('pressing Listen again closes the player', () => !doc().querySelector('[role=region][aria-label="Listening"]'));
       await click('Notes'); await on(/^\/notes$/);
-      // No speech in this browser: no Listen button.
-      w.history.back(); await see('Why we forget');
-      Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: undefined });
-      await click('Notes'); await on(/^\/notes$/); w.history.back(); await see('Why we forget'); await sleep(300);
-      if (btn('Listen')) throw new Error('Listen is offered with no speech');
+    });
+  });
+  await step('learning tools: listen with a Kokoro voice', async () => {
+    if (!lee) throw new Error('no learner (the teach-back step failed first)');
+    await asLee(async () => {
+      localStorage.removeItem('listen-voice');
+      await visit(leeLesson()); await see('Why we forget');
+      const w = F.contentWindow, P = w.HTMLMediaElement.prototype, realPlay = P.play, realPause = P.pause;
+      // The audio, stood in for: play() "plays" for 300 ms and then ends; each play is recorded with its source and speed.
+      const played = []; let gen = 0;
+      // (A moment of silence played in the Listen tap, to unlock audio on iPhones, is not a paragraph.)
+      P.play = function () { const el = this, g = ++gen; if (!el.src.startsWith('data:')) played.push({ src: el.src, rate: el.playbackRate }); setTimeout(() => { if (g === gen) el.dispatchEvent(new w.Event('ended')); }, 300); return Promise.resolve(); };
+      P.pause = function () { gen++; };
+      // A device voice is there too, but a Kokoro voice is the first choice.
+      const said = [];
+      Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: { speak(u) { said.push(u); setTimeout(() => u.onend && u.onend(new w.Event('end')), 30); }, cancel() {}, pause() {}, resume() {}, getVoices: () => [], addEventListener() {}, removeEventListener() {} } });
+      const count = async () => Number(await (await fetch('/tts-count')).text());
+      const waitFor = async (what, test) => { for (let i = 0; i < 100; i++) { if (await test()) return; await sleep(100); } throw new Error('timed out: ' + what); };
+      const ctl = (player, label) => [...player.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label);
+      try {
+        const c0 = await count();
+        await click('Listen');
+        const player = await until('the player', () => doc().querySelector('[role=region][aria-label="Listening"]'));
+        const voice = await until('the voice menu', () => player.querySelector('#listen-voice'));
+        if (!voice.labels?.[0]) throw new Error('the voice menu has no label');
+        if (voice.value !== 'af_heart') throw new Error('Kokoro is not the first choice: ' + voice.value);
+        const names = [...voice.options].map(o => o.textContent);
+        if (!names.some(n => n.includes('Heart')) || !names.some(n => n.includes('George')) || !names.includes('Device voice')) throw new Error('voices: ' + names.join(', '));
+        await until('reading, one paragraph after another', () => played.length >= 2);
+        if (said.some(u => u.text.trim())) throw new Error('the device voice spoke too');
+        if (!doc().querySelector('[data-reading]')) throw new Error('the passage being read is not marked');
+        await waitFor('the next paragraph fetched ahead', async () => (await count()) - c0 > played.length);
+        // Pause and Play: the same audio carries on (not fetched or started again).
+        ctl(player, 'Pause').click(); await sleep(150); const paused = played.length, src = played[played.length - 1].src, c1 = await count();
+        await sleep(500); if (played.length !== paused) throw new Error('pausing kept playing');
+        ctl(player, 'Play').click(); await until('playing again', () => played.length > paused);
+        if (played[paused].src !== src) throw new Error('Play started another paragraph');
+        // Speed is the audio's own.
+        const speed = player.querySelector('#listen-speed'); speed.value = '1.25'; speed.dispatchEvent(new w.Event('change', { bubbles: true }));
+        await until('faster', () => played.some(p => p.rate === 1.25));
+        // A paragraph heard again isn't fetched again.
+        const c2 = await count(); ctl(player, 'Previous paragraph').click(); await sleep(400);
+        if (await count() !== c2) throw new Error('a paragraph heard before was fetched again');
+        if (c1 > c2) throw new Error('counting went wrong');
+        // The speech service stops answering: the device voice takes over, and the player says so.
+        await fetch('/tts-break');
+        await until('the device voice takes over', () => said.some(u => u.text.trim()) && /device voice/i.test(player.textContent));
+        await fetch('/tts-mend');
+        await click('Listen'); await until('closed', () => !doc().querySelector('[role=region][aria-label="Listening"]'));
+        // No device voice in this browser: Listen is still there (Kokoro), and the menu has no "Device voice".
+        Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: undefined });
+        await click('Notes'); await on(/^\/notes$/); w.history.back(); await see('Why we forget');
+        await click('Listen');
+        const menu = await until('the voice menu again', () => doc().querySelector('#listen-voice'));
+        if ([...menu.options].some(o => o.textContent === 'Device voice')) throw new Error('"Device voice" offered with no device voice');
+        await click('Listen');
+      } finally { P.play = realPlay; P.pause = realPause; await fetch('/tts-mend'); localStorage.removeItem('listen-voice'); }
     });
   });
   await step('learning tools: weak spots', async () => {

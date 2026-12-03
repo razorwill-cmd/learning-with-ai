@@ -9,7 +9,7 @@
 A calm, self-hosted learning platform for you, your family, your class, or your team.<br>
 Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Ollama).
 
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL_v3-40c8e0?style=flat-square)](LICENSE)
+[![License: AGPL v3 / Commercial](https://img.shields.io/badge/license-AGPL_v3_%7C_Commercial-40c8e0?style=flat-square)](#license)
 [![Release](https://img.shields.io/github/v/release/razorwill-cmd/learning-with-ai?style=flat-square&color=40c8e0)](https://github.com/razorwill-cmd/learning-with-ai/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?label=CI&style=flat-square)](.github/workflows/ci.yml)
 [![Runs with Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square)](#quick-start)
@@ -288,4 +288,7 @@ tests/tts/run.sh     # real Kokoro speech service test (offline container)
 
 Copyright © 2026 William McFarland.
 
-Learning with AI is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You may use, change, and share it. If you run a modified version for others over a network, you must offer them its source code under the same license.
+Learning with AI is **dual-licensed**:
+
+- **Open source ([GNU AGPL v3.0 or later](LICENSE)):** Free to use, modify, and self-host. If you run a modified version for others over a network, you must offer them its source code under the same license.
+- **Commercial license ([COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)):** Available for businesses, schools, and agencies that need proprietary/white-label modifications without AGPL-3.0 obligations, commercial SaaS/OEM embedding, custom integrations (SSO, branding, internal SOP pipelines), or dedicated deployment and support.

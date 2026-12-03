@@ -40,6 +40,7 @@ EOF
 expand_tilde() {
   case "$1" in
     "~") printf '%s' "$HOME" ;;
+    # shellcheck disable=SC2088
     "~/"*) printf '%s/%s' "$HOME" "${1#~/}" ;;
     *) printf '%s' "$1" ;;
   esac

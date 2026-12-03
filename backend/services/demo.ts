@@ -68,6 +68,15 @@ for day in [1, 3, 7, 14, 30]:
     print(f"{day:>3} |   {no_rev:>5.0%}   |       {with_rev:>5.0%}")`,
               },
               {
+                type: 'video',
+                video: {
+                  id: 'aircAruvnKk',
+                  title: 'But what is a neural network? | Deep learning chapter 1',
+                  channel: '3Blue1Brown',
+                },
+                content: 'Lessons can embed curated YouTube videos right alongside diagrams and runnable code when a visual walkthrough helps.',
+              },
+              {
                 type: 'exercise',
                 header: 'Try it yourself',
                 content:
@@ -268,11 +277,10 @@ export const ensureDemoUser = async (): Promise<{ id: string; token: string }> =
   const uid = created.user.id;
   await pool.query("UPDATE users SET defaultTheme = 'dark', accent = 'teal' WHERE id = ?", [uid]);
 
-  // 1. Seed the rich interactive showcase course (with Mermaid diagrams, runnable Python & JS, and an unlocked Exam-Mode quiz)
+  // 1. Seed the rich interactive showcase course (with Mermaid diagrams, runnable Python & JS, YouTube embed, and an unlocked Exam-Mode quiz)
   let showcasePlanId: string | null = null;
   try {
-    const imported = await plans.importSingleCourse(uid, SHOWCASE_COURSE);
-    showcasePlanId = imported.planId;
+    showcasePlanId = await plans.insertCourseWithProgress(uid, SHOWCASE_COURSE.course);
   } catch (e) {
     console.error('Demo showcase course seed failed:', e);
   }

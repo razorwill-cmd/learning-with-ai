@@ -138,19 +138,25 @@ const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withPro
   await c.query('INSERT INTO learning_plans SET ?', [{ id: planId, ownerId, topic: str(plan?.topic, 500, 'Untitled'), title: str(plan?.title, 500, 'Untitled plan'), chatPersona: str(plan?.chatPersona, 4000), preferences: cleanPreferences(plan?.preferences) ? JSON.stringify(cleanPreferences(plan.preferences)) : null, useSources: plan?.useSources !== false, autoWrite: plan?.autoWrite !== false, modules: '[]', isCollaborative: false, collaborators: '[]' }]);
   for (const [mi, m] of list(plan?.modules).slice(0, 40).entries()) {
     const moduleId = `mod-${uuid()}`;
-    const quiz = withProgress ? cleanQuiz(m?.quiz) : [];
+    const quiz = cleanQuiz(m?.quiz);
     await c.query('INSERT INTO plan_modules SET ?', [{ id: moduleId, planId, position: mi, title: str(m?.title, 300, `Module ${mi + 1}`), description: str(m?.description, 2000), quiz: quiz.length ? JSON.stringify(quiz) : null }]);
-    if (!withProgress) continue;
-    if (m?.quizPassed) await c.query('INSERT INTO quiz_progress SET ?', [{ userId: ownerId, moduleId, passed: true, bestScore: Math.min(100, Math.max(0, Math.round(Number(m.quizScore) || 0))), attempts: 1, updatedAt: Date.now() }]);
-    if (m?.quizPassed) await addCards(c, ownerId, moduleId, quiz.map(() => true));
+    if (withProgress && m?.quizPassed) {
+      await c.query('INSERT INTO quiz_progress SET ?', [{ userId: ownerId, moduleId, passed: true, bestScore: Math.min(100, Math.max(0, Math.round(Number(m.quizScore) || 0))), attempts: 1, updatedAt: Date.now() }]);
+      await addCards(c, ownerId, moduleId, quiz.map(() => true));
+    }
     for (const [li, l] of list(m?.lessons).slice(0, 60).entries()) {
       const lessonId = await insertLesson(c, moduleId, li, l);
-      if (l?.completed) await c.query('INSERT INTO lesson_progress SET ?', [{ userId: ownerId, lessonId, completedAt: Date.now() }]);
-      await importHighlights(c, ownerId, planId, lessonId, l?.highlights);
+      if (withProgress) {
+        if (l?.completed) await c.query('INSERT INTO lesson_progress SET ?', [{ userId: ownerId, lessonId, completedAt: Date.now() }]);
+        await importHighlights(c, ownerId, planId, lessonId, l?.highlights);
+      }
     }
   }
   return planId;
 };
+
+export const insertCourseWithProgress = async (userId: string, course: any): Promise<string> =>
+  transaction(c => insertPlan(c, userId, course, true));
 
 // The sample course ("Learn How to Learn"), copied into an account once. The user's row is locked while
 // checking, so a double click or two tabs can't add it twice. Returns the new course's id, or null if the

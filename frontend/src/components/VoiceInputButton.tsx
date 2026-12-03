@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { kokoroVoices, primeAudio, sharedAudio } from '../lib/speech';
 
 interface SpeechRecognitionLike {
   continuous: boolean;
@@ -111,48 +112,109 @@ const toSpokenText = (raw: string) =>
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[#>*_~]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 1200);
+    .trim();
 
-let activeAudio: HTMLAudioElement | null = null;
+// Split into <= 450-char chunks so each call fits /api/tts's 500-char limit cleanly.
+const chunkForTts = (text: string, max = 450): string[] => {
+  const sentences = text.match(/[^.!?]+[.!?]*\s*/g) || [text];
+  const chunks: string[] = [];
+  let cur = '';
+  for (const raw of sentences) {
+    const s = raw.trim();
+    if (!s) continue;
+    if (cur && cur.length + 1 + s.length > max) {
+      chunks.push(cur);
+      cur = '';
+    }
+    if (s.length > max) {
+      for (let i = 0; i < s.length; i += max) chunks.push(s.slice(i, i + max));
+    } else {
+      cur = cur ? `${cur} ${s}` : s;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks.slice(0, 6);
+};
+
+let speakRunId = 0;
+let activeUrl: string | null = null;
+
+export const primeVoice = () => primeAudio();
 
 export const stopSpeaking = () => {
-  if (activeAudio) {
-    try { activeAudio.pause(); activeAudio.src = ''; } catch { /* ignore */ }
-    activeAudio = null;
+  speakRunId++;
+  try {
+    const a = sharedAudio();
+    a.pause();
+    a.onended = null;
+    a.onerror = null;
+  } catch { /* ignore */ }
+  if (activeUrl) {
+    URL.revokeObjectURL(activeUrl);
+    activeUrl = null;
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
   }
 };
 
+const playBlob = (blob: Blob, runId: number): Promise<void> =>
+  new Promise(resolve => {
+    if (runId !== speakRunId) return resolve();
+    const url = URL.createObjectURL(blob);
+    if (activeUrl) URL.revokeObjectURL(activeUrl);
+    activeUrl = url;
+    const audio = sharedAudio();
+    const done = () => {
+      audio.onended = null;
+      audio.onerror = null;
+      if (activeUrl === url) { URL.revokeObjectURL(url); activeUrl = null; }
+      resolve();
+    };
+    audio.onended = done;
+    audio.onerror = done;
+    audio.src = url;
+    audio.play().catch(done);
+  });
+
 export const speakReply = async (rawText: string) => {
   stopSpeaking();
+  const runId = speakRunId;
   const text = toSpokenText(rawText);
   if (!text) return;
 
   // Prefer server-side Kokoro natural voices when available
-  try {
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ text }),
-    });
-    if (res.ok && (res.headers.get('content-type') || '').includes('audio')) {
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      activeAudio = audio;
-      audio.onended = () => { URL.revokeObjectURL(url); if (activeAudio === audio) activeAudio = null; };
-      audio.onerror = () => { URL.revokeObjectURL(url); if (activeAudio === audio) activeAudio = null; };
-      await audio.play();
-      return;
-    }
-  } catch { /* fall through to browser speech */ }
+  const voices = await kokoroVoices();
+  if (runId !== speakRunId) return;
 
+  if (voices.length > 0) {
+    let saved = '';
+    try { saved = localStorage.getItem('listen-voice') || ''; } catch { /* ignore */ }
+    const voice = voices.some(v => v.id === saved) ? saved : voices[0].id;
+    const chunks = chunkForTts(text);
+    for (const chunk of chunks) {
+      if (runId !== speakRunId) return;
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ text: chunk, voice }),
+        });
+        if (!res.ok || !(res.headers.get('content-type') || '').includes('audio')) break;
+        const blob = await res.blob();
+        if (runId !== speakRunId) return;
+        await playBlob(blob, runId);
+      } catch {
+        break;
+      }
+    }
+    return;
+  }
+
+  // Fallback to device speechSynthesis when Kokoro is not running
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(text.slice(0, 1200));
     window.speechSynthesis.speak(u);
   }
 };

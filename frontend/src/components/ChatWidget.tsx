@@ -10,7 +10,7 @@ import { ExpandIcon } from './icons/ExpandIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
-import { VoiceInputButton, speakReply, stopSpeaking } from './VoiceInputButton';
+import { VoiceInputButton, primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
 
 interface ChatWidgetProps {
     subject: string | null;
@@ -157,10 +157,22 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                     <button
                         type="button"
                         onClick={() => {
+                            primeVoice();
                             setVoiceReplies(v => {
-                                if (v) stopSpeaking();
-                                else lastSpokenIdx.current = messages.length - 1;
-                                return !v;
+                                if (v) {
+                                    stopSpeaking();
+                                    return false;
+                                }
+                                // Read the latest tutor reply immediately if one is already on screen
+                                const lastIdx = messages.length - 1;
+                                const last = messages[lastIdx];
+                                if (!isSending && last?.role === 'model' && last.content.trim()) {
+                                    lastSpokenIdx.current = lastIdx;
+                                    speakReply(last.content);
+                                } else {
+                                    lastSpokenIdx.current = lastIdx;
+                                }
+                                return true;
                             });
                         }}
                         aria-pressed={voiceReplies}

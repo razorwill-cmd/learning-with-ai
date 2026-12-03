@@ -10,7 +10,7 @@ import { TutorIntro } from './TutorIntro';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
-import { VoiceInputButton, speakReply, stopSpeaking } from './VoiceInputButton';
+import { VoiceInputButton, primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
 
 interface ChatViewProps {
     subject: string | null;
@@ -134,10 +134,21 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                             <button
                                 type="button"
                                 onClick={() => {
+                                    primeVoice();
                                     setVoiceReplies(v => {
-                                        if (v) stopSpeaking();
-                                        else lastSpokenIdx.current = messages.length - 1;
-                                        return !v;
+                                        if (v) {
+                                            stopSpeaking();
+                                            return false;
+                                        }
+                                        const lastIdx = messages.length - 1;
+                                        const last = messages[lastIdx];
+                                        if (!isSending && last?.role === 'model' && last.content.trim()) {
+                                            lastSpokenIdx.current = lastIdx;
+                                            speakReply(last.content);
+                                        } else {
+                                            lastSpokenIdx.current = lastIdx;
+                                        }
+                                        return true;
                                     });
                                 }}
                                 aria-pressed={voiceReplies}

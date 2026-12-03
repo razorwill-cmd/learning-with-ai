@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 cmd="${1:-start}"
 dc() {
-  COMPOSE_PROFILES= \
+  COMPOSE_PROFILES='' \
   DB_PASSWORD="${DEMO_DB_PASSWORD:-demo-ephemeral-db-pw}" \
   JWT_SECRET="${DEMO_JWT_SECRET:-demo-ephemeral-jwt-secret-change-not-needed}" \
   docker compose -p lwa-demo -f compose.yaml -f compose.demo.yaml "$@"

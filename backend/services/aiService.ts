@@ -142,6 +142,9 @@ const withReservation = async <T>(est: number, fn: () => Promise<T>): Promise<T>
   }
 };
 export const assertBudget = async (userId: string): Promise<void> => {
+  if ((process.env.DEMO_MODE || '').trim().toLowerCase() === 'on') {
+    throw new AiError(403, 'AI generation is paused in this public demo. Self-host with Docker to connect Claude, OpenAI, Gemini, or local Ollama.');
+  }
   const { mine, total } = await getAiSpendToday(userId);
   if (mine + (reservedByUser.get(userId) || 0) >= USER_LIMIT) throw new AiError(429, 'You have reached your AI limit for today. It resets tomorrow.');
   if (total + reservedTotal >= TOTAL_LIMIT) throw new AiError(429, 'The app has reached its AI limit for today. It resets tomorrow.');

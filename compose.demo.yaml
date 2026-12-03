@@ -1,0 +1,28 @@
+# Isolated public demo stack with a free Cloudflare Quick Tunnel (no credit card, no port forwarding).
+# Never touches your real database or API key. Start/stop with: scripts/demo.sh start | stop | url
+services:
+  db:
+    restart: "no"
+    tmpfs: ["/var/lib/mysql"]
+    volumes: !override
+      - ./db:/docker-entrypoint-initdb.d:ro,z
+  backend:
+    restart: "no"
+    environment:
+      DEMO_MODE: "on"
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      SIGNUP: "invite"
+      LIVE_CHAT: "off"
+      SAMPLE_COURSE: "on"
+  frontend:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${LWA_DEMO_PORT:-8096}:80"
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--url", "http://frontend:80"]
+    networks: [default]
+    depends_on:
+      - frontend

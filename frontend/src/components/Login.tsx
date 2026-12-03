@@ -10,6 +10,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
     try { return new URLSearchParams(window.location.search).get('oidcError') || ''; } catch { return ''; }
   });
   const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [oidc, setOidc] = useState<{ enabled: boolean; name: string }>({ enabled: false, name: 'SSO' });
 
   useEffect(() => {
@@ -18,8 +20,25 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (alive && d?.enabled) setOidc({ enabled: true, name: String(d.name || 'SSO') }); })
       .catch(() => undefined);
+    fetch('/api/auth/demo/config')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive && d?.enabled) setDemoEnabled(true); })
+      .catch(() => undefined);
     return () => { alive = false; };
   }, []);
+
+  const enterDemo = async () => {
+    if (demoBusy) return;
+    setError(''); setDemoBusy(true);
+    try {
+      const res = await fetch('/api/auth/demo', { method: 'POST', credentials: 'include' });
+      if (!res.ok) throw new Error('Could not start demo session.');
+      window.location.assign('/');
+    } catch (e: any) {
+      setError(e?.message || 'Could not start demo session.');
+      setDemoBusy(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,6 +51,15 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
   return (
     <AuthLayout title="Welcome back" intro="Sign in to pick up where you left off.">
       <form onSubmit={submit} className="space-y-5">
+        {demoEnabled && (
+          <div className="rounded-xl border border-brand-accent/40 bg-brand-accent/10 p-4">
+            <p className="text-sm font-medium">Just exploring?</p>
+            <p className="mt-1 text-xs text-brand-text-muted">Jump straight into a pre-loaded demo account — no sign-up or API key required.</p>
+            <button type="button" onClick={enterDemo} disabled={demoBusy} className="btn-primary mt-3 w-full py-2.5">
+              {demoBusy ? 'Opening demo…' : 'Try live demo →'}
+            </button>
+          </div>
+        )}
         {successMessage && !error && <p className="notice-good" role="status">{successMessage}</p>}
         {error && <p className="notice-bad" role="alert">{error}</p>}
         <Field id="email" label="Email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />

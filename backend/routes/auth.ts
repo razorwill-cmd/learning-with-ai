@@ -4,6 +4,7 @@ import * as mysql from '../services/mysqlService';
 import * as plans from '../services/planService';
 import * as passwordResets from '../services/passwordResets';
 import * as oidc from '../services/oidc';
+import * as demo from '../services/demo';
 import { claimInvite, isInviteOnly, signupStatus } from '../services/invites';
 import { claimSetup } from '../services/setup';
 import { SAMPLE_COURSE } from '../services/sampleCourse';
@@ -22,6 +23,23 @@ const loginSchema = v.object({
 });
 
 export const mountAuthRoutes = (app: express.Express) => {
+  app.get('/api/auth/demo/config', (_req, res) => {
+    res.json({ enabled: demo.isDemoMode() });
+  });
+
+  app.post('/api/auth/demo', async (req, res) => {
+    if (!demo.isDemoMode()) return res.status(404).json({ message: 'Demo mode is not enabled.' });
+    if (limited(`demo:${req.ip}`, 30, MIN15)) return res.status(429).json({ message: 'Too many requests.' });
+    try {
+      const { token } = await demo.ensureDemoUser();
+      setSessionCookie(res, req, token);
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Demo Login Error:', error);
+      res.status(500).json({ message: 'Could not start demo session.' });
+    }
+  });
+
   app.get('/api/auth/oidc/config', (_req, res) => {
     res.json(oidc.getOidcPublicConfig());
   });
@@ -137,7 +155,7 @@ export const mountAuthRoutes = (app: express.Express) => {
     if (found) {
       try {
         const decoded = jwt.verify(found.token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
-        if (decoded?.id) await mysql.revokeUserSessions(decoded.id);
+        if (decoded?.id && !demo.isDemoUserId(decoded.id)) await mysql.revokeUserSessions(decoded.id);
       } catch { /* already invalid */ }
     }
     clearSessionCookie(res, req);

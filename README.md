@@ -9,13 +9,14 @@
 A calm, self-hosted learning platform for you, your family, your class, or your team.<br>
 Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Ollama).
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Try_Now-40c8e0?style=flat-square)](https://meyer-shadows-percentage-bands.trycloudflare.com)
 [![License: AGPL v3 / Commercial](https://img.shields.io/badge/license-AGPL_v3_%7C_Commercial-40c8e0?style=flat-square)](#license)
 [![Release](https://img.shields.io/github/v/release/razorwill-cmd/learning-with-ai?style=flat-square&color=40c8e0)](https://github.com/razorwill-cmd/learning-with-ai/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?label=CI&style=flat-square)](.github/workflows/ci.yml)
 [![Runs with Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square)](#quick-start)
 [![AI Providers](https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Gemini%20%7C%20Ollama-40c8e0?style=flat-square)](#ai-providers)
 
-[Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
+**[Try the Live Demo](https://meyer-shadows-percentage-bands.trycloudflare.com)** *(one-click, no sign-up)* · [Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
 
 </div>
 
@@ -125,6 +126,11 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 <td width="33%" valign="top"><img src="docs/screenshots/phone-listen.webp" alt="Phone Listen audio player"><br><b>Listen aloud.</b> Natural local Kokoro voices (or your device's own) with page &amp; contents following along.</td>
 </tr>
 </table>
+
+<p align="center">
+  <img src="docs/screenshots/transcript.png" width="760" alt="Verifiable Official Transcript with public verification link and PDF export"><br>
+  <sub><b>Verifiable Official Transcripts &amp; Certificates.</b> Share a live verification link or save as a clean PDF.</sub>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/appearance.webp" width="760" alt="Appearance popover: Light, Dark or Mixed, and ten accent colors"><br>

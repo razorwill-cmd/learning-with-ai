@@ -11,7 +11,7 @@ import { mountAuthRoutes } from './routes/auth';
 import { mountLearningRoutes } from './routes/learning';
 import { mountCommunityRoutes } from './routes/community';
 import { mountAdminAndAiRoutes } from './routes/admin';
-import { isDemoMode } from './services/demo';
+import { ensureDemoUser, isDemoMode } from './services/demo';
 import { AppUser } from './types';
 
 declare global {
@@ -83,6 +83,7 @@ app.use((err: any, _req: express.Request, res: express.Response, next: express.N
 connectToDatabase().then(async () => {
   await runMigrations();
   await loadApiKey();
+  if (isDemoMode()) await ensureDemoUser();
   await announceSetup(); // prints the setup code while the site has no admin
   await startReminders();
   await recoverJobs();

@@ -93,11 +93,13 @@ export const mountAuthRoutes = (app: express.Express) => {
   });
 
   app.get('/api/auth/signup', async (req, res) => {
+    if (demo.isDemoMode()) return res.json({ open: false, inviteOnly: true, hasAdmin: true, inviteValid: false });
     if (limited(`signup:${req.ip}`, 60, MIN15)) return res.status(429).json({ message: 'Too many requests.' });
     res.json(await signupStatus(text(req.query.invite, 64)));
   });
 
   app.post('/api/auth/register', async (req, res) => {
+    if (demo.isDemoMode()) return res.status(403).json({ message: 'Account creation is disabled in this public demo. Click "Try live demo" instead.' });
     let setupClaim: Awaited<ReturnType<typeof claimSetup>> = null;
     let inviteClaim: Awaited<ReturnType<typeof claimInvite>> | null = null;
     try {

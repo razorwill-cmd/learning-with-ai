@@ -42,6 +42,7 @@ const ChatMessageItem: React.FC<{ message: LiveChatMessage; isCurrentUser: boole
 
 export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     const [messages, setMessages] = useState<LiveChatMessage[]>([]);
+    const [disabled, setDisabled] = useState(false);
     const [input, setInput] = useState('');
     const [isSending, setIsSending] = useState(false);
     const latestMessageTimestamp = useRef(0);
@@ -68,7 +69,11 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         return add.length ? [...prev, ...add] : prev;
                     });
                 }
-            } catch (error) {
+            } catch (error: any) {
+                if (error?.status === 403) {
+                    if (!stopped) setDisabled(true);
+                    return;
+                }
                 console.error('Live chat update failed', error);
             }
             if (!stopped) timer = setTimeout(poll, 3000);
@@ -76,6 +81,17 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
         poll();
         return () => { stopped = true; clearTimeout(timer); };
     }, []);
+
+    if (disabled) {
+        return (
+            <div className="page">
+                <PageHeader title="Live chat" intro="Live chat is turned off on this server." onBack={onBack} />
+                <div className="card p-6 text-sm text-brand-text-muted">
+                    An administrator can turn Live chat on from the Admin page if needed.
+                </div>
+            </div>
+        );
+    }
 
     useEffect(() => {
         scrollToBottom();

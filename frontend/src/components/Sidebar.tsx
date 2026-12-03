@@ -56,8 +56,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   }, [pathname]);
   const toggle = () => setCollapsed(c => { try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ } return !c; });
 
+  const [liveChatEnabled, setLiveChatEnabled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      db.getFeatures().then(f => { if (live) setLiveChatEnabled(Boolean(f.liveChat)); }).catch(() => undefined);
+    };
+    load();
+    window.addEventListener('lwa:features-changed', load);
+    return () => { live = false; window.removeEventListener('lwa:features-changed', load); };
+  }, []);
+
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
+  const communityItems: Item[] = [
+    ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
+    ...(liveChatEnabled ? [['Live chat', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
+  ];
   const groups: [title: string, items: Item[]][] = [
     ['Learn', [
       ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
@@ -67,10 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
       ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
     ]],
-    ['Community', [
-      ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
-      ['Live chat', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat],
-    ]],
+    ['Community', communityItems],
   ];
   const help: [label: string, icon: Icon, to: string][] = [
     ['Sample course', BookOpenIcon, paths.sample],

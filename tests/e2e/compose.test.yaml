@@ -17,7 +17,7 @@ services:
     restart: "no"
     # ANTHROPIC_API_KEY is pinned empty so a key in your shell or .env never reaches the test copy; its fake key
     # is saved through first-run setup instead.
-    environment: { ANTHROPIC_API_KEY: "", REVIEW_DAY_MS: "2000", ANTHROPIC_BASE_URL: "http://fake-ai:9000", WIKIPEDIA_ONLINE: "off", RETRY_SHORT_LESSONS: "off", SIGNUP: "${LWA_TEST_SIGNUP:-open}", SAMPLE_COURSE: "${LWA_TEST_SAMPLE:-off}", TTS_URL: "http://fake-tts:8880" }
+    environment: { ANTHROPIC_API_KEY: "", REVIEW_DAY_MS: "2000", ANTHROPIC_BASE_URL: "http://fake-ai:9000", WIKIPEDIA_ONLINE: "off", RETRY_SHORT_LESSONS: "off", SIGNUP: "${LWA_TEST_SIGNUP:-open}", SAMPLE_COURSE: "${LWA_TEST_SAMPLE:-off}", LIVE_CHAT: "on", TTS_URL: "http://fake-tts:8880" }
   frontend:
     restart: "no"
     ports: !override ["127.0.0.1:${LWA_TEST_PORT:-8091}:80"]

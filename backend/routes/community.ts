@@ -1,5 +1,6 @@
 import express from 'express';
 import * as mysql from '../services/mysqlService';
+import { isLiveChatEnabled } from '../services/settings';
 import * as help from '../services/helpdesk';
 import * as tts from '../services/tts';
 import { fetchImage } from '../services/media';
@@ -150,8 +151,13 @@ export const mountCommunityRoutes = (app: express.Express) => {
     }
   });
 
+  app.get('/api/features', authMiddleware, async (_req, res) => {
+    res.json({ liveChat: await isLiveChatEnabled() });
+  });
+
   app.get('/api/chat/live', authMiddleware, async (req, res) => {
     try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
       const since = req.query.since ? Number(req.query.since) : 0;
       res.json(await mysql.getLiveChatMessages(since));
     } catch (error) {
@@ -161,6 +167,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.post('/api/chat/live', authMiddleware, async (req, res) => {
     try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
       const { content } = req.body;
       const { id: userId, name: userName, avatar: userAvatar } = req.user!;
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });

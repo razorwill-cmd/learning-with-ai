@@ -44,3 +44,15 @@ export const getSetting = async (name: string): Promise<string | null> => {
 export const setSetting = async (name: string, value: string): Promise<void> => {
   await pool.query('INSERT INTO app_settings (name, value, updatedAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updatedAt = VALUES(updatedAt)', [name, value, Date.now()]);
 };
+
+// Live chat is off by default; admins can toggle it in the Admin panel or set LIVE_CHAT=on in .env.
+export const isLiveChatEnabled = async (): Promise<boolean> => {
+  const saved = await getSetting('live_chat');
+  if (saved === 'on') return true;
+  if (saved === 'off') return false;
+  return (process.env.LIVE_CHAT || '').trim().toLowerCase() === 'on';
+};
+
+export const setLiveChatEnabled = async (enabled: boolean): Promise<void> => {
+  await setSetting('live_chat', enabled ? 'on' : 'off');
+};

@@ -268,7 +268,12 @@ export const setDoc = async <T extends { id: string }>(collectionName: string, i
     return Promise.resolve({ ...data, id } as T);
 };
 
-// --- Live Chat ---
+// --- Features & Live Chat ---
+
+export const getFeatures = (): Promise<{ liveChat: boolean }> => apiFetch('/features');
+
+export const setLiveChatEnabled = (liveChat: boolean): Promise<{ liveChat: boolean }> =>
+    apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ liveChat }) });
 
 export const getLiveChatMessages = (since?: number): Promise<LiveChatMessage[]> => {
     const endpoint = since ? `/chat/live?since=${since}` : '/chat/live';

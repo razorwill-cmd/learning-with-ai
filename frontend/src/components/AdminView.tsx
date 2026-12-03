@@ -24,19 +24,23 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
     const [users, setUsers] = useState<AppUser[]>([]);
     const [plans, setPlans] = useState<LearningPlan[]>([]);
     const [posts, setPosts] = useState<ForumPost[]>([]);
+    const [liveChat, setLiveChat] = useState(false);
+    const [savingChat, setSavingChat] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
 
     const fetchData = useCallback(async () => {
         setIsLoading(true);
         try {
-            const [fetchedUsers, fetchedPlans, fetchedPosts] = await Promise.all([
+            const [fetchedUsers, fetchedPlans, fetchedPosts, features] = await Promise.all([
                 db.getAllUsers(),
                 db.getAllPlans(),
                 db.getForumPosts(),
+                db.getFeatures().catch(() => ({ liveChat: false })),
             ]);
             setUsers(fetchedUsers);
             setPlans(fetchedPlans);
             setPosts(fetchedPosts.sort((a, b) => b.createdAt - a.createdAt));
+            setLiveChat(Boolean(features.liveChat));
         } catch (error) {
             console.error("Failed to fetch admin data:", error);
             notify("Could not load admin data.");
@@ -81,6 +85,20 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
         }
     };
 
+    const toggleLiveChat = async () => {
+        setSavingChat(true);
+        try {
+            const res = await db.setLiveChatEnabled(!liveChat);
+            setLiveChat(res.liveChat);
+            window.dispatchEvent(new Event('lwa:features-changed'));
+            notify(res.liveChat ? 'Live chat enabled.' : 'Live chat disabled.');
+        } catch (error: any) {
+            notify(error?.message || 'Could not update setting.');
+        } finally {
+            setSavingChat(false);
+        }
+    };
+
     const getUserForPlan = (userId: string) => users.find(u => u.id === userId);
 
     const table = (title: string, head: string[], rows: { key: string; label: string; cells: React.ReactNode[]; extra?: React.ReactNode; onDelete: () => void; disabled?: boolean }[]) => (
@@ -97,6 +115,19 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
             <PageHeader title="Admin" intro="AI settings, spending, invites, the help desk, and users, plans and posts across the app." onBack={onBack} />
             <div className="mb-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2"><AiKeyPanel onChange={onKeyChange} /><InvitesPanel /></div>
             <div className="mb-4"><AiUsagePanel /></div>
+            <div className="mb-4">
+                <Panel title="Community features">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p className="font-medium">Live chat</p>
+                            <p className="text-sm text-brand-text-muted">Off by default. Turn on only if you want a shared real-time chat room in the sidebar.</p>
+                        </div>
+                        <button type="button" onClick={toggleLiveChat} disabled={savingChat} className={liveChat ? 'btn-primary' : 'btn-quiet'}>
+                            {savingChat ? 'Saving…' : liveChat ? 'Enabled (click to turn off)' : 'Disabled (click to turn on)'}
+                        </button>
+                    </div>
+                </Panel>
+            </div>
             <div className="mb-4"><HelpDeskPanel /></div>
             {isLoading ? <LoadingSpinner /> : <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                 {table('Users', ['Name', 'Email'], users.map(u => ({

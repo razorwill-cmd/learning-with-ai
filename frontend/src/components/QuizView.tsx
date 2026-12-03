@@ -19,9 +19,10 @@ const formatTime = (secs: number) => {
 
 export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBackToPlan }) => {
   const quiz = module.quiz || [];
+  const quizLength = quiz.length;
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>(() => quiz.map(() => null));
-  const [flagged, setFlagged] = useState<boolean[]>(() => quiz.map(() => false));
+  const [answers, setAnswers] = useState<(number | null)[]>(() => Array.from({ length: quizLength }, () => null));
+  const [flagged, setFlagged] = useState<boolean[]>(() => Array.from({ length: quizLength }, () => false));
   const [elapsedSec, setElapsedSec] = useState(0);
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -29,11 +30,11 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
   // Reset state if module changes
   useEffect(() => {
     setCurrentIndex(0);
-    setAnswers(quiz.map(() => null));
-    setFlagged(quiz.map(() => false));
+    setAnswers(Array.from({ length: quizLength }, () => null));
+    setFlagged(Array.from({ length: quizLength }, () => false));
     setElapsedSec(0);
     setConfirmingSubmit(false);
-  }, [module.id, quiz.length]);
+  }, [module.id, quizLength]);
 
   // Live exam timer
   useEffect(() => {

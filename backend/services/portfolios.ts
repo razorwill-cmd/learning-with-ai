@@ -94,7 +94,7 @@ export const lookupPortfolio = async (code: string) => {
     [userId, userId],
   );
 
-  let projects: any[] = [];
+  const projects: any[] = [];
   if (row.showProjects) {
     const [subRows]: any[] = await pool.query(
       `SELECT ps.id, ps.moduleId, ps.work, ps.feedback, ps.createdAt,

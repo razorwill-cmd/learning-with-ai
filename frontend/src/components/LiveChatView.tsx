@@ -82,6 +82,10 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
         return () => { stopped = true; clearTimeout(timer); };
     }, []);
 
+    useEffect(() => {
+        scrollToBottom();
+    }, [messages]);
+
     if (disabled) {
         return (
             <div className="page">
@@ -92,10 +96,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             </div>
         );
     }
-
-    useEffect(() => {
-        scrollToBottom();
-    }, [messages]);
 
     const handleSend = async (e: React.FormEvent) => {
         e.preventDefault();

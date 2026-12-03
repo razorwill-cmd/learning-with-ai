@@ -3,6 +3,7 @@ import * as mysql from '../services/mysqlService';
 import * as plans from '../services/planService';
 import * as help from '../services/helpdesk';
 import * as passwordResets from '../services/passwordResets';
+import { isDemoMode } from '../services/demo';
 import { isLiveChatEnabled, setLiveChatEnabled } from '../services/settings';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
@@ -16,6 +17,14 @@ const signupModeSchema = v.object({ mode: v.oneOf(['invite', 'open'] as const, "
 const found = (res: express.Response, val: unknown) => (val ? res.json(val) : res.status(404).json({ message: 'That report isn’t here.' }));
 
 export const mountAdminAndAiRoutes = (app: express.Express) => {
+  // In public DEMO_MODE, let demo visitors inspect every Admin panel safely while blocking all admin mutations.
+  app.use('/api/admin', (req, res, next) => {
+    if (isDemoMode() && req.method !== 'GET' && req.method !== 'HEAD') {
+      return res.status(403).json({ message: 'Admin changes are disabled in this public demo.' });
+    }
+    next();
+  });
+
   // --- Admin ---
   app.get('/api/admin/ai', authMiddleware, adminMiddleware, (_req, res) => res.json(aiStatus()));
   app.get('/api/admin/ai/usage', authMiddleware, adminMiddleware, async (_req, res) => res.json(await mysql.getAiUsageReport()));

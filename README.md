@@ -155,9 +155,20 @@ You can also use **any OpenAI-compatible provider** — OpenAI, Google Gemini, o
 AI_PROVIDER=openai-compatible
 OPENAI_BASE_URL=http://host.docker.internal:11434/v1
 OPENAI_API_KEY=
-OPENAI_MODEL_MAIN=llama3.1
-OPENAI_MODEL_FAST=llama3.1
+OPENAI_MODEL_MAIN=qwen2.5:7b
+OPENAI_MODEL_FAST=qwen2.5:3b
 ```
+
+### Recommended local models (Ollama)
+
+| Hardware | `OPENAI_MODEL_MAIN` | `OPENAI_MODEL_FAST` | Best for |
+|---|---|---|---|
+| **4 GB VRAM** (or 8 GB RAM CPU) | `qwen2.5:3b` (~2.0 GB) | `qwen2.5:3b` | Absolute minimum — reliable JSON for short lessons &amp; quizzes |
+| **6–8 GB VRAM** (or 16 GB Apple Silicon) | **`qwen2.5:7b`** (~4.7 GB) | `qwen2.5:3b` | **Best minimal pick** — solid lessons, code examples, Mermaid diagrams &amp; exams |
+| **12–16 GB VRAM** (or 24 GB+ unified RAM) | `qwen2.5:14b` or `gemma3:12b` | `qwen2.5:7b` | Deep explanations, strong exam distractors &amp; PDF/YouTube synthesis |
+| **24 GB+ VRAM** (or 32 GB+ unified RAM) | `qwen2.5:32b` or `mistral-small:24b` | `qwen2.5:7b` | Closest to cloud models (Claude/GPT) completely offline |
+
+*(Tip: set Ollama's context length to at least `8192` when importing long PDFs or YouTube transcripts.)*
 
 ---
 

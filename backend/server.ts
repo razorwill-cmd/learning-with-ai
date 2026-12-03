@@ -11,6 +11,7 @@ import { mountAuthRoutes } from './routes/auth';
 import { mountLearningRoutes } from './routes/learning';
 import { mountCommunityRoutes } from './routes/community';
 import { mountAdminAndAiRoutes } from './routes/admin';
+import { isDemoMode } from './services/demo';
 import { AppUser } from './types';
 
 declare global {
@@ -44,6 +45,21 @@ app.use(express.json({ limit: '10mb' }));
 
 app.get('/api', (_req, res) => {
   res.json({ message: 'Hello from the Learning AI Backend!' });
+});
+
+// In public DEMO_MODE, block all deletions and sensitive admin/account mutations while keeping learning interactive.
+app.use('/api', (req, res, next) => {
+  if (!isDemoMode()) return next();
+  if (req.method === 'DELETE') {
+    return res.status(403).json({ message: 'Deleting items is disabled in this public demo.' });
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const p = req.path || '';
+    if (p.startsWith('/admin') || p.includes('/password') || p.endsWith('/import') || p.startsWith('/portfolio')) {
+      return res.status(403).json({ message: 'This setting is read-only in the public demo.' });
+    }
+  }
+  next();
 });
 
 // Mount modular route groups

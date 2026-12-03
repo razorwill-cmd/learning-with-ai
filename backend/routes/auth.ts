@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import * as mysql from '../services/mysqlService';
 import * as plans from '../services/planService';
 import * as passwordResets from '../services/passwordResets';
+import * as oidc from '../services/oidc';
 import { claimInvite, isInviteOnly, signupStatus } from '../services/invites';
 import { claimSetup } from '../services/setup';
 import { SAMPLE_COURSE } from '../services/sampleCourse';
@@ -21,6 +22,58 @@ const loginSchema = v.object({
 });
 
 export const mountAuthRoutes = (app: express.Express) => {
+  app.get('/api/auth/oidc/config', (_req, res) => {
+    res.json(oidc.getOidcPublicConfig());
+  });
+
+  app.get('/api/auth/oidc/login', async (req, res) => {
+    if (!oidc.isOidcEnabled()) return res.status(404).json({ message: 'SSO is not configured.' });
+    if (limited(`oidc:${req.ip}`, 30, MIN15)) return res.status(429).json({ message: 'Too many requests.' });
+    try {
+      const { url, stateToken } = await oidc.buildAuthRedirect(req);
+      const secure = req.secure || (process.env.APP_URL || '').startsWith('https://');
+      const parts = [`lwa_oidc_state=${encodeURIComponent(stateToken)}`, 'HttpOnly', 'SameSite=Lax', 'Path=/api/auth/oidc', 'Max-Age=600'];
+      if (secure) parts.push('Secure');
+      res.setHeader('Set-Cookie', parts.join('; '));
+      res.redirect(302, url);
+    } catch (error: any) {
+      console.error('OIDC login error:', error);
+      res.redirect(302, `/login?oidcError=${encodeURIComponent('Could not reach SSO provider.')}`);
+    }
+  });
+
+  app.get('/api/auth/oidc/callback', async (req, res) => {
+    const clearState = () => {
+      const secure = req.secure || (process.env.APP_URL || '').startsWith('https://');
+      const parts = ['lwa_oidc_state=', 'HttpOnly', 'SameSite=Lax', 'Path=/api/auth/oidc', 'Max-Age=0'];
+      if (secure) parts.push('Secure');
+      res.append('Set-Cookie', parts.join('; '));
+    };
+    try {
+      const errParam = text(req.query.error_description || req.query.error, 200);
+      if (errParam) { clearState(); return res.redirect(302, `/login?oidcError=${encodeURIComponent(errParam)}`); }
+      const code = text(req.query.code, 2048);
+      const state = text(req.query.state, 256);
+      if (!code || !state) { clearState(); return res.redirect(302, `/login?oidcError=${encodeURIComponent('Missing OIDC authorization code.')}`); }
+      const cookieHeader = req.headers.cookie || '';
+      let stateToken: string | null = null;
+      for (const part of cookieHeader.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq !== -1 && part.slice(0, eq).trim() === 'lwa_oidc_state') {
+          stateToken = decodeURIComponent(part.slice(eq + 1).trim());
+        }
+      }
+      const { token } = await oidc.handleCallback(req, code, state, stateToken);
+      setSessionCookie(res, req, token);
+      clearState();
+      res.redirect(302, '/');
+    } catch (error: any) {
+      console.error('OIDC callback error:', error);
+      clearState();
+      res.redirect(302, `/login?oidcError=${encodeURIComponent(error?.message || 'SSO sign-in failed.')}`);
+    }
+  });
+
   app.get('/api/auth/signup', async (req, res) => {
     if (limited(`signup:${req.ip}`, 60, MIN15)) return res.status(429).json({ message: 'Too many requests.' });
     res.json(await signupStatus(text(req.query.invite, 64)));

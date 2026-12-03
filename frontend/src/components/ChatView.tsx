@@ -10,6 +10,7 @@ import { TutorIntro } from './TutorIntro';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
+import { VoiceInputButton, speakReply, stopSpeaking } from './VoiceInputButton';
 
 interface ChatViewProps {
     subject: string | null;
@@ -24,8 +25,22 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
     const [input, setInput] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageData, setImageData] = useState<string | null>(null);
+    const [voiceReplies, setVoiceReplies] = useState(false);
+    const lastSpokenIdx = useRef(-1);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!voiceReplies || isSending) return;
+        const lastIdx = messages.length - 1;
+        const last = messages[lastIdx];
+        if (lastIdx > lastSpokenIdx.current && last?.role === 'model' && last.content.trim()) {
+            lastSpokenIdx.current = lastIdx;
+            speakReply(last.content);
+        }
+    }, [messages, isSending, voiceReplies]);
+
+    useEffect(() => () => stopSpeaking(), []);
 
     // Auto-scroll to bottom of messages
     useEffect(() => {
@@ -110,6 +125,34 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                                 aria-label="Attach file"
                             >
                                 <PaperclipIcon className="w-5 h-5" />
+                            </button>
+                            <VoiceInputButton
+                                label="Speak to tutor"
+                                disabled={isSending}
+                                onTranscript={spoken => setInput(prev => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setVoiceReplies(v => {
+                                        if (v) stopSpeaking();
+                                        else lastSpokenIdx.current = messages.length - 1;
+                                        return !v;
+                                    });
+                                }}
+                                aria-pressed={voiceReplies}
+                                aria-label={voiceReplies ? 'Mute tutor voice replies' : 'Read tutor replies aloud'}
+                                title={voiceReplies ? 'Reading replies aloud (click to mute)' : 'Read tutor replies aloud'}
+                                className={`icon-btn flex-shrink-0 ${voiceReplies ? 'bg-brand-accent/15 text-brand-accent' : ''}`}
+                            >
+                                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M11 5L6 9H3v6h3l5 4V5z" />
+                                    {voiceReplies ? (
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+                                    ) : (
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M16 9l5 6m0-6l-5 6" />
+                                    )}
+                                </svg>
                             </button>
                             <input
                                 type="text"

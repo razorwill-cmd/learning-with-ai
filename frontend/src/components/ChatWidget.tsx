@@ -10,6 +10,7 @@ import { ExpandIcon } from './icons/ExpandIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
+import { VoiceInputButton, speakReply, stopSpeaking } from './VoiceInputButton';
 
 interface ChatWidgetProps {
     subject: string | null;
@@ -25,8 +26,25 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
     const [input, setInput] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageData, setImageData] = useState<string | null>(null);
+    const [voiceReplies, setVoiceReplies] = useState(false);
+    const lastSpokenIdx = useRef(-1);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (!voiceReplies || !isOpen || isSending) return;
+        const lastIdx = messages.length - 1;
+        const last = messages[lastIdx];
+        if (lastIdx > lastSpokenIdx.current && last?.role === 'model' && last.content.trim()) {
+            lastSpokenIdx.current = lastIdx;
+            speakReply(last.content);
+        }
+    }, [messages, isSending, voiceReplies, isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) stopSpeaking();
+        return () => stopSpeaking();
+    }, [isOpen]);
 
     // --- Draggable State & Logic ---
     const widgetRef = useRef<HTMLDivElement>(null);
@@ -136,6 +154,29 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
             >
                 <div className="min-w-0 select-none"><h3 className="text-lg font-semibold leading-tight">Tutor</h3>{subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}</div>
                 <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setVoiceReplies(v => {
+                                if (v) stopSpeaking();
+                                else lastSpokenIdx.current = messages.length - 1;
+                                return !v;
+                            });
+                        }}
+                        aria-pressed={voiceReplies}
+                        aria-label={voiceReplies ? 'Mute tutor voice replies' : 'Read tutor replies aloud'}
+                        title={voiceReplies ? 'Reading replies aloud (click to mute)' : 'Read tutor replies aloud'}
+                        className={`p-2 rounded-full transition-colors cursor-pointer ${voiceReplies ? 'bg-brand-accent/15 text-brand-accent' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}
+                    >
+                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5L6 9H3v6h3l5 4V5z" />
+                            {voiceReplies ? (
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+                            ) : (
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M16 9l5 6m0-6l-5 6" />
+                            )}
+                        </svg>
+                    </button>
                     {onViewFullChat && (
                         <button onClick={onViewFullChat} className="p-2 rounded-full text-brand-text-muted hover:bg-brand-surface-light transition-colors cursor-pointer" aria-label="Expand chat">
                             <ExpandIcon className="w-5 h-5" />
@@ -189,6 +230,11 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                     >
                         <PaperclipIcon className="w-5 h-5" />
                     </button>
+                    <VoiceInputButton
+                        label="Speak to tutor"
+                        disabled={isSending}
+                        onTranscript={spoken => setInput(prev => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))}
+                    />
                     <input
                         type="text"
                         value={input}

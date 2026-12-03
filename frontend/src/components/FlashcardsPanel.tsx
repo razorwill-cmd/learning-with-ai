@@ -77,13 +77,33 @@ export const FlashcardsPanel: React.FC = () => {
     }
   };
 
+  const exportAnkiCsv = () => {
+    const esc = (s: string) => `"${String(s || '').replace(/"/g, '""')}"`;
+    const rows = cards.map(c => `${esc(c.front)},${esc(c.back)}`);
+    const blob = new Blob([`\uFEFF${rows.join('\n')}\n`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'learning-with-ai-flashcards.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    notify(`Exported ${cards.length} flashcards for Anki.`);
+  };
+
   if (loading) return <LoadingSpinner />;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-brand-text-muted">{dueCards.length} due · {cards.length} total</p>
-        <button onClick={() => setShowAdd(v => !v)} className="btn-quiet">{showAdd ? 'Cancel' : '+ Add flashcard'}</button>
+        <div className="flex flex-wrap items-center gap-2">
+          {cards.length > 0 && (
+            <button type="button" onClick={exportAnkiCsv} className="btn-quiet">Export CSV (Anki)</button>
+          )}
+          <button onClick={() => setShowAdd(v => !v)} className="btn-quiet">{showAdd ? 'Cancel' : '+ Add flashcard'}</button>
+        </div>
       </div>
 
       {showAdd && (

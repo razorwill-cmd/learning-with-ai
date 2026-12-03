@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import * as db from '../services/db';
 import { CheckIcon } from './icons/CheckIcon';
 import { LightBulbIcon } from './icons/LightBulbIcon';
+import { VoiceInputButton } from './VoiceInputButton';
 
 const MIN_WORDS = 15;
 const VERDICT: Record<db.TeachBackResult['verdict'], string> = { 'spot-on': 'Spot on', mostly: 'Mostly there', 'not-yet': 'Not yet' };
@@ -34,6 +35,15 @@ export const TeachBack: React.FC<{ planId: string; lessonId: string }> = ({ plan
         placeholder="The main idea is…" className="field mt-4 resize-y text-[15px] leading-relaxed" />
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button type="button" onClick={check} disabled={busy} className="btn-quiet">{busy ? 'Checking…' : 'Check my explanation'}</button>
+        <VoiceInputButton
+          compact={false}
+          label="Speak explanation"
+          disabled={busy}
+          onTranscript={spoken => {
+            setText(prev => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+            if (error) setError('');
+          }}
+        />
         <span className="text-xs text-brand-text-muted">{words(text)} words · uses one Claude call</span>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-brand-bad">{error}</p>}

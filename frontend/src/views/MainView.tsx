@@ -18,7 +18,6 @@ import { WeakSpotsView } from '../components/WeakSpotsView';
 import { KnowledgeGraphView } from '../components/KnowledgeGraphView';
 import { ProjectsLibraryView } from '../components/ProjectsLibraryView';
 import { PodcastsLibraryView } from '../components/PodcastsLibraryView';
-import { MarketplaceView } from '../components/MarketplaceView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { FinishSetup, SetupView } from '../components/SetupView';
 import { SampleCourseView } from '../components/SampleCourseView';
@@ -99,7 +98,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
       <Route path={paths.projects} element={<ProjectsLibraryView onBack={goBack} />} />
       <Route path={paths.podcasts} element={<PodcastsLibraryView onBack={goBack} />} />
-      <Route path={paths.marketplace} element={<MarketplaceView onBack={goBack} onInstalled={learning.refreshPlans} />} />
+      <Route path={paths.marketplace} element={<Navigate to={paths.home} replace />} />
       <Route path={paths.weakSpots} element={<WeakSpotsView onBack={goBack} />} />
       <Route path={paths.knowledgeMap} element={<KnowledgeGraphView onBack={goBack} />} />
       <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} plans={learning.plans} />} />

@@ -1,226 +1,680 @@
-
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from './Page';
 import { LearningPlan, Note } from '../types';
 import { HighlightsPanel } from './HighlightsPanel';
 import { TrashIcon } from './icons/TrashIcon';
 import { PlusIcon } from './icons/PlusIcon';
+import { VoiceInputButton } from './VoiceInputButton';
+import { renderMarkdown } from '../lib/markdown';
+import { notify } from './Toast';
+import * as db from '../services/db';
 
 interface NotesViewProps {
-    notes: Note[];
-    onAddNote: (title: string, content: string) => Promise<boolean>;
-    onUpdateNote: (noteId: string, updates: Partial<Note>) => void;
-    onDeleteNote: (noteId: string) => void;
-    onBack: () => void;
-    plans: LearningPlan[];
+  notes: Note[];
+  onAddNote: (title: string, content: string) => Promise<boolean>;
+  onUpdateNote: (noteId: string, updates: Partial<Note>) => void;
+  onDeleteNote: (noteId: string) => void;
+  onBack: () => void;
+  plans: LearningPlan[];
 }
 
 const TABS = [['notes', 'Notes'], ['highlights', 'Highlights']] as const;
 type Tab = typeof TABS[number][0];
+type EditorMode = 'write' | 'split' | 'preview';
+type SortBy = 'newest' | 'title' | 'longest';
 
-const NewNoteCard: React.FC<{ onAddNote: (title: string, content: string) => Promise<boolean> }> = ({ onAddNote }) => {
-    const [title, setTitle] = useState('');
-    const [content, setContent] = useState('');
-    const contentRef = useRef<HTMLTextAreaElement>(null);
+const PIN_KEY = 'lwa:pinned-notes';
 
-    const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        setContent(e.target.value);
-        if (contentRef.current) {
-            contentRef.current.style.height = 'auto';
-            contentRef.current.style.height = `${contentRef.current.scrollHeight}px`;
-        }
+const TEMPLATES: { label: string; title: string; content: string }[] = [
+  { label: 'Blank note', title: 'Untitled note', content: '' },
+  {
+    label: 'Lesson summary',
+    title: 'Lesson Summary',
+    content: '## Key Ideas\n- \n- \n\n## In My Own Words\n\n\n## Questions to Revisit\n- [ ] \n',
+  },
+  {
+    label: 'Cornell notes',
+    title: 'Cornell Notes',
+    content: '## Cues & Questions\n- \n\n## Detailed Notes\n\n\n## 2-Sentence Summary\n\n',
+  },
+  {
+    label: 'Code snippet',
+    title: 'Code Reference',
+    content: '## What it does\n\n\n```\n// paste code here\n```\n\n## Gotchas\n- \n',
+  },
+];
+
+const loadPinned = (): Set<string> => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PIN_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const wordCount = (text: string) => {
+  const m = text.trim().match(/\S+/g);
+  return m ? m.length : 0;
+};
+
+const stripMd = (s: string) =>
+  s
+    .replace(/```[\s\S]*?```/g, '[code]')
+    .replace(/[#>*_`~-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export const NotesView: React.FC<NotesViewProps> = ({
+  notes,
+  onAddNote,
+  onUpdateNote,
+  onDeleteNote,
+  onBack,
+  plans,
+}) => {
+  const location = useLocation();
+  const want = new URLSearchParams(location.search).get('note');
+
+  const [tab, setTab] = useState<Tab>('notes');
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortBy>('newest');
+  const [pinned, setPinned] = useState<Set<string>>(() => loadPinned());
+  const [selectedId, setSelectedId] = useState<string | null>(() => want || notes[0]?.id || null);
+  const [mode, setMode] = useState<EditorMode>('write');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [savingCard, setSavingCard] = useState(false);
+
+  // Draft state for currently open note
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftContent, setDraftContent] = useState('');
+  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const loadedIdRef = useRef<string | null>(null);
+
+  // Sync URL ?note=<id> deep-link from global search
+  useEffect(() => {
+    if (want && notes.some(n => n.id === want)) {
+      setTab('notes');
+      setSelectedId(want);
+    }
+  }, [want, notes, location.key]);
+
+  // Keep a valid note selected when notes list changes (e.g. after create/delete)
+  useEffect(() => {
+    if (notes.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !notes.some(n => n.id === selectedId)) {
+      const newest = [...notes].sort((a, b) => b.createdAt - a.createdAt)[0];
+      setSelectedId(newest?.id || null);
+    }
+  }, [notes, selectedId]);
+
+  const activeNote = useMemo(
+    () => notes.find(n => n.id === selectedId) || null,
+    [notes, selectedId],
+  );
+
+  // Flush any pending save before switching notes
+  const flushSave = useCallback(
+    (noteId: string | null, title: string, content: string) => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (!noteId) return;
+      const orig = notes.find(n => n.id === noteId);
+      if (!orig) return;
+      const nextTitle = title.trim() || 'Untitled note';
+      if (nextTitle !== orig.title || content !== orig.content) {
+        onUpdateNote(noteId, { title: nextTitle, content });
+      }
+      setSaveState('saved');
+    },
+    [notes, onUpdateNote],
+  );
+
+  // Load selected note into editor draft
+  useEffect(() => {
+    if (activeNote && loadedIdRef.current !== activeNote.id) {
+      loadedIdRef.current = activeNote.id;
+      setDraftTitle(activeNote.title);
+      setDraftContent(activeNote.content);
+      setSaveState('saved');
+      setConfirmDelete(false);
+    } else if (!activeNote) {
+      loadedIdRef.current = null;
+      setDraftTitle('');
+      setDraftContent('');
+    }
+  }, [activeNote]);
+
+  // Debounced auto-save when editing
+  const scheduleSave = (nextTitle: string, nextContent: string) => {
+    if (!activeNote) return;
+    setSaveState('saving');
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    const id = activeNote.id;
+    saveTimerRef.current = window.setTimeout(() => {
+      const cleanTitle = nextTitle.trim() || 'Untitled note';
+      onUpdateNote(id, { title: cleanTitle, content: nextContent });
+      setSaveState('saved');
+      saveTimerRef.current = null;
+    }, 550);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     };
-    
-    const [busy, setBusy] = useState(false);
-    const handleSubmit = async () => {
-        if (!busy && (title.trim() || content.trim())) {
-            setBusy(true);
-            const ok = await onAddNote(title.trim() || 'Untitled Note', content.trim());
-            setBusy(false);
-            if (!ok) return;
-            setTitle('');
-            setContent('');
-            if (contentRef.current) {
-                contentRef.current.style.height = 'auto';
-            }
-        }
-    };
+  }, []);
 
-    return (
-        <div className="card flex min-h-[200px] flex-col p-5">
-            <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="New note"
-                className="w-full bg-transparent text-lg font-medium text-brand-text placeholder-brand-text-muted focus:outline-none mb-2"
-            />
-            <textarea
-                ref={contentRef}
-                value={content}
-                onChange={handleContentChange}
-                placeholder="Start writing..."
-                className="w-full bg-transparent text-brand-text-muted placeholder-brand-text-muted/70 focus:outline-none resize-none flex-grow text-sm"
-                rows={3}
-            />
+  const selectNote = (id: string) => {
+    if (id === selectedId) return;
+    flushSave(selectedId, draftTitle, draftContent);
+    setSelectedId(id);
+  };
+
+  const togglePin = (id: string) => {
+    setPinned(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem(PIN_KEY, JSON.stringify([...next]));
+      } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const createNoteFromTemplate = async (tpl = TEMPLATES[0]) => {
+    if (creating) return;
+    flushSave(selectedId, draftTitle, draftContent);
+    setCreating(true);
+    const prevIds = new Set(notes.map(n => n.id));
+    const ok = await onAddNote(tpl.title, tpl.content);
+    setCreating(false);
+    if (ok) {
+      setTab('notes');
+      setMode('write');
+      // Next render with updated `notes` will auto-pick newest if we clear selectedId
+      const newestOther = notes.find(n => !prevIds.has(n.id));
+      setSelectedId(newestOther ? newestOther.id : null);
+    }
+  };
+
+  // Markdown toolbar insertion helper
+  const insertMd = (before: string, after = '', placeholder = 'text') => {
+    const el = textareaRef.current;
+    if (!el || !activeNote) return;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const selected = draftContent.slice(start, end) || placeholder;
+    const next = draftContent.slice(0, start) + before + selected + after + draftContent.slice(end);
+    setDraftContent(next);
+    scheduleSave(draftTitle, next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  };
+
+  const exportMarkdown = () => {
+    if (!activeNote) return;
+    const body = `# ${draftTitle || activeNote.title}\n\n${draftContent}\n`;
+    const blob = new Blob([body], { type: 'text/markdown;charset=utf-8' });
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = `${(draftTitle || 'note').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(u);
+  };
+
+  const copyMarkdown = async () => {
+    if (!activeNote) return;
+    try {
+      await navigator.clipboard.writeText(`# ${draftTitle || activeNote.title}\n\n${draftContent}`);
+      notify('Note copied as Markdown.');
+    } catch {
+      notify('Could not copy to clipboard.');
+    }
+  };
+
+  const makeFlashcard = async () => {
+    if (!activeNote || savingCard) return;
+    const front = (draftTitle || activeNote.title).trim();
+    const back = stripMd(draftContent).slice(0, 600);
+    if (!back) {
+      notify('Write a few lines in the note first to turn it into a flashcard.');
+      return;
+    }
+    setSavingCard(true);
+    try {
+      await db.addFlashcard({ front, back });
+      notify('Added note to your flashcards.');
+    } catch (e: any) {
+      notify(e?.message || 'Could not create flashcard.');
+    } finally {
+      setSavingCard(false);
+    }
+  };
+
+  const handleDelete = () => {
+    if (!activeNote) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    onDeleteNote(activeNote.id);
+    setConfirmDelete(false);
+  };
+
+  const q = query.trim().toLowerCase();
+  const filteredNotes = useMemo(() => {
+    const list = notes.filter(
+      n => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q),
+    );
+    return list.sort((a, b) => {
+      const pa = pinned.has(a.id) ? 1 : 0;
+      const pb = pinned.has(b.id) ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      if (sortBy === 'longest') return wordCount(b.content) - wordCount(a.content);
+      return b.createdAt - a.createdAt;
+    });
+  }, [notes, q, pinned, sortBy]);
+
+  const totalWords = useMemo(
+    () => notes.reduce((sum, n) => sum + wordCount(n.content), 0),
+    [notes],
+  );
+  const pinnedCount = useMemo(
+    () => notes.filter(n => pinned.has(n.id)).length,
+    [notes, pinned],
+  );
+
+  const tabKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = TABS[(TABS.findIndex(t => t[0] === tab) + step + TABS.length) % TABS.length][0];
+    setTab(next);
+    e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
+  };
+
+  const activeWords = wordCount(draftContent);
+  const readMins = Math.max(1, Math.ceil(activeWords / 200));
+
+  return (
+    <div className="page space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeader
+          title="Notes"
+          intro="Your private Markdown notebook and lesson highlights."
+          onBack={onBack}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Notes and highlights" onKeyDown={tabKeys} className="inline-flex rounded-lg bg-brand-text/[.06] p-1">
+            {TABS.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                id={`notes-tab-${k}`}
+                data-tab={k}
+                aria-selected={tab === k}
+                aria-controls={`notes-panel-${k}`}
+                tabIndex={tab === k ? 0 : -1}
+                onClick={() => setTab(k)}
+                className={`rounded-md px-3.5 py-1.5 text-sm transition ${
+                  tab === k ? 'bg-brand-surface font-semibold text-brand-text shadow-card' : 'text-brand-text-muted hover:text-brand-text'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === 'notes' && (
             <button
-                onClick={handleSubmit}
-                disabled={!title.trim() && !content.trim()}
-                className="btn-primary mt-4 self-end px-4 py-2"
+              type="button"
+              disabled={creating}
+              onClick={() => createNoteFromTemplate(TEMPLATES[0])}
+              className="btn-primary px-4 py-2 text-sm"
             >
-                <PlusIcon className="w-4 h-4" />
-                Add note
+              <PlusIcon className="h-4 w-4" />
+              New note
             </button>
+          )}
         </div>
-    );
-};
+      </div>
 
+      {/* 3-stat notebook KPI strip */}
+      {tab === 'notes' && (
+        <dl className="grid grid-cols-3 gap-3">
+          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+            <dt className="text-xs text-brand-text-muted">Notes</dt>
+            <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{notes.length}</dd>
+          </div>
+          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+            <dt className="text-xs text-brand-text-muted">Words written</dt>
+            <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalWords.toLocaleString()}</dd>
+          </div>
+          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+            <dt className="text-xs text-brand-text-muted">Pinned</dt>
+            <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{pinnedCount}</dd>
+          </div>
+        </dl>
+      )}
 
-const NoteCard: React.FC<{ 
-    note: Note; 
-    onUpdateNote: (noteId: string, updates: Partial<Note>) => void;
-    onDeleteNote: (noteId: string) => void;
-    picked?: boolean; // opened from search: outlined for a moment
-}> = ({ note, onUpdateNote, onDeleteNote, picked }) => {
-    const [isEditing, setIsEditing] = useState(false);
-    const [editedTitle, setEditedTitle] = useState(note.title);
-    const [editedContent, setEditedContent] = useState(note.content);
-    const contentRef = useRef<HTMLTextAreaElement>(null);
-    const cardRef = useRef<HTMLDivElement>(null);
-
-    const handleSave = () => {
-        if (editedTitle.trim() !== note.title || editedContent.trim() !== note.content) {
-            onUpdateNote(note.id, { title: editedTitle.trim() || 'Untitled Note', content: editedContent.trim() });
-        }
-        setIsEditing(false);
-    };
-
-    const handleCancel = () => {
-        setEditedTitle(note.title);
-        setEditedContent(note.content);
-        setIsEditing(false);
-    };
-
-    useEffect(() => {
-        if (isEditing && contentRef.current) {
-            contentRef.current.style.height = 'auto';
-            contentRef.current.style.height = `${contentRef.current.scrollHeight}px`;
-        }
-    }, [isEditing, editedContent]);
-    
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (isEditing && cardRef.current && !cardRef.current.contains(event.target as Node)) {
-                handleSave();
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }); // every render, so it always saves the latest text
-
-    return (
-        <div ref={cardRef} id={`note-${note.id}`} tabIndex={-1} className={`card flex h-full min-h-[200px] flex-col p-5 transition-shadow ${picked ? 'ring-2 ring-brand-gold-text' : ''}`}>
-            {isEditing ? (
-                <>
-                    <input
-                        type="text"
-                        value={editedTitle}
-                        onChange={(e) => setEditedTitle(e.target.value)}
-                        className="w-full bg-transparent text-lg font-medium text-brand-text focus:outline-none border-b-2 border-brand-gold mb-2"
-                        autoFocus
-                    />
-                    <textarea
-                        ref={contentRef}
-                        value={editedContent}
-                        onChange={(e) => setEditedContent(e.target.value)}
-                        className="w-full bg-transparent text-brand-text-muted focus:outline-none resize-none flex-grow text-sm"
-                        rows={5}
-                    />
-                </>
-            ) : (
-                <div role="button" tabIndex={0} aria-label={`Edit note ${note.title}`} className="flex-grow cursor-pointer rounded-xl" onClick={() => setIsEditing(true)} onKeyDown={e => { if (e.key === 'Enter') setIsEditing(true); }}>
-                    <h3 className="text-lg font-semibold text-brand-text mb-2 break-words">{note.title}</h3>
-                    <p className="text-brand-text-muted whitespace-pre-wrap break-words text-sm">{note.content}</p>
-                </div>
-            )}
-            <div className="mt-3 pt-2 border-t border-brand-border flex justify-between items-center">
-                {isEditing ? (
-                    <div className="flex gap-2">
-                        <button onClick={handleSave} className="btn-primary px-4 py-1.5">Save</button>
-                        <button onClick={handleCancel} className="btn-quiet px-4 py-1.5">Cancel</button>
-                    </div>
-                ) : (
-                    <span className="text-xs text-brand-text-muted/70">
-                        {new Date(note.createdAt).toLocaleDateString()}
-                    </span>
-                )}
-                <button
-                    onClick={() => onDeleteNote(note.id)}
-                    className="p-1.5 text-brand-text-muted hover:text-brand-bad hover:bg-brand-bad/10 rounded-full transition-colors"
-                    aria-label="Delete note"
-                >
-                    <TrashIcon className="w-4 h-4" />
-                </button>
+      <div role="tabpanel" id={`notes-panel-${tab}`} aria-labelledby={`notes-tab-${tab}`}>
+        {tab === 'notes' ? (
+          notes.length === 0 ? (
+            <div className="card p-8 text-center">
+              <h2 className="text-xl font-semibold">Start your study notebook</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-brand-text-muted">
+                Capture takeaways in Markdown, dictate ideas with your voice, export to `.md`, or turn any note into a flashcard.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                {TEMPLATES.map((tpl, i) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    disabled={creating}
+                    onClick={() => createNoteFromTemplate(tpl)}
+                    className={i === 0 ? 'btn-primary px-4 py-2 text-sm' : 'btn-quiet px-4 py-2 text-sm'}
+                  >
+                    + {tpl.label}
+                  </button>
+                ))}
+              </div>
             </div>
-        </div>
-    );
-};
-
-
-export const NotesView: React.FC<NotesViewProps> = ({ notes, onAddNote, onUpdateNote, onDeleteNote, onBack, plans }) => {
-    // Opened from search (/notes?note=<id>): scroll to that note and outline it for a moment.
-    const location = useLocation();
-    const want = new URLSearchParams(location.search).get('note');
-    const [picked, setPicked] = useState<string | null>(null);
-    const ready = notes.some(n => n.id === want);
-    useEffect(() => {
-        if (!want || !ready) return;
-        const card = document.getElementById(`note-${want}`);
-        card?.scrollIntoView({ block: 'center' });
-        card?.focus({ preventScroll: true }); // keyboard and screen-reader users land on the note too
-        setPicked(want);
-        const t = setTimeout(() => setPicked(null), 2500);
-        return () => clearTimeout(t);
-    }, [want, ready, location.key]); // location.key: picking the same note again goes to it again
-
-    // Notes | Highlights: a tab list with arrow keys and one tab stop. Opening a note from search shows Notes.
-    const [tab, setTab] = useState<Tab>('notes');
-    useEffect(() => { if (want) setTab('notes'); }, [want, location.key]);
-    const tabKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
-        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-        if (!step) return;
-        e.preventDefault();
-        const next = TABS[(TABS.findIndex(t => t[0] === tab) + step + TABS.length) % TABS.length][0];
-        setTab(next);
-        e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
-    };
-
-    const sortedNotes = useMemo(() => {
-        return [...notes].sort((a, b) => b.createdAt - a.createdAt);
-    }, [notes]);
-    
-    return (
-        <div className="page">
-            <div className="">
-                <PageHeader title="Notes" intro="Ideas, takeaways and the passages you marked in lessons, kept private to you." onBack={onBack} />
-                <div role="tablist" aria-label="Notes and highlights" onKeyDown={tabKeys} className="mb-5 inline-flex rounded-lg bg-brand-text/[.06] p-1">
-                    {TABS.map(([k, label]) => (
-                        <button key={k} type="button" role="tab" id={`notes-tab-${k}`} data-tab={k} aria-selected={tab === k} aria-controls={`notes-panel-${k}`} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}
-                            className={`rounded-md px-4 py-1.5 text-sm transition ${tab === k ? 'bg-brand-surface font-semibold text-brand-text shadow-card' : 'text-brand-text-muted hover:text-brand-text'}`}>{label}</button>
-                    ))}
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+              {/* Left Sidebar: Search, Sort, Templates, Note List */}
+              <aside className="card flex flex-col overflow-hidden lg:max-h-[72vh]">
+                <div className="space-y-2 border-b border-brand-border p-3">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Search notes…"
+                    className="field-sm w-full"
+                  />
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <select
+                      aria-label="Sort notes"
+                      value={sortBy}
+                      onChange={e => setSortBy(e.target.value as SortBy)}
+                      className="rounded-md border border-brand-border bg-brand-surface px-2 py-1 text-xs text-brand-text"
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="title">Title A–Z</option>
+                      <option value="longest">Longest first</option>
+                    </select>
+                    <span className="text-brand-text-muted">{filteredNotes.length} shown</span>
+                  </div>
                 </div>
-                <div role="tabpanel" id={`notes-panel-${tab}`} aria-labelledby={`notes-tab-${tab}`}>
-                    {tab === 'notes' ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                            <NewNoteCard onAddNote={onAddNote} />
-                            {sortedNotes.map(note => (
-                                <NoteCard key={note.id} note={note} onUpdateNote={onUpdateNote} onDeleteNote={onDeleteNote} picked={note.id === picked} />
-                            ))}
+
+                {/* Quick template pills */}
+                <div className="flex flex-wrap gap-1 border-b border-brand-border bg-brand-surface-light/30 px-3 py-2">
+                  {TEMPLATES.slice(1).map(tpl => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      disabled={creating}
+                      onClick={() => createNoteFromTemplate(tpl)}
+                      className="rounded-full border border-brand-border bg-brand-surface px-2 py-0.5 text-[11px] text-brand-text-muted transition hover:border-brand-accent/50 hover:text-brand-text"
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Scrollable list */}
+                <ul className="flex-1 divide-y divide-brand-border overflow-y-auto">
+                  {filteredNotes.length === 0 ? (
+                    <li className="p-5 text-center text-xs text-brand-text-muted">No notes match “{query}”.</li>
+                  ) : (
+                    filteredNotes.map(note => {
+                      const isSel = note.id === activeNote?.id;
+                      const isPin = pinned.has(note.id);
+                      const preview = stripMd(note.content) || 'Empty note';
+                      const wc = wordCount(note.content);
+                      return (
+                        <li key={note.id} id={`note-${note.id}`}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => selectNote(note.id)}
+                            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNote(note.id); } }}
+                            className={`group flex cursor-pointer items-start justify-between gap-2 px-3.5 py-3 transition ${
+                              isSel ? 'bg-brand-accent/12' : 'hover:bg-brand-surface-light/60'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                {isPin && <span className="text-[11px] text-brand-gold-text" title="Pinned">★</span>}
+                                <p className={`truncate text-sm font-medium ${isSel ? 'text-brand-text' : 'text-brand-text/90'}`}>
+                                  {note.title || 'Untitled note'}
+                                </p>
+                              </div>
+                              <p className="mt-0.5 line-clamp-2 text-xs text-brand-text-muted">{preview}</p>
+                              <p className="mt-1 text-[11px] text-brand-text-muted/75">
+                                {new Date(note.createdAt).toLocaleDateString()} · {wc} {wc === 1 ? 'word' : 'words'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={e => { e.stopPropagation(); togglePin(note.id); }}
+                              aria-label={isPin ? 'Unpin note' : 'Pin note'}
+                              title={isPin ? 'Unpin' : 'Pin to top'}
+                              className={`rounded p-1 text-xs transition ${
+                                isPin ? 'text-brand-gold-text' : 'text-brand-text-muted opacity-0 hover:text-brand-text group-hover:opacity-100'
+                              }`}
+                            >
+                              {isPin ? '★' : '☆'}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
+              </aside>
+
+              {/* Right Editor Workspace */}
+              <section className="card flex min-h-[540px] flex-col overflow-hidden lg:max-h-[72vh]">
+                {activeNote ? (
+                  <>
+                    {/* Editor Header: Title + Status + Actions */}
+                    <div className="border-b border-brand-border px-5 py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <input
+                          type="text"
+                          value={draftTitle}
+                          onChange={e => {
+                            setDraftTitle(e.target.value);
+                            scheduleSave(e.target.value, draftContent);
+                          }}
+                          onKeyDown={e => {
+                            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                              e.preventDefault();
+                              flushSave(activeNote.id, draftTitle, draftContent);
+                            }
+                          }}
+                          placeholder="Note title…"
+                          className="min-w-0 flex-1 bg-transparent text-xl font-semibold tracking-tight text-brand-text placeholder:text-brand-text-muted focus:outline-none"
+                        />
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] ${saveState === 'saving' ? 'bg-brand-accent/15 text-brand-accent' : 'text-brand-text-muted'}`}>
+                            {saveState === 'saving' ? 'Saving…' : 'Saved'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => togglePin(activeNote.id)}
+                            className={`rounded-md border px-2 py-1 transition ${
+                              pinned.has(activeNote.id)
+                                ? 'border-brand-gold/50 bg-brand-gold/10 text-brand-gold-text'
+                                : 'border-brand-border text-brand-text-muted hover:text-brand-text'
+                            }`}
+                            title={pinned.has(activeNote.id) ? 'Unpin note' : 'Pin note'}
+                          >
+                            {pinned.has(activeNote.id) ? '★ Pinned' : '☆ Pin'}
+                          </button>
                         </div>
-                    ) : <HighlightsPanel plans={plans} />}
-                </div>
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-text-muted">
+                        <span>
+                          {new Date(activeNote.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                          {' · '}
+                          {activeWords} {activeWords === 1 ? 'word' : 'words'}
+                          {' · '}
+                          ~{readMins} min read
+                        </span>
+
+                        <div className="inline-flex rounded-full border border-brand-border bg-brand-bg/50 p-0.5 text-[11px]">
+                          {(['write', 'split', 'preview'] as EditorMode[]).map(m => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setMode(m)}
+                              className={`rounded-full px-2.5 py-0.5 capitalize transition ${
+                                mode === m ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted hover:text-brand-text'
+                              }`}
+                            >
+                              {m}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Formatting Toolbar (shown in Write & Split modes) */}
+                    {mode !== 'preview' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/30 px-4 py-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button type="button" onClick={() => insertMd('**', '**', 'bold')} className="rounded px-2 py-1 font-bold text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Bold">B</button>
+                          <button type="button" onClick={() => insertMd('*', '*', 'italic')} className="rounded px-2 py-1 italic text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Italic">I</button>
+                          <button type="button" onClick={() => insertMd('\n## ', '', 'Heading')} className="rounded px-2 py-1 font-semibold text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Heading">H2</button>
+                          <button type="button" onClick={() => insertMd('\n- ', '', 'Item')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Bullet list">• List</button>
+                          <button type="button" onClick={() => insertMd('\n- [ ] ', '', 'Task')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Checklist">☑ Task</button>
+                          <button type="button" onClick={() => insertMd('\n> ', '', 'Quote')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Quote">“ Quote</button>
+                          <button type="button" onClick={() => insertMd('\n```\n', '\n```\n', 'code')} className="rounded px-2 py-1 font-mono text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Code block">{'</>'}</button>
+                        </div>
+
+                        <VoiceInputButton
+                          label="Dictate into note"
+                          onTranscript={spoken => {
+                            const next = draftContent.trim() ? `${draftContent.trimEnd()} ${spoken}` : spoken;
+                            setDraftContent(next);
+                            scheduleSave(draftTitle, next);
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {/* Editor / Preview Body */}
+                    <div className={`flex-1 overflow-y-auto ${mode === 'split' ? 'grid divide-y divide-brand-border md:grid-cols-2 md:divide-x md:divide-y-0' : 'flex flex-col'}`}>
+                      {mode !== 'preview' && (
+                        <textarea
+                          ref={textareaRef}
+                          value={draftContent}
+                          onChange={e => {
+                            setDraftContent(e.target.value);
+                            scheduleSave(draftTitle, e.target.value);
+                          }}
+                          onKeyDown={e => {
+                            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                              e.preventDefault();
+                              flushSave(activeNote.id, draftTitle, draftContent);
+                            }
+                          }}
+                          placeholder="Write in Markdown… headings, checklists, code blocks, or click the mic to dictate."
+                          className="min-h-[300px] w-full flex-1 resize-none bg-transparent p-5 font-mono text-[13.5px] leading-relaxed text-brand-text placeholder:text-brand-text-muted/60 focus:outline-none"
+                        />
+                      )}
+                      {mode !== 'write' && (
+                        <div className="min-h-[300px] overflow-y-auto p-5">
+                          {draftContent.trim() ? (
+                            <div
+                              className="prose max-w-none text-[15px] leading-relaxed"
+                              dangerouslySetInnerHTML={{ __html: renderMarkdown(draftContent) }}
+                            />
+                          ) : (
+                            <p className="text-sm text-brand-text-muted">Nothing to preview yet.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Footer Action Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border px-5 py-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onClick={copyMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
+                          Copy
+                        </button>
+                        <button type="button" onClick={exportMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
+                          Export .md
+                        </button>
+                        <button type="button" disabled={savingCard} onClick={makeFlashcard} className="btn-quiet px-3 py-1.5 text-xs">
+                          {savingCard ? 'Saving…' : '+ Flashcard'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {confirmDelete ? (
+                          <>
+                            <button type="button" onClick={() => setConfirmDelete(false)} className="btn-quiet px-2.5 py-1 text-xs">
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleDelete}
+                              className="rounded-lg bg-brand-bad px-3 py-1 text-xs font-semibold text-white transition hover:opacity-90"
+                            >
+                              Confirm delete
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleDelete}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-brand-text-muted transition hover:bg-brand-bad/10 hover:text-brand-bad"
+                            aria-label="Delete note"
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                            <span>Delete</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-1 items-center justify-center p-8 text-sm text-brand-text-muted">
+                    Select a note on the left or create a new one.
+                  </div>
+                )}
+              </section>
             </div>
-        </div>
-    );
+          )
+        ) : (
+          <HighlightsPanel plans={plans} />
+        )}
+      </div>
+    </div>
+  );
 };

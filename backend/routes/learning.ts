@@ -219,8 +219,8 @@ export const mountLearningRoutes = (app: express.Express) => {
         return res.json({ ...parsed, voices: { A: voiceA, B: voiceB }, cached: true });
       }
 
-      const plan = await plans.getPlanForUser(planId, req.user!.id);
-      const mod = plan?.modules.find(m => m.id === moduleId);
+      const plan = await plans.getPlan(planId, req.user!.id);
+      const mod = plan?.modules.find((m: any) => m.id === moduleId);
       if (!plan || !mod) return res.status(404).json({ message: 'Module not found.' });
 
       if (isDemoMode()) {

@@ -98,13 +98,12 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                     title={tutorMode === 'interview' ? 'Mock interview' : 'Tutor'}
                     intro={tutorMode === 'interview' ? 'Socratic oral exam — answer clearly, defend trade-offs, and get a readiness score.' : getHeaderText()}
                     onBack={onBack}
-                    actions={
-                        <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
-                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
-                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
-                        </div>
-                    }
-                />
+                >
+                    <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
+                        <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                        <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
+                    </div>
+                </PageHeader>
 
                 <div className="card flex min-h-0 flex-1 flex-col p-5">
                     {/* Chat Messages Container */}

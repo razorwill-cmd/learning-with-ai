@@ -7,15 +7,20 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
 
-  const reg = await request.post('/api/auth/register', {
-    data: {
-      name: 'Taylor',
-      email: `smoketest-pw-li-${Date.now()}@example.invalid`,
-      password: 'Long-pass-123!x',
-    },
-  });
-  const { token, user } = await reg.json();
+  // Reuse one account across viewport projects so the test suite stays under the
+  // production /api/auth/register rate limit without weakening rate limiting.
+  const email = 'smoketest-pw-li@example.invalid';
+  const password = 'Long-pass-123!x';
+  let authRes = await request.post('/api/auth/login', { data: { email, password } });
+  if (!authRes.ok()) {
+    authRes = await request.post('/api/auth/register', { data: { name: 'Taylor', email, password } });
+  }
+  expect(authRes.ok()).toBeTruthy();
+  const { token, user } = await authRes.json();
   const headers = { Authorization: `Bearer ${token}` };
+
+  // Reset this test user's plans so empty-account analytics is always tested deterministically.
+  await request.delete(`/api/users/${user.id}/plans`, { headers });
 
   // 1. Empty-account analytics must return null retention (never a misleading 100%).
   const emptyRes = await request.get('/api/learning/analytics', { headers });
@@ -69,8 +74,8 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
   expect(activeAnalytics.overview.lessonsCompleted).toBe(1);
 
   await page.goto('/analytics');
-  await expect(page.getByText('Rust Ownership Lab')).toBeVisible();
-  await expect(page.getByText(`${activeAnalytics.overview.retentionRate}%`)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rust Ownership Lab', exact: true })).toBeVisible();
+  await expect(page.getByText(`${activeAnalytics.overview.retentionRate}%`).first()).toBeVisible();
 
   // 3. Interactive Lab: verify strict sandbox + CSP + stripped <base> + working JS inside iframe.
   await page.goto(`/plans/${plan.id}/lessons/${lesson.id}`);

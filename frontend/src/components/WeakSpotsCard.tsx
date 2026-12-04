@@ -13,7 +13,7 @@ export const WeakSpotsCard: React.FC<{ labelClass: string }> = ({ labelClass }) 
   }, []);
   if (!n) return null;
   return (
-    <section className="card flex flex-col gap-4 p-6" aria-label="Weak spots">
+    <section className="card flex flex-1 flex-col justify-between gap-4 p-6" aria-label="Weak spots">
       <div>
         <h2 className={labelClass}>Weak spots</h2>
         <p className="mt-2 text-lg font-medium leading-snug">{n === 1 ? '1 question' : `${n} questions`} you’ve missed</p>

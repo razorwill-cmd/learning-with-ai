@@ -183,8 +183,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           <UpNext plan={focus} onOpenLesson={onResumeLesson} onStartQuiz={onStartQuiz} onShowAll={onSelectPlan} />
         </div>
         {review && review.total > 0 && (
-          <div className="flex flex-col gap-4 lg:self-start">
-          <section className="card flex flex-col justify-between gap-4 p-6" aria-label="Review">
+          <div className="flex flex-col gap-4">
+          <section className="card flex flex-1 flex-col justify-between gap-4 p-6" aria-label="Review">
             <div>
               <h2 className={label}>Review</h2>
               <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>
@@ -214,13 +214,62 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             )}
           </div>
         </div>
-        <dl className={`mt-1 flex flex-wrap gap-x-4 ${label}`}>{stats.map(([l, v]) => <div key={l} className="flex gap-1.5"><dt>{l}</dt><dd className="font-medium text-brand-text">{v}</dd></div>)}</dl>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{listed.map(p => (
-          <li key={p.id}><button onClick={() => onSelectPlan(p)} aria-current={p.id === focus.id ? 'true' : undefined} className={`card flex h-full w-full items-center gap-3 p-4 text-left transition hover:bg-brand-surface-light ${p.id === focus.id ? '!border-brand-text/30' : ''}`}>
-            <Ring percent={planPercent(p)} size={44} />
-            <span className="min-w-0"><span className="line-clamp-2 font-medium leading-snug">{shortTitle(p.title)}</span><span className="mt-0.5 flex items-center gap-1.5 text-xs text-brand-text-muted"><span className="h-2.5 w-2 rounded-[80%_0_80%_0]" style={{ background: `rgb(var(--${STATUS[planStatus(p)].color}))` }} />{STATUS[planStatus(p)].label}{isSample(p) && <span className="ml-1 rounded bg-brand-text/[.07] px-1.5 py-px text-xs font-medium text-brand-text-muted">Sample</span>}</span></span>
-          </button></li>
-        ))}</ul>
+        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {stats.map(([l, v]) => (
+            <div key={l} className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+              <dt className="text-xs text-brand-text-muted">{l}</dt>
+              <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {listed.map(p => {
+            const allLessons = lessonsOf(p);
+            const doneLessons = allLessons.filter(l => l.completed).length;
+            const meta = allLessons.length > 0 ? `${doneLessons}/${allLessons.length} lessons` : `${p.modules.length} modules`;
+            const isFocus = p.id === focus.id;
+            return (
+              <li key={p.id}>
+                <button
+                  onClick={() => onSelectPlan(p)}
+                  aria-current={isFocus ? 'true' : undefined}
+                  className={`card flex h-full w-full items-center gap-3.5 p-4 text-left transition hover:bg-brand-surface-light ${isFocus ? '!border-brand-accent/50' : ''}`}
+                >
+                  <Ring percent={planPercent(p)} size={46} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="line-clamp-2 font-medium leading-snug">{shortTitle(p.title)}</span>
+                      {isFocus && (
+                        <span className="flex-shrink-0 rounded-full bg-brand-accent/15 px-2 py-0.5 text-[10px] font-semibold text-brand-gold-text">
+                          Current
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-brand-text-muted">
+                      <span className="h-2 w-2 rounded-full" style={{ background: `rgb(var(--${STATUS[planStatus(p)].color}))` }} />
+                      <span>{STATUS[planStatus(p)].label}</span>
+                      <span className="opacity-50">·</span>
+                      <span>{meta}</span>
+                      {isSample(p) && <span className="ml-0.5 rounded bg-brand-text/[.07] px-1.5 py-px text-[11px] font-medium text-brand-text-muted">Sample</span>}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {tab === 'all' && (
+            <li>
+              <button
+                type="button"
+                onClick={() => { topicField.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); topicField.current?.focus(); }}
+                className="flex h-full min-h-[78px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-brand-border bg-brand-surface/40 p-4 text-sm font-medium text-brand-text-muted transition hover:border-brand-accent/50 hover:bg-brand-surface-light hover:text-brand-text"
+              >
+                <span className="text-lg leading-none">+</span>
+                <span>Start a new course</span>
+              </button>
+            </li>
+          )}
+        </ul>
       </section>
 
       {/* Discover */}

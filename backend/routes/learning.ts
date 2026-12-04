@@ -203,7 +203,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   app.get('/api/streak', authMiddleware, async (req, res) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));
-  app.get('/api/activity/heatmap', authMiddleware, async (req, res) => res.json(await getHeatmap(req.user!.id, tzOf(req.get('x-timezone-offset')), 84)));
+  app.get('/api/activity/heatmap', authMiddleware, async (req, res) => res.json(await getHeatmap(req.user!.id, tzOf(req.get('x-timezone-offset')), 364)));
 
   const VALID_STYLES = new Set<PodcastStyle>(['deep_dive', 'debate', 'cram', 'eli5']);
   const parseStyle = (raw: unknown): PodcastStyle => (typeof raw === 'string' && VALID_STYLES.has(raw as PodcastStyle) ? (raw as PodcastStyle) : 'deep_dive');

@@ -1,8 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as db from '../services/db';
 
 const GOAL_KEY = 'lwa-daily-goal';
 const GOALS = [1, 3, 5] as const;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+interface GridCell {
+  day: string;
+  count: number;
+  inRange: boolean;
+}
+
+const formatDay = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+};
 
 export const StudyHeatmap: React.FC = () => {
   const [data, setData] = useState<db.HeatmapData | null>(null);
@@ -21,6 +34,52 @@ export const StudyHeatmap: React.FC = () => {
     return () => { alive = false; };
   }, []);
 
+  // Align cells to Sunday..Saturday columns so rows match real weekdays and month headers line up cleanly.
+  const { weeks, monthLabels, weekTotal, totalActivities } = useMemo(() => {
+    if (!data || data.cells.length === 0) {
+      return { weeks: [] as GridCell[][], monthLabels: [] as (string | null)[], weekTotal: 0, totalActivities: 0 };
+    }
+    const first = data.cells[0];
+    const firstDow = new Date(`${first.day}T00:00:00Z`).getUTCDay(); // 0 = Sun
+    const padded: GridCell[] = [];
+    for (let i = 0; i < firstDow; i++) {
+      padded.push({ day: `pad-start-${i}`, count: 0, inRange: false });
+    }
+    for (const c of data.cells) {
+      padded.push({ day: c.day, count: c.count, inRange: true });
+    }
+    while (padded.length % 7 !== 0) {
+      padded.push({ day: `pad-end-${padded.length}`, count: 0, inRange: false });
+    }
+
+    const cols: GridCell[][] = [];
+    for (let i = 0; i < padded.length; i += 7) {
+      cols.push(padded.slice(i, i + 7));
+    }
+
+    // Label the first column where each month appears (skip if too close to previous label).
+    const labels: (string | null)[] = cols.map(() => null);
+    let lastMonth = -1;
+    let lastLabelCol = -4;
+    cols.forEach((col, ci) => {
+      const firstReal = col.find(c => c.inRange);
+      if (!firstReal) return;
+      const m = Number(firstReal.day.slice(5, 7)) - 1;
+      if (m !== lastMonth) {
+        if (ci - lastLabelCol >= 3) {
+          labels[ci] = MONTHS[m];
+          lastLabelCol = ci;
+        }
+        lastMonth = m;
+      }
+    });
+
+    const last7 = data.cells.slice(-7);
+    const wTotal = last7.reduce((sum, c) => sum + c.count, 0);
+    const allTotal = data.cells.reduce((sum, c) => sum + c.count, 0);
+    return { weeks: cols, monthLabels: labels, weekTotal: wTotal, totalActivities: allTotal };
+  }, [data]);
+
   if (!data) return null;
 
   const chooseGoal = (g: number) => {
@@ -29,79 +88,150 @@ export const StudyHeatmap: React.FC = () => {
   };
 
   const pct = Math.min(100, Math.round((data.todayCount / goal) * 100));
-  const r = 18;
+  const r = 20;
   const circ = 2 * Math.PI * r;
   const dash = circ * (1 - pct / 100);
-
-  // Group 84 days into 12 columns of 7 rows (GitHub-style)
-  const weeks: { day: string; count: number }[][] = [];
-  for (let i = 0; i < data.cells.length; i += 7) {
-    weeks.push(data.cells.slice(i, i + 7));
-  }
+  const goalMet = data.todayCount >= goal;
 
   const levelClass = (count: number) => {
-    if (count <= 0) return 'bg-brand-text/[.08]';
+    if (count <= 0) return 'bg-brand-text/[.07]';
     if (count === 1) return 'bg-brand-accent/35';
-    if (count === 2) return 'bg-brand-accent/65';
+    if (count <= 3) return 'bg-brand-accent/65';
     return 'bg-brand-accent';
   };
 
+  const numWeeks = weeks.length;
+  const spanLabel = numWeeks >= 48 ? 'past year' : `last ${numWeeks} weeks`;
+
   return (
-    <section className="card p-5">
+    <section className="card p-5 sm:p-6" aria-label="Study activity">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="relative grid h-12 w-12 place-items-center" aria-label={`Daily goal ${pct}% complete`}>
-            <svg className="h-12 w-12 -rotate-90" viewBox="0 0 44 44">
-              <circle cx="22" cy="22" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-brand-text/10" />
+        <div className="flex items-center gap-4">
+          <div className="relative grid h-14 w-14 flex-shrink-0 place-items-center" aria-label={`Daily goal ${pct}% complete`}>
+            <svg className="h-14 w-14 -rotate-90" viewBox="0 0 48 48">
+              <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-brand-text/10" />
               <circle
-                cx="22" cy="22" r={r} fill="none" stroke="currentColor" strokeWidth="4"
+                cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="4"
                 strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={dash}
                 className="text-brand-accent transition-all duration-300"
               />
             </svg>
-            <span className="absolute text-[11px] font-semibold">{pct}%</span>
+            <span className={`absolute text-xs font-semibold ${goalMet ? 'text-brand-gold-text' : 'text-brand-text'}`}>{pct}%</span>
           </div>
-          <div>
-            <h2 className="text-sm font-semibold">Study activity · last 12 weeks</h2>
-            <p className="text-xs text-brand-text-muted">
-              {data.todayCount} of {goal} today · {data.activeDays} active {data.activeDays === 1 ? 'day' : 'days'}
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold">Study activity</h2>
+              <span className="rounded-full bg-brand-text/[.07] px-2 py-0.5 text-[11px] font-medium text-brand-text-muted">{spanLabel}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-brand-text-muted">
+              <span className="font-medium text-brand-text">{data.todayCount} of {goal}</span> today
+              {' · '}
+              <span className="font-medium text-brand-text">{weekTotal}</span> this week
+              {' · '}
+              <span className="font-medium text-brand-text">{data.activeDays}</span> active {data.activeDays === 1 ? 'day' : 'days'}
+              {totalActivities > 0 && (
+                <>
+                  {' · '}
+                  <span className="font-medium text-brand-text">{totalActivities}</span> total
+                </>
+              )}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 text-xs">
-          <span className="text-brand-text-muted">Daily goal:</span>
-          {GOALS.map(g => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => chooseGoal(g)}
-              className={`rounded-full border px-2.5 py-0.5 transition ${
-                goal === g
-                  ? 'border-brand-accent bg-brand-accent/15 text-brand-text'
-                  : 'border-brand-border text-brand-text-muted hover:border-brand-text/40'
-              }`}
-            >
-              {g}/day
-            </button>
-          ))}
+          <span className="mr-1 text-brand-text-muted">Daily goal</span>
+          <div className="inline-flex rounded-full border border-brand-border bg-brand-bg/50 p-0.5">
+            {GOALS.map(g => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => chooseGoal(g)}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                  goal === g
+                    ? 'bg-brand-accent text-brand-on-accent shadow-sm'
+                    : 'text-brand-text-muted hover:text-brand-text'
+                }`}
+              >
+                {g}/day
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto pb-1">
-        <div className="inline-flex gap-1.5" role="grid" aria-label="12-week study activity heatmap">
-          {weeks.map((week, wi) => (
-            <div key={wi} className="flex flex-col gap-1.5" role="row">
-              {week.map(cell => (
-                <div
-                  key={cell.day}
-                  role="gridcell"
-                  title={`${cell.day}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}`}
-                  className={`h-3.5 w-3.5 rounded-[3px] transition ${levelClass(cell.count)}`}
-                />
+      {/* Full-width responsive calendar grid */}
+      <div className="mt-5 overflow-x-auto pb-1">
+        <div className="min-w-[640px]">
+          {/* Month labels row */}
+          <div className="mb-1.5 flex items-center gap-2">
+            <div className="w-7 flex-shrink-0" />
+            <div
+              className="grid flex-1 gap-[3px]"
+              style={{ gridTemplateColumns: `repeat(${numWeeks}, minmax(0, 1fr))` }}
+            >
+              {monthLabels.map((lbl, i) => (
+                <span key={i} className="truncate text-[10px] leading-none text-brand-text-muted">
+                  {lbl || ''}
+                </span>
               ))}
             </div>
-          ))}
+          </div>
+
+          {/* Weekday labels + cells */}
+          <div className="flex gap-2">
+            <div className="grid w-7 flex-shrink-0 grid-rows-7 gap-[3px] text-[10px] leading-none text-brand-text-muted">
+              <span />
+              <span className="flex items-center">Mon</span>
+              <span />
+              <span className="flex items-center">Wed</span>
+              <span />
+              <span className="flex items-center">Fri</span>
+              <span />
+            </div>
+
+            <div
+              className="grid flex-1 gap-[3px]"
+              style={{ gridTemplateColumns: `repeat(${numWeeks}, minmax(0, 1fr))` }}
+              role="grid"
+              aria-label="Study activity heatmap"
+            >
+              {weeks.map((week, wi) => (
+                <div key={wi} className="grid grid-rows-7 gap-[3px]" role="row">
+                  {week.map(cell => {
+                    if (!cell.inRange) {
+                      return <div key={cell.day} className="aspect-square w-full" aria-hidden="true" />;
+                    }
+                    const isToday = cell.day === data.today;
+                    return (
+                      <div
+                        key={cell.day}
+                        role="gridcell"
+                        title={`${formatDay(cell.day)}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}${isToday ? ' (Today)' : ''}`}
+                        className={`aspect-square w-full rounded-[3px] transition ${levelClass(cell.count)} ${
+                          isToday ? 'ring-1 ring-brand-text/60 ring-offset-1 ring-offset-brand-surface' : ''
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Legend */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-brand-text-muted">
+        <span>Lessons finished, quizzes taken, and reviews completed count toward your daily goal.</span>
+        <div className="flex items-center gap-1.5">
+          <span>Less</span>
+          <span className="h-3 w-3 rounded-[3px] bg-brand-text/[.07]" />
+          <span className="h-3 w-3 rounded-[3px] bg-brand-accent/35" />
+          <span className="h-3 w-3 rounded-[3px] bg-brand-accent/65" />
+          <span className="h-3 w-3 rounded-[3px] bg-brand-accent" />
+          <span>More</span>
         </div>
       </div>
     </section>

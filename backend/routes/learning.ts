@@ -431,19 +431,20 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.get('/api/podcasts', authMiddleware, async (req, res) => {
     try {
       const userId = req.user!.id;
+      const userJson = JSON.stringify(userId);
       const [rows]: any[] = await pool.query(
         `SELECT pe.cacheKey, pe.planId, p.title AS planTitle, pe.script, pe.createdAt
          FROM podcast_episodes pe
          JOIN learning_plans p ON p.id = pe.planId
-         WHERE p.ownerId = ? OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.planId = p.id AND pm.userId = ?)
+         WHERE p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON))
          ORDER BY pe.createdAt DESC`,
-        [userId, userId],
+        [userId, userJson],
       );
       const [mods]: any[] = await pool.query(
         `SELECT m.id, m.title FROM plan_modules m
          JOIN learning_plans p ON p.id = m.planId
-         WHERE p.ownerId = ? OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.planId = p.id AND pm.userId = ?)`,
-        [userId, userId],
+         WHERE p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON))`,
+        [userId, userJson],
       );
       const modMap = new Map<string, string>(mods.map((m: any) => [m.id, m.title]));
       const list = rows.map((r: any) => {

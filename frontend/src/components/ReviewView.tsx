@@ -188,8 +188,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
       <div className="page">
         <PageHeader title={title} intro={`${plural(remaining, 'item')} left in today's session`} onBack={onBack} />
         {modeTabs}
-        <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, unifiedTotal)} aria-label="Review progress"><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${(cleared / Math.max(1, unifiedTotal)) * 100}%` }} /></div>
-        <div className="card p-6 sm:p-9">
+        <div className="card overflow-hidden">
+          <div className="h-1.5 bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, unifiedTotal)} aria-label="Review progress"><div className="h-full bg-brand-gold transition-all" style={{ width: `${(cleared / Math.max(1, unifiedTotal)) * 100}%` }} /></div>
+          <div className="p-6 sm:p-9">
           <span className="inline-block rounded-full border border-brand-border bg-brand-text/[.04] px-2.5 py-0.5 text-xs text-brand-text-muted">Flashcard</span>
           <button onClick={() => setFlipped(f => !f)} className="mt-3 block w-full text-left focus:outline-none">
             <p className="text-xs uppercase tracking-wide text-brand-text-muted">{flipped ? 'Back (click to flip)' : 'Front (click or press Space to reveal)'}</p>
@@ -206,6 +207,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
                   </>}
             </div>
             <span className="text-xs text-brand-text-muted">{flipped ? 'Keys: 1 or 2' : 'Key: Space'}</span>
+          </div>
           </div>
         </div>
       </div>
@@ -245,8 +247,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     <div className="page">
       <PageHeader title={title} intro={missed.has(id(card)) && !result ? 'Try this one again' : `${plural(remaining, activeUnified ? 'item' : 'question')} left`} onBack={onBack} />
       {modeTabs}
-      <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress"><div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} /></div>
-      <div className="card p-6 sm:p-9">
+      <div className="card overflow-hidden">
+        <div className="h-1.5 bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress"><div className="h-full bg-brand-gold transition-all" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} /></div>
+        <div className="p-6 sm:p-9">
         {activeUnified && <span className="mb-2 inline-block rounded-full border border-brand-border bg-brand-text/[.04] px-2.5 py-0.5 text-xs text-brand-text-muted">Quiz</span>}
         <p className="text-sm text-brand-text-muted"><Link to={paths.plan(card.planId)} className="hover:text-brand-text hover:underline">{shortTitle(card.planTitle)}</Link>, {card.moduleTitle}</p>
         <h2 className="mt-2 max-w-[60ch] break-words text-2xl font-semibold leading-snug">{card.question}</h2>
@@ -268,6 +271,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
           </div>
         )}
         <div className="mt-6 flex items-center justify-between gap-4"><p className="hidden text-sm text-brand-text-muted sm:block">{result ? 'Press Enter to continue' : `Press 1 to ${card.options.length} to answer`}</p>{result && <button ref={nextRef} className="btn-primary ml-auto px-7 py-3" onClick={next}>{queue.length === 1 && result.correct ? 'Finish' : 'Next'}</button>}</div>
+        </div>
       </div>
     </div>
   );

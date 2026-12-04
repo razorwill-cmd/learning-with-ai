@@ -1,5 +1,4 @@
-
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { PageHeader, Panel } from './Page';
 import { ForumPost, ForumComment, AppUser, LearningPlan } from '../types';
 import { Avatar } from './Avatar';
@@ -10,287 +9,506 @@ import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ArrowDownIcon } from './icons/ArrowDownIcon';
 import { ShareIcon } from './icons/ShareIcon';
 import { StarIcon } from './icons/StarIcon';
+import { VoiceInputButton } from './VoiceInputButton';
+import { notify } from './Toast';
+import { parseForumTitle, categoryBadgeClass, categoryLabel, relativeTime } from './ForumView';
 
 interface ForumPostViewProps {
-    user: AppUser;
-    post: ForumPost;
-    comments: ForumComment[];
-    learningPlans: LearningPlan[];
-    onAddComment: (content: string, sharedPlanId?: string) => Promise<boolean>;
-    onVoteOnPost: (postId: string, voteType: 'up' | 'down') => void;
-    onVoteOnComment: (commentId: string, voteType: 'up' | 'down') => void;
-    onBack: () => void;
-    onCreatePlan: (topic: string) => void;
-    onSetPlanOfTheWeek: (commentId: string) => void;
+  user: AppUser;
+  post: ForumPost;
+  comments: ForumComment[];
+  learningPlans: LearningPlan[];
+  onAddComment: (content: string, sharedPlanId?: string) => Promise<boolean>;
+  onVoteOnPost: (postId: string, voteType: 'up' | 'down') => void;
+  onVoteOnComment: (commentId: string, voteType: 'up' | 'down') => void;
+  onBack: () => void;
+  onCreatePlan: (topic: string) => void;
+  onSetPlanOfTheWeek: (commentId: string) => void;
 }
+
+type CommentSort = 'top' | 'newest' | 'oldest';
 
 const VoteControls: React.FC<{
-    score: number;
-    userVote?: 'up' | 'down';
-    onVote: (voteType: 'up' | 'down') => void;
-}> = ({ score, userVote, onVote }) => {
-    return (
-        <div className="flex items-center gap-2">
-            <button 
-                onClick={() => onVote('up')}
-                className={`p-1 rounded-full transition-colors ${userVote === 'up' ? 'bg-brand-gold/20 text-brand-gold-text' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}
-                aria-label="Upvote"
-            >
-                <ArrowUpIcon className="w-4 h-4" />
-            </button>
-            <span className="text-sm min-w-[20px] text-center text-brand-text">{score}</span>
-            <button 
-                onClick={() => onVote('down')}
-                className={`p-1 rounded-full transition-colors ${userVote === 'down' ? 'bg-brand-bad/20 text-brand-bad' : 'text-brand-text-muted hover:bg-brand-surface-light'}`}
-                aria-label="Downvote"
-            >
-                <ArrowDownIcon className="w-4 h-4" />
-            </button>
+  score: number;
+  userVote?: 'up' | 'down';
+  onVote: (voteType: 'up' | 'down') => void;
+}> = ({ score, userVote, onVote }) => (
+  <div className="inline-flex items-center gap-0.5 rounded-full border border-brand-border bg-brand-text/[.03] p-0.5">
+    <button
+      type="button"
+      onClick={() => onVote('up')}
+      className={`rounded-full p-1.5 transition ${
+        userVote === 'up'
+          ? 'bg-brand-accent/20 text-brand-gold-text'
+          : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
+      }`}
+      aria-label="Upvote"
+    >
+      <ArrowUpIcon className="h-3.5 w-3.5" />
+    </button>
+    <span className={`min-w-[24px] text-center text-xs font-semibold tabular-nums ${score > 0 ? 'text-brand-text' : 'text-brand-text-muted'}`}>
+      {score}
+    </span>
+    <button
+      type="button"
+      onClick={() => onVote('down')}
+      className={`rounded-full p-1.5 transition ${
+        userVote === 'down'
+          ? 'bg-brand-bad/20 text-brand-bad'
+          : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
+      }`}
+      aria-label="Downvote"
+    >
+      <ArrowDownIcon className="h-3.5 w-3.5" />
+    </button>
+  </div>
+);
+
+const CommentCard: React.FC<{
+  comment: ForumComment;
+  user: AppUser;
+  isOp: boolean;
+  isTopReply: boolean;
+  onVote: (commentId: string, voteType: 'up' | 'down') => void;
+  onQuote: (comment: ForumComment) => void;
+  onCreatePlan: (topic: string) => void;
+  isSharePlanPost: boolean;
+  onSetPlanOfTheWeek: (commentId: string) => void;
+}> = ({ comment, user, isOp, isTopReply, onVote, onQuote, onCreatePlan, isSharePlanPost, onSetPlanOfTheWeek }) => {
+  const voteScore = (comment.upvotes || 0) - (comment.downvotes || 0);
+  const userVote = comment.userVotes?.[user.id];
+
+  return (
+    <div className="flex items-start gap-3">
+      <Avatar avatar={comment.userAvatar} className="mt-1 h-9 w-9 flex-shrink-0 rounded-full" />
+      <div
+        className={`card min-w-0 flex-1 p-4 ${
+          comment.isPlanOfTheWeek ? 'border-brand-gold/50 bg-brand-gold/[.04]' : ''
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-brand-text">{comment.userName}</span>
+            {isOp && (
+              <span className="rounded-full bg-brand-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+                OP
+              </span>
+            )}
+            {comment.isPlanOfTheWeek && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+                <StarIcon className="h-3 w-3" /> Plan of the week
+              </span>
+            )}
+            {!comment.isPlanOfTheWeek && isTopReply && voteScore > 0 && (
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+                Top reply
+              </span>
+            )}
+            <span className="text-xs text-brand-text-muted" title={new Date(comment.createdAt).toLocaleString()}>
+              {relativeTime(comment.createdAt)}
+            </span>
+          </div>
         </div>
-    );
+
+        {comment.content && (
+          <div
+            className="prose mt-2.5 max-w-none text-sm leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.content) }}
+          />
+        )}
+
+        {comment.sharedPlanTitle && comment.sharedPlanDescription && (
+          <div className="mt-3 rounded-xl border border-brand-border bg-brand-surface-light/40 p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-accent">Shared course</p>
+            <h4 className="mt-1 font-semibold text-brand-text">{comment.sharedPlanTitle}</h4>
+            <p className="mt-1 text-sm text-brand-text-muted">{comment.sharedPlanDescription}</p>
+            {comment.sharedPlanTopic && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => onCreatePlan(comment.sharedPlanTopic!)}
+                  className="btn-primary px-4 py-1.5 text-xs"
+                >
+                  Build this plan
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/60 pt-2.5">
+          <div className="flex items-center gap-2">
+            <VoteControls
+              score={voteScore}
+              userVote={userVote}
+              onVote={voteType => onVote(comment.id, voteType)}
+            />
+            {!isSharePlanPost && comment.content && (
+              <button
+                type="button"
+                onClick={() => onQuote(comment)}
+                className="rounded-full px-2.5 py-1 text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+              >
+                Quote reply
+              </button>
+            )}
+          </div>
+
+          {isSharePlanPost && user.isAdmin && comment.sharedPlanTitle && (
+            <button
+              type="button"
+              onClick={() => onSetPlanOfTheWeek(comment.id)}
+              disabled={comment.isPlanOfTheWeek}
+              className="flex items-center gap-1.5 rounded-full bg-brand-gold/10 px-3 py-1 text-xs font-semibold text-brand-gold-text transition hover:bg-brand-gold/20 disabled:cursor-not-allowed disabled:bg-brand-good/20 disabled:text-brand-good"
+            >
+              <StarIcon className="h-3.5 w-3.5" />
+              {comment.isPlanOfTheWeek ? 'Featured' : 'Feature'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 };
 
+export const ForumPostView: React.FC<ForumPostViewProps> = ({
+  user,
+  post,
+  comments,
+  learningPlans,
+  onAddComment,
+  onVoteOnPost,
+  onVoteOnComment,
+  onBack,
+  onCreatePlan,
+  onSetPlanOfTheWeek,
+}) => {
+  const [newComment, setNewComment] = useState('');
+  const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [openAccordion, setOpenAccordion] = useState<number | null>(0);
+  const [commentSort, setCommentSort] = useState<CommentSort>('top');
+  const [replyPreview, setReplyPreview] = useState(false);
+  const [isPosting, setIsPosting] = useState(false);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
 
-const CommentCard: React.FC<{ 
-    comment: ForumComment; 
-    user: AppUser;
-    onVote: (commentId: string, voteType: 'up' | 'down') => void;
-    onCreatePlan: (topic: string) => void;
-    isSharePlanPost: boolean;
-    onSetPlanOfTheWeek: (commentId: string) => void;
-}> = ({ comment, user, onVote, onCreatePlan, isSharePlanPost, onSetPlanOfTheWeek }) => {
-    const voteScore = (comment.upvotes || 0) - (comment.downvotes || 0);
-    const userVote = comment.userVotes?.[user.id];
-    
-    return (
-        <div className="flex items-start gap-3">
-            <Avatar avatar={comment.userAvatar} className="w-8 h-8 rounded-full flex-shrink-0 mt-1" />
-            <div className="card min-w-0 flex-1 p-4">
-                <div className="flex items-baseline gap-2">
-                    <span className="font-semibold text-sm text-brand-text">{comment.userName}</span>
-                    <span className="text-xs text-brand-text-muted">{new Date(comment.createdAt).toLocaleString()}</span>
-                </div>
-                {comment.content && <p className="text-brand-text-muted mt-2 whitespace-pre-wrap break-words">{comment.content}</p>}
-                
-                {comment.sharedPlanTitle && comment.sharedPlanDescription && (
-                    <div className="inset-card mt-3">
-                        <h4 className="font-medium">{comment.sharedPlanTitle}</h4>
-                        <p className="text-sm text-brand-text-muted mt-1">{comment.sharedPlanDescription}</p>
-                        {comment.sharedPlanTopic && (
-                            <div className="mt-3">
-                                <button
-                                    onClick={() => onCreatePlan(comment.sharedPlanTopic!)}
-                                    className="btn-quiet px-4 py-1.5"
-                                >
-                                    Build this plan
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                )}
+  const parsedTitle = useMemo(() => parseForumTitle(post.title), [post.title]);
 
-                <div className="mt-2 flex items-center justify-between">
-                    <VoteControls 
-                        score={voteScore}
-                        userVote={userVote}
-                        onVote={(voteType) => onVote(comment.id, voteType)}
-                    />
-                     {isSharePlanPost && user.isAdmin && comment.sharedPlanTitle && (
-                        <button
-                            onClick={() => onSetPlanOfTheWeek(comment.id)}
-                            disabled={comment.isPlanOfTheWeek}
-                            className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full transition-colors disabled:cursor-not-allowed
-                                    bg-brand-gold/10 text-brand-gold-text hover:bg-brand-gold/20
-                                    disabled:bg-brand-good/20 disabled:text-brand-good"
-                        >
-                            <StarIcon className="w-4 h-4" />
-                            {comment.isPlanOfTheWeek ? 'Featured' : 'Feature'}
-                        </button>
-                    )}
+  const topCommentId = useMemo(() => {
+    let bestId: string | null = null;
+    let bestScore = 0;
+    for (const c of comments) {
+      const s = (c.upvotes || 0) - (c.downvotes || 0);
+      if (s > bestScore) { bestScore = s; bestId = c.id; }
+    }
+    return bestId;
+  }, [comments]);
+
+  const sortedComments = useMemo(() => {
+    return [...comments].sort((a, b) => {
+      if (a.isPlanOfTheWeek && !b.isPlanOfTheWeek) return -1;
+      if (!a.isPlanOfTheWeek && b.isPlanOfTheWeek) return 1;
+      if (commentSort === 'newest') return b.createdAt - a.createdAt;
+      if (commentSort === 'oldest') return a.createdAt - b.createdAt;
+      const scoreA = (a.upvotes || 0) - (a.downvotes || 0);
+      const scoreB = (b.upvotes || 0) - (b.downvotes || 0);
+      if (scoreA !== scoreB) return scoreB - scoreA;
+      return b.createdAt - a.createdAt;
+    });
+  }, [comments, commentSort]);
+
+  const isFaqPost = post.id === FAQ_POST_ID;
+  const isSharePlanPost = post.id === SHARE_PLAN_POST_ID;
+
+  const faqItems = useMemo(() => {
+    if (isFaqPost) {
+      try {
+        const parsed = JSON.parse(post.content);
+        if (parsed.faqs && Array.isArray(parsed.faqs)) {
+          return parsed.faqs as { question: string; answer: string }[];
+        }
+      } catch (e) {
+        console.error('Failed to parse FAQ content JSON', e);
+      }
+    }
+    return [];
+  }, [isFaqPost, post.content]);
+
+  const handleQuote = (c: ForumComment) => {
+    const snippet = c.content.trim().split('\n')[0].slice(0, 140);
+    const quote = `> **${c.userName}**: ${snippet}\n\n`;
+    setReplyPreview(false);
+    setNewComment(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${quote}` : quote));
+    requestAnimationFrame(() => {
+      replyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      replyRef.current?.focus();
+    });
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      notify('Discussion link copied.');
+    } catch {
+      notify('Could not copy link.');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPosting) return;
+    setIsPosting(true);
+    if (isSharePlanPost) {
+      if (selectedPlanId) {
+        if (await onAddComment(newComment.trim(), selectedPlanId)) {
+          setNewComment('');
+          setSelectedPlanId('');
+        }
+      }
+    } else if (newComment.trim()) {
+      if (await onAddComment(newComment.trim())) {
+        setNewComment('');
+        setReplyPreview(false);
+      }
+    }
+    setIsPosting(false);
+  };
+
+  const renderPostContent = () => {
+    if (isFaqPost) {
+      return (
+        <div className="divide-y divide-brand-border">
+          {faqItems.map((item, index) => (
+            <div key={index}>
+              <button
+                type="button"
+                onClick={() => setOpenAccordion(openAccordion === index ? null : index)}
+                className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-4 text-left transition hover:bg-brand-surface-light"
+                aria-expanded={openAccordion === index}
+              >
+                <h3 className="text-base font-semibold">{item.question}</h3>
+                <ChevronDownIcon className={`h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${openAccordion === index ? 'rotate-180' : ''}`} />
+              </button>
+              {openAccordion === index && (
+                <div className="px-2 pb-4">
+                  <div className="prose max-w-none text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }} />
                 </div>
+              )}
             </div>
+          ))}
         </div>
-    )
-}
-
-export const ForumPostView: React.FC<ForumPostViewProps> = ({ user, post, comments, learningPlans, onAddComment, onVoteOnPost, onVoteOnComment, onBack, onCreatePlan, onSetPlanOfTheWeek }) => {
-    const [newComment, setNewComment] = useState('');
-    const [selectedPlanId, setSelectedPlanId] = useState('');
-    const [openAccordion, setOpenAccordion] = useState<number | null>(0);
-
-    const sortedComments = useMemo(() => {
-        return [...comments].sort((a, b) => {
-            const scoreA = (a.upvotes || 0) - (a.downvotes || 0);
-            const scoreB = (b.upvotes || 0) - (b.downvotes || 0);
-            if (scoreA !== scoreB) return scoreB - scoreA;
-            return b.createdAt - a.createdAt;
-        });
-    }, [comments]);
-
-    const isFaqPost = post.id === FAQ_POST_ID;
-    const isSharePlanPost = post.id === SHARE_PLAN_POST_ID;
-
-    const faqItems = useMemo(() => {
-        if (isFaqPost) {
-            try {
-                const parsed = JSON.parse(post.content);
-                if (parsed.faqs && Array.isArray(parsed.faqs)) {
-                    return parsed.faqs as { question: string; answer: string }[];
-                }
-            } catch (e) {
-                console.error("Failed to parse FAQ content JSON", e);
-            }
-        }
-        return [];
-    }, [isFaqPost, post.content]);
-    
-    const toggleAccordion = (index: number) => {
-        setOpenAccordion(openAccordion === index ? null : index);
-    };
-
-    const [isPosting, setIsPosting] = useState(false);
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (isPosting) return;
-        setIsPosting(true);
-        if (isSharePlanPost) {
-            if (selectedPlanId) {
-                if (await onAddComment(newComment.trim(), selectedPlanId)) {
-                    setNewComment('');
-                    setSelectedPlanId('');
-                }
-            }
-        } else {
-            if (newComment.trim()) {
-                if (await onAddComment(newComment.trim())) setNewComment('');
-            }
-        }
-        setIsPosting(false);
-    };
-
-    const renderPostContent = () => {
-        if (isFaqPost) {
-            return (
-                <div className="space-y-2">
-                    {faqItems.map((item, index) => (
-                        <div key={index} className="border-b border-brand-border last:border-b-0">
-                            <button
-                                onClick={() => toggleAccordion(index)}
-                                className="w-full flex justify-between items-center text-left py-4 px-2 hover:bg-brand-surface-light rounded-md transition-colors"
-                                aria-expanded={openAccordion === index}
-                            >
-                                <h3 className="text-lg font-semibold">{item.question}</h3>
-                                <ChevronDownIcon className={`w-5 h-5 text-brand-text-muted transform transition-transform ${openAccordion === index ? 'rotate-180' : ''}`} />
-                            </button>
-                            {openAccordion === index && (
-                                <div className="px-2 pb-4">
-                                    <div
-                                        className="prose max-w-none"
-                                        dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }}
-                                    ></div>
-                                </div>
-                            )}
-                        </div>
-                    ))}
-                </div>
-            );
-        }
-
-        const htmlContent = renderMarkdown(post.content || '');
-        return (
-             <div 
-                className="prose max-w-none"
-                dangerouslySetInnerHTML={{ __html: htmlContent as string }} 
-            />
-        );
-    };
-    
-    const renderCommentForm = () => {
-        if (isSharePlanPost) {
-            return (
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label htmlFor="plan-select" className="block text-sm font-medium text-brand-text-muted mb-1">Select a plan to share</label>
-                        <select
-                            id="plan-select"
-                            value={selectedPlanId}
-                            onChange={(e) => setSelectedPlanId(e.target.value)}
-                            className="field-sm"
-                            required
-                        >
-                            <option value="" disabled>Choose a plan...</option>
-                            {learningPlans.map(plan => (
-                                <option key={plan.id} value={plan.id}>{plan.title}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <label htmlFor="new-comment" className="sr-only">Add a comment (optional)</label>
-                        <textarea
-                            id="new-comment"
-                            value={newComment}
-                            onChange={(e) => setNewComment(e.target.value)}
-                            placeholder="Add a comment about your plan... (optional)"
-                            className="field-sm"
-                            rows={2}
-                        />
-                    </div>
-                    <div className="flex justify-end">
-                        <button
-                            type="submit"
-                            disabled={!selectedPlanId || isPosting}
-                            className="btn-primary w-full"
-                        >
-                            <ShareIcon className="w-5 h-5" />
-                            Share plan
-                        </button>
-                    </div>
-                </form>
-            )
-        }
-        
-        return (
-             <form onSubmit={handleSubmit}>
-                <label htmlFor="new-comment" className="sr-only">Comment</label>
-                <textarea
-                    id="new-comment"
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    placeholder="Share your thoughts..."
-                    className="field-sm"
-                    rows={3}
-                    required
-                />
-                <div className="flex justify-end mt-3">
-                    <button
-                        type="submit"
-                        disabled={!newComment.trim() || isPosting}
-                        className="btn-primary w-full"
-                    >
-                        Post comment
-                    </button>
-                </div>
-            </form>
-        )
+      );
     }
 
-    const postVoteScore = (post.upvotes || 0) - (post.downvotes || 0);
-    const postUserVote = post.userVotes?.[user.id];
+    return (
+      <div
+        className="prose max-w-none text-[15px] leading-relaxed"
+        dangerouslySetInnerHTML={{ __html: renderMarkdown(post.content || '') }}
+      />
+    );
+  };
+
+  const renderCommentForm = () => {
+    if (isSharePlanPost) {
+      return (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="plan-select" className="mb-1 block text-xs font-medium text-brand-text-muted">Select a plan to share</label>
+            <select
+              id="plan-select"
+              value={selectedPlanId}
+              onChange={e => setSelectedPlanId(e.target.value)}
+              className="field-sm"
+              required
+            >
+              <option value="" disabled>Choose a plan…</option>
+              {learningPlans.map(plan => (
+                <option key={plan.id} value={plan.id}>{plan.title}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="new-comment" className="sr-only">Add a comment (optional)</label>
+            <textarea
+              id="new-comment"
+              value={newComment}
+              onChange={e => setNewComment(e.target.value)}
+              placeholder="Why do you recommend this plan? (optional)"
+              className="field-sm"
+              rows={3}
+            />
+          </div>
+          <button type="submit" disabled={!selectedPlanId || isPosting} className="btn-primary w-full">
+            <ShareIcon className="h-4 w-4" />
+            {isPosting ? 'Sharing…' : 'Share plan'}
+          </button>
+        </form>
+      );
+    }
 
     return (
-        <div className="page">
-            <PageHeader title={post.title} intro={`${post.userName}, ${new Date(post.createdAt).toLocaleDateString()}`} onBack={onBack} />
-            <div className={`grid items-start gap-4 ${isFaqPost ? '' : 'lg:grid-cols-[minmax(0,1fr)_380px]'}`}>
-                <div className="space-y-4">
-                    <article className="card p-6">{renderPostContent()}{!isFaqPost && <div className="mt-5"><VoteControls score={postVoteScore} userVote={postUserVote} onVote={v => onVoteOnPost(post.id, v)} /></div>}</article>
-                    {!isFaqPost && <>
-                        <h2 className="px-1 text-sm text-brand-text-muted">{sortedComments.length === 1 ? '1 comment' : `${sortedComments.length} comments`}</h2>
-                        {sortedComments.length === 0 && <div className="card p-8 text-center text-brand-text-muted">Be the first to comment.</div>}
-                        {sortedComments.map(c => <CommentCard key={c.id} comment={c} user={user} onVote={onVoteOnComment} onCreatePlan={onCreatePlan} isSharePlanPost={isSharePlanPost} onSetPlanOfTheWeek={onSetPlanOfTheWeek} />)}
-                    </>}
-                </div>
-                {!isFaqPost && <Panel title={isSharePlanPost ? 'Share a plan' : 'Add a comment'} className="order-first lg:sticky lg:top-0 lg:order-none">{renderCommentForm()}</Panel>}
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="overflow-hidden rounded-xl border border-brand-border">
+          <div className="flex items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-2.5 py-1.5 text-xs">
+            <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setReplyPreview(false)}
+                className={`rounded-full px-2.5 py-0.5 transition ${!replyPreview ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+              >
+                Write
+              </button>
+              <button
+                type="button"
+                onClick={() => setReplyPreview(true)}
+                className={`rounded-full px-2.5 py-0.5 transition ${replyPreview ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+              >
+                Preview
+              </button>
             </div>
+            <VoiceInputButton
+              label="Dictate reply"
+              onTranscript={spoken => setNewComment(prev => (prev.trim() ? `${prev.trimEnd()} ${spoken}` : spoken))}
+            />
+          </div>
+
+          {replyPreview ? (
+            <div className="min-h-[110px] p-3">
+              {newComment.trim() ? (
+                <div className="prose max-w-none text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(newComment) }} />
+              ) : (
+                <p className="text-xs text-brand-text-muted">Nothing to preview yet.</p>
+              )}
+            </div>
+          ) : (
+            <textarea
+              ref={replyRef}
+              id="new-comment"
+              value={newComment}
+              onChange={e => setNewComment(e.target.value)}
+              placeholder="Write a reply in Markdown…"
+              className="w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-brand-text placeholder:text-brand-text-muted/60 focus:outline-none"
+              rows={4}
+              required
+            />
+          )}
         </div>
+        <button type="submit" disabled={!newComment.trim() || isPosting} className="btn-primary w-full">
+          {isPosting ? 'Posting…' : 'Post reply'}
+        </button>
+      </form>
     );
+  };
+
+  const postVoteScore = (post.upvotes || 0) - (post.downvotes || 0);
+  const postUserVote = post.userVotes?.[user.id];
+
+  return (
+    <div className="page space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeader
+          title={parsedTitle.title}
+          intro={`Posted by ${post.userName} · ${relativeTime(post.createdAt)}`}
+          onBack={onBack}
+        />
+        <div className="flex items-center gap-2">
+          {parsedTitle.category && (
+            <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${categoryBadgeClass(parsedTitle.category)}`}>
+              {categoryLabel(parsedTitle.category)}
+            </span>
+          )}
+          <button type="button" onClick={copyLink} className="btn-quiet px-3 py-1.5 text-xs">
+            Copy link
+          </button>
+        </div>
+      </div>
+
+      <div className={`grid items-start gap-5 ${isFaqPost ? '' : 'lg:grid-cols-[minmax(0,1fr)_360px]'}`}>
+        <div className="space-y-4">
+          {/* Original post card */}
+          <article className="card p-6">
+            {!isFaqPost && (
+              <div className="mb-4 flex items-center gap-3 border-b border-brand-border pb-3.5">
+                <Avatar avatar={post.userAvatar} className="h-9 w-9 rounded-full" />
+                <div>
+                  <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
+                  <p className="text-xs text-brand-text-muted">{new Date(post.createdAt).toLocaleString()}</p>
+                </div>
+              </div>
+            )}
+
+            {renderPostContent()}
+
+            {!isFaqPost && (
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
+                <VoteControls
+                  score={postVoteScore}
+                  userVote={postUserVote}
+                  onVote={v => onVoteOnPost(post.id, v)}
+                />
+                <span className="text-xs text-brand-text-muted">
+                  {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
+                </span>
+              </div>
+            )}
+          </article>
+
+          {/* Replies section */}
+          {!isFaqPost && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+                <h2 className="text-sm font-semibold text-brand-text">
+                  {sortedComments.length === 1 ? '1 reply' : `${sortedComments.length} replies`}
+                </h2>
+                {sortedComments.length > 1 && (
+                  <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+                    {([['top', 'Top'], ['newest', 'Newest'], ['oldest', 'Oldest']] as const).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setCommentSort(k)}
+                        className={`rounded-full px-2.5 py-0.5 transition ${
+                          commentSort === k ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted hover:text-brand-text'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {sortedComments.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-brand-text-muted">
+                  No replies yet — start the conversation on the right.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {sortedComments.map(c => (
+                    <CommentCard
+                      key={c.id}
+                      comment={c}
+                      user={user}
+                      isOp={c.userId === post.userId}
+                      isTopReply={c.id === topCommentId}
+                      onVote={onVoteOnComment}
+                      onQuote={handleQuote}
+                      onCreatePlan={onCreatePlan}
+                      isSharePlanPost={isSharePlanPost}
+                      onSetPlanOfTheWeek={onSetPlanOfTheWeek}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {!isFaqPost && (
+          <Panel title={isSharePlanPost ? 'Share a plan' : 'Add a reply'} className="order-first lg:sticky lg:top-4 lg:order-none">
+            {renderCommentForm()}
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
 };

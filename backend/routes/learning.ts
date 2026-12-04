@@ -209,8 +209,8 @@ export const mountLearningRoutes = (app: express.Express) => {
     try {
       const { planId, moduleId } = req.params;
       const voices = await tts.voices().catch(() => []);
-      const voiceA = voices[0]?.id || '';
-      const voiceB = voices.find(v => v.id !== voiceA && v.id.startsWith('b'))?.id || voices[1]?.id || voiceA;
+      const voiceA = voices.find(v => v.id === 'am_puck')?.id || voices[0]?.id || '';
+      const voiceB = voices.find(v => v.id === 'af_bella')?.id || voices.find(v => v.id !== voiceA)?.id || voiceA;
 
       // Return cached audio overview if already generated (zero AI cost!)
       const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [moduleId]);

@@ -424,7 +424,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     try {
       res.json(await projects.listUserProjects(req.user!.id));
     } catch (error) {
-      sendError(res, error, 'Could not load projects.');
+      sendError(res, error);
     }
   });
 
@@ -477,7 +477,7 @@ export const mountLearningRoutes = (app: express.Express) => {
       });
       res.json(list);
     } catch (error) {
-      sendError(res, error, 'Could not load podcasts.');
+      sendError(res, error);
     }
   });
   app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));

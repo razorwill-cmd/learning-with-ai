@@ -9,10 +9,10 @@ interface Props { onNavigate: (view: 'LOGIN' | 'REGISTER') => void }
 type PreviewTab = 'podcast' | 'course' | 'interview' | 'mastery';
 
 const PREVIEW_TABS: { id: PreviewTab; label: string }[] = [
-  { id: 'podcast', label: 'Podcast Studio' },
-  { id: 'course', label: 'Course & Code' },
-  { id: 'interview', label: 'Mock Interview' },
-  { id: 'mastery', label: 'Mastery & Heatmap' },
+  { id: 'podcast', label: 'Podcast' },
+  { id: 'course', label: 'Course' },
+  { id: 'interview', label: 'Interview' },
+  { id: 'mastery', label: 'Mastery' },
 ];
 
 const MINI_HEATMAP = [
@@ -28,6 +28,11 @@ const HEAT_TONE = [
   'bg-brand-gold/70',
   'bg-brand-gold',
 ];
+
+const panelCls = (active: boolean) =>
+  `absolute inset-0 flex flex-col justify-between p-5 sm:p-6 transition-all duration-300 ease-out ${
+    active ? 'opacity-100 translate-y-0' : 'pointer-events-none opacity-0 translate-y-2'
+  }`;
 
 const LiveHeroPreview: React.FC = () => {
   const [tab, setTab] = useState<PreviewTab>('podcast');
@@ -50,10 +55,10 @@ const LiveHeroPreview: React.FC = () => {
   };
 
   return (
-    <div className="card rise overflow-hidden shadow-float" style={{ animationDelay: '.08s' }}>
-      {/* Interactive Tab Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/50 px-4 py-2.5">
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Interactive feature preview">
+    <div className="card rise overflow-hidden border-brand-border/90 shadow-float" style={{ animationDelay: '.08s' }}>
+      {/* Crisp Single-Row Segmented Control */}
+      <div className="border-b border-brand-border bg-brand-surface-light/40 p-2.5">
+        <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-well/80 p-1" role="tablist" aria-label="Interactive feature preview">
           {PREVIEW_TABS.map(t => (
             <button
               key={t.id}
@@ -61,7 +66,7 @@ const LiveHeroPreview: React.FC = () => {
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => choose(t.id)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-md py-1.5 text-center text-xs font-medium transition-all duration-200 ${
                 tab === t.id
                   ? 'bg-brand-gold text-brand-ink shadow-sm'
                   : 'text-brand-text-muted hover:text-brand-text'
@@ -71,24 +76,21 @@ const LiveHeroPreview: React.FC = () => {
             </button>
           ))}
         </div>
-        <span className="hidden items-center gap-1.5 text-[11px] text-brand-text-muted sm:inline-flex">
-          <span className="h-2 w-2 rounded-full bg-brand-good" />
-          Live preview
-        </span>
       </div>
 
-      {/* Tab Content */}
-      <div className="min-h-[340px] p-5 sm:p-6">
-        {tab === 'podcast' && (
+      {/* Fixed-Height Cross-Fading Stage (zero layout jump) */}
+      <div className="relative h-[375px] overflow-hidden">
+        {/* 1. Podcast Studio */}
+        <div className={panelCls(tab === 'podcast')} aria-hidden={tab !== 'podcast'}>
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">2-Host Podcast Studio · Debate Mode</p>
-                <p className="font-display text-lg font-semibold">Stocks on Trial: Do They Really Build Wealth?</p>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">2-Host Podcast Studio · Debate</p>
+                <p className="truncate font-display text-lg font-semibold">Stocks on Trial: Do They Build Wealth?</p>
               </div>
-              <span className="rounded-full border border-brand-border px-2.5 py-0.5 text-[11px] text-brand-text-muted">Puck &amp; Bella</span>
+              <span className="flex-shrink-0 rounded-full border border-brand-border px-2.5 py-0.5 text-[11px] text-brand-text-muted">Puck &amp; Bella</span>
             </div>
-            <div className="rounded-xl border border-brand-gold/50 bg-brand-gold/10 p-3.5 text-sm">
+            <div className="rounded-xl border border-brand-gold/45 bg-brand-gold/10 p-3.5 text-sm">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
                 Puck (Host)
                 <span className="inline-flex items-end gap-0.5" aria-hidden="true">
@@ -97,94 +99,97 @@ const LiveHeroPreview: React.FC = () => {
                   <span className="h-2 w-0.5 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
                 </span>
               </p>
-              <p className="mt-1 leading-relaxed">“Devil’s advocate: if prices swing wildly on mood, why not just stay in a savings account?”</p>
+              <p className="mt-1 leading-relaxed">“Devil’s advocate: if prices swing wildly on mood, why not stay in a savings account?”</p>
             </div>
             <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3.5 text-sm">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-text-muted">Bella (Teacher)</p>
               <p className="mt-1 leading-relaxed">“Because inflation quietly erodes cash. Over decades, earnings growth and compounding do the heavy lifting.”</p>
             </div>
-            <div className="ml-6 rounded-xl border border-brand-gold/30 bg-brand-gold/[.07] px-3.5 py-2.5 text-xs">
+            <div className="ml-5 rounded-xl border border-brand-gold/30 bg-brand-gold/[.06] px-3.5 py-2 text-xs">
               <span className="font-semibold uppercase tracking-wide text-brand-gold-text">You called in: </span>
-              <span className="text-brand-text">“How does the Rule of 72 work with reinvested dividends?”</span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/60 pt-3 text-xs text-brand-text-muted">
-              <span>1.25× · Zero-gap Kokoro voices · Music stingers</span>
-              <span className="font-medium text-brand-gold-text">MP3 / WAV export</span>
+              <span className="text-brand-text">“How does the Rule of 72 work with dividends?”</span>
             </div>
           </div>
-        )}
+          <div className="flex items-center justify-between border-t border-brand-border/60 pt-3 text-xs text-brand-text-muted">
+            <span>1.25× · Offline Kokoro voices</span>
+            <span className="font-medium text-brand-gold-text">MP3 / WAV export</span>
+          </div>
+        </div>
 
-        {tab === 'course' && (
-          <div className="space-y-4">
+        {/* 2. Course & Code */}
+        <div className={panelCls(tab === 'course')} aria-hidden={tab !== 'course'}>
+          <div className="space-y-3.5">
             <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-brand-text-muted">Built from textbook PDF · 284 pages indexed</p>
-                <p className="mt-0.5 font-display text-lg font-semibold">Distributed Systems &amp; Consensus</p>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Textbook PDF · 284 pages indexed</p>
+                <p className="truncate font-display text-lg font-semibold">Distributed Systems &amp; Consensus</p>
               </div>
-              <Ring percent={62} size={50} />
+              <Ring percent={62} size={46} />
             </div>
-            <ol className="space-y-2.5 text-sm">
+            <ol className="space-y-2 text-sm">
               {[
-                { title: 'Clocks, Ordering & Lamport Timestamps', note: 'Passed 92% · Cited pp. 14–29', state: 'done' },
-                { title: 'Raft Leader Election & Log Replication', note: 'Lesson 3 of 5 · Runnable Python lab', state: 'now' },
+                { title: 'Clocks & Lamport Timestamps', note: 'Passed 92% · Cited pp. 14–29', state: 'done' },
+                { title: 'Raft Leader Election & Logs', note: 'Lesson 3 of 5 · Runnable Python lab', state: 'now' },
                 { title: 'Byzantine Fault Tolerance', note: 'Opens after Module 2 exam', state: 'locked' },
               ].map(m => (
-                <li key={m.title} className="flex items-center gap-3 rounded-lg border border-brand-border/70 bg-brand-text/[.02] px-3 py-2.5">
+                <li key={m.title} className="flex items-center gap-3 rounded-lg border border-brand-border/70 bg-brand-text/[.02] px-3 py-2">
                   <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border ${m.state === 'done' ? 'border-brand-good bg-brand-good/15 text-brand-good' : m.state === 'now' ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
                     {m.state === 'done' ? <CheckIcon className="h-3.5 w-3.5" /> : m.state === 'locked' ? <LockClosedIcon className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full bg-current" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className={`truncate font-medium ${m.state === 'locked' ? 'text-brand-text-muted' : ''}`}>{m.title}</p>
-                    <p className="text-xs text-brand-text-muted">{m.note}</p>
+                    <p className="truncate text-xs text-brand-text-muted">{m.note}</p>
                   </div>
                 </li>
               ))}
             </ol>
-            <div className="rounded-lg border border-brand-border bg-brand-well p-3 font-mono text-xs">
-              <div className="flex items-center justify-between text-[11px] text-brand-text-muted">
-                <span>sandbox.py (runs in browser)</span>
-                <span className="text-brand-good">✓ Output: Quorum reached (3/5)</span>
-              </div>
-              <p className="mt-1.5 text-brand-text">quorum = (nodes // 2) + 1  # Raft safety guarantee (p. 48)</p>
-            </div>
           </div>
-        )}
+          <div className="rounded-lg border border-brand-border bg-brand-well p-3 font-mono text-xs">
+            <div className="flex items-center justify-between text-[11px] text-brand-text-muted">
+              <span>sandbox.py</span>
+              <span className="text-brand-good">✓ Quorum reached (3/5)</span>
+            </div>
+            <p className="mt-1 truncate text-brand-text">quorum = (nodes // 2) + 1  # Raft safety (p. 48)</p>
+          </div>
+        </div>
 
-        {tab === 'interview' && (
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Socratic Mock Interview · Grill Me Mode</p>
-                <p className="font-display text-lg font-semibold">Oral Defense &amp; Readiness Score</p>
+        {/* 3. Mock Interview */}
+        <div className={panelCls(tab === 'interview')} aria-hidden={tab !== 'interview'}>
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Socratic Mock Interview · Grill Me</p>
+                <p className="truncate font-display text-lg font-semibold">Oral Defense &amp; Readiness Score</p>
               </div>
-              <span className="rounded-full bg-brand-good/15 px-2.5 py-1 text-xs font-semibold text-brand-good">Readiness: 88%</span>
+              <span className="flex-shrink-0 rounded-full bg-brand-good/15 px-2.5 py-0.5 text-xs font-semibold text-brand-good">88% Ready</span>
             </div>
             <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3.5 text-sm">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-text-muted">Interviewer</p>
-              <p className="mt-1">“Your cache hit rate just dropped to 20% under a traffic spike. Walk me through why a write-through cache wouldn’t save you here.”</p>
+              <p className="mt-1 leading-relaxed">“Your cache hit rate dropped to 20% under a spike. Why wouldn’t a write-through cache save you here?”</p>
             </div>
-            <div className="ml-6 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-3.5 text-sm">
+            <div className="ml-5 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-3.5 text-sm">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">You (Voice reply)</p>
-              <p className="mt-1">“Because the bottleneck is read misses — a thundering herd hammering the DB for expired keys. We need request coalescing or stale-while-revalidate.”</p>
-            </div>
-            <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 px-3.5 py-2.5 text-xs text-brand-text">
-              <span className="font-semibold text-brand-good">Strong defense.</span> Now probe deeper: what happens if the coalesced leader request times out?
+              <p className="mt-1 leading-relaxed">“The bottleneck is read misses — a thundering herd hammering the DB. We need request coalescing or stale-while-revalidate.”</p>
             </div>
           </div>
-        )}
+          <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 px-3.5 py-2.5 text-xs text-brand-text">
+            <span className="font-semibold text-brand-good">Strong defense.</span> Next probe: what if the coalesced leader request times out?
+          </div>
+        </div>
 
-        {tab === 'mastery' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
+        {/* 4. Mastery & Heatmap */}
+        <div className={panelCls(tab === 'mastery')} aria-hidden={tab !== 'mastery'}>
+          <div className="space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Memory Engine</p>
-                <p className="font-display text-lg font-semibold">12-Week Study Heatmap &amp; Knowledge Map</p>
+                <p className="truncate font-display text-lg font-semibold">Study Heatmap &amp; Knowledge Map</p>
               </div>
-              <span className="rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-semibold text-brand-gold-text">14-day streak</span>
+              <span className="flex-shrink-0 rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-xs font-semibold text-brand-gold-text">14-day streak</span>
             </div>
             <div className="rounded-xl border border-brand-border bg-brand-text/[.02] p-4">
-              <div className="mb-2 flex items-center justify-between text-xs text-brand-text-muted">
-                <span>Daily goal: 3 / 3 completed today</span>
+              <div className="mb-2.5 flex items-center justify-between text-xs text-brand-text-muted">
+                <span>Daily goal: 3 / 3 today</span>
                 <span>42 active days</span>
               </div>
               <div className="grid grid-cols-12 gap-1.5">
@@ -193,22 +198,22 @@ const LiveHeroPreview: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 p-2.5">
-                <p className="text-lg font-semibold text-brand-good">28</p>
-                <p className="text-brand-text-muted">Strong concepts</p>
-              </div>
-              <div className="rounded-lg border border-brand-gold/30 bg-brand-gold/10 p-2.5">
-                <p className="text-lg font-semibold text-brand-gold-text">6</p>
-                <p className="text-brand-text-muted">Fading soon</p>
-              </div>
-              <div className="rounded-lg border border-brand-border bg-brand-text/[.03] p-2.5">
-                <p className="text-lg font-semibold">Anki CSV</p>
-                <p className="text-brand-text-muted">1-click export</p>
-              </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 p-2.5">
+              <p className="text-base font-semibold text-brand-good">28</p>
+              <p className="text-brand-text-muted">Strong</p>
+            </div>
+            <div className="rounded-lg border border-brand-gold/30 bg-brand-gold/10 p-2.5">
+              <p className="text-base font-semibold text-brand-gold-text">6</p>
+              <p className="text-brand-text-muted">Fading</p>
+            </div>
+            <div className="rounded-lg border border-brand-border bg-brand-text/[.03] p-2.5">
+              <p className="text-base font-semibold">Anki CSV</p>
+              <p className="text-brand-text-muted">1-click export</p>
             </div>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -280,11 +285,9 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
               <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first course</button>
               <button onClick={() => onNavigate('LOGIN')} className="btn-quiet px-7 py-3.5 text-base">Sign in</button>
             </div>
-            <div className="mt-6 flex flex-wrap gap-2 text-xs text-brand-text-muted">
-              {['Claude · OpenAI · Gemini · Ollama', '13 Offline Kokoro Voices', 'PDF Page Citations', 'Offline PWA'].map(chip => (
-                <span key={chip} className="rounded-full border border-brand-border/80 bg-brand-surface/70 px-2.5 py-1">{chip}</span>
-              ))}
-            </div>
+            <p className="mt-6 text-xs text-brand-text-muted">
+              Claude, OpenAI, Gemini &amp; Ollama · 13 Offline Kokoro Voices · PDF Page Citations · Offline PWA
+            </p>
           </div>
           <LiveHeroPreview />
         </div>

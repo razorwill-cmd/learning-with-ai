@@ -914,3 +914,15 @@ export const saveStudySchedule = (planId: string, targetDate: string, minutesPer
     });
 export const deleteStudySchedule = (planId: string): Promise<void> =>
     apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, { method: 'DELETE' });
+
+export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
+export interface AppNotification {
+    id: string;
+    kind: NotificationKind;
+    title: string;
+    body: string;
+    to: string;
+    createdAt: number;
+    urgent?: boolean;
+}
+export const getNotifications = (): Promise<AppNotification[]> => apiFetch('/notifications');

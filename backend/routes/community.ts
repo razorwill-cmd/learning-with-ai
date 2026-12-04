@@ -1,6 +1,7 @@
 import express from 'express';
 import * as mysql from '../services/mysqlService';
 import { isLiveChatEnabled } from '../services/settings';
+import { getNotificationsForUser } from '../services/notifications';
 import * as help from '../services/helpdesk';
 import * as tts from '../services/tts';
 import { fetchImage } from '../services/media';
@@ -153,6 +154,15 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/features', authMiddleware, async (_req, res) => {
     res.json({ liveChat: await isLiveChatEnabled() });
+  });
+
+  app.get('/api/notifications', authMiddleware, async (req, res) => {
+    try {
+      res.json(await getNotificationsForUser(req.user!.id));
+    } catch (error) {
+      console.error('Get Notifications Error:', error);
+      res.status(500).json({ message: 'Failed to load notifications.' });
+    }
   });
 
   app.get('/api/chat/live', authMiddleware, async (req, res) => {

@@ -12,7 +12,7 @@ import { jobPath, jobTitle } from '../hooks/useJobs';
 import { Avatar } from './Avatar';
 import { ShieldCheckIcon } from './icons/ShieldCheckIcon';
 import { MenuIcon } from './icons/MenuIcon';
-import { BellIcon } from './icons/BellIcon';
+import { NotificationCenter } from './NotificationCenter';
 import { Menu, menuItem } from './Menu';
 
 export interface Crumb { label: string; to?: string }
@@ -117,10 +117,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
         {search}
         <button onClick={onToggleChat} className="btn-quiet px-3 sm:px-4" aria-label="Ask the tutor"><ChatBubbleIcon className="h-4 w-4" /><span className="hidden sm:inline">Ask the tutor</span></button>
-        <button onClick={onViewInvitations} className="icon-btn relative" aria-label={`Invitations, ${pendingInvitationCount} waiting`} title="Invitations">
-          <BellIcon className="h-5 w-5" />
-          {pendingInvitationCount > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-bold text-brand-bg ring-2 ring-brand-bg">{pendingInvitationCount > 9 ? '9+' : pendingInvitationCount}</span>}
-        </button>
+        <NotificationCenter
+          pendingInvitationCount={pendingInvitationCount}
+          onViewInvitations={onViewInvitations}
+          onViewSettings={onViewSettings}
+        />
         <div className="hidden sm:block"><AppearanceButton variant="icon" /></div>
         <Menu
           ariaLabel="Account menu"

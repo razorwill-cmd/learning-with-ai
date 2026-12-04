@@ -206,9 +206,9 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         )}
                     </div>
                 </header>
+                <div role="tablist" aria-label="Show the plan as" className="mb-4 inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</div>
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="min-w-0">
-                        <div role="tablist" aria-label="Show the plan as" className="mb-4 inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</div>
                         <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
                             {tab === 'map'
                                 ? <RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} />

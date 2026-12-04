@@ -1,6 +1,6 @@
-// Service Worker: daily reminder push notifications + offline reading cache for opened lessons.
-const STATIC_CACHE = 'lwa-static-v1';
-const API_CACHE = 'lwa-api-v1';
+// Service Worker: daily reminder push notifications + offline reading cache for courses, lessons, flashcards & notes.
+const STATIC_CACHE = 'lwa-static-v2';
+const API_CACHE = 'lwa-api-v2';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
@@ -19,7 +19,14 @@ self.addEventListener('message', (event) => {
 
 const isCacheableApi = (url) =>
   url.pathname === '/api/auth/me' ||
+  url.pathname === '/api/branding' ||
+  url.pathname === '/api/features' ||
+  url.pathname === '/api/review' ||
+  url.pathname === '/api/activity' ||
+  url.pathname === '/api/activity/heatmap' ||
+  url.pathname === '/api/flashcards' ||
   /^\/api\/users\/[^/]+\/plans$/.test(url.pathname) ||
+  /^\/api\/users\/[^/]+\/notes$/.test(url.pathname) ||
   /^\/api\/plans\/[^/]+$/.test(url.pathname) ||
   url.pathname === '/api/media';
 

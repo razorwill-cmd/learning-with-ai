@@ -216,7 +216,7 @@ export const mountLearningRoutes = (app: express.Express) => {
       const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [moduleId]);
       if (cachedRows.length) {
         const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
-        return res.json({ ...parsed, voices: { A: voiceA, B: voiceB }, cached: true });
+        return res.json({ ...parsed, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
       }
 
       const plan = await plans.getPlan(planId, req.user!.id);
@@ -235,7 +235,7 @@ export const mountLearningRoutes = (app: express.Express) => {
             { speaker: 'B', text: `Open the module exam in Exam Mode, flag any tricky questions, and check your Personal Knowledge Map to see which concepts are strong or fading.` },
           ],
         };
-        return res.json({ ...demoScript, voices: { A: voiceA, B: voiceB }, cached: true });
+        return res.json({ ...demoScript, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
       }
 
       await assertBudget(req.user!.id);
@@ -250,10 +250,85 @@ export const mountLearningRoutes = (app: express.Express) => {
         'INSERT INTO audio_overviews (moduleId, script, createdAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
         [moduleId, JSON.stringify(script), Date.now()],
       );
-      res.json({ ...script, voices: { A: voiceA, B: voiceB }, cached: false });
+      res.json({ ...script, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: false });
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  // Stitch a module's 2-host audio overview into a single downloadable MP3 or WAV file via Kokoro.
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, async (req: AuthRequest, res) => {
+    const abort = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+    try {
+      const { planId, moduleId } = req.params;
+      const voices = await tts.voices().catch(() => []);
+      if (!voices.length) return res.status(503).json({ message: 'Kokoro local voices are not enabled on this server.' });
+
+      const validIds = new Set(voices.map(v => v.id));
+      const defaultA = voices.find(v => v.id === 'am_puck')?.id || voices[0].id;
+      const defaultB = voices.find(v => v.id === 'af_bella')?.id || voices.find(v => v.id !== defaultA)?.id || defaultA;
+      const voiceA = typeof req.body?.voiceA === 'string' && validIds.has(req.body.voiceA) ? req.body.voiceA : defaultA;
+      const voiceB = typeof req.body?.voiceB === 'string' && validIds.has(req.body.voiceB) ? req.body.voiceB : defaultB;
+
+      let title = typeof req.body?.title === 'string' ? req.body.title : 'podcast';
+      let turns: { speaker: string; text: string }[] = [];
+
+      const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [moduleId]);
+      if (cachedRows.length) {
+        const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
+        title = parsed.title || title;
+        turns = Array.isArray(parsed.turns) ? parsed.turns : [];
+      } else if (Array.isArray(req.body?.turns) && req.body.turns.length) {
+        // Verify user can access this plan before synthesizing client-provided demo turns.
+        const plan = await plans.getPlan(planId, req.user!.id);
+        if (!plan) return res.status(404).json({ message: 'Module not found.' });
+        turns = req.body.turns.slice(0, 20).map((t: any) => ({
+          speaker: t?.speaker === 'B' ? 'B' : 'A',
+          text: String(t?.text || '').slice(0, 480),
+        })).filter((t: { text: string }) => t.text.trim());
+      }
+
+      if (!turns.length) return res.status(404).json({ message: 'Generate the audio overview first.' });
+
+      const chunks: { type: string; data: Buffer }[] = [];
+      for (const turn of turns.slice(0, 24)) {
+        const voice = turn.speaker === 'B' ? voiceB : voiceA;
+        const text = String(turn.text || '').trim().slice(0, 480);
+        if (!text) continue;
+        chunks.push(await tts.speak(text, voice, abort.signal));
+      }
+      if (!chunks.length) return res.status(400).json({ message: 'No audio turns to export.' });
+
+      const isWav = chunks[0].type.includes('wav');
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'podcast';
+
+      if (isWav) {
+        // Strip 44-byte RIFF headers and stitch 16-bit PCM with a 0.35s pause between turns.
+        const header = Buffer.from(chunks[0].data.subarray(0, 44));
+        const byteRate = header.length >= 32 ? header.readUInt32LE(28) : 48000;
+        const pauseBytes = Math.max(0, Math.floor(byteRate * 0.35) & ~1);
+        const pause = Buffer.alloc(pauseBytes);
+        const pcmParts: Buffer[] = [];
+        chunks.forEach((c, idx) => {
+          if (c.data.length > 44) pcmParts.push(c.data.subarray(44));
+          if (idx < chunks.length - 1 && pauseBytes > 0) pcmParts.push(pause);
+        });
+        const pcm = Buffer.concat(pcmParts);
+        header.writeUInt32LE(36 + pcm.length, 4);
+        header.writeUInt32LE(pcm.length, 40);
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Content-Disposition', `attachment; filename="${slug}.wav"`);
+        return res.send(Buffer.concat([header, pcm]));
+      }
+
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Disposition', `attachment; filename="${slug}.mp3"`);
+      return res.send(Buffer.concat(chunks.map(c => c.data)));
+    } catch (error: any) {
+      if (abort.signal.aborted) return;
+      res.status(error?.status || 503).json({ message: error?.message || 'Could not export podcast audio.' });
     }
   });
   app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));

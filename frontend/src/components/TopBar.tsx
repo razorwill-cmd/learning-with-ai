@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppUser, LearningPlan, Lesson } from '../types';
 import { CurrentPlanDropdown } from './CurrentPlanDropdown';
 import { AppearanceButton } from './Appearance';
@@ -53,6 +53,38 @@ export const TopBar: React.FC<TopBarProps> = ({
   search,
 }) => {
   const picker = Boolean(onSelectLesson && plan && lesson); // narrow lesson pages swap the trail for a lesson picker
+  const [offline, setOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    const onInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('beforeinstallprompt', onInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    try {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch { /* ignore */ }
+    setInstallPrompt(null);
+  };
+
   return (
     <header data-shell="bar" className="z-20 flex flex-shrink-0 items-center justify-between gap-3 border-b border-brand-border bg-brand-bar px-3 py-2.5 sm:px-6 lg:px-5">
       <div className="flex min-w-0 items-center gap-3">
@@ -73,6 +105,16 @@ export const TopBar: React.FC<TopBarProps> = ({
         {job && <Link to={jobPath(job)} className="pill min-w-0 max-w-[260px] px-3.5 py-2 hover:text-brand-text"><span className="h-2.5 w-2.5 flex-shrink-0 animate-pulse rounded-full bg-brand-gold" /><span className="truncate">{jobTitle(job)}</span></Link>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
+        {offline && (
+          <span className="rounded-full border border-brand-gold/40 bg-brand-gold/15 px-2.5 py-1 text-xs font-medium text-brand-gold-text" title="You are offline — cached courses, lessons, flashcards, and notes remain available.">
+            Offline mode
+          </span>
+        )}
+        {installPrompt && (
+          <button type="button" onClick={handleInstall} className="btn-quiet px-3 text-xs" title="Install as an offline-ready app">
+            Install app
+          </button>
+        )}
         {search}
         <button onClick={onToggleChat} className="btn-quiet px-3 sm:px-4" aria-label="Ask the tutor"><ChatBubbleIcon className="h-4 w-4" /><span className="hidden sm:inline">Ask the tutor</span></button>
         <button onClick={onViewInvitations} className="icon-btn relative" aria-label={`Invitations, ${pendingInvitationCount} waiting`} title="Invitations">

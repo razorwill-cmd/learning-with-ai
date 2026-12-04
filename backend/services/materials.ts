@@ -48,8 +48,8 @@ const checkDocxZip = (buf: Buffer) => {
 };
 
 // Plain text from an uploaded file, or pasted text.
-const readText = async (name: string, data?: string, text?: string): Promise<string> => {
-  if (typeof text === 'string' && text.trim()) return text;
+const readText = async (name: string, data?: string, text?: string): Promise<{ text: string; pages?: number }> => {
+  if (typeof text === 'string' && text.trim()) return { text };
   if (typeof data !== 'string' || !data) throw bad('Choose a file or paste some text.');
   const bytes = Buffer.from(data, 'base64');
   if (!bytes.length) throw bad('That file is empty.');
@@ -61,7 +61,12 @@ const readText = async (name: string, data?: string, text?: string): Promise<str
       pdf = await getDocumentProxy(new Uint8Array(bytes));
       if (typeof pdf?.numPages === 'number' && pdf.numPages > MAX_PDF_PAGES) throw bad(`That PDF has too many pages (limit is ${MAX_PDF_PAGES}).`);
       const { text: pages } = await extractText(pdf, { mergePages: false });
-      return (pages as string[]).join('\n\n');
+      const pageList = pages as string[];
+      const tagged = pageList
+        .map((p, idx) => (p && p.trim() ? `[Page ${idx + 1}]\n${p.trim()}` : ''))
+        .filter(Boolean)
+        .join('\n\n');
+      return { text: tagged, pages: pageList.length };
     } catch (e) {
       if (e instanceof MaterialError) throw e;
       throw bad('That PDF could not be read. It may be protected or damaged.');
@@ -71,9 +76,9 @@ const readText = async (name: string, data?: string, text?: string): Promise<str
   }
   if (ext === 'docx') {
     checkDocxZip(bytes);
-    try { return (await mammoth.extractRawText({ buffer: bytes })).value; } catch { throw bad('That Word file could not be read.'); }
+    try { return { text: (await mammoth.extractRawText({ buffer: bytes })).value }; } catch { throw bad('That Word file could not be read.'); }
   }
-  if (['txt', 'md', 'markdown', 'text', 'csv'].includes(ext || '')) return bytes.toString('utf8');
+  if (['txt', 'md', 'markdown', 'text', 'csv'].includes(ext || '')) return { text: bytes.toString('utf8') };
   throw bad('Use a PDF, Word (.docx), text or Markdown file.');
 };
 
@@ -205,7 +210,7 @@ const fetchUrlMaterial = async (rawUrl: string): Promise<{ name: string; text: s
   return { name: parsed.title || finalUrl.hostname, text: parsed.text };
 };
 
-export interface Material { id: string; name: string; chars: number }
+export interface Material { id: string; name: string; chars: number; pages?: number }
 
 export const saveMaterial = async (userId: string, body: any): Promise<Material> => {
   // Uploads that never became a course are removed after a day.
@@ -214,19 +219,22 @@ export const saveMaterial = async (userId: string, body: any): Promise<Material>
   if (Number(n) >= MAX_PENDING_PER_USER) throw new MaterialError(429, 'You have too many unused uploads right now. Start a course with one or try again later.');
   let name = String(body?.name || 'My notes').replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'My notes';
   let rawText: string;
+  let pages: number | undefined;
   if (typeof body?.url === 'string' && body.url.trim()) {
     const fetched = await fetchUrlMaterial(body.url.trim());
     name = (fetched.name || name).replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'Web page';
     rawText = fetched.text;
   } else {
-    rawText = await readText(name, body?.data, body?.text);
+    const read = await readText(name, body?.data, body?.text);
+    rawText = read.text;
+    pages = read.pages;
   }
   const text = clean(rawText);
   if (text.length < 200) throw bad('There is too little text in that to build a course from. Scanned pages without real text cannot be read.');
   const kept = text.slice(0, MAX_CHARS);
   const id = `mat-${uuid()}`;
   await pool.query('INSERT INTO plan_materials SET ?', [{ id, userId, planId: null, name, text: kept, createdAt: Date.now() }]);
-  return { id, name, chars: kept.length };
+  return pages ? { id, name, chars: kept.length, pages } : { id, name, chars: kept.length };
 };
 
 export const ownMaterial = async (id: unknown, userId: string): Promise<{ id: string; name: string; text: string } | null> => {
@@ -245,16 +253,25 @@ export const planMaterialName = async (planId: string): Promise<string | null> =
   return rows[0]?.name ?? null;
 };
 
-// Passages of about 1,500 characters, split at paragraph breaks.
+// Passages of about 1,500 characters, split at paragraph breaks. Preserves the active [Page N] marker
+// on every chunk so textbook/syllabus PDFs always retain exact page citations during retrieval.
 const passages = (text: string): string[] => {
   const out: string[] = [];
   let cur = '';
+  let activePage = '';
+  const pushChunk = (chunk: string) => {
+    const trimmed = chunk.trim();
+    if (!trimmed) return;
+    out.push(activePage && !/^\[Page \d+\]/.test(trimmed) ? `${activePage}\n${trimmed}` : trimmed);
+  };
   for (const para of text.split(/\n\n+/)) {
-    if (cur && cur.length + para.length > 1500) { out.push(cur); cur = ''; }
+    const pageHit = para.match(/\[Page \d+\]/g);
+    if (cur && cur.length + para.length > 1500) { pushChunk(cur); cur = ''; }
     cur = cur ? `${cur}\n\n${para}` : para;
-    while (cur.length > 2500) { out.push(cur.slice(0, 1500)); cur = cur.slice(1500); }
+    if (pageHit?.length) activePage = pageHit[pageHit.length - 1];
+    while (cur.length > 2500) { pushChunk(cur.slice(0, 1500)); cur = cur.slice(1500); }
   }
-  if (cur.trim()) out.push(cur);
+  if (cur.trim()) pushChunk(cur);
   return out;
 };
 

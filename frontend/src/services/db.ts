@@ -324,7 +324,7 @@ export const clearEntireDatabase = (): Promise<void> => {
 
 
 // The learner's own material for a new course: a file (as base64), pasted text, or a web/YouTube URL.
-export interface MaterialInfo { id: string; name: string; chars: number }
+export interface MaterialInfo { id: string; name: string; chars: number; pages?: number }
 export const uploadMaterial = (m: { name?: string; data?: string; text?: string; url?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
 
 // Module projects: the brief, and this learner's attempts with feedback (newest first).
@@ -596,10 +596,33 @@ export interface AudioOverview {
     title: string;
     turns: { speaker: 'A' | 'B'; text: string }[];
     voices: { A: string; B: string };
+    availableVoices?: { id: string; name: string; accent: string }[];
     cached?: boolean;
 }
 export const getModuleAudioOverview = (planId: string, moduleId: string): Promise<AudioOverview> =>
     apiFetch(`/plans/${planId}/modules/${moduleId}/audio-overview`, { method: 'POST' });
+
+export const downloadModulePodcast = async (
+    planId: string,
+    moduleId: string,
+    opts: { voiceA: string; voiceB: string; turns?: AudioOverview['turns']; title?: string },
+): Promise<{ blob: Blob; ext: 'mp3' | 'wav' }> => {
+    const token = legacyToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${API_BASE_URL}/plans/${planId}/modules/${moduleId}/audio-overview/download`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify(opts),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new ApiError(res.status, err.message || 'Could not export podcast audio.');
+    }
+    const ct = res.headers.get('content-type') || '';
+    return { blob: await res.blob(), ext: ct.includes('wav') ? 'wav' : 'mp3' };
+};
 
 export interface BrandingConfig {
     appName: string;

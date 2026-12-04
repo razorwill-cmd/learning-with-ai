@@ -3,6 +3,7 @@ import * as db from '../services/db';
 import { primeAudio, sharedAudio } from '../lib/speech';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
+import { notify } from './Toast';
 
 interface AudioOverviewModalProps {
   planId: string;
@@ -10,6 +11,15 @@ interface AudioOverviewModalProps {
   moduleTitle: string;
   onClose: () => void;
 }
+
+const VOICE_PREF_KEY = 'lwa:podcast-voices';
+const loadVoicePref = (): { A?: string; B?: string } => {
+  try {
+    return JSON.parse(localStorage.getItem(VOICE_PREF_KEY) || '{}');
+  } catch {
+    return {};
+  }
+};
 
 export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   planId,
@@ -21,7 +31,10 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [playing, setPlaying] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
+  const [voiceA, setVoiceA] = useState('');
+  const [voiceB, setVoiceB] = useState('');
   const runIdRef = useRef(0);
   const urlRef = useRef<string | null>(null);
 
@@ -48,11 +61,34 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     setLoading(true);
     setError('');
     db.getModuleAudioOverview(planId, moduleId)
-      .then(res => { if (alive) setData(res); })
+      .then(res => {
+        if (!alive) return;
+        setData(res);
+        const avail = res.availableVoices || [];
+        const saved = loadVoicePref();
+        const pickA = (saved.A && avail.some(v => v.id === saved.A) ? saved.A : res.voices.A) || '';
+        const pickB = (saved.B && avail.some(v => v.id === saved.B) ? saved.B : res.voices.B) || '';
+        setVoiceA(pickA);
+        setVoiceB(pickB);
+      })
       .catch((e: any) => { if (alive) setError(e?.message || 'Could not generate audio overview.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; stopPlayback(); };
   }, [planId, moduleId]);
+
+  const updateVoice = (host: 'A' | 'B', id: string) => {
+    const nextA = host === 'A' ? id : voiceA;
+    const nextB = host === 'B' ? id : voiceB;
+    if (host === 'A') setVoiceA(id);
+    else setVoiceB(id);
+    try {
+      localStorage.setItem(VOICE_PREF_KEY, JSON.stringify({ A: nextA, B: nextB }));
+    } catch { /* ignore */ }
+  };
+
+  const voices = data?.availableVoices || [];
+  const nameA = voices.find(v => v.id === voiceA)?.name || 'Puck';
+  const nameB = voices.find(v => v.id === voiceB)?.name || 'Bella';
 
   const playFrom = async (startAt: number) => {
     if (!data?.turns.length) return;
@@ -65,7 +101,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
       if (runIdRef.current !== myRun) return;
       setActiveIdx(i);
       const turn = data.turns[i];
-      const voice = turn.speaker === 'B' ? data.voices.B : data.voices.A;
+      const voice = turn.speaker === 'B' ? (voiceB || data.voices.B) : (voiceA || data.voices.A);
 
       if (voice) {
         try {
@@ -122,7 +158,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
       data.title,
       '='.repeat(data.title.length),
       '',
-      ...data.turns.map(t => `${t.speaker === 'A' ? 'Puck' : 'Bella'}: ${t.text}`),
+      ...data.turns.map(t => `${t.speaker === 'A' ? nameA : nameB}: ${t.text}`),
     ];
     const blob = new Blob([lines.join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' });
     const u = URL.createObjectURL(blob);
@@ -133,6 +169,31 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     a.click();
     a.remove();
     URL.revokeObjectURL(u);
+  };
+
+  const downloadAudio = async () => {
+    if (!data || exporting) return;
+    setExporting(true);
+    try {
+      const { blob, ext } = await db.downloadModulePodcast(planId, moduleId, {
+        voiceA: voiceA || data.voices.A,
+        voiceB: voiceB || data.voices.B,
+        turns: data.turns,
+        title: data.title,
+      });
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = u;
+      a.download = `${moduleTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-podcast.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(u);
+    } catch (e: any) {
+      notify(e?.message || 'Could not export podcast audio.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -147,6 +208,35 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
             <XIcon className="h-5 w-5" />
           </button>
         </div>
+
+        {data && voices.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-brand-border bg-brand-surface-light/40 px-6 py-2.5 text-xs">
+            <label className="flex items-center gap-1.5">
+              <span className="font-medium text-brand-accent">Host:</span>
+              <select
+                value={voiceA}
+                onChange={e => updateVoice('A', e.target.value)}
+                className="rounded-md border border-brand-border bg-brand-surface px-2 py-1 text-xs text-brand-text"
+              >
+                {voices.map(v => (
+                  <option key={v.id} value={v.id}>{v.name} ({v.accent})</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="font-medium text-brand-gold-text">Teacher:</span>
+              <select
+                value={voiceB}
+                onChange={e => updateVoice('B', e.target.value)}
+                className="rounded-md border border-brand-border bg-brand-surface px-2 py-1 text-xs text-brand-text"
+              >
+                {voices.map(v => (
+                  <option key={v.id} value={v.id}>{v.name} ({v.accent})</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-6">
           {loading && (
@@ -173,7 +263,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
                     }`}
                   >
                     <p className={`text-xs font-semibold uppercase tracking-wide ${isA ? 'text-brand-accent' : 'text-brand-gold-text'}`}>
-                      {isA ? 'Puck (Host)' : 'Bella (Teacher)'} {isActive && playing ? '· Speaking…' : ''}
+                      {isA ? `${nameA} (Host)` : `${nameB} (Teacher)`} {isActive && playing ? '· Speaking…' : ''}
                     </p>
                     <p className="mt-1 text-sm leading-relaxed text-brand-text">{turn.text}</p>
                   </button>
@@ -197,12 +287,14 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
                 <button type="button" onClick={() => playFrom(0)} className="btn-quiet px-3 py-2 text-xs">Restart</button>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-brand-text-muted">
-                {data.voices.A ? 'Puck & Bella (Kokoro)' : 'Device voices'}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {voices.length > 0 && (
+                <button type="button" disabled={exporting} onClick={downloadAudio} className="btn-quiet px-3 py-2 text-xs">
+                  {exporting ? 'Rendering audio…' : 'Download audio'}
+                </button>
+              )}
               <button type="button" onClick={downloadTranscript} className="btn-quiet px-3 py-2 text-xs">
-                Download transcript
+                Transcript (.txt)
               </button>
             </div>
           </div>

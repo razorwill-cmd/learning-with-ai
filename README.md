@@ -35,7 +35,9 @@ Chatbots give you a wall of text and forget you tomorrow. Static courses can't a
 **Learning with AI** turns any topic, **PDF, Word doc, Markdown note, web article, or YouTube video** into a full, structured course — then helps you actually keep it:
 
 - **Start at your real edge:** Take a 5-question **Test Out** diagnostic to skip modules you already know.
-- **Learn by listening, speaking & defending:** Turn any module into a **2-host Audio Overview podcast** (powered by offline Kokoro voices or browser speech), or switch the Tutor into **Mock Interview ("Grill me")** mode for Socratic oral exams with a readiness score.
+- **Learn by listening, speaking & defending:** Turn any module into a **2-host Audio Overview podcast** with customizable Kokoro voices (defaulting to **Puck & Bella**) and **one-click MP3/WAV audio download**, or switch the Tutor into **Mock Interview ("Grill me")** mode for Socratic oral exams with a readiness score.
+- **Turn textbooks & syllabi into cited courses:** Upload a PDF textbook or syllabus (up to 1,000 pages) and lessons automatically chunk and **cite exact page numbers** `(p. 14)`.
+- **Installable PWA & offline study:** Install on desktop, iOS, or Android with offline caching for courses, lessons, flashcards, and notes.
 - **See what you're learning:** Generate **Mermaid diagrams on demand** inside lessons or tutor replies, and explore your **Personal Knowledge Map** showing strong, fading, and weak concepts across every course.
 - **Remember it long-term:** **Today's Review** blends due quiz questions and flashcards (with one-click Anki CSV export) in one keyboard-driven queue, backed by a **12-week Study Heatmap**, daily goal ring, streaks, and weak-spot drills.
 - **Built for solo learners, classrooms & teams:** Create **Team / Classroom Cohorts** with assigned courses, due dates, live completion matrices, and one-click **Compliance CSV exports**, plus **White-Label Branding** (custom app name, logo, and login tagline) and **OIDC / SSO login**.

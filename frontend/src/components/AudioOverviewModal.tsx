@@ -4,6 +4,7 @@ import { primeAudio, sharedAudio } from '../lib/speech';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
 import { VoiceInputButton } from './VoiceInputButton';
+import { PodcastStudioStage } from './PodcastStudioStage';
 import { notify } from './Toast';
 
 interface AudioOverviewModalProps {
@@ -98,6 +99,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   const [voiceB, setVoiceB] = useState('');
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
+  const [viewMode, setViewMode] = useState<'studio' | 'transcript'>('studio');
 
   const runIdRef = useRef(0);
   const urlRef = useRef<string | null>(null);
@@ -467,7 +469,20 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
             </div>
           )}
           {error && <p className="notice-bad">{error}</p>}
-          {data && !loading && (
+          {data && !loading && viewMode === 'studio' && (
+            <PodcastStudioStage
+              nameA={nameA}
+              nameB={nameB}
+              playing={playing}
+              asking={asking}
+              activeTurn={activeIdx >= 0 ? data.turns[activeIdx] ?? null : null}
+              turnIndex={activeIdx}
+              totalTurns={totalTurns}
+              onPlay={() => playFrom(activeIdx >= 0 && activeIdx < totalTurns ? activeIdx : 0)}
+              onShowTranscript={() => setViewMode('transcript')}
+            />
+          )}
+          {data && !loading && viewMode === 'transcript' && (
             <div className="space-y-3">
               {data.turns.map((turn, i) => {
                 if (turn.speaker === 'USER') {
@@ -598,9 +613,18 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
                     {exporting ? 'Rendering…' : 'Download audio'}
                   </button>
                 )}
-                <button type="button" onClick={downloadTranscript} className="btn-quiet px-3 py-1.5 text-xs">
-                  Transcript
+                <button
+                  type="button"
+                  onClick={() => setViewMode(m => (m === 'studio' ? 'transcript' : 'studio'))}
+                  className="btn-quiet px-3 py-1.5 text-xs"
+                >
+                  {viewMode === 'studio' ? 'Transcript' : 'Studio cams'}
                 </button>
+                {viewMode === 'transcript' && (
+                  <button type="button" onClick={downloadTranscript} className="btn-quiet px-2.5 py-1.5 text-xs" title="Download transcript as .txt">
+                    Save .txt
+                  </button>
+                )}
               </div>
             </div>
           </div>

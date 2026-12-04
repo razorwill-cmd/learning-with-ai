@@ -148,10 +148,10 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 | Learn | Practise & Remember | Keep, Share & Host |
 |---|---|---|
 | **Guided 4-step course wizard** tailored to your topic, level, lesson length, and depth | **Adaptive "Test Out" placement** — 5-question diagnostic skips modules you already know | **One-click Shareable Course Links** — public read-only preview + zero-AI-cost **Clone to my library** |
-| **Build from your own material** — upload PDF, Word (`.docx`), Markdown, notes, **any web URL, or YouTube video** | **Personal Knowledge Map** — interactive memory constellation across all courses (`strong`, `fading`, `weak`) | **Public Proof-of-Work Portfolio** — showcase verified certificates, graded projects &amp; coursework |
-| **Visual learning** — web-checked sources, live Mermaid diagrams (lessons, *Explain visually*, Tutor), Wikipedia figures &amp; YouTube embeds | **Unified Today's Review, Flashcards &amp; Anki CSV** — keyboard-driven queue + one-click Anki export | **Printable Course Books** (full course + answer key as PDF) &amp; single-course export/import |
-| **Sandboxed Python &amp; JS runner** right in the browser (no server RCE) | **Exam-mode module tests**, **Spoken Teach it back**, **Explain differently**, and **Two-Way Voice Tutor** | **OIDC / SSO Login** (Authentik, Authelia, Pocket ID, Google), invites, forum, live chat &amp; **PWA offline mode** |
-| **Listen aloud** with 13 offline Kokoro voices (CPU or NVIDIA GPU) or device speech | **Highlights, notes, streaks &amp; browser push reminders** | **Admin panel** with encrypted keys, AI spend charts, invite &amp; password-reset links |
+| **Textbook &amp; Syllabus PDF Remixer** — upload PDFs (up to 1,000 pages with **inline page citations `(p. 14)`**), Word (`.docx`), Markdown, notes, **any web URL, or YouTube video** | **Personal Knowledge Map** — interactive memory constellation across all courses (`strong`, `fading`, `weak`) | **Team &amp; Classroom Cohorts** — assign courses with due dates, live completion/quiz matrix &amp; **Compliance CSV export** |
+| **2-Host Audio Overview Podcasts** — per-module conversational recap with customizable Kokoro voices (**Puck &amp; Bella** by default), **MP3/WAV audio download**, and `.txt` transcript | **12-Week Study Heatmap &amp; Daily Goal Ring** — GitHub-style activity tracker with customizable daily goals (`1/3/5`) + streaks &amp; push reminders | **White-Label Branding** — customize app name, logo URL, and login tagline live from Admin |
+| **Visual learning &amp; live code** — web-checked sources, live Mermaid diagrams, Wikipedia figures, YouTube embeds &amp; **sandboxed Python/JS runner** | **Socratic Mock Interview ("Grill me")** + **Two-Way Voice Tutor**, **Exam-mode module tests**, and **Spoken Teach it back** | **Public Proof-of-Work Portfolio**, verifiable **Official Transcripts**, **Printable Course Books** (PDF) &amp; course export/import |
+| **Listen aloud** with 13 offline Kokoro voices (CPU or NVIDIA GPU) or device speech | **Unified Today's Review, Flashcards &amp; Anki CSV** — keyboard-driven queue + highlights &amp; notes | **OIDC / SSO Login** (Authentik, Authelia, Pocket ID, Google), **Installable PWA &amp; Offline Study Mode** (courses, flashcards &amp; notes), encrypted keys &amp; AI spend charts |
 
 ---
 
@@ -198,7 +198,7 @@ Then set `APP_URL=https://learn.example.com` in `.env` and restart. HTTPS enable
 
 ## Natural voices (optional)
 
-**Listen** can read lessons in 13 natural English voices (9 American, 4 British) powered by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), running completely offline on your server with no GPU required and zero per-use cost.
+**Listen**, **Two-Way Voice Tutor**, and **2-Host Audio Overview Podcasts** (defaulting to **Puck & Bella**, with customizable host pickers and MP3/WAV export) are powered by 13 natural English voices (9 American, 4 British) from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), running completely offline on your server with no GPU required and zero per-use cost.
 
 Add two lines to `.env` and rebuild:
 

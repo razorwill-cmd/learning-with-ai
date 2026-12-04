@@ -77,15 +77,20 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
   await expect(page.getByRole('link', { name: planTitle, exact: true })).toBeVisible();
   await expect(page.getByText(`${activeAnalytics.overview.retentionRate}%`).first()).toBeVisible();
 
-  // 3. Interactive Lab: verify strict sandbox + CSP + stripped <base> + working JS inside iframe.
+  // 3. Interactive Lab: verify strict sandbox + isolated CSP + stripped <base> + working JS inside iframe.
   await page.goto(`/plans/${plan.id}/lessons/${lesson.id}`);
   await page.getByRole('button', { name: /Interactive Lab/i }).click();
   const iframe = page.locator('iframe[sandbox="allow-scripts"]');
   await expect(iframe).toBeVisible({ timeout: 20_000 });
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
-  const srcdoc = await iframe.getAttribute('srcdoc');
-  expect(srcdoc).toContain("default-src 'none'");
-  expect(srcdoc).not.toContain('<base');
+  const frameUrl = await iframe.getAttribute('src');
+  expect(frameUrl).toContain('/lab/frame');
+  const frameRes = await request.get(frameUrl, { headers });
+  expect(frameRes.ok()).toBeTruthy();
+  expect(frameRes.headers()['content-security-policy']).toContain("default-src 'none'");
+  const frameHtml = await frameRes.text();
+  expect(frameHtml).toContain("default-src 'none'");
+  expect(frameHtml).not.toContain('<base');
 
   const frame = page.frameLocator('iframe[sandbox="allow-scripts"]');
   await expect(frame.locator('#val')).toHaveText('0');

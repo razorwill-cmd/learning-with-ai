@@ -18,6 +18,7 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
   onClose,
 }) => {
   const [lab, setLab] = useState<db.InteractiveLab | null>(null);
+  const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -26,7 +27,10 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
     setLoading(true);
     setError('');
     db.getLessonInteractiveLab(planId, lessonId, regenerate)
-      .then(setLab)
+      .then(res => {
+        setLab(res);
+        setVersion(v => v + 1);
+      })
       .catch((e: any) => setError(e?.message || 'Could not generate interactive lab.'))
       .finally(() => setLoading(false));
   };
@@ -105,7 +109,7 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
               <div className="min-h-[420px] flex-1 overflow-hidden rounded-xl border border-brand-border bg-[#141518]">
                 <iframe
                   title={lab.title}
-                  srcDoc={lab.html}
+                  src={`/api/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/lab/frame?v=${version}`}
                   sandbox="allow-scripts"
                   referrerPolicy="no-referrer"
                   className="h-full w-full border-0"

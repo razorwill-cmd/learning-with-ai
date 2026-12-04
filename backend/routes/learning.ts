@@ -134,6 +134,13 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // --- Interactive Simulation Lab (cached per lesson) ---
+  app.get('/api/plans/:planId/lessons/:lessonId/lab/frame', authMiddleware, planMember, lessonOk, async (req, res) => {
+    const [rows]: any[] = await pool.query('SELECT html FROM lesson_labs WHERE lessonId = ? LIMIT 1', [req.params.lessonId]);
+    if (!rows.length) return res.status(404).type('text/plain').send('Lab not generated yet.');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(String(rows[0].html || ''));
+  });
   app.post('/api/plans/:planId/lessons/:lessonId/lab', authMiddleware, planMember, lessonOk, async (req, res) => {
     const { planId, lessonId } = req.params;
     const regenerate = Boolean(req.body?.regenerate) && !isDemoMode();

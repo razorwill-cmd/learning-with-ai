@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.." || exit 1
 IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble # keep in step with @playwright/test in package.json
 # Throwaway secrets for the test copy (never your real .env values).
 export DB_PASSWORD="${DB_PASSWORD:-test-$RANDOM$RANDOM}" JWT_SECRET="${JWT_SECRET:-test-$(head -c 24 /dev/urandom | base64)}"
-export LWA_TEST_PORT="${LWA_TEST_PORT:-8091}"
+export LWA_TEST_PORT="${LWA_TEST_PORT:-8091}" LWA_TEST_KEY="${LWA_TEST_KEY:-sk-ant-test-000000000000000000000000}"
 dc() { docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
 trap 'dc down -v >/dev/null 2>&1' EXIT
 dc up -d --build >/dev/null 2>&1 || { echo "could not start"; exit 1; }

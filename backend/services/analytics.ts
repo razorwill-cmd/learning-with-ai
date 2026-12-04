@@ -67,7 +67,7 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
 
   const [[lpRows], [qpRows], [rcRows], [actRows]]: any[] = await Promise.all([
     pool.query('SELECT lessonId, completedAt FROM lesson_progress WHERE userId = ?', [userId]),
-    pool.query('SELECT moduleId, quizScore, quizPassed, updatedAt FROM quiz_progress WHERE userId = ? ORDER BY updatedAt DESC', [userId]),
+    pool.query('SELECT moduleId, bestScore, passed, updatedAt FROM quiz_progress WHERE userId = ? ORDER BY updatedAt DESC', [userId]),
     pool.query('SELECT moduleId, stage, dueAt, lapses FROM review_cards WHERE userId = ?', [userId]),
     pool.query('SELECT day FROM activity_days WHERE userId = ? AND day >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)', [userId]),
   ]);
@@ -212,15 +212,15 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
   });
 
   const quizHistory = qpRows
-    .filter((r: any) => typeof r.quizScore === 'number' && modMeta.has(r.moduleId))
+    .filter((r: any) => typeof r.bestScore === 'number' && modMeta.has(r.moduleId))
     .slice(0, 12)
     .map((r: any) => {
       const meta = modMeta.get(r.moduleId)!;
       return {
         moduleTitle: meta.moduleTitle,
         planTitle: meta.planTitle,
-        score: Number(r.quizScore),
-        passed: Boolean(r.quizPassed),
+        score: Number(r.bestScore),
+        passed: Boolean(r.passed),
         updatedAt: Number(r.updatedAt),
       };
     });

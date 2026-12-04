@@ -60,7 +60,7 @@ mkdir "$SRC"
 
 git -C "$REPO" archive "$SHA" | tar -x -C "$SRC" || stop "could not export $REF"
 for s in "${SERVICES[@]}"; do
-  docker build --label "org.learning-with-ai.commit=$SHA" -t "${BASE_[$s]}:next" "$SRC/$s" > "$TMP/build-$s.log" 2>&1 \
+  docker build --build-arg "APP_COMMIT=$SHA" --label "org.learning-with-ai.commit=$SHA" -t "${BASE_[$s]}:next" "$SRC/$s" > "$TMP/build-$s.log" 2>&1 \
     || { tail -20 "$TMP/build-$s.log"; stop "the new $s did not build"; }
   say "Built ${BASE_[$s]}:next"
 done

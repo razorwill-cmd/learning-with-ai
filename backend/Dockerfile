@@ -6,8 +6,10 @@ COPY . .
 RUN npx tsc
 
 FROM node:22-bookworm-slim
+ARG APP_COMMIT=unknown
 WORKDIR /app
 ENV NODE_ENV=production
+ENV APP_COMMIT=$APP_COMMIT
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 RUN npm prune --omit=dev --no-audit --no-fund

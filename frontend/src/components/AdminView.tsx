@@ -12,6 +12,7 @@ import { InvitesPanel } from './InvitesPanel';
 import { HelpDeskPanel } from './HelpDesk';
 import { CohortsPanel } from './CohortsPanel';
 import { BrandingPanel } from './BrandingPanel';
+import { UpdatesPanel } from './UpdatesPanel';
 import { notify } from './Toast';
 import { paths } from '../lib/paths';
 
@@ -115,6 +116,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
     return (
         <div className="page">
             <PageHeader title="Admin" intro="AI settings, spending, invites, the help desk, and users, plans and posts across the app." onBack={onBack} />
+            <div className="mb-4"><UpdatesPanel /></div>
             <div className="mb-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-2"><AiKeyPanel onChange={onKeyChange} /><InvitesPanel /></div>
             <div className="mb-4"><AiUsagePanel /></div>
             <div className="mb-4"><BrandingPanel /></div>

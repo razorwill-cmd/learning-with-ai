@@ -172,4 +172,76 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       res.status(e.status).json({ message: e.message });
     }
   });
+
+  // --- GitHub Update Checker & Optional Host Webhook Updater ---
+  const GITHUB_REPO = (process.env.GITHUB_REPO || 'razorwill-cmd/learning-with-ai').replace(/[^a-zA-Z0-9._/-]/g, '');
+  let updateCache: { at: number; data: any } | null = null;
+
+  app.get('/api/admin/updates', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const refresh = req.query.refresh === '1';
+      if (!refresh && updateCache && Date.now() - updateCache.at < 300_000) {
+        return res.json(updateCache.data);
+      }
+      const currentRaw = (process.env.APP_COMMIT || 'unknown').trim();
+      const currentCommit = currentRaw === 'unknown' ? 'unknown' : currentRaw.slice(0, 7);
+      const headers = { 'User-Agent': 'LearningWithAI-Updater/1.0', Accept: 'application/vnd.github+json' };
+
+      const [commitRes, releaseRes] = await Promise.all([
+        fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/main`, { headers, signal: AbortSignal.timeout(8000) }),
+        fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null),
+      ]);
+      if (!commitRes.ok) return res.status(502).json({ message: 'Could not reach GitHub right now. Try again in a moment.' });
+
+      const commitJson: any = await commitRes.json();
+      const releaseJson: any = releaseRes && releaseRes.ok ? await releaseRes.json().catch(() => null) : null;
+      const latestFull = String(commitJson?.sha || '');
+      const latestCommit = latestFull.slice(0, 7) || 'unknown';
+      const latestMessage = String(commitJson?.commit?.message || '').split('\n')[0].slice(0, 140);
+      const latestDate = String(commitJson?.commit?.committer?.date || commitJson?.commit?.author?.date || '');
+      const latestRelease = releaseJson?.tag_name ? String(releaseJson.tag_name) : null;
+      const updateAvailable = currentCommit !== 'unknown' && latestCommit !== 'unknown' && currentCommit !== latestCommit;
+
+      const data = {
+        repo: GITHUB_REPO,
+        currentCommit,
+        latestCommit,
+        latestMessage,
+        latestDate,
+        latestRelease,
+        updateAvailable,
+        compareUrl: currentCommit !== 'unknown' && latestCommit !== 'unknown'
+          ? `https://github.com/${GITHUB_REPO}/compare/${currentCommit}...${latestCommit}`
+          : `https://github.com/${GITHUB_REPO}/commits/main`,
+        releaseUrl: releaseJson?.html_url || `https://github.com/${GITHUB_REPO}/releases`,
+        webhookConfigured: Boolean((process.env.UPDATE_WEBHOOK_URL || '').trim()),
+        updateCommand: 'git pull && ./scripts/update.sh --yes',
+        checkedAt: Date.now(),
+      };
+      updateCache = { at: Date.now(), data };
+      res.json(data);
+    } catch (error) {
+      if (updateCache) return res.json(updateCache.data);
+      console.error('Update Check Error:', error);
+      res.status(502).json({ message: 'Could not check GitHub for updates.' });
+    }
+  });
+
+  app.post('/api/admin/updates/apply', authMiddleware, adminMiddleware, async (_req, res) => {
+    const url = (process.env.UPDATE_WEBHOOK_URL || '').trim();
+    if (!url || !/^https?:\/\/.+/.test(url)) {
+      return res.status(400).json({ message: 'No host update webhook configured. Run "git pull && ./scripts/update.sh --yes" on your server.' });
+    }
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const token = (process.env.UPDATE_WEBHOOK_TOKEN || '').trim();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ trigger: 'admin-ui' }), signal: AbortSignal.timeout(15000) });
+      if (!r.ok) return res.status(502).json({ message: `Host updater responded with HTTP ${r.status}.` });
+      updateCache = null;
+      res.json({ ok: true, message: 'Update triggered on host! The app will briefly restart when ready.' });
+    } catch (error: any) {
+      res.status(502).json({ message: error?.message || 'Could not reach host update webhook.' });
+    }
+  });
 };

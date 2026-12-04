@@ -683,6 +683,25 @@ export const getMarketplaceCatalog = (refresh = false): Promise<MarketplaceCatal
 export const installMarketplaceCourse = (slug: string): Promise<{ planId: string }> =>
     apiFetch('/marketplace/install', { method: 'POST', body: JSON.stringify({ slug }) });
 
+export interface UpdateStatus {
+    repo: string;
+    currentCommit: string;
+    latestCommit: string;
+    latestMessage: string;
+    latestDate: string;
+    latestRelease: string | null;
+    updateAvailable: boolean;
+    compareUrl: string;
+    releaseUrl: string;
+    webhookConfigured: boolean;
+    updateCommand: string;
+    checkedAt: number;
+}
+export const checkForUpdates = (refresh = false): Promise<UpdateStatus> =>
+    apiFetch(refresh ? '/admin/updates?refresh=1' : '/admin/updates');
+export const applyHostUpdate = (): Promise<{ ok: boolean; message: string }> =>
+    apiFetch('/admin/updates/apply', { method: 'POST' });
+
 export const downloadModulePodcast = async (
     planId: string,
     moduleId: string | undefined,

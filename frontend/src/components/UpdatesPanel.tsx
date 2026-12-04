@@ -1,0 +1,144 @@
+import React, { useEffect, useState } from 'react';
+import { Panel } from './Page';
+import { notify } from './Toast';
+import * as db from '../services/db';
+
+export const UpdatesPanel: React.FC = () => {
+  const [status, setStatus] = useState<db.UpdateStatus | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [error, setError] = useState('');
+
+  const check = async (refresh = false) => {
+    setChecking(true);
+    setError('');
+    try {
+      const s = await db.checkForUpdates(refresh);
+      setStatus(s);
+      if (refresh) {
+        notify(s.updateAvailable ? `Update available (${s.latestCommit})!` : 'You are running the latest version.');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not check GitHub for updates.');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    void check(false);
+  }, []);
+
+  const copyCommand = async () => {
+    if (!status) return;
+    try {
+      await navigator.clipboard.writeText(status.updateCommand);
+      notify('Update command copied to clipboard.');
+    } catch {
+      notify(status.updateCommand);
+    }
+  };
+
+  const triggerUpdate = async () => {
+    setApplying(true);
+    try {
+      const res = await db.applyHostUpdate();
+      notify(res.message || 'Update triggered on host.');
+    } catch (err: any) {
+      notify(err?.message || 'Could not trigger host update.');
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  return (
+    <Panel title="App updates" intro="Checks GitHub for newer commits and releases. Safely updates with automatic DB backup and rollback.">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          {error ? (
+            <p className="text-sm text-brand-bad">{error}</p>
+          ) : !status ? (
+            <p className="text-sm text-brand-text-muted">Checking GitHub…</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span
+                  className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${
+                    status.updateAvailable ? 'bg-brand-gold animate-pulse' : 'bg-brand-good'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="font-semibold">
+                  {status.updateAvailable
+                    ? `Update available: ${status.currentCommit} → ${status.latestCommit}`
+                    : status.currentCommit === 'unknown'
+                      ? `Latest on GitHub: ${status.latestCommit}`
+                      : `Up to date (${status.currentCommit})`}
+                </span>
+                {status.latestRelease && (
+                  <a
+                    href={status.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-full border border-brand-border px-2 py-0.5 text-[11px] font-medium text-brand-text-muted hover:text-brand-text"
+                  >
+                    {status.latestRelease}
+                  </a>
+                )}
+              </div>
+              {status.latestMessage && (
+                <p className="truncate text-xs text-brand-text-muted">
+                  Latest commit: <span className="text-brand-text">{status.latestMessage}</span>
+                  {status.latestDate && ` · ${new Date(status.latestDate).toLocaleDateString()}`}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {status && (
+            <a
+              href={status.compareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-quiet px-3 py-1.5 text-xs"
+            >
+              Changelog ↗
+            </a>
+          )}
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => void check(true)}
+            className="btn-quiet px-3 py-1.5 text-xs"
+          >
+            {checking ? 'Checking…' : 'Check for updates'}
+          </button>
+          {status?.webhookConfigured && (
+            <button
+              type="button"
+              disabled={applying}
+              onClick={() => void triggerUpdate()}
+              className="btn-primary px-3.5 py-1.5 text-xs"
+            >
+              {applying ? 'Updating…' : 'Update now'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {status && (status.updateAvailable || !status.webhookConfigured) && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-border bg-brand-surface-light/40 px-3.5 py-2.5 text-xs">
+          <div className="min-w-0">
+            <span className="text-brand-text-muted">Safe zero-downtime update command (auto-backups &amp; rehearses migrations):</span>
+            <code className="mt-1 block truncate font-mono text-brand-text">{status.updateCommand}</code>
+          </div>
+          <button type="button" onClick={copyCommand} className="btn-quiet flex-shrink-0 px-3 py-1 text-xs">
+            Copy
+          </button>
+        </div>
+      )}
+    </Panel>
+  );
+};

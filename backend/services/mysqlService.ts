@@ -351,9 +351,18 @@ export const updateNote = async (noteId: string, updates: Partial<Note>) => {
 export const deleteNote = async (noteId: string) => { await pool.query('DELETE FROM notes WHERE id = ?', [noteId]); };
 
 // --- Forum CRUD ---
-export const getForumPosts = async () => { const [rows]: any[] = await pool.query('SELECT * FROM forum_posts ORDER BY createdAt DESC'); return rows.map(rowToPost); };
-export const getForumPost = async (postId: string) => { const [rows]: any[] = await pool.query('SELECT * FROM forum_posts WHERE id = ?', [postId]); return rows.length > 0 ? rowToPost(rows[0]) : null; };
-export const getCommentsForPost = async (postId: string) => { const [rows]: any[] = await pool.query('SELECT * FROM forum_comments WHERE postId = ? ORDER BY createdAt ASC', [postId]); return rows.map(rowToComment); };
+export const getForumPosts = async () => {
+    const [rows]: any[] = await pool.query(`SELECT p.*, COALESCE(NULLIF(u.username, ''), p.userName) AS userName FROM forum_posts p LEFT JOIN users u ON u.id = p.userId ORDER BY p.createdAt DESC`);
+    return rows.map(rowToPost);
+};
+export const getForumPost = async (postId: string) => {
+    const [rows]: any[] = await pool.query(`SELECT p.*, COALESCE(NULLIF(u.username, ''), p.userName) AS userName FROM forum_posts p LEFT JOIN users u ON u.id = p.userId WHERE p.id = ?`, [postId]);
+    return rows.length > 0 ? rowToPost(rows[0]) : null;
+};
+export const getCommentsForPost = async (postId: string) => {
+    const [rows]: any[] = await pool.query(`SELECT c.*, COALESCE(NULLIF(u.username, ''), c.userName) AS userName FROM forum_comments c LEFT JOIN users u ON u.id = c.userId WHERE c.postId = ? ORDER BY c.createdAt ASC`, [postId]);
+    return rows.map(rowToComment);
+};
 export const addForumPost = async (postData: any) => {
     const newPost = { id: `post-${uuidv4()}`, userId: postData.userId, userName: postData.userName, userAvatar: postData.userAvatar, title: postData.title, content: postData.content, createdAt: Date.now(), commentCount: 0, upvotes: 0, downvotes: 0, userVotes: '{}' };
     await pool.query('INSERT INTO forum_posts SET ?', [newPost]);
@@ -430,8 +439,14 @@ export const normalizeChannel = (ch?: string): string => (ch && VALID_CHANNELS.h
 export const getLiveChatMessages = async (since: number = 0, channel: string = 'general'): Promise<LiveChatMessage[]> => {
     const ch = normalizeChannel(channel);
     const query = since > 0
-        ? 'SELECT * FROM live_chat_messages WHERE channel = ? AND createdAt > ? ORDER BY createdAt ASC LIMIT 200'
-        : 'SELECT * FROM (SELECT * FROM live_chat_messages WHERE channel = ? ORDER BY createdAt DESC LIMIT 100) AS sub ORDER BY createdAt ASC';
+        ? `SELECT l.*, COALESCE(NULLIF(u.username, ''), l.userName) AS userName
+           FROM live_chat_messages l LEFT JOIN users u ON u.id = l.userId
+           WHERE l.channel = ? AND l.createdAt > ? ORDER BY l.createdAt ASC LIMIT 200`
+        : `SELECT * FROM (
+             SELECT l.*, COALESCE(NULLIF(u.username, ''), l.userName) AS userName
+             FROM live_chat_messages l LEFT JOIN users u ON u.id = l.userId
+             WHERE l.channel = ? ORDER BY l.createdAt DESC LIMIT 100
+           ) AS sub ORDER BY createdAt ASC`;
     const params = since > 0 ? [ch, since] : [ch];
     const [rows]: any[] = await pool.query(query, params);
     return rows.map(rowToLiveChatMessage);

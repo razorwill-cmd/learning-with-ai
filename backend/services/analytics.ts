@@ -40,7 +40,7 @@ export interface CourseAnalyticsRow {
 
 export interface LearningAnalytics {
   overview: {
-    retentionRate: number;
+    retentionRate: number | null;
     lessonsCompleted: number;
     totalLessons: number;
     modulesPassed: number;
@@ -95,31 +95,57 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
     }
   }
 
+  // Lesson-level completion timestamps for individual decay estimation
+  const lessonCompletedAt = new Map<string, number>();
+  for (const r of lpRows) lessonCompletedAt.set(r.lessonId, Number(r.completedAt));
+
   // Review cards due now / due within 7 days
   let dueReviewCount = 0;
-  const modDueMap = new Map<string, { earliestDue: number; lapses: number }>();
+  const modDueMap = new Map<string, { earliestDue: number; lapses: number; maxStage: number }>();
   for (const r of rcRows) {
     const dueAt = Number(r.dueAt);
     if (dueAt <= now) dueReviewCount++;
     const prev = modDueMap.get(r.moduleId);
     const lapses = (prev?.lapses || 0) + (Number(r.lapses) || 0);
+    const maxStage = Math.max(prev?.maxStage || 0, Number(r.stage) || 0);
     const earliestDue = prev ? Math.min(prev.earliestDue, dueAt) : dueAt;
-    modDueMap.set(r.moduleId, { earliestDue, lapses });
+    modDueMap.set(r.moduleId, { earliestDue, lapses, maxStage });
   }
 
-  // Knowledge retention rate across studied concepts
-  const studiedConcepts = graph.summary.strong + graph.summary.fading + graph.summary.weak;
-  const retentionRate = studiedConcepts > 0
-    ? Math.round(((graph.summary.strong + graph.summary.fading * 0.55) / studiedConcepts) * 100)
-    : 100;
+  // Estimated concept-level retention using individual lesson age + spaced-repetition stability.
+  // Returns null when no concepts have been studied yet (avoids misleading 100% on empty accounts).
+  const studiedItems = graph.courses.flatMap(c => c.concepts).filter(item => item.strength !== 'unstarted');
+  let retentionRate: number | null = null;
+  if (studiedItems.length > 0) {
+    let sumRetention = 0;
+    for (const item of studiedItems) {
+      const md = modDueMap.get(item.moduleId);
+      const compAt = lessonCompletedAt.get(item.lessonId) ?? item.completedAt ?? now;
+      const daysSince = Math.max(0, (now - compAt) / DAY_MS);
+      // Higher spaced-repetition stage increases memory half-life; lapses reduce it.
+      const stabilityDays = Math.max(4, (10 + (md?.maxStage || 0) * 12) / (1 + (md?.lapses || 0) * 0.6));
+      let est = Math.exp(-daysSince / stabilityDays);
+      if (item.strength === 'weak') est = Math.min(est, 0.35);
+      else if (item.strength === 'fading') est = Math.min(est, 0.65);
+      sumRetention += est;
+    }
+    retentionRate = Math.round((sumRetention / studiedItems.length) * 100);
+  }
 
-  // At-risk concepts (weak, overdue, or predicted to fade within 7 days)
+  // At-risk concepts (weak, overdue, or predicted to fade within 7 days based on per-lesson decay)
   const atRisk: AtRiskConcept[] = [];
   const seenAtRisk = new Set<string>();
   for (const c of graph.courses) {
     for (const item of c.concepts) {
       if (seenAtRisk.has(item.lessonId)) continue;
       const md = modDueMap.get(item.moduleId);
+      const compAt = lessonCompletedAt.get(item.lessonId) ?? item.completedAt;
+      const daysSince = compAt ? Math.max(0, (now - compAt) / DAY_MS) : 0;
+      const stabilityDays = Math.max(4, (10 + (md?.maxStage || 0) * 12) / (1 + (md?.lapses || 0) * 0.6));
+      // Predict when this individual lesson's estimated retention drops below 60% (~0.51 * stabilityDays)
+      const fadeThresholdDays = Math.round(stabilityDays * 0.51);
+      const daysLeftByAge = compAt ? Math.round(fadeThresholdDays - daysSince) : 99;
+
       if (item.strength === 'weak') {
         seenAtRisk.add(item.lessonId);
         atRisk.push({
@@ -134,7 +160,7 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
           daysUntilFade: 0,
           reason: md && md.lapses > 0 ? `Missed ${md.lapses}× in review` : 'Weak spot in quiz',
         });
-      } else if (item.strength === 'fading') {
+      } else if (item.strength === 'fading' || (compAt && daysLeftByAge <= 0)) {
         seenAtRisk.add(item.lessonId);
         atRisk.push({
           id: item.id,
@@ -148,9 +174,8 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
           daysUntilFade: 0,
           reason: 'Ready for spaced review now',
         });
-      } else if (md && md.earliestDue > now && md.earliestDue <= now + 7 * DAY_MS) {
+      } else if (compAt && daysLeftByAge > 0 && daysLeftByAge <= 7) {
         seenAtRisk.add(item.lessonId);
-        const days = Math.max(1, Math.ceil((md.earliestDue - now) / DAY_MS));
         atRisk.push({
           id: item.id,
           label: item.label,
@@ -160,8 +185,8 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
           moduleTitle: item.moduleTitle,
           lessonId: item.lessonId,
           urgency: 'fading_soon',
-          daysUntilFade: days,
-          reason: `Predicted to fade in ${days}d`,
+          daysUntilFade: daysLeftByAge,
+          reason: `Est. fade in ${daysLeftByAge}d`,
         });
       }
     }

@@ -24,10 +24,10 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       `Generated: ${new Date().toLocaleDateString()}`,
       '',
       '## Overview',
-      `- **Knowledge Retention:** ${o.retentionRate}%`,
+      `- **Estimated Retention:** ${o.retentionRate === null ? 'Not enough learning data yet' : `${o.retentionRate}%`}`,
+      `- **Measured Quiz Average:** ${o.quizAverage === null ? 'N/A' : `${o.quizAverage}%`}`,
       `- **Lessons Completed:** ${o.lessonsCompleted} / ${o.totalLessons}`,
       `- **Modules Passed:** ${o.modulesPassed} / ${o.totalModules}`,
-      `- **Quiz Average:** ${o.quizAverage === null ? 'N/A' : `${o.quizAverage}%`}`,
       `- **Active Days (last 30d):** ${o.activeDays30d}`,
       `- **Weak Spots:** ${o.weakCount}`,
       '',
@@ -93,15 +93,19 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       {/* 4-Stat Executive KPI Strip */}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
-          <dt className="text-xs text-brand-text-muted">Knowledge retention</dt>
+        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Estimated from lesson age and spaced-repetition stability">
+          <dt className="text-xs text-brand-text-muted">Estimated retention</dt>
           <dd className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-brand-text">{overview.retentionRate}%</span>
-            <span className="text-xs text-emerald-400">{overview.retentionRate >= 80 ? 'Strong' : overview.retentionRate >= 60 ? 'Steady' : 'Needs review'}</span>
+            <span className="text-2xl font-semibold tracking-tight text-brand-text">
+              {overview.retentionRate === null ? '—' : `${overview.retentionRate}%`}
+            </span>
+            <span className={`text-xs ${overview.retentionRate === null ? 'text-brand-text-muted' : overview.retentionRate >= 80 ? 'text-emerald-400' : overview.retentionRate >= 60 ? 'text-amber-400' : 'text-red-400'}`}>
+              {overview.retentionRate === null ? 'Not enough data' : overview.retentionRate >= 80 ? 'Strong' : overview.retentionRate >= 60 ? 'Steady' : 'Needs review'}
+            </span>
           </dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
-          <dt className="text-xs text-brand-text-muted">Quiz average</dt>
+        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Measured average across graded module quizzes">
+          <dt className="text-xs text-brand-text-muted">Measured quiz average</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">
               {overview.quizAverage === null ? '—' : `${overview.quizAverage}%`}

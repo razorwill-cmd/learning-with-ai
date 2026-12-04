@@ -845,7 +845,7 @@ export const remediateConcept = (input: {
 
 export interface LearningAnalytics {
     overview: {
-        retentionRate: number;
+        retentionRate: number | null;
         lessonsCompleted: number;
         totalLessons: number;
         modulesPassed: number;

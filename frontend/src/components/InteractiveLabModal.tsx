@@ -107,6 +107,7 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
                   title={lab.title}
                   srcDoc={lab.html}
                   sandbox="allow-scripts"
+                  referrerPolicy="no-referrer"
                   className="h-full w-full border-0"
                 />
               </div>

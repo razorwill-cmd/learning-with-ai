@@ -34,14 +34,14 @@ Chatbots give you a wall of text and forget you tomorrow. Static courses can't a
 
 **Learning with AI** turns any topic, **PDF, Word doc, Markdown note, web article, or YouTube video** into a full, structured course — then helps you actually keep it:
 
-- **Start at your real edge:** Take a 5-question **Test Out** diagnostic to skip modules you already know.
-- **Learn by listening, speaking & defending:** Turn any module into a **2-host Audio Overview podcast** with customizable Kokoro voices (defaulting to **Puck & Bella**) and **one-click MP3/WAV audio download**, or switch the Tutor into **Mock Interview ("Grill me")** mode for Socratic oral exams with a readiness score.
+- **Start at your real edge:** Take a 5-question **Test Out** diagnostic to skip modules you already know, and generate courses in **11 languages** (*English, Spanish, French, German, Portuguese, Italian, Japanese, Korean, Chinese, Hindi, Arabic*).
+- **Adaptive AI Teacher ("Teach me what I missed"):** When you miss a quiz question or hit a weak spot, the AI diagnoses the misconception, teaches it with a brand-new analogy and worked example, and checks understanding with a fresh question.
+- **Interactive Simulation Labs:** Launch sandboxed, CSP-hardened **Interactive Labs** right inside any lesson to experiment with live sliders, visualizers, and hands-on simulations.
+- **Learn by listening, speaking & defending:** Turn any course or module into a **2-host Audio Overview podcast** with real-time audio-reactive **Studio Cams**, live **Interrupt & Ask** call-in, 4 episode styles (*Deep Dive, Debate, Rapid Cram, ELI5 Story*), customizable Kokoro voices (**Puck & Bella**), and **one-click MP3/WAV audio download** — or switch the Tutor into **Mock Interview ("Grill me")** mode or another language mid-chat.
 - **Turn textbooks & syllabi into cited courses:** Upload a PDF textbook or syllabus (up to 1,000 pages) and lessons automatically chunk and **cite exact page numbers** `(p. 14)`.
-- **Installable PWA & offline study:** Install on desktop, iOS, or Android with offline caching for courses, lessons, flashcards, and notes.
-- **See what you're learning:** Generate **Mermaid diagrams on demand** inside lessons or tutor replies, and explore your **Personal Knowledge Map** showing strong, fading, and weak concepts across every course.
-- **Remember it long-term:** **Today's Review** blends due quiz questions and flashcards (with one-click Anki CSV export) in one keyboard-driven queue, backed by a **12-week Study Heatmap**, daily goal ring, streaks, and weak-spot drills.
-- **Built for solo learners, classrooms & teams:** Create **Team / Classroom Cohorts** with assigned courses, due dates, live completion matrices, and one-click **Compliance CSV exports**, plus **White-Label Branding** (custom app name, logo, and login tagline) and **OIDC / SSO login**.
-- **Share what you built & learned:** Share any course with a **one-click preview & zero-AI-cost clone link**, export printable PDF course books, or publish a **public Proof-of-Work Portfolio** with verified certificates and graded projects.
+- **Learning Analytics, Study Planner & Knowledge Map:** Track **estimated retention vs. measured quiz mastery**, 8-week learning velocity, a **7-day forgetting-curve forecast**, an auto-rebalancing **AI Study Planner**, a **52-week GitHub-style Study Heatmap**, and an interactive **Knowledge Map** with Course Focus mode and By-Course matrix.
+- **Study Notebook, Accessibility & Offline PWA:** Write in a split-pane **Markdown Notebook** with templates, pinning, voice dictation, and `.md`/flashcard export; customize **Reading Comfort** (dyslexia-friendly spacing, high-contrast mode, text size & column width); and install as an **offline-capable PWA**.
+- **Built for solo learners, classrooms & teams:** Includes a **Community Forum** with categories & Markdown composer, **Live Chat with topic channels & private 1-on-1 Direct Messages**, **Team / Classroom Cohorts** with Compliance CSV exports, **White-Label Branding**, **OIDC / SSO**, **Username vs. Legal Name** privacy for Official Transcripts, and an **Admin GitHub Update Checker**.
 - **100% yours:** Self-hosted with Docker (`amd64` & `arm64`), works with **Claude, OpenAI, Gemini, or local Ollama**, plus optional **offline Kokoro natural voices** (CPU or NVIDIA GPU).
 
 ---

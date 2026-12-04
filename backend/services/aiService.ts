@@ -688,6 +688,16 @@ export const generateRemediation = async (q: {
   };
 };
 
+const LAB_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;">`;
+
+const hardenLabHtml = (raw: string): string => {
+  const cleaned = raw.replace(/<base\b[^>]*>/gi, '');
+  if (/<head\b[^>]*>/i.test(cleaned)) {
+    return cleaned.replace(/<head\b[^>]*>/i, m => `${m}\n${LAB_CSP_META}`);
+  }
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">${LAB_CSP_META}</head><body>${cleaned}</body></html>`;
+};
+
 export const generateInteractiveLab = async (input: {
   planTitle: string;
   moduleTitle: string;
@@ -706,7 +716,7 @@ export const generateInteractiveLab = async (input: {
   return {
     title: s(r?.title, 200) || `Interactive Lab: ${s(input.lessonTitle, 120)}`,
     instructions: s(r?.instructions, 1200),
-    html: s(r?.html, 48000),
+    html: hardenLabHtml(s(r?.html, 48000)),
   };
 };
 

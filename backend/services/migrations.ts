@@ -303,6 +303,25 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    // Team/classroom cohorts & cached 2-host audio overview scripts.
+    id: '027-cohorts-and-audio',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS cohorts (
+        id VARCHAR(64) PRIMARY KEY, name VARCHAR(200) NOT NULL, planId VARCHAR(255) NOT NULL,
+        dueAt BIGINT NULL, createdBy VARCHAR(255) NOT NULL, createdAt BIGINT NOT NULL,
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE,
+        FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS cohort_members (
+        cohortId VARCHAR(64) NOT NULL, userId VARCHAR(255) NOT NULL, addedAt BIGINT NOT NULL,
+        PRIMARY KEY (cohortId, userId),
+        FOREIGN KEY (cohortId) REFERENCES cohorts(id) ON DELETE CASCADE,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+      await c.query(`CREATE TABLE IF NOT EXISTS audio_overviews (
+        moduleId VARCHAR(255) PRIMARY KEY, script JSON NOT NULL, createdAt BIGINT NOT NULL,
+        FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

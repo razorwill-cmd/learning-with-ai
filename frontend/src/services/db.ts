@@ -576,17 +576,82 @@ export const removeFlashcard = (id: string): Promise<void> => apiFetch(`/flashca
 export const aiTask = <T>(task: string, input: unknown = {}): Promise<T> =>
     apiFetch(`/ai/${task}`, { method: 'POST', body: JSON.stringify(input) });
 
+export type TutorMode = 'tutor' | 'interview';
+let currentTutorMode: TutorMode = 'tutor';
+export const getTutorMode = (): TutorMode => currentTutorMode;
+export const setTutorMode = (mode: TutorMode) => {
+    currentTutorMode = mode;
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('lwa:tutor-mode-changed'));
+};
+
+export interface HeatmapData {
+    today: string;
+    todayCount: number;
+    activeDays: number;
+    cells: { day: string; count: number }[];
+}
+export const getActivityHeatmap = (): Promise<HeatmapData> => apiFetch('/activity/heatmap');
+
+export interface AudioOverview {
+    title: string;
+    turns: { speaker: 'A' | 'B'; text: string }[];
+    voices: { A: string; B: string };
+    cached?: boolean;
+}
+export const getModuleAudioOverview = (planId: string, moduleId: string): Promise<AudioOverview> =>
+    apiFetch(`/plans/${planId}/modules/${moduleId}/audio-overview`, { method: 'POST' });
+
+export interface BrandingConfig {
+    appName: string;
+    logoUrl: string;
+    tagline: string;
+}
+export const getBranding = async (): Promise<BrandingConfig> => {
+    const res = await fetch(`${API_BASE_URL}/branding`, { credentials: 'same-origin' });
+    if (!res.ok) return { appName: 'Learning with AI', logoUrl: '', tagline: '' };
+    return res.json();
+};
+export const saveBranding = (input: Partial<BrandingConfig>): Promise<BrandingConfig> =>
+    apiFetch('/admin/branding', { method: 'PUT', body: JSON.stringify(input) });
+
+export interface CohortMemberProgress {
+    userId: string;
+    name: string;
+    email: string;
+    lessonsDone: number;
+    lessonsTotal: number;
+    percent: number;
+    quizzesPassed: number;
+    modulesTotal: number;
+    avgScore: number | null;
+    status: 'completed' | 'in_progress' | 'overdue' | 'not_started';
+}
+export interface CohortSummary {
+    id: string;
+    name: string;
+    planId: string;
+    planTitle: string;
+    dueAt: number | null;
+    createdAt: number;
+    members: CohortMemberProgress[];
+}
+export const getCohorts = (): Promise<CohortSummary[]> => apiFetch('/admin/cohorts');
+export const createCohort = (input: { name: string; planId: string; dueAt?: number | null; memberIds: string[] }): Promise<{ id: string }> =>
+    apiFetch('/admin/cohorts', { method: 'POST', body: JSON.stringify(input) });
+export const deleteCohort = (id: string): Promise<void> => apiFetch(`/admin/cohorts/${id}`, { method: 'DELETE' });
+
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
+    const payload = body && typeof body === 'object' ? { ...(body as Record<string, unknown>), mode: currentTutorMode } : body;
     let response: Response;
     try {
         response = await fetch(`${API_BASE_URL}/ai/chat`, {
             credentials: 'same-origin',
             method: 'POST',
             headers,
-            body: JSON.stringify(body),
+            body: JSON.stringify(payload),
         });
     } catch {
         throw new ApiError(0, 'Could not reach the server. Check that the app is running.');

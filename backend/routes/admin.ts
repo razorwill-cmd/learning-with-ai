@@ -3,8 +3,9 @@ import * as mysql from '../services/mysqlService';
 import * as plans from '../services/planService';
 import * as help from '../services/helpdesk';
 import * as passwordResets from '../services/passwordResets';
+import * as cohorts from '../services/cohorts';
 import { isDemoMode } from '../services/demo';
-import { isLiveChatEnabled, setLiveChatEnabled } from '../services/settings';
+import { getBranding, isLiveChatEnabled, setBranding, setLiveChatEnabled } from '../services/settings';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
 import { forgetTopicFailures, newTopic, storedTopic } from '../services/dailyTopic';
@@ -48,6 +49,23 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
     }
+  });
+
+  app.get('/api/branding', async (_req, res) => res.json(await getBranding()));
+  app.put('/api/admin/branding', authMiddleware, adminMiddleware, async (req, res) => {
+    res.json(await setBranding(req.body || {}));
+  });
+
+  app.get('/api/admin/cohorts', authMiddleware, adminMiddleware, async (_req, res) => res.json(await cohorts.listCohorts()));
+  app.post('/api/admin/cohorts', authMiddleware, adminMiddleware, async (req, res) => {
+    try { res.status(201).json(await cohorts.createCohort(req.user!.id, req.body || {})); } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.delete('/api/admin/cohorts/:id', authMiddleware, adminMiddleware, async (req, res) => {
+    await cohorts.deleteCohort(req.params.id);
+    res.status(204).send();
   });
 
   app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (_req, res) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));
@@ -117,7 +135,8 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const meta = planId ? await plans.getPlanMeta(planId) : null;
       const allowed = meta && (meta.ownerId === req.user!.id || meta.collaborators.includes(req.user!.id));
       const context = allowed ? await plans.getTutorContext(planId, lessonId || undefined) : null;
-      const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages));
+      const mode = req.body?.mode === 'interview' ? 'interview' : 'tutor';
+      const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages, mode));
       res.on('close', () => { if (!res.writableEnded) stream.abort(); });
       for await (const event of stream) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {

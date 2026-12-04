@@ -57,6 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   const toggle = () => setCollapsed(c => { try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ } return !c; });
 
   const [liveChatEnabled, setLiveChatEnabled] = useState(false);
+  const [branding, setBranding] = useState<db.BrandingConfig>({ appName: 'Learning with AI', logoUrl: '', tagline: '' });
   useEffect(() => {
     let live = true;
     const load = () => {
@@ -65,6 +66,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     load();
     window.addEventListener('lwa:features-changed', load);
     return () => { live = false; window.removeEventListener('lwa:features-changed', load); };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    const apply = (b: db.BrandingConfig) => {
+      if (!live) return;
+      setBranding(b);
+      if (b.appName) document.title = b.appName;
+    };
+    db.getBranding().then(apply).catch(() => undefined);
+    const onChange = (e: Event) => {
+      const detail = (e as CustomEvent<db.BrandingConfig>).detail;
+      if (detail) apply(detail);
+      else db.getBranding().then(apply).catch(() => undefined);
+    };
+    window.addEventListener('lwa:branding-changed', onChange);
+    return () => { live = false; window.removeEventListener('lwa:branding-changed', onChange); };
   }, []);
 
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
@@ -122,7 +140,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   return (
     <>
       <aside data-shell="sidebar" className={`z-30 hidden h-full flex-shrink-0 flex-col border-r border-brand-border bg-brand-sidebar py-4 lg:flex ${collapsed ? 'w-[68px] items-center' : 'w-56 px-3'}`}>
-        <Link to={paths.home} aria-label="Learning with AI, home" className={`flex items-center gap-3 font-medium ${collapsed ? '' : 'px-1'}`}><SiteLogoIcon className="h-9 w-9 flex-shrink-0 text-brand-gold" />{!collapsed && <span className="truncate">Learning with AI</span>}</Link>
+        <Link to={paths.home} aria-label={`${branding.appName || 'Learning with AI'}, home`} className={`flex items-center gap-3 font-medium ${collapsed ? '' : 'px-1'}`}>
+          {branding.logoUrl ? <img src={branding.logoUrl} alt="" className="h-9 w-9 flex-shrink-0 rounded-md object-contain" /> : <SiteLogoIcon className="h-9 w-9 flex-shrink-0 text-brand-gold" />}
+          {!collapsed && <span className="truncate">{branding.appName || 'Learning with AI'}</span>}
+        </Link>
         <nav className={`mt-3 flex flex-1 flex-col gap-1 ${collapsed ? 'items-center' : ''}`} aria-label="Main">
           {groups.map(([title, items]) => (
             <React.Fragment key={title}>
@@ -143,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
 
       <div className={`fixed inset-0 z-30 bg-black/60 transition-opacity lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={onClose} aria-hidden="true" />
       <aside data-shell="drawer" className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
-        <div className="flex h-16 flex-shrink-0 items-center justify-between px-5"><span className="flex items-center gap-3 font-medium"><SiteLogoIcon className="h-8 w-8 text-brand-gold" />Learning with AI</span><button onClick={onClose} className="icon-btn" aria-label="Close menu"><XIcon className="h-5 w-5" /></button></div>
+        <div className="flex h-16 flex-shrink-0 items-center justify-between px-5"><span className="flex items-center gap-3 font-medium">{branding.logoUrl ? <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded-md object-contain" /> : <SiteLogoIcon className="h-8 w-8 text-brand-gold" />}{branding.appName || 'Learning with AI'}</span><button onClick={onClose} className="icon-btn" aria-label="Close menu"><XIcon className="h-5 w-5" /></button></div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6" aria-label="Mobile">
           {groups.map(([title, items]) => <React.Fragment key={title}>{heading(title)}{items.map(row)}</React.Fragment>)}
           <div className="py-4"><MyPlansModule user={user} learningPlans={learningPlans} activePlan={activePlan} onSelectPlan={onSelectPlan} onStartNewPlan={() => navigate(paths.home)} onCloseSidebar={onClose} /></div>

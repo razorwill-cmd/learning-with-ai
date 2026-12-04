@@ -56,3 +56,52 @@ export const isLiveChatEnabled = async (): Promise<boolean> => {
 export const setLiveChatEnabled = async (enabled: boolean): Promise<void> => {
   await setSetting('live_chat', enabled ? 'on' : 'off');
 };
+
+export interface BrandingConfig {
+  appName: string;
+  logoUrl: string;
+  tagline: string;
+}
+
+const DEFAULT_BRANDING: BrandingConfig = {
+  appName: 'Learning with AI',
+  logoUrl: '',
+  tagline: '',
+};
+
+const safeLogoUrl = (raw: unknown): string => {
+  const s = typeof raw === 'string' ? raw.trim().slice(0, 500) : '';
+  if (!s) return '';
+  if (s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : '';
+  } catch {
+    return '';
+  }
+};
+
+export const getBranding = async (): Promise<BrandingConfig> => {
+  const [name, logo, tagline] = await Promise.all([
+    getSetting('brand_name'),
+    getSetting('brand_logo_url'),
+    getSetting('brand_tagline'),
+  ]);
+  return {
+    appName: (name || '').trim() || DEFAULT_BRANDING.appName,
+    logoUrl: safeLogoUrl(logo),
+    tagline: (tagline || '').trim(),
+  };
+};
+
+export const setBranding = async (input: Partial<BrandingConfig>): Promise<BrandingConfig> => {
+  const appName = (typeof input.appName === 'string' ? input.appName.trim().slice(0, 80) : '') || DEFAULT_BRANDING.appName;
+  const logoUrl = safeLogoUrl(input.logoUrl);
+  const tagline = typeof input.tagline === 'string' ? input.tagline.trim().slice(0, 160) : '';
+  await Promise.all([
+    setSetting('brand_name', appName),
+    setSetting('brand_logo_url', logoUrl),
+    setSetting('brand_tagline', tagline),
+  ]);
+  return { appName, logoUrl, tagline };
+};

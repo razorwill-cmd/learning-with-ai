@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { WeakSpotsCard } from './WeakSpotsCard';
+import { StudyHeatmap } from './StudyHeatmap';
 import { Link } from 'react-router-dom';
 import { ScoreBars } from './Gauges';
 import { Ring } from './Ring';
@@ -175,6 +176,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           </div>
         )}
       </div>
+
+      {/* Study activity heatmap & daily goal */}
+      <StudyHeatmap />
 
       {/* Your plans */}
       <section aria-label="Your plans">

@@ -14,6 +14,7 @@ import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
 import { InviteDialog } from './InviteDialog';
 import { PlacementModal } from './PlacementModal';
+import { AudioOverviewModal } from './AudioOverviewModal';
 import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
 import { notify } from './Toast';
@@ -28,9 +29,9 @@ interface LearningPlanViewProps {
   onRefresh?: () => void;
 }
 
-interface ModuleProps { plan: LearningPlan; module: Module; index: number; focusAt: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void }
+interface ModuleProps { plan: LearningPlan; module: Module; index: number; focusAt: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void; onOpenAudio: (m: Module) => void }
 
-const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onStartLesson, onStartModuleQuiz, onGenerateLessons }) => {
+const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onStartLesson, onStartModuleQuiz, onGenerateLessons, onOpenAudio }) => {
     const unlocked = isUnlocked(plan, index);
     const current = unlocked && !module.quizPassed;
     const [open, setOpen] = useState(current);
@@ -80,6 +81,7 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border bg-brand-well p-4">
                             <p className="text-sm text-brand-text-muted">{module.quizPassed ? `Passed with ${module.quizScore}%` : allDone ? 'All lessons done. Pass with 70% to open the next module.' : `${lessons.filter(l => l.completed).length} of ${lessons.length} lessons done`}</p>
                             <div className="flex flex-wrap gap-2">
+                                {lessons.length > 0 && <button type="button" onClick={() => onOpenAudio(module)} className="btn-quiet">Podcast</button>}
                                 {lessons.length > 0 && <Link to={paths.project(plan.id, module.id)} className="btn-quiet">Project</Link>}
                                 <button className={module.quizPassed ? 'btn-quiet' : 'btn-primary'} disabled={!allDone} onClick={() => onStartModuleQuiz(module)}>{module.quizPassed ? 'Practice quiz' : 'Take the quiz'}</button>
                             </div>
@@ -99,6 +101,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const [inviteOpen, setInviteOpen] = useState(false);
     const closeInvite = useCallback(() => setInviteOpen(false), []);
     const [placementOpen, setPlacementOpen] = useState(false);
+    const [audioModule, setAudioModule] = useState<Module | null>(null);
     const [share, setShare] = useState<db.CourseShare | null>(null);
     const [shareBusy, setShareBusy] = useState(false);
     const [tab, setTabState] = useState<Tab>(savedTab);
@@ -154,6 +157,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
         <>
             {inviteOpen && <InviteDialog planId={plan.id} onClose={closeInvite} />}
             {placementOpen && <PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} />}
+            {audioModule && <AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} />}
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2 xl:flex-row xl:items-end xl:justify-between">
                     <h1 className="max-w-3xl text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
@@ -207,7 +211,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
                             {tab === 'map'
                                 ? <RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} />
-                                : <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} focusAt={focus?.id === m.id ? focus.at : 0} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} />)}</ol></div>}
+                                : <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} focusAt={focus?.id === m.id ? focus.at : 0} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} onOpenAudio={setAudioModule} />)}</ol></div>}
                         </div>
                     </div>
                     <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none" aria-label="Progress">

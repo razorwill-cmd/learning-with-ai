@@ -11,6 +11,7 @@ import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
 import { VoiceInputButton, primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
+import * as db from '../services/db';
 
 interface ChatViewProps {
     subject: string | null;
@@ -26,9 +27,21 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageData, setImageData] = useState<string | null>(null);
     const [voiceReplies, setVoiceReplies] = useState(false);
+    const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
     const lastSpokenIdx = useRef(-1);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const sync = () => setTutorMode(db.getTutorMode());
+        window.addEventListener('lwa:tutor-mode-changed', sync);
+        return () => window.removeEventListener('lwa:tutor-mode-changed', sync);
+    }, []);
+
+    const switchMode = (next: 'tutor' | 'interview') => {
+        db.setTutorMode(next);
+        setTutorMode(next);
+    };
 
     useEffect(() => {
         if (!voiceReplies || isSending) return;
@@ -81,7 +94,17 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
     return (
         <div className="page-fixed">
             <div className="flex min-h-0 w-full flex-1 flex-col">
-                <PageHeader title="Tutor" intro={getHeaderText()} onBack={onBack} />
+                <PageHeader
+                    title={tutorMode === 'interview' ? 'Mock interview' : 'Tutor'}
+                    intro={tutorMode === 'interview' ? 'Socratic oral exam — answer clearly, defend trade-offs, and get a readiness score.' : getHeaderText()}
+                    onBack={onBack}
+                    actions={
+                        <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
+                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
+                        </div>
+                    }
+                />
 
                 <div className="card flex min-h-0 flex-1 flex-col p-5">
                     {/* Chat Messages Container */}
@@ -169,7 +192,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                                 type="text"
                                 value={input}
                                 onChange={(e) => setInput(e.target.value)}
-                                placeholder="Ask anything..."
+                                placeholder={tutorMode === 'interview' ? 'Type or speak your answer…' : 'Ask anything...'}
                                 className="composer"
                             />
                             <button

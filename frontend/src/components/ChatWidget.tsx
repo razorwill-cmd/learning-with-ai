@@ -11,6 +11,7 @@ import { PaperclipIcon } from './icons/PaperclipIcon';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
 import { VoiceInputButton, primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
+import * as db from '../services/db';
 
 interface ChatWidgetProps {
     subject: string | null;
@@ -27,9 +28,21 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageData, setImageData] = useState<string | null>(null);
     const [voiceReplies, setVoiceReplies] = useState(false);
+    const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
     const lastSpokenIdx = useRef(-1);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        const sync = () => setTutorMode(db.getTutorMode());
+        window.addEventListener('lwa:tutor-mode-changed', sync);
+        return () => window.removeEventListener('lwa:tutor-mode-changed', sync);
+    }, []);
+
+    const switchMode = (next: 'tutor' | 'interview') => {
+        db.setTutorMode(next);
+        setTutorMode(next);
+    };
 
     useEffect(() => {
         if (!voiceReplies || !isOpen || isSending) return;
@@ -152,7 +165,16 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                 className="flex-shrink-0 h-16 flex items-center justify-between px-4 border-b border-brand-border cursor-move"
                 onMouseDown={handleMouseDown}
             >
-                <div className="min-w-0 select-none"><h3 className="text-lg font-semibold leading-tight">Tutor</h3>{subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}</div>
+                <div className="min-w-0 select-none">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-semibold leading-tight">{tutorMode === 'interview' ? 'Mock interview' : 'Tutor'}</h3>
+                        <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-[11px]" onMouseDown={e => e.stopPropagation()}>
+                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Grill me</button>
+                        </div>
+                    </div>
+                    {subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}
+                </div>
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
@@ -251,7 +273,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                         type="text"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
-                        placeholder="Ask anything..."
+                        placeholder={tutorMode === 'interview' ? 'Type or speak your answer…' : 'Ask anything...'}
                         className="composer"
                     />
                     <button

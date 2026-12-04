@@ -12,8 +12,11 @@ import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { MaterialError, saveMaterial } from '../services/materials';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
-import { assertBudget, explainQuestion, runAs, teachBack, toAiError } from '../services/aiService';
-import { getStreak, recordActivity, tzOf } from '../services/activity';
+import { assertBudget, explainQuestion, generateAudioOverview, runAs, teachBack, toAiError } from '../services/aiService';
+import { getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
+import { pool } from '../services/database';
+import { isDemoMode } from '../services/demo';
+import * as tts from '../services/tts';
 import { reminderKey, reminderSettings, sendTest, subscribe, unsubscribe } from '../services/reminders';
 import { DAY, MIN15, authMiddleware, learned, lessonOk, limited, moduleOk, planMember, planOwner, saved, selfOnly, sendError, text, wordCount } from './shared';
 
@@ -200,6 +203,59 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   app.get('/api/streak', authMiddleware, async (req, res) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));
+  app.get('/api/activity/heatmap', authMiddleware, async (req, res) => res.json(await getHeatmap(req.user!.id, tzOf(req.get('x-timezone-offset')), 84)));
+
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview', authMiddleware, planMember, moduleOk, async (req, res) => {
+    try {
+      const { planId, moduleId } = req.params;
+      const voices = await tts.voices().catch(() => []);
+      const voiceA = voices[0]?.id || '';
+      const voiceB = voices.find(v => v.id !== voiceA && v.id.startsWith('b'))?.id || voices[1]?.id || voiceA;
+
+      // Return cached audio overview if already generated (zero AI cost!)
+      const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [moduleId]);
+      if (cachedRows.length) {
+        const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
+        return res.json({ ...parsed, voices: { A: voiceA, B: voiceB }, cached: true });
+      }
+
+      const plan = await plans.getPlanForUser(planId, req.user!.id);
+      const mod = plan?.modules.find(m => m.id === moduleId);
+      if (!plan || !mod) return res.status(404).json({ message: 'Module not found.' });
+
+      if (isDemoMode()) {
+        const demoScript = {
+          title: `Audio Overview: ${mod.title}`,
+          turns: [
+            { speaker: 'A', text: `Welcome back! Today we are unpacking ${mod.title} from ${plan.title}. Why does this module matter so much?` },
+            { speaker: 'B', text: `Great question. Most people read passively and forget 80 percent within a week. This module turns concepts into active recall, visuals, and hands-on practice.` },
+            { speaker: 'A', text: `And I noticed you can run Python and JavaScript right inside the lesson without installing anything. How is that kept safe?` },
+            { speaker: 'B', text: `Every code snippet runs in an isolated sandboxed browser iframe, so nothing ever touches the server or your session cookies.` },
+            { speaker: 'A', text: `What is the one thing listeners should try right after this recap?` },
+            { speaker: 'B', text: `Open the module exam in Exam Mode, flag any tricky questions, and check your Personal Knowledge Map to see which concepts are strong or fading.` },
+          ],
+        };
+        return res.json({ ...demoScript, voices: { A: voiceA, B: voiceB }, cached: true });
+      }
+
+      await assertBudget(req.user!.id);
+      const script = await runAs(req.user!.id, () =>
+        generateAudioOverview(
+          plan.title,
+          mod.title,
+          mod.lessons.map(l => ({ title: l.title, description: l.description, concepts: l.concepts })),
+        ),
+      );
+      await pool.query(
+        'INSERT INTO audio_overviews (moduleId, script, createdAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
+        [moduleId, JSON.stringify(script), Date.now()],
+      );
+      res.json({ ...script, voices: { A: voiceA, B: voiceB }, cached: false });
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
   app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));
   app.post('/api/reminders/status', authMiddleware, async (req, res) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
   app.put('/api/reminders', authMiddleware, async (req, res) => {

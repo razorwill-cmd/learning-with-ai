@@ -15,7 +15,7 @@ test('lesson code runs in the browser', async ({ page, request }) => {
   ];
   await request.post(`/api/users/${user.id}/import`, { headers, data: { plans: [{ topic: 'x', title: 'Code', autoWrite: false, modules: [{ title: 'M', lessons: [{ title: 'L', concepts: ['A'], contentParts }] }] }] } });
   const plan = (await (await request.get(`/api/users/${user.id}/plans`, { headers })).json())[0];
-  await page.addInitScript(t => localStorage.setItem('authToken', t), token);
+  await page.addInitScript(t => { try { localStorage.setItem('authToken', t); } catch {} }, token);
   await page.goto(`/plans/${plan.id}/lessons/${plan.modules[0].lessons[0].id}`);
   const run = page.getByRole('button', { name: 'Run', exact: true });
   await expect(run).toHaveCount(2); // not for bash

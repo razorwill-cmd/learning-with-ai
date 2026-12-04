@@ -148,7 +148,7 @@ export const mountLearningRoutes = (app: express.Express) => {
       const lesson = mod?.lessons.find(l => l.id === lessonId);
       if (!mod || !lesson) return res.status(404).json({ message: 'Lesson not found.' });
 
-      const excerpt = (lesson.parts || [])
+      const excerpt = (lesson.contentParts || [])
         .map(p => (p.type === 'explanation' || p.type === 'code' || p.type === 'exercise' ? p.content || '' : ''))
         .join('\n')
         .slice(0, 2200) || lesson.description || lesson.title;

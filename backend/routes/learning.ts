@@ -258,7 +258,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // Stitch a module's 2-host audio overview into a single downloadable MP3 or WAV file via Kokoro.
-  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, async (req: AuthRequest, res) => {
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, async (req, res) => {
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
     try {

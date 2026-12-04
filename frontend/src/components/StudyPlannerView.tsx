@@ -111,7 +111,8 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
         const remaining = all.filter(l => !l.completed);
         const daysLeft = Math.max(1, daysBetween(s.targetDate));
         const perDay = remaining.length ? Math.max(1, Math.ceil(remaining.length / daysLeft)) : 0;
-        const estMinutesToday = remaining.slice(0, perDay).reduce((sum, l) => sum + (l.durationMinutes || 15), 0);
+        const lessonMins = plan.preferences?.minutes || 20;
+        const estMinutesToday = remaining.slice(0, perDay).length * lessonMins;
         const pace: 'done' | 'comfortable' | 'stretch' | 'overdue' =
           remaining.length === 0
             ? 'done'
@@ -294,7 +295,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                                 >
                                   <span className="truncate">{l.title}</span>
                                   <span className="flex-shrink-0 text-xs text-brand-text-muted">
-                                    {l.durationMinutes || 15} min →
+                                    {item.plan.preferences?.minutes || 20} min →
                                   </span>
                                 </Link>
                               </li>

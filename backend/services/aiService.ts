@@ -669,21 +669,33 @@ export const generatePlacementQuiz = async (planTitle: string, modules: { title:
     }));
 };
 
+export type PodcastStyle = 'deep_dive' | 'debate' | 'cram' | 'eli5';
+
+const PODCAST_STYLE_GUIDE: Record<PodcastStyle, string> = {
+  deep_dive: 'Deep Dive: engaging, natural two-host conversation covering the big picture, one concrete real-world example, a common misconception, and one key takeaway. 8 to 12 turns.',
+  debate: 'Debate / Devil\'s Advocate: Host A plays a sharp skeptic challenging assumptions, edge cases, and trade-offs; Host B defends and refines the ideas with crisp evidence and counterexamples. 8 to 12 energetic turns.',
+  cram: 'Rapid Exam Cram (2 minutes): ultra-dense, punchy high-yield recap focused on exact definitions, traps, distinctions, and memory hooks for an upcoming exam. 6 to 8 tight turns.',
+  eli5: 'ELI5 Story Mode: weave the concepts into an unforgettable everyday story and intuitive analogies with zero unnecessary jargon. 8 to 10 warm turns.',
+};
+
 export const generateAudioOverview = async (
   planTitle: string,
-  moduleTitle: string,
+  scopeTitle: string,
   lessons: { title: string; description: string; concepts?: string[] }[],
+  style: PodcastStyle = 'deep_dive',
 ): Promise<{ title: string; turns: { speaker: 'A' | 'B'; text: string }[] }> => {
   const summary = lessons
-    .map((l, i) => `${i + 1}. ${s(l.title, 200)} — ${s(l.description, 300)}${l.concepts?.length ? ` (Key concepts: ${l.concepts.slice(0, 5).join(', ')})` : ''}`)
+    .slice(0, 24)
+    .map((l, i) => `${i + 1}. ${s(l.title, 200)} — ${s(l.description, 260)}${l.concepts?.length ? ` (Key concepts: ${l.concepts.slice(0, 5).join(', ')})` : ''}`)
     .join('\n');
+  const styleGuide = PODCAST_STYLE_GUIDE[style] || PODCAST_STYLE_GUIDE.deep_dive;
   const r = await askJson(
     'audio_overview',
     MAIN,
     'low',
     SCHEMAS.audioOverview,
-    'You write engaging, natural two-host podcast audio overviews (Host A = Alex, curious co-host; Host B = Sam, clear expert teacher). Keep every spoken turn conversational, concrete, free of markdown/code syntax, and under 400 characters so it sounds great read aloud.',
-    `Course: "${s(planTitle, 300)}"\nModule: "${s(moduleTitle, 300)}"\n\nLessons covered:\n${summary}\n\nWrite an 8 to 12 turn back-and-forth audio overview covering the big picture, one concrete real-world example, a common misconception, and one takeaway to remember.`,
+    'You write engaging, natural two-host podcast episodes (Host A = Puck, curious co-host; Host B = Bella, clear expert teacher). Keep every spoken turn conversational, concrete, free of markdown/code syntax, and under 400 characters so it sounds natural read aloud.',
+    `Course: "${s(planTitle, 300)}"\nTopic: "${s(scopeTitle, 300)}"\nFormat: ${styleGuide}\n\nLessons covered:\n${summary}\n\nWrite the podcast script now.`,
     3500,
   );
   const rawTurns = Array.isArray(r?.turns) ? r.turns : [];
@@ -694,7 +706,36 @@ export const generateAudioOverview = async (
       speaker: (t.speaker === 'B' ? 'B' : t.speaker === 'A' ? 'A' : (i % 2 === 0 ? 'A' : 'B')) as 'A' | 'B',
       text: s(t.text, 450),
     }));
-  return { title: s(r?.title, 200) || `Audio Overview: ${moduleTitle}`, turns };
+  return { title: s(r?.title, 200) || `Audio Overview: ${scopeTitle}`, turns };
+};
+
+export const generatePodcastReply = async (
+  episodeTitle: string,
+  recentTurns: { speaker: string; text: string }[],
+  question: string,
+): Promise<{ turns: { speaker: 'A' | 'B'; text: string }[] }> => {
+  const transcript = recentTurns
+    .slice(-6)
+    .map(t => `${t.speaker === 'B' ? 'Bella' : 'Puck'}: ${s(t.text, 400)}`)
+    .join('\n');
+  const r = await askJson(
+    'podcast_reply',
+    FAST,
+    'low',
+    SCHEMAS.audioOverview,
+    'You are writing a live listener call-in segment for a two-host educational podcast (Host A = Puck, Host B = Bella). Acknowledge the listener\'s question naturally, answer it clearly in 2 to 3 short spoken turns (under 360 characters each, no markdown), and smoothly hand back to the episode.',
+    `Episode: "${s(episodeTitle, 200)}"\nRecent conversation:\n${transcript}\n\nListener just interrupted to ask: "${s(question, 500)}"\n\nWrite 2 to 3 spoken turns where Puck and Bella answer them directly.`,
+    1200,
+  );
+  const rawTurns = Array.isArray(r?.turns) ? r.turns : [];
+  const turns = rawTurns
+    .filter((t: any) => t && typeof t.text === 'string' && t.text.trim())
+    .slice(0, 3)
+    .map((t: any, i: number) => ({
+      speaker: (t.speaker === 'B' ? 'B' : t.speaker === 'A' ? 'A' : (i % 2 === 0 ? 'A' : 'B')) as 'A' | 'B',
+      text: s(t.text, 420),
+    }));
+  return { turns };
 };
 
 // Short requests a browser may make directly.

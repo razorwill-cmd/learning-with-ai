@@ -3,16 +3,25 @@ import * as db from '../services/db';
 import { primeAudio, sharedAudio } from '../lib/speech';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
+import { VoiceInputButton } from './VoiceInputButton';
 import { notify } from './Toast';
 
 interface AudioOverviewModalProps {
   planId: string;
-  moduleId: string;
+  moduleId?: string;
   moduleTitle: string;
   onClose: () => void;
 }
 
 const VOICE_PREF_KEY = 'lwa:podcast-voices';
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+const STYLES: { id: db.PodcastStyle; label: string }[] = [
+  { id: 'deep_dive', label: 'Deep Dive' },
+  { id: 'debate', label: 'Debate' },
+  { id: 'cram', label: 'Rapid Cram' },
+  { id: 'eli5', label: 'ELI5 Story' },
+];
+
 const loadVoicePref = (): { A?: string; B?: string } => {
   try {
     return JSON.parse(localStorage.getItem(VOICE_PREF_KEY) || '{}');
@@ -21,22 +30,80 @@ const loadVoicePref = (): { A?: string; B?: string } => {
   }
 };
 
+// Subtle warm major-7th chime stinger synthesized locally with WebAudio (zero audio files needed).
+const playStinger = (kind: 'intro' | 'outro'): Promise<void> =>
+  new Promise(resolve => {
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return resolve();
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      const notes = kind === 'intro' ? [261.63, 329.63, 392.0, 493.88] : [392.0, 329.63, 261.63];
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.001, now);
+      master.gain.exponentialRampToValueAtTime(0.09, now + 0.08);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+      master.connect(ctx.destination);
+
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.12);
+        g.gain.setValueAtTime(0.001, now + i * 0.12);
+        g.gain.exponentialRampToValueAtTime(0.6, now + i * 0.12 + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.85);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now + i * 0.12);
+        osc.stop(now + 1.2);
+      });
+
+      setTimeout(() => {
+        ctx.close().catch(() => undefined);
+        resolve();
+      }, 950);
+    } catch {
+      resolve();
+    }
+  });
+
+const Equalizer: React.FC = () => (
+  <span className="ml-1.5 inline-flex items-end gap-0.5 align-middle" aria-hidden="true">
+    <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-current" />
+    <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-current [animation-delay:120ms]" />
+    <span className="h-2 w-0.5 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
+    <span className="h-3 w-0.5 animate-pulse rounded-full bg-current [animation-delay:360ms]" />
+  </span>
+);
+
 export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   planId,
   moduleId,
   moduleTitle,
   onClose,
 }) => {
+  const [style, setStyle] = useState<db.PodcastStyle>('deep_dive');
   const [data, setData] = useState<db.AudioOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [musicOn, setMusicOn] = useState(true);
+  const [speed, setSpeed] = useState<number>(1);
   const [activeIdx, setActiveIdx] = useState(-1);
   const [voiceA, setVoiceA] = useState('');
   const [voiceB, setVoiceB] = useState('');
+  const [question, setQuestion] = useState('');
+  const [asking, setAsking] = useState(false);
+
   const runIdRef = useRef(0);
   const urlRef = useRef<string | null>(null);
+  const speedRef = useRef(1);
+  const prefetchRef = useRef<Map<string, Promise<Blob | null>>>(new Map());
+  const turnRefs = useRef<Map<number, HTMLButtonElement | HTMLDivElement>>(new Map());
+  const dataRef = useRef<db.AudioOverview | null>(null);
+  dataRef.current = data;
 
   const stopPlayback = () => {
     runIdRef.current++;
@@ -56,13 +123,14 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     }
   };
 
-  useEffect(() => {
-    let alive = true;
+  const loadEpisode = (nextStyle: db.PodcastStyle, regenerate = false) => {
+    stopPlayback();
+    prefetchRef.current.clear();
+    setActiveIdx(-1);
     setLoading(true);
     setError('');
-    db.getModuleAudioOverview(planId, moduleId)
+    db.getModuleAudioOverview(planId, moduleId, { style: nextStyle, regenerate })
       .then(res => {
-        if (!alive) return;
         setData(res);
         const avail = res.availableVoices || [];
         const saved = loadVoicePref();
@@ -71,16 +139,37 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
         setVoiceA(pickA);
         setVoiceB(pickB);
       })
-      .catch((e: any) => { if (alive) setError(e?.message || 'Could not generate audio overview.'); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; stopPlayback(); };
-  }, [planId, moduleId]);
+      .catch((e: any) => setError(e?.message || 'Could not generate audio overview.'))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadEpisode(style, false);
+    return () => stopPlayback();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId, moduleId, style]);
+
+  // Auto-scroll active turn smoothly into view.
+  useEffect(() => {
+    if (activeIdx < 0) return;
+    const el = turnRefs.current.get(activeIdx);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [activeIdx]);
+
+  // Apply playback speed live without interrupting the current sentence.
+  useEffect(() => {
+    speedRef.current = speed;
+    try {
+      sharedAudio().playbackRate = speed;
+    } catch { /* ignore */ }
+  }, [speed]);
 
   const updateVoice = (host: 'A' | 'B', id: string) => {
     const nextA = host === 'A' ? id : voiceA;
     const nextB = host === 'B' ? id : voiceB;
     if (host === 'A') setVoiceA(id);
     else setVoiceB(id);
+    prefetchRef.current.clear();
     try {
       localStorage.setItem(VOICE_PREF_KEY, JSON.stringify({ A: nextA, B: nextB }));
     } catch { /* ignore */ }
@@ -90,56 +179,82 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   const nameA = voices.find(v => v.id === voiceA)?.name || 'Puck';
   const nameB = voices.find(v => v.id === voiceB)?.name || 'Bella';
 
-  const playFrom = async (startAt: number) => {
-    if (!data?.turns.length) return;
+  const fetchTurnAudio = (text: string, voice: string): Promise<Blob | null> => {
+    const key = `${voice}:${text}`;
+    const existing = prefetchRef.current.get(key);
+    if (existing) return existing;
+    const p = fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ text: text.slice(0, 480), voice }),
+    })
+      .then(async res => (res.ok && (res.headers.get('content-type') || '').includes('audio') ? res.blob() : null))
+      .catch(() => null);
+    prefetchRef.current.set(key, p);
+    return p;
+  };
+
+  const playFrom = async (startAt: number, overrideTurns?: db.PodcastTurn[]) => {
+    const turns = overrideTurns || dataRef.current?.turns;
+    const currentData = dataRef.current;
+    if (!turns?.length || !currentData) return;
+
     primeAudio();
     stopPlayback();
     const myRun = runIdRef.current;
     setPlaying(true);
 
-    for (let i = startAt; i < data.turns.length; i++) {
+    if (startAt === 0 && musicOn) {
+      await playStinger('intro');
       if (runIdRef.current !== myRun) return;
+    }
+
+    for (let i = startAt; i < turns.length; i++) {
+      if (runIdRef.current !== myRun) return;
+      const turn = turns[i];
+      if (turn.speaker === 'USER') continue;
       setActiveIdx(i);
-      const turn = data.turns[i];
-      const voice = turn.speaker === 'B' ? (voiceB || data.voices.B) : (voiceA || data.voices.A);
+
+      const voice = turn.speaker === 'B' ? (voiceB || currentData.voices.B) : (voiceA || currentData.voices.A);
+
+      // Pre-fetch the next spoken turn in parallel for zero-gap transitions.
+      const nextSpoken = turns.slice(i + 1).find(t => t.speaker !== 'USER');
+      if (nextSpoken) {
+        const nextVoice = nextSpoken.speaker === 'B' ? (voiceB || currentData.voices.B) : (voiceA || currentData.voices.A);
+        if (nextVoice) void fetchTurnAudio(nextSpoken.text, nextVoice);
+      }
 
       if (voice) {
-        try {
-          const res = await fetch('/api/tts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ text: turn.text.slice(0, 480), voice }),
+        const blob = await fetchTurnAudio(turn.text, voice);
+        if (runIdRef.current !== myRun) return;
+        if (blob) {
+          await new Promise<void>(resolve => {
+            const u = URL.createObjectURL(blob);
+            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+            urlRef.current = u;
+            const a = sharedAudio();
+            const done = () => {
+              a.onended = null;
+              a.onerror = null;
+              if (urlRef.current === u) { URL.revokeObjectURL(u); urlRef.current = null; }
+              resolve();
+            };
+            a.onended = done;
+            a.onerror = done;
+            a.src = u;
+            a.playbackRate = speedRef.current;
+            a.play().catch(done);
           });
-          if (runIdRef.current !== myRun) return;
-          if (res.ok && (res.headers.get('content-type') || '').includes('audio')) {
-            const blob = await res.blob();
-            if (runIdRef.current !== myRun) return;
-            await new Promise<void>(resolve => {
-              const u = URL.createObjectURL(blob);
-              if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-              urlRef.current = u;
-              const a = sharedAudio();
-              const done = () => {
-                a.onended = null;
-                a.onerror = null;
-                if (urlRef.current === u) { URL.revokeObjectURL(u); urlRef.current = null; }
-                resolve();
-              };
-              a.onended = done;
-              a.onerror = done;
-              a.src = u;
-              a.play().catch(done);
-            });
-            continue;
-          }
-        } catch { /* fall through to browser speech */ }
+          continue;
+        }
       }
 
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         await new Promise<void>(resolve => {
           const u = new SpeechSynthesisUtterance(turn.text);
           u.pitch = turn.speaker === 'B' ? 0.92 : 1.08;
+          u.rate = speedRef.current;
           u.onend = () => resolve();
           u.onerror = () => resolve();
           window.speechSynthesis.speak(u);
@@ -148,7 +263,71 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     }
 
     if (runIdRef.current === myRun) {
+      if (musicOn) await playStinger('outro');
       setPlaying(false);
+    }
+  };
+
+  // Lock-screen & media-key controls (MediaSession API).
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !data) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: data.title || moduleTitle,
+        artist: `${nameA} & ${nameB}`,
+        album: 'Learning with AI Podcast',
+        artwork: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      });
+      navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => playFrom(activeIdx >= 0 ? activeIdx : 0));
+      navigator.mediaSession.setActionHandler('pause', () => stopPlayback());
+      navigator.mediaSession.setActionHandler('previoustrack', () => playFrom(Math.max(0, activeIdx - 1)));
+      navigator.mediaSession.setActionHandler('nexttrack', () => playFrom(Math.min((data.turns.length || 1) - 1, activeIdx + 1)));
+    } catch { /* unsupported browser */ }
+    return () => {
+      try {
+        navigator.mediaSession.setActionHandler('play', null);
+        navigator.mediaSession.setActionHandler('pause', null);
+        navigator.mediaSession.setActionHandler('previoustrack', null);
+        navigator.mediaSession.setActionHandler('nexttrack', null);
+      } catch { /* ignore */ }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, playing, activeIdx, nameA, nameB, moduleTitle]);
+
+  const handleCallIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = question.trim();
+    if (!q || !data || asking) return;
+    stopPlayback();
+    setAsking(true);
+    try {
+      const insertAt = activeIdx >= 0 && activeIdx < data.turns.length ? activeIdx + 1 : data.turns.length;
+      const contextTurns = data.turns.slice(Math.max(0, insertAt - 6), insertAt);
+      const reply = await db.askPodcastHosts(planId, {
+        title: data.title,
+        turns: contextTurns,
+        question: q,
+      });
+      const injected: db.PodcastTurn[] = [
+        { speaker: 'USER', text: q },
+        ...reply.turns,
+      ];
+      const nextTurns = [
+        ...data.turns.slice(0, insertAt),
+        ...injected,
+        ...data.turns.slice(insertAt),
+      ];
+      const nextData = { ...data, turns: nextTurns };
+      dataRef.current = nextData;
+      setData(nextData);
+      setQuestion('');
+      // Immediately speak the hosts' answer to your question!
+      void playFrom(insertAt + 1, nextTurns);
+    } catch (err: any) {
+      notify(err?.message || 'Could not interrupt the hosts right now.');
+    } finally {
+      setAsking(false);
     }
   };
 
@@ -158,7 +337,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
       data.title,
       '='.repeat(data.title.length),
       '',
-      ...data.turns.map(t => `${t.speaker === 'A' ? nameA : nameB}: ${t.text}`),
+      ...data.turns.map(t => `${t.speaker === 'USER' ? 'You (Call-in)' : t.speaker === 'A' ? nameA : nameB}: ${t.text}`),
     ];
     const blob = new Blob([lines.join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' });
     const u = URL.createObjectURL(blob);
@@ -175,10 +354,13 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     if (!data || exporting) return;
     setExporting(true);
     try {
+      const spokenTurns = data.turns.filter(t => t.speaker !== 'USER');
       const { blob, ext } = await db.downloadModulePodcast(planId, moduleId, {
         voiceA: voiceA || data.voices.A,
         voiceB: voiceB || data.voices.B,
-        turns: data.turns,
+        style,
+        includeMusic: musicOn,
+        turns: spokenTurns,
         title: data.title,
       });
       const u = URL.createObjectURL(blob);
@@ -196,12 +378,18 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     }
   };
 
+  const totalTurns = data?.turns.length || 0;
+  const progressPct = totalTurns && activeIdx >= 0 ? Math.round(((activeIdx + 1) / totalTurns) * 100) : 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Podcast audio overview">
-      <div className="card flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-brand-border px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Podcast studio">
+      <div className="card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-brand-border px-5 py-3.5">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wide text-brand-accent">2-Host Audio Overview</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">
+              {moduleId ? 'Module Podcast Studio' : 'Full-Course Master Podcast'}
+            </p>
             <h2 className="truncate text-lg font-semibold">{data?.title || moduleTitle}</h2>
           </div>
           <button type="button" onClick={() => { stopPlayback(); onClose(); }} className="icon-btn" aria-label="Close">
@@ -209,61 +397,106 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
           </button>
         </div>
 
-        {data && voices.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 border-b border-brand-border bg-brand-surface-light/40 px-6 py-2.5 text-xs">
-            <label className="flex items-center gap-1.5">
-              <span className="font-medium text-brand-accent">Host:</span>
-              <select
-                value={voiceA}
-                onChange={e => updateVoice('A', e.target.value)}
-                className="rounded-md border border-brand-border bg-brand-surface px-2 py-1 text-xs text-brand-text"
+        {/* Episode Style & Voice Studio Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Episode style">
+            {STYLES.map(s => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={style === s.id}
+                disabled={loading}
+                onClick={() => setStyle(s.id)}
+                className={`rounded-full px-2.5 py-1 font-medium transition ${
+                  style === s.id
+                    ? 'bg-brand-accent text-brand-ink shadow-sm'
+                    : 'text-brand-text-muted hover:bg-brand-surface hover:text-brand-text'
+                }`}
               >
-                {voices.map(v => (
-                  <option key={v.id} value={v.id}>{v.name} ({v.accent})</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span className="font-medium text-brand-gold-text">Teacher:</span>
-              <select
-                value={voiceB}
-                onChange={e => updateVoice('B', e.target.value)}
-                className="rounded-md border border-brand-border bg-brand-surface px-2 py-1 text-xs text-brand-text"
-              >
-                {voices.map(v => (
-                  <option key={v.id} value={v.id}>{v.name} ({v.accent})</option>
-                ))}
-              </select>
-            </label>
+                {s.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => loadEpisode(style, true)}
+              title="Write a fresh script for this style"
+              className="ml-1 rounded-full border border-brand-border px-2 py-1 text-[11px] text-brand-text-muted hover:text-brand-text"
+            >
+              Regenerate
+            </button>
           </div>
-        )}
 
-        <div className="flex-1 overflow-y-auto p-6">
+          {voices.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1">
+                <span className="font-medium text-brand-accent">A:</span>
+                <select
+                  value={voiceA}
+                  onChange={e => updateVoice('A', e.target.value)}
+                  className="rounded-md border border-brand-border bg-brand-surface px-1.5 py-0.5 text-xs text-brand-text"
+                >
+                  {voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+              </label>
+              <label className="flex items-center gap-1">
+                <span className="font-medium text-brand-gold-text">B:</span>
+                <select
+                  value={voiceB}
+                  onChange={e => updateVoice('B', e.target.value)}
+                  className="rounded-md border border-brand-border bg-brand-surface px-1.5 py-0.5 text-xs text-brand-text"
+                >
+                  {voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {/* Script Stream */}
+        <div className="flex-1 overflow-y-auto p-5">
           {loading && (
-            <div className="py-10 text-center">
+            <div className="py-12 text-center">
               <LoadingSpinner />
-              <p className="mt-3 text-sm text-brand-text-muted">Writing a two-host podcast script for this module…</p>
+              <p className="mt-3 text-sm text-brand-text-muted">
+                Producing your {STYLES.find(s => s.id === style)?.label.toLowerCase()} episode with {nameA} &amp; {nameB}…
+              </p>
             </div>
           )}
           {error && <p className="notice-bad">{error}</p>}
-          {data && (
+          {data && !loading && (
             <div className="space-y-3">
               {data.turns.map((turn, i) => {
+                if (turn.speaker === 'USER') {
+                  return (
+                    <div
+                      key={i}
+                      ref={el => { if (el) turnRefs.current.set(i, el); }}
+                      className="ml-6 rounded-xl border border-brand-accent/40 bg-brand-accent/10 px-4 py-3 text-sm"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-accent">You called in</p>
+                      <p className="mt-0.5 text-brand-text">{turn.text}</p>
+                    </div>
+                  );
+                }
                 const isActive = i === activeIdx;
                 const isA = turn.speaker === 'A';
                 return (
                   <button
                     key={i}
+                    ref={el => { if (el) turnRefs.current.set(i, el); }}
                     type="button"
                     onClick={() => playFrom(i)}
                     className={`w-full rounded-xl border p-4 text-left transition ${
                       isActive
-                        ? 'border-brand-accent bg-brand-accent/15'
+                        ? 'border-brand-accent bg-brand-accent/15 shadow-sm'
                         : 'border-brand-border bg-brand-text/[.03] hover:border-brand-text/30'
                     }`}
                   >
                     <p className={`text-xs font-semibold uppercase tracking-wide ${isA ? 'text-brand-accent' : 'text-brand-gold-text'}`}>
-                      {isA ? `${nameA} (Host)` : `${nameB} (Teacher)`} {isActive && playing ? '· Speaking…' : ''}
+                      {isA ? `${nameA} (Host)` : `${nameB} (Teacher)`}
+                      {isActive && playing && <Equalizer />}
                     </p>
                     <p className="mt-1 text-sm leading-relaxed text-brand-text">{turn.text}</p>
                   </button>
@@ -273,29 +506,100 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
           )}
         </div>
 
-        {data && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border px-6 py-4">
-            <div className="flex items-center gap-2">
-              {playing ? (
-                <button type="button" onClick={stopPlayback} className="btn-quiet px-5 py-2.5">Pause</button>
-              ) : (
-                <button type="button" onClick={() => playFrom(activeIdx >= 0 && activeIdx < data.turns.length ? activeIdx : 0)} className="btn-primary px-5 py-2.5">
-                  {activeIdx > 0 && activeIdx < data.turns.length ? 'Resume podcast' : 'Play podcast'}
-                </button>
-              )}
-              {activeIdx > 0 && (
-                <button type="button" onClick={() => playFrom(0)} className="btn-quiet px-3 py-2 text-xs">Restart</button>
-              )}
+        {/* Interactive "Join the Podcast" Call-In Bar */}
+        {data && !loading && (
+          <form onSubmit={handleCallIn} className="flex items-center gap-2 border-t border-brand-border bg-brand-surface-light/30 px-5 py-2.5">
+            <VoiceInputButton
+              label="Call in with your voice"
+              disabled={asking}
+              onTranscript={spoken => setQuestion(prev => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))}
+            />
+            <input
+              type="text"
+              value={question}
+              onChange={e => setQuestion(e.target.value)}
+              placeholder={`Interrupt & ask ${nameA} and ${nameB} anything…`}
+              disabled={asking}
+              className="field flex-1 py-1.5 text-sm"
+            />
+            <button type="submit" disabled={asking || !question.trim()} className="btn-primary px-3.5 py-1.5 text-xs">
+              {asking ? 'Joining…' : 'Ask hosts'}
+            </button>
+          </form>
+        )}
+
+        {/* Studio Transport & Export Footer */}
+        {data && !loading && (
+          <div className="border-t border-brand-border px-5 py-3">
+            {/* Progress bar */}
+            <div className="mb-2.5 flex items-center gap-2 text-[11px] text-brand-text-muted">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-brand-text/10">
+                <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${progressPct}%` }} />
+              </div>
+              <span className="tabular-nums">{activeIdx >= 0 ? activeIdx + 1 : 0} / {totalTurns}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {voices.length > 0 && (
-                <button type="button" disabled={exporting} onClick={downloadAudio} className="btn-quiet px-3 py-2 text-xs">
-                  {exporting ? 'Rendering audio…' : 'Download audio'}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => playFrom(Math.max(0, activeIdx - 1))}
+                  disabled={activeIdx <= 0}
+                  className="btn-quiet px-2.5 py-1.5 text-xs disabled:opacity-40"
+                  aria-label="Previous turn"
+                >
+                  Prev
                 </button>
-              )}
-              <button type="button" onClick={downloadTranscript} className="btn-quiet px-3 py-2 text-xs">
-                Transcript (.txt)
-              </button>
+                {playing ? (
+                  <button type="button" onClick={stopPlayback} className="btn-quiet px-4 py-1.5 text-xs font-semibold">Pause</button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => playFrom(activeIdx >= 0 && activeIdx < totalTurns ? activeIdx : 0)}
+                    className="btn-primary px-4 py-1.5 text-xs"
+                  >
+                    {activeIdx > 0 && activeIdx < totalTurns ? 'Resume' : 'Play'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => playFrom(Math.min(totalTurns - 1, activeIdx + 1))}
+                  disabled={activeIdx < 0 || activeIdx >= totalTurns - 1}
+                  className="btn-quiet px-2.5 py-1.5 text-xs disabled:opacity-40"
+                  aria-label="Next turn"
+                >
+                  Next
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSpeed(s => SPEEDS[(SPEEDS.indexOf(s as any) + 1) % SPEEDS.length])}
+                  className="ml-1 rounded-md border border-brand-border px-2 py-1 text-xs font-medium tabular-nums text-brand-text-muted hover:text-brand-text"
+                  title="Playback speed"
+                >
+                  {speed}×
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMusicOn(m => !m)}
+                  aria-pressed={musicOn}
+                  className={`rounded-md border px-2 py-1 text-xs transition ${musicOn ? 'border-brand-accent/50 bg-brand-accent/10 text-brand-accent' : 'border-brand-border text-brand-text-muted'}`}
+                  title="Intro and outro chime stinger"
+                >
+                  Music
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {voices.length > 0 && (
+                  <button type="button" disabled={exporting} onClick={downloadAudio} className="btn-quiet px-3 py-1.5 text-xs">
+                    {exporting ? 'Rendering…' : 'Download audio'}
+                  </button>
+                )}
+                <button type="button" onClick={downloadTranscript} className="btn-quiet px-3 py-1.5 text-xs">
+                  Transcript
+                </button>
+              </div>
             </div>
           </div>
         )}

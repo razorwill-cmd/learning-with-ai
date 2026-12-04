@@ -101,7 +101,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const [inviteOpen, setInviteOpen] = useState(false);
     const closeInvite = useCallback(() => setInviteOpen(false), []);
     const [placementOpen, setPlacementOpen] = useState(false);
-    const [audioModule, setAudioModule] = useState<Module | null>(null);
+    const [audioModule, setAudioModule] = useState<{ id?: string; title: string } | null>(null);
     const [share, setShare] = useState<db.CourseShare | null>(null);
     const [shareBusy, setShareBusy] = useState(false);
     const [tab, setTabState] = useState<Tab>(savedTab);
@@ -164,6 +164,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                     <div className="flex flex-shrink-0 flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
                         {!finished && plan.modules.length > 0 && <button onClick={() => setPlacementOpen(true)} className="btn-quiet">Test out</button>}
+                        {plan.modules.length > 0 && <button onClick={() => setAudioModule({ title: plan.title })} className="btn-quiet">Course podcast</button>}
                         <Link to={paths.book(plan.id)} className="btn-quiet"><BookOpenIcon className="h-4 w-4" />Course book</Link>
                         <button onClick={async () => {
                             try {

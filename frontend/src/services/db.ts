@@ -592,25 +592,48 @@ export interface HeatmapData {
 }
 export const getActivityHeatmap = (): Promise<HeatmapData> => apiFetch('/activity/heatmap');
 
+export type PodcastStyle = 'deep_dive' | 'debate' | 'cram' | 'eli5';
+
+export interface PodcastTurn {
+    speaker: 'A' | 'B' | 'USER';
+    text: string;
+}
+
 export interface AudioOverview {
     title: string;
-    turns: { speaker: 'A' | 'B'; text: string }[];
+    style?: PodcastStyle;
+    turns: PodcastTurn[];
     voices: { A: string; B: string };
     availableVoices?: { id: string; name: string; accent: string }[];
     cached?: boolean;
 }
-export const getModuleAudioOverview = (planId: string, moduleId: string): Promise<AudioOverview> =>
-    apiFetch(`/plans/${planId}/modules/${moduleId}/audio-overview`, { method: 'POST' });
+export const getModuleAudioOverview = (
+    planId: string,
+    moduleId?: string,
+    opts?: { style?: PodcastStyle; regenerate?: boolean },
+): Promise<AudioOverview> => {
+    const path = moduleId ? `/plans/${planId}/modules/${moduleId}/audio-overview` : `/plans/${planId}/audio-overview`;
+    return apiFetch(path, { method: 'POST', body: JSON.stringify(opts || {}) });
+};
+
+export const askPodcastHosts = (
+    planId: string,
+    body: { title: string; turns: PodcastTurn[]; question: string },
+): Promise<{ turns: { speaker: 'A' | 'B'; text: string }[] }> =>
+    apiFetch(`/plans/${planId}/audio-overview/ask`, { method: 'POST', body: JSON.stringify(body) });
 
 export const downloadModulePodcast = async (
     planId: string,
-    moduleId: string,
-    opts: { voiceA: string; voiceB: string; turns?: AudioOverview['turns']; title?: string },
+    moduleId: string | undefined,
+    opts: { voiceA: string; voiceB: string; style?: PodcastStyle; includeMusic?: boolean; turns?: PodcastTurn[]; title?: string },
 ): Promise<{ blob: Blob; ext: 'mp3' | 'wav' }> => {
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE_URL}/plans/${planId}/modules/${moduleId}/audio-overview/download`, {
+    const path = moduleId
+        ? `${API_BASE_URL}/plans/${planId}/modules/${moduleId}/audio-overview/download`
+        : `${API_BASE_URL}/plans/${planId}/audio-overview/download`;
+    const res = await fetch(path, {
         method: 'POST',
         credentials: 'same-origin',
         headers,

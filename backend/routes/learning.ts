@@ -12,7 +12,7 @@ import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { MaterialError, saveMaterial } from '../services/materials';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
-import { assertBudget, explainQuestion, generateAudioOverview, runAs, teachBack, toAiError } from '../services/aiService';
+import { assertBudget, explainQuestion, generateAudioOverview, generatePodcastReply, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
 import { pool } from '../services/database';
 import { isDemoMode } from '../services/demo';
@@ -205,64 +205,143 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.get('/api/streak', authMiddleware, async (req, res) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));
   app.get('/api/activity/heatmap', authMiddleware, async (req, res) => res.json(await getHeatmap(req.user!.id, tzOf(req.get('x-timezone-offset')), 84)));
 
-  app.post('/api/plans/:planId/modules/:moduleId/audio-overview', authMiddleware, planMember, moduleOk, async (req, res) => {
+  const VALID_STYLES = new Set<PodcastStyle>(['deep_dive', 'debate', 'cram', 'eli5']);
+  const parseStyle = (raw: unknown): PodcastStyle => (typeof raw === 'string' && VALID_STYLES.has(raw as PodcastStyle) ? (raw as PodcastStyle) : 'deep_dive');
+  const podcastCacheKey = (planId: string, moduleId: string | undefined, style: PodcastStyle) => {
+    if (moduleId) return style === 'deep_dive' ? moduleId : `${moduleId}:${style}`.slice(0, 100);
+    return `course:${planId}:${style}`.slice(0, 100);
+  };
+  const makeChimePcm = (sampleRate: number, ascending: boolean): Buffer => {
+    const notes = ascending ? [261.63, 329.63, 392.0, 493.88] : [392.0, 329.63, 261.63];
+    const totalSamples = Math.floor(sampleRate * 1.15);
+    const buf = Buffer.alloc(totalSamples * 2);
+    for (let i = 0; i < totalSamples; i++) {
+      const t = i / sampleRate;
+      const env = Math.min(1, t / 0.08) * Math.exp(-t * 2.6);
+      let v = 0;
+      for (let n = 0; n < notes.length; n++) {
+        const start = n * 0.14;
+        if (t >= start) v += Math.sin(2 * Math.PI * notes[n] * (t - start)) * Math.exp(-(t - start) * 3.2);
+      }
+      const sample = Math.max(-1, Math.min(1, (v / notes.length) * env * 0.28));
+      buf.writeInt16LE(Math.round(sample * 32767), i * 2);
+    }
+    return buf;
+  };
+
+  const handleAudioOverview = async (req: express.Request, res: express.Response, moduleId?: string) => {
     try {
-      const { planId, moduleId } = req.params;
+      const { planId } = req.params;
+      const style = parseStyle(req.body?.style);
+      const regenerate = Boolean(req.body?.regenerate) && !isDemoMode();
+      const cacheKey = podcastCacheKey(planId, moduleId, style);
       const voices = await tts.voices().catch(() => []);
       const voiceA = voices.find(v => v.id === 'am_puck')?.id || voices[0]?.id || '';
       const voiceB = voices.find(v => v.id === 'af_bella')?.id || voices.find(v => v.id !== voiceA)?.id || voiceA;
 
-      // Return cached audio overview if already generated (zero AI cost!)
-      const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [moduleId]);
-      if (cachedRows.length) {
-        const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
-        return res.json({ ...parsed, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
+      if (!regenerate) {
+        const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [cacheKey]);
+        if (cachedRows.length) {
+          const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
+          return res.json({ ...parsed, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
+        }
       }
 
       const plan = await plans.getPlan(planId, req.user!.id);
-      const mod = plan?.modules.find((m: any) => m.id === moduleId);
-      if (!plan || !mod) return res.status(404).json({ message: 'Module not found.' });
+      if (!plan) return res.status(404).json({ message: 'Course not found.' });
+      const mod = moduleId ? plan.modules.find((m: any) => m.id === moduleId) : null;
+      if (moduleId && !mod) return res.status(404).json({ message: 'Module not found.' });
+
+      const scopeTitle = mod ? mod.title : `Full Course Recap: ${plan.title}`;
+      const scopeLessons = mod
+        ? mod.lessons
+        : plan.modules.flatMap((m: any) => m.lessons.slice(0, 4).map((l: any) => ({ ...l, title: `${m.title}: ${l.title}` })));
 
       if (isDemoMode()) {
+        const styleTag = { deep_dive: 'Deep Dive', debate: 'Debate', cram: 'Rapid Cram', eli5: 'ELI5 Story' }[style];
         const demoScript = {
-          title: `Audio Overview: ${mod.title}`,
-          turns: [
-            { speaker: 'A', text: `Welcome back! Today we are unpacking ${mod.title} from ${plan.title}. Why does this module matter so much?` },
-            { speaker: 'B', text: `Great question. Most people read passively and forget 80 percent within a week. This module turns concepts into active recall, visuals, and hands-on practice.` },
-            { speaker: 'A', text: `And I noticed you can run Python and JavaScript right inside the lesson without installing anything. How is that kept safe?` },
+          title: `${styleTag}: ${scopeTitle}`,
+          turns: style === 'debate' ? [
+            { speaker: 'A', text: `Hold on — people say ${scopeTitle} is essential, but isn't most of this overkill for everyday work?` },
+            { speaker: 'B', text: `I hear that skepticism a lot! The catch is that skipping these fundamentals is exactly why teams hit walls once their projects scale.` },
+            { speaker: 'A', text: `Fair enough, give me one concrete example where this actually saves hours instead of adding theory.` },
+            { speaker: 'B', text: `Look at active recall and runnable sandboxes: testing an idea live catches misunderstandings in thirty seconds instead of three days.` },
+            { speaker: 'A', text: `Alright, you convinced me — what is the one edge case learners still get wrong?` },
+            { speaker: 'B', text: `Confusing familiarity with mastery. Try switching the Tutor to Grill Me mode and defending your reasoning out loud.` },
+          ] : [
+            { speaker: 'A', text: `Welcome back! Today we are unpacking ${scopeTitle} from ${plan.title}. Why does this matter so much?` },
+            { speaker: 'B', text: `Great question. Most people read passively and forget 80 percent within a week. This turns concepts into active recall, visuals, and hands-on practice.` },
+            { speaker: 'A', text: `And you can run Python and JavaScript right inside the lesson without installing anything. How is that kept safe?` },
             { speaker: 'B', text: `Every code snippet runs in an isolated sandboxed browser iframe, so nothing ever touches the server or your session cookies.` },
             { speaker: 'A', text: `What is the one thing listeners should try right after this recap?` },
             { speaker: 'B', text: `Open the module exam in Exam Mode, flag any tricky questions, and check your Personal Knowledge Map to see which concepts are strong or fading.` },
           ],
         };
-        return res.json({ ...demoScript, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
+        return res.json({ ...demoScript, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
       }
 
       await assertBudget(req.user!.id);
       const script = await runAs(req.user!.id, () =>
         generateAudioOverview(
           plan.title,
-          mod.title,
-          mod.lessons.map(l => ({ title: l.title, description: l.description, concepts: l.concepts })),
+          scopeTitle,
+          scopeLessons.map((l: any) => ({ title: l.title, description: l.description, concepts: l.concepts })),
+          style,
         ),
       );
       await pool.query(
         'INSERT INTO audio_overviews (moduleId, script, createdAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
-        [moduleId, JSON.stringify(script), Date.now()],
+        [cacheKey, JSON.stringify(script), Date.now()],
       );
-      res.json({ ...script, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: false });
+      res.json({ ...script, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: false });
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  };
+
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview', authMiddleware, planMember, moduleOk, (req, res) =>
+    handleAudioOverview(req, res, req.params.moduleId));
+  app.post('/api/plans/:planId/audio-overview', authMiddleware, planMember, (req, res) =>
+    handleAudioOverview(req, res));
+
+  // Interactive "Join the Podcast" call-in: learner interrupts mid-episode and hosts reply in character.
+  app.post('/api/plans/:planId/audio-overview/ask', authMiddleware, planMember, async (req, res) => {
+    try {
+      const question = String(req.body?.question || '').trim().slice(0, 500);
+      if (!question) return res.status(400).json({ message: 'Ask a question first.' });
+      const episodeTitle = String(req.body?.title || 'Audio Overview').slice(0, 200);
+      const recentTurns = Array.isArray(req.body?.turns)
+        ? req.body.turns.slice(-6).map((t: any) => ({ speaker: t?.speaker === 'B' ? 'B' : 'A', text: String(t?.text || '').slice(0, 400) }))
+        : [];
+
+      if (isDemoMode()) {
+        return res.json({
+          turns: [
+            { speaker: 'A', text: `Oh, we have a listener jumping in! They asked: "${question.slice(0, 120)}". Bella, want to take that one?` },
+            { speaker: 'B', text: `Love that question. In the full self-hosted app with your AI key or local Ollama connected, we answer your exact question in real time using your course notes and smoothly pick right back up!` },
+          ],
+        });
+      }
+
+      await assertBudget(req.user!.id);
+      const reply = await runAs(req.user!.id, () => generatePodcastReply(episodeTitle, recentTurns, question));
+      res.json(reply);
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
     }
   });
 
-  // Stitch a module's 2-host audio overview into a single downloadable MP3 or WAV file via Kokoro.
-  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, async (req, res) => {
+  // Stitch a 2-host audio overview into a single downloadable MP3 or WAV file via Kokoro.
+  const handleAudioDownload = async (req: express.Request, res: express.Response, moduleId?: string) => {
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
     try {
-      const { planId, moduleId } = req.params;
+      const { planId } = req.params;
+      const style = parseStyle(req.body?.style);
+      const cacheKey = podcastCacheKey(planId, moduleId, style);
+      const includeMusic = req.body?.includeMusic !== false;
       const voices = await tts.voices().catch(() => []);
       if (!voices.length) return res.status(503).json({ message: 'Kokoro local voices are not enabled on this server.' });
 
@@ -275,25 +354,27 @@ export const mountLearningRoutes = (app: express.Express) => {
       let title = typeof req.body?.title === 'string' ? req.body.title : 'podcast';
       let turns: { speaker: string; text: string }[] = [];
 
-      const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [moduleId]);
-      if (cachedRows.length) {
-        const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
-        title = parsed.title || title;
-        turns = Array.isArray(parsed.turns) ? parsed.turns : [];
-      } else if (Array.isArray(req.body?.turns) && req.body.turns.length) {
-        // Verify user can access this plan before synthesizing client-provided demo turns.
+      if (Array.isArray(req.body?.turns) && req.body.turns.length) {
+        // Use the live episode turns (including any listener call-in answers!) after checking plan access.
         const plan = await plans.getPlan(planId, req.user!.id);
-        if (!plan) return res.status(404).json({ message: 'Module not found.' });
-        turns = req.body.turns.slice(0, 20).map((t: any) => ({
+        if (!plan) return res.status(404).json({ message: 'Course not found.' });
+        turns = req.body.turns.slice(0, 28).map((t: any) => ({
           speaker: t?.speaker === 'B' ? 'B' : 'A',
           text: String(t?.text || '').slice(0, 480),
         })).filter((t: { text: string }) => t.text.trim());
+      } else {
+        const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [cacheKey]);
+        if (cachedRows.length) {
+          const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
+          title = parsed.title || title;
+          turns = Array.isArray(parsed.turns) ? parsed.turns : [];
+        }
       }
 
       if (!turns.length) return res.status(404).json({ message: 'Generate the audio overview first.' });
 
       const chunks: { type: string; data: Buffer }[] = [];
-      for (const turn of turns.slice(0, 24)) {
+      for (const turn of turns.slice(0, 28)) {
         const voice = turn.speaker === 'B' ? voiceB : voiceA;
         const text = String(turn.text || '').trim().slice(0, 480);
         if (!text) continue;
@@ -305,16 +386,18 @@ export const mountLearningRoutes = (app: express.Express) => {
       const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'podcast';
 
       if (isWav) {
-        // Strip 44-byte RIFF headers and stitch 16-bit PCM with a 0.35s pause between turns.
         const header = Buffer.from(chunks[0].data.subarray(0, 44));
-        const byteRate = header.length >= 32 ? header.readUInt32LE(28) : 48000;
-        const pauseBytes = Math.max(0, Math.floor(byteRate * 0.35) & ~1);
+        const sampleRate = header.length >= 28 ? header.readUInt32LE(24) : 24000;
+        const byteRate = header.length >= 32 ? header.readUInt32LE(28) : sampleRate * 2;
+        const pauseBytes = Math.max(0, Math.floor(byteRate * 0.25) & ~1);
         const pause = Buffer.alloc(pauseBytes);
         const pcmParts: Buffer[] = [];
+        if (includeMusic) pcmParts.push(makeChimePcm(sampleRate, true), pause);
         chunks.forEach((c, idx) => {
           if (c.data.length > 44) pcmParts.push(c.data.subarray(44));
           if (idx < chunks.length - 1 && pauseBytes > 0) pcmParts.push(pause);
         });
+        if (includeMusic) pcmParts.push(pause, makeChimePcm(sampleRate, false));
         const pcm = Buffer.concat(pcmParts);
         header.writeUInt32LE(36 + pcm.length, 4);
         header.writeUInt32LE(pcm.length, 40);
@@ -330,7 +413,12 @@ export const mountLearningRoutes = (app: express.Express) => {
       if (abort.signal.aborted) return;
       res.status(error?.status || 503).json({ message: error?.message || 'Could not export podcast audio.' });
     }
-  });
+  };
+
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, (req, res) =>
+    handleAudioDownload(req, res, req.params.moduleId));
+  app.post('/api/plans/:planId/audio-overview/download', authMiddleware, (req, res) =>
+    handleAudioDownload(req, res));
   app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));
   app.post('/api/reminders/status', authMiddleware, async (req, res) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
   app.put('/api/reminders', authMiddleware, async (req, res) => {

@@ -159,9 +159,9 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             {placementOpen && <PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} />}
             {audioModule && <AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} />}
             <div className="page">
-                <header className="mb-6 flex flex-col gap-4 pt-2 xl:flex-row xl:items-end xl:justify-between">
-                    <h1 className="max-w-3xl text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
-                    <div className="flex flex-shrink-0 flex-wrap gap-2">
+                <header className="mb-6 flex flex-col gap-4 pt-2">
+                    <h1 className="text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
+                    <div className="flex flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
                         {!finished && plan.modules.length > 0 && <button onClick={() => setPlacementOpen(true)} className="btn-quiet">Test out</button>}
                         {plan.modules.length > 0 && <button onClick={() => setAudioModule({ title: plan.title })} className="btn-quiet">Course podcast</button>}

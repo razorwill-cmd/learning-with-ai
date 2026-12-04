@@ -18,6 +18,7 @@ export const paths = {
   review: '/review',
   projects: '/projects',
   podcasts: '/podcasts',
+  marketplace: '/marketplace',
   knowledgeMap: '/knowledge-map',
   weakSpots: '/weak-spots',
   practiceWeak: '/review?weak=1',

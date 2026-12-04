@@ -480,6 +480,43 @@ export const mountLearningRoutes = (app: express.Express) => {
       sendError(res, error);
     }
   });
+
+  // --- Course Marketplace (zero-AI-cost catalog from GitHub) ---
+  const CATALOG_BASE = (process.env.CATALOG_URL || 'https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai-catalog/main').replace(/\/+$/, '');
+  let catalogCache: { at: number; data: any } | null = null;
+
+  app.get('/api/marketplace', authMiddleware, async (req, res) => {
+    try {
+      const refresh = req.query.refresh === '1';
+      if (!refresh && catalogCache && Date.now() - catalogCache.at < 300_000) {
+        return res.json(catalogCache.data);
+      }
+      const r = await fetch(`${CATALOG_BASE}/index.json`, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) return res.status(502).json({ message: 'Could not reach the course catalog right now.' });
+      const data = await r.json();
+      catalogCache = { at: Date.now(), data };
+      res.json(data);
+    } catch (error) {
+      if (catalogCache) return res.json(catalogCache.data);
+      sendError(res, error);
+    }
+  });
+
+  app.post('/api/marketplace/install', authMiddleware, async (req, res) => {
+    try {
+      const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim() : '';
+      if (!/^[a-z0-9][a-z0-9-]{1,118}[a-z0-9]$/.test(slug)) {
+        return res.status(400).json({ message: 'Invalid course identifier.' });
+      }
+      const r = await fetch(`${CATALOG_BASE}/courses/${slug}.course.json`, { signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) return res.status(404).json({ message: 'That catalog course could not be downloaded.' });
+      const bundle = await r.json();
+      const result = await plans.importSingleCourse(req.user!.id, bundle);
+      res.status(201).json(result);
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
   app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));
   app.post('/api/reminders/status', authMiddleware, async (req, res) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
   app.put('/api/reminders', authMiddleware, async (req, res) => {

@@ -11,6 +11,7 @@ import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { BookOpenIcon } from './icons/BookOpenIcon';
 import { ClipboardCheckIcon } from './icons/ClipboardCheckIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
+import { DownloadIcon } from './icons/DownloadIcon';
 import { ChatBubbleLeftRightIcon } from './icons/ChatBubbleLeftRightIcon';
 import { DocumentTextIcon } from './icons/DocumentTextIcon';
 import { HomeIcon } from './icons/HomeIcon';
@@ -96,6 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   const groups: [title: string, items: Item[]][] = [
     ['Learn', [
       ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
+      ['Marketplace', DownloadIcon, paths.marketplace, pathname === paths.marketplace],
       ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
       ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
       ['Projects', ClipboardCheckIcon, paths.projects, pathname === paths.projects],

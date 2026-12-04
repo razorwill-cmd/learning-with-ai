@@ -139,7 +139,8 @@ const insertPlan = async (c: PoolConnection, ownerId: string, plan: any, withPro
   for (const [mi, m] of list(plan?.modules).slice(0, 40).entries()) {
     const moduleId = `mod-${uuid()}`;
     const quiz = cleanQuiz(m?.quiz);
-    await c.query('INSERT INTO plan_modules SET ?', [{ id: moduleId, planId, position: mi, title: str(m?.title, 300, `Module ${mi + 1}`), description: str(m?.description, 2000), quiz: quiz.length ? JSON.stringify(quiz) : null }]);
+    const project = m?.project && typeof m.project === 'object' && typeof m.project.title === 'string' ? JSON.stringify(m.project) : null;
+    await c.query('INSERT INTO plan_modules SET ?', [{ id: moduleId, planId, position: mi, title: str(m?.title, 300, `Module ${mi + 1}`), description: str(m?.description, 2000), quiz: quiz.length ? JSON.stringify(quiz) : null, project }]);
     if (withProgress && m?.quizPassed) {
       await c.query('INSERT INTO quiz_progress SET ?', [{ userId: ownerId, moduleId, passed: true, bestScore: Math.min(100, Math.max(0, Math.round(Number(m.quizScore) || 0))), attempts: 1, updatedAt: Date.now() }]);
       await addCards(c, ownerId, moduleId, quiz.map(() => true));

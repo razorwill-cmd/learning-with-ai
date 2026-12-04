@@ -649,6 +649,40 @@ export interface PodcastLibraryItem {
 }
 export const getPodcastsLibrary = (): Promise<PodcastLibraryItem[]> => apiFetch('/podcasts');
 
+export interface MarketplaceCourse {
+    id: string;
+    slug: string;
+    title: string;
+    topic: string;
+    category: string;
+    level: string;
+    hours: number;
+    summary: string;
+    tags: string[];
+    featured?: boolean;
+    modulesCount: number;
+    lessonsCount: number;
+    quizCount: number;
+    projectsCount: number;
+    hasCode?: boolean;
+    hasDiagrams?: boolean;
+    modules: { title: string; lessonsCount: number }[];
+    file: string;
+    updatedAt: string;
+}
+export interface MarketplaceCatalog {
+    version: number;
+    generatedAt: string;
+    totalCourses: number;
+    targetCourses?: number;
+    categories: { name: string; count: number }[];
+    courses: MarketplaceCourse[];
+}
+export const getMarketplaceCatalog = (refresh = false): Promise<MarketplaceCatalog> =>
+    apiFetch(refresh ? '/marketplace?refresh=1' : '/marketplace');
+export const installMarketplaceCourse = (slug: string): Promise<{ planId: string }> =>
+    apiFetch('/marketplace/install', { method: 'POST', body: JSON.stringify({ slug }) });
+
 export const downloadModulePodcast = async (
     planId: string,
     moduleId: string | undefined,

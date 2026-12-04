@@ -3,6 +3,7 @@ import * as plans from '../services/planService';
 import * as courseShares from '../services/courseShares';
 import * as placement from '../services/placement';
 import * as knowledgeGraph from '../services/knowledgeGraph';
+import * as analytics from '../services/analytics';
 import * as portfolios from '../services/portfolios';
 import * as review from '../services/reviewService';
 import * as highlights from '../services/highlights';
@@ -12,7 +13,7 @@ import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { MaterialError, saveMaterial } from '../services/materials';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
-import { assertBudget, explainQuestion, generateAudioOverview, generatePodcastReply, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
+import { assertBudget, explainQuestion, generateAudioOverview, generateInteractiveLab, generatePodcastReply, generateRemediation, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
 import { pool } from '../services/database';
 import { isDemoMode } from '../services/demo';
@@ -105,6 +106,96 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
   app.get('/api/weak-spots', authMiddleware, async (req, res) => res.json({ items: await review.weakSpotList(req.user!.id) }));
   app.get('/api/knowledge-graph', authMiddleware, async (req, res) => res.json(await knowledgeGraph.getKnowledgeGraph(req.user!.id)));
+  app.get('/api/learning/analytics', authMiddleware, async (req, res) => {
+    try { res.json(await analytics.getLearningAnalytics(req.user!.id)); } catch (error: any) { sendError(res, error); }
+  });
+  app.post('/api/learning/remediate', authMiddleware, async (req, res) => {
+    const { planTitle, moduleTitle, question, wrongAnswer, rightAnswer, explanation } = req.body || {};
+    if (typeof question !== 'string' || !question.trim() || typeof rightAnswer !== 'string' || !rightAnswer.trim()) {
+      return res.status(400).json({ message: 'Question and right answer are required.' });
+    }
+    try {
+      await assertBudget(req.user!.id);
+      const out = await runAs(req.user!.id, () =>
+        generateRemediation({
+          planTitle: typeof planTitle === 'string' ? planTitle : 'Your course',
+          moduleTitle: typeof moduleTitle === 'string' ? moduleTitle : 'Current module',
+          question,
+          wrongAnswer: typeof wrongAnswer === 'string' ? wrongAnswer : undefined,
+          rightAnswer,
+          explanation: typeof explanation === 'string' ? explanation : undefined,
+        }),
+      );
+      res.json(out);
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  // --- Interactive Simulation Lab (cached per lesson) ---
+  app.post('/api/plans/:planId/lessons/:lessonId/lab', authMiddleware, planMember, lessonOk, async (req, res) => {
+    const { planId, lessonId } = req.params;
+    const regenerate = Boolean(req.body?.regenerate) && !isDemoMode();
+    try {
+      if (!regenerate) {
+        const [cached]: any[] = await pool.query('SELECT title, instructions, html FROM lesson_labs WHERE lessonId = ? LIMIT 1', [lessonId]);
+        if (cached.length) return res.json({ ...cached[0], cached: true });
+      }
+      const plan = await plans.getPlan(planId, req.user!.id);
+      if (!plan) return res.status(404).json({ message: 'Course not found.' });
+      const mod = plan.modules.find(m => m.lessons.some(l => l.id === lessonId));
+      const lesson = mod?.lessons.find(l => l.id === lessonId);
+      if (!mod || !lesson) return res.status(404).json({ message: 'Lesson not found.' });
+
+      const excerpt = (lesson.parts || [])
+        .map(p => (p.type === 'explanation' || p.type === 'code' || p.type === 'exercise' ? p.content || '' : ''))
+        .join('\n')
+        .slice(0, 2200) || lesson.description || lesson.title;
+
+      await assertBudget(req.user!.id);
+      const lab = await runAs(req.user!.id, () =>
+        generateInteractiveLab({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
+      );
+      await pool.query(
+        'INSERT INTO lesson_labs (lessonId, planId, title, instructions, html, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), instructions=VALUES(instructions), html=VALUES(html), createdAt=VALUES(createdAt)',
+        [lessonId, planId, lab.title, lab.instructions, lab.html, Date.now()],
+      );
+      res.json({ ...lab, cached: false });
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  // --- Adaptive Study Planner ---
+  app.get('/api/planner/schedules', authMiddleware, async (req, res) => {
+    const [rows]: any[] = await pool.query(
+      'SELECT planId, targetDate, minutesPerDay, updatedAt FROM study_schedules WHERE userId = ? ORDER BY targetDate ASC',
+      [req.user!.id],
+    );
+    res.json(rows.map((r: any) => ({
+      planId: r.planId,
+      targetDate: r.targetDate,
+      minutesPerDay: Number(r.minutesPerDay),
+      updatedAt: Number(r.updatedAt),
+    })));
+  });
+  app.put('/api/planner/schedules/:planId', authMiddleware, planMember, async (req, res) => {
+    const targetDate = typeof req.body?.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.targetDate) ? req.body.targetDate : '';
+    if (!targetDate) return res.status(400).json({ message: 'Choose a valid target date (YYYY-MM-DD).' });
+    const minutesPerDay = Math.max(10, Math.min(240, Math.round(Number(req.body?.minutesPerDay) || 30)));
+    const now = Date.now();
+    await pool.query(
+      'INSERT INTO study_schedules (userId, planId, targetDate, minutesPerDay, updatedAt) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE targetDate=VALUES(targetDate), minutesPerDay=VALUES(minutesPerDay), updatedAt=VALUES(updatedAt)',
+      [req.user!.id, req.params.planId, targetDate, minutesPerDay, now],
+    );
+    res.json({ planId: req.params.planId, targetDate, minutesPerDay, updatedAt: now });
+  });
+  app.delete('/api/planner/schedules/:planId', authMiddleware, async (req, res) => {
+    await pool.query('DELETE FROM study_schedules WHERE userId = ? AND planId = ?', [req.user!.id, req.params.planId]);
+    res.status(204).send();
+  });
   app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (req, res) => {
     const position = Number(req.params.position);
     const q = Number.isInteger(position) && position >= 0 ? await review.weakSpot(req.user!.id, req.params.moduleId, position) : null;

@@ -20,6 +20,8 @@ export const paths = {
   podcasts: '/podcasts',
   marketplace: '/marketplace',
   knowledgeMap: '/knowledge-map',
+  analytics: '/analytics',
+  planner: '/planner',
   weakSpots: '/weak-spots',
   practiceWeak: '/review?weak=1',
   notes: '/notes',

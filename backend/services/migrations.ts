@@ -366,6 +366,31 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    // Cached AI-generated interactive lesson labs + adaptive target-date study schedules.
+    id: '031-labs-and-planner',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS lesson_labs (
+        lessonId VARCHAR(255) PRIMARY KEY,
+        planId VARCHAR(255) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        instructions TEXT NOT NULL,
+        html MEDIUMTEXT NOT NULL,
+        createdAt BIGINT NOT NULL,
+        INDEX idx_ll_plan (planId),
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS study_schedules (
+        userId VARCHAR(255) NOT NULL,
+        planId VARCHAR(255) NOT NULL,
+        targetDate VARCHAR(16) NOT NULL,
+        minutesPerDay INT NOT NULL DEFAULT 30,
+        updatedAt BIGINT NOT NULL,
+        PRIMARY KEY (userId, planId),
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

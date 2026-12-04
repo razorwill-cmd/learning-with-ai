@@ -605,6 +605,18 @@ export const setTutorMode = (mode: TutorMode) => {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('lwa:tutor-mode-changed'));
 };
 
+export const COURSE_LANGUAGES = [
+    'English', 'Spanish', 'French', 'German', 'Portuguese',
+    'Italian', 'Japanese', 'Korean', 'Chinese', 'Hindi', 'Arabic',
+] as const;
+
+let currentTutorLanguage = 'English';
+export const getTutorLanguage = (): string => currentTutorLanguage;
+export const setTutorLanguage = (lang: string) => {
+    currentTutorLanguage = lang || 'English';
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('lwa:tutor-mode-changed'));
+};
+
 export interface HeatmapData {
     today: string;
     todayCount: number;
@@ -790,7 +802,7 @@ export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>>
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const payload = body && typeof body === 'object' ? { ...(body as Record<string, unknown>), mode: currentTutorMode } : body;
+    const payload = body && typeof body === 'object' ? { ...(body as Record<string, unknown>), mode: currentTutorMode, language: currentTutorLanguage } : body;
     let response: Response;
     try {
         response = await fetch(`${API_BASE_URL}/ai/chat`, {
@@ -809,3 +821,96 @@ export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>>
     }
     return response.body;
 };
+
+// --- Adaptive AI Teacher, Learning Analytics & Interactive Labs ---
+export interface RemediationLesson {
+    misconception: string;
+    freshExplanation: string;
+    workedExample: string;
+    checkQuestion: string;
+    options: string[];
+    correctOptionIndex: number;
+    checkExplanation: string;
+}
+
+export const remediateConcept = (input: {
+    planTitle: string;
+    moduleTitle: string;
+    question: string;
+    wrongAnswer?: string;
+    rightAnswer: string;
+    explanation?: string;
+}): Promise<RemediationLesson> =>
+    apiFetch('/learning/remediate', { method: 'POST', body: JSON.stringify(input) });
+
+export interface LearningAnalytics {
+    overview: {
+        retentionRate: number;
+        lessonsCompleted: number;
+        totalLessons: number;
+        modulesPassed: number;
+        totalModules: number;
+        quizAverage: number | null;
+        weakCount: number;
+        dueReviewCount: number;
+        activeDays30d: number;
+    };
+    velocity: { weekLabel: string; lessons: number; quizzes: number }[];
+    atRisk: {
+        id: string;
+        label: string;
+        planId: string;
+        planTitle: string;
+        moduleId: string;
+        moduleTitle: string;
+        lessonId: string;
+        urgency: 'weak' | 'overdue' | 'fading_soon';
+        daysUntilFade: number;
+        reason: string;
+    }[];
+    courseBreakdown: {
+        id: string;
+        title: string;
+        percent: number;
+        lessonsDone: number;
+        lessonsTotal: number;
+        modulesPassed: number;
+        modulesTotal: number;
+        quizAvg: number | null;
+        strong: number;
+        fading: number;
+        weak: number;
+    }[];
+    quizHistory: { moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
+}
+
+export const getLearningAnalytics = (): Promise<LearningAnalytics> => apiFetch('/learning/analytics');
+
+export interface InteractiveLab {
+    title: string;
+    instructions: string;
+    html: string;
+    cached?: boolean;
+}
+
+export const getLessonInteractiveLab = (planId: string, lessonId: string, regenerate = false): Promise<InteractiveLab> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/lab`, {
+        method: 'POST',
+        body: JSON.stringify({ regenerate }),
+    });
+
+export interface StudySchedule {
+    planId: string;
+    targetDate: string; // YYYY-MM-DD
+    minutesPerDay: number;
+    updatedAt: number;
+}
+
+export const getStudySchedules = (): Promise<StudySchedule[]> => apiFetch('/planner/schedules');
+export const saveStudySchedule = (planId: string, targetDate: string, minutesPerDay: number): Promise<StudySchedule> =>
+    apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ targetDate, minutesPerDay }),
+    });
+export const deleteStudySchedule = (planId: string): Promise<void> =>
+    apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, { method: 'DELETE' });

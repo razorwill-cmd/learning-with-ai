@@ -150,3 +150,26 @@ mark.hl:focus-visible { outline-offset: 1px; }
 @keyframes hl-flash { 0%, 40% { box-shadow: 0 0 0 4px rgb(var(--accent) / .45); } 100% { box-shadow: 0 0 0 4px rgb(var(--accent) / 0); } }
 /* Listening: the passage being read. */
 [data-reading] { background: rgb(var(--accent) / .1); box-shadow: 0 0 0 6px rgb(var(--accent) / .1); border-radius: 4px; transition: background-color .2s; }
+
+/* --- Accessibility & Reading Comfort Pack --- */
+html.lwa-dyslexia body {
+  letter-spacing: 0.04em;
+  word-spacing: 0.14em;
+}
+html.lwa-dyslexia .prose {
+  line-height: 1.95;
+  letter-spacing: 0.045em;
+  word-spacing: 0.16em;
+}
+html.lwa-high-contrast {
+  --border: 130 138 152;
+  --muted: 205 212 224;
+}
+html.lwa-high-contrast .card {
+  border-width: 1.5px;
+}
+html[data-font-size='sm'] [data-lesson-body] .prose { font-size: 15px !important; }
+html[data-font-size='lg'] [data-lesson-body] .prose { font-size: 19px !important; }
+html[data-font-size='xl'] [data-lesson-body] .prose { font-size: 21px !important; }
+html[data-read-width='narrow'] [data-lesson-body] { max-width: 54ch !important; }
+html[data-read-width='wide'] [data-lesson-body] { max-width: 92ch !important; }

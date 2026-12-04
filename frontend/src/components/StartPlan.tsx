@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { PlanPreferences } from '../types';
 import { PageHeader } from './Page';
 import { MaterialPicker } from './MaterialPicker';
-import { MaterialInfo } from '../services/db';
+import { MaterialInfo, COURSE_LANGUAGES } from '../services/db';
 import { CheckIcon } from './icons/CheckIcon';
 
 type Option<T> = { value: T; label: string; hint: string };
@@ -66,6 +66,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
   const asked = (params.get('topic') || '').trim().slice(0, 300);
   const [topic, setTopic] = useState(asked);
   const [prefs, setPrefs] = useState<PlanPreferences>(remembered);
+  const [language, setLanguage] = useState<string>('English');
   const [sources, setSources] = useState(true);
   const [material, setMaterial] = useState<MaterialInfo | null>(null);
   const [step, setStep] = useState(0);
@@ -94,7 +95,9 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
     if (!topic.trim()) { setStep(0); return; }
     if (step < STEPS.length - 1) { goTo(step + 1); return; }
     try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '' })); } catch { /* private window */ }
-    onCreate(topic.trim(), { ...prefs, goal: prefs.goal.trim() }, sources, material?.id);
+    const langNote = language !== 'English' ? `Write the entire course (modules, lessons, quizzes, flashcards, and projects) in ${language}.` : '';
+    const combinedGoal = [prefs.goal.trim(), langNote].filter(Boolean).join(' ').slice(0, 300);
+    onCreate(topic.trim(), { ...prefs, goal: combinedGoal }, sources, material?.id);
   };
 
   const levelLabel = LEVELS.find(o => o.value === prefs.level)?.label ?? prefs.level;
@@ -175,6 +178,18 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         {step === 1 && (
           <div className="space-y-8">
             <Choice title="How much do you know already?" name="level" options={LEVELS} value={prefs.level} onChange={set('level')} />
+            <div>
+              <label htmlFor="plan-lang" className="text-lg font-medium">Course language</label>
+              <p className="mt-0.5 text-sm text-brand-text-muted">Generate all lessons, quizzes, and projects in your preferred language.</p>
+              <select
+                id="plan-lang"
+                value={language}
+                onChange={e => setLanguage(e.target.value)}
+                className="field mt-2.5 max-w-xs"
+              >
+                {COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </div>
             <div>
               <label htmlFor="plan-goal" className="text-lg font-medium">What do you want to be able to do? <span className="font-normal text-brand-text-muted">Optional</span></label>
               <textarea id="plan-goal" className="field mt-3" rows={3} maxLength={300} value={prefs.goal} onChange={e => set('goal')(e.target.value)} placeholder="e.g. Build my own CLI tool, pass an exam, or explain the concepts clearly" />

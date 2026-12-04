@@ -101,6 +101,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       ['Projects', ClipboardCheckIcon, paths.projects, pathname === paths.projects],
       ['Podcasts', SpeakerIcon, paths.podcasts, pathname === paths.podcasts],
       ['Knowledge map', LightBulbIcon, paths.knowledgeMap, pathname === paths.knowledgeMap],
+      ['Analytics', TargetIcon, paths.analytics, pathname === paths.analytics],
+      ['Study planner', ClipboardCheckIcon, paths.planner, pathname === paths.planner],
       ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
       ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
     ]],

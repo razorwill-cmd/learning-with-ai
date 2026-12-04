@@ -137,7 +137,8 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const allowed = meta && (meta.ownerId === req.user!.id || meta.collaborators.includes(req.user!.id));
       const context = allowed ? await plans.getTutorContext(planId, lessonId || undefined) : null;
       const mode = req.body?.mode === 'interview' ? 'interview' : 'tutor';
-      const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages, mode));
+      const language = text(req.body?.language, 40);
+      const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages, mode, language));
       res.on('close', () => { if (!res.writableEnded) stream.abort(); });
       for await (const event of stream) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {

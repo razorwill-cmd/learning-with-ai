@@ -23,6 +23,8 @@ import { RailDot, RailLine } from './Rail';
 import { TeachBack } from './TeachBack';
 import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
+import { InteractiveLabModal } from './InteractiveLabModal';
+import { ReadingComfortMenu } from './ReadingComfortMenu';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';
 import { scrollBehavior } from '../lib/motion';
@@ -239,6 +241,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const textRoot = useRef<HTMLDivElement>(null);
   const written = Boolean(lesson.contentParts?.length);
   const [listening, setListening] = useState(false);
+  const [labOpen, setLabOpen] = useState(false);
   // Listen is offered with a device voice or a Kokoro voice (when the site runs the speech service).
   const [kokoro, setKokoro] = useState(false);
   useEffect(() => { let live = true; kokoroVoices().then(v => { if (live) setKokoro(v.length > 0); }); return () => { live = false; }; }, []);
@@ -282,13 +285,23 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
                   {written && (speechAvailable() || kokoro) && <button type="button" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
+                  {written && (
+                    <button
+                      type="button"
+                      onClick={() => setLabOpen(true)}
+                      className="rounded-lg border border-brand-accent/50 bg-brand-accent/12 px-3 py-1.5 text-sm font-medium text-brand-gold-text transition hover:bg-brand-accent/20"
+                    >
+                      ✦ Interactive Lab
+                    </button>
+                  )}
+                  <ReadingComfortMenu />
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
                 {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><button type="button" title="Click to save as a flashcard" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></li>)}</ul></div>}
               </div>
               <hr className="my-7 border-brand-border" />
-              <div ref={textRoot} className="max-w-[70ch]">{renderContent()}</div>
+              <div ref={textRoot} data-lesson-body className="max-w-[70ch]">{renderContent()}</div>
             </article>
             {written && <TeachBack planId={plan.id} lessonId={lesson.id} />}
             {written && <HighlightLayer planId={plan.id} lessonId={lesson.id} root={textRoot} parts={lesson.contentParts} />}
@@ -304,6 +317,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       </div>
 
       {listening && <ListenPlayer root={textRoot} onClose={() => setListening(false)} />}
+      {labOpen && <InteractiveLabModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setLabOpen(false)} />}
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
       <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">

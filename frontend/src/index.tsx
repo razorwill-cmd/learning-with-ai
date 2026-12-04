@@ -2,7 +2,9 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/geist'; // course book, certificate and transcript
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
+import { applyReadingComfort } from './lib/readingComfort';
 import React from 'react';
+applyReadingComfort();
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';

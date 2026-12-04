@@ -6,6 +6,7 @@ import { shortTitle } from '../lib/progress';
 import { renderMarkdown } from '../lib/markdown';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
+import { RemediationCard } from './RemediationCard';
 
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
@@ -33,6 +34,13 @@ const Item: React.FC<{ w: db.WeakSpot }> = ({ w }) => {
       <div role="status" aria-live="polite">
         {text && <div className="prose mt-3 max-w-none rounded-xl border border-brand-border bg-brand-well p-4 text-[15px] leading-[1.7]" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />}
       </div>
+      <RemediationCard
+        planTitle={w.planTitle}
+        moduleTitle={w.moduleTitle}
+        question={w.question}
+        rightAnswer={w.answer}
+        buttonLabel="Teach me differently (Adaptive Mini-Lesson)"
+      />
     </li>
   );
 };

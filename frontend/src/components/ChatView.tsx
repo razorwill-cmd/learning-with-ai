@@ -28,12 +28,16 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
     const [imageData, setImageData] = useState<string | null>(null);
     const [voiceReplies, setVoiceReplies] = useState(false);
     const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
+    const [tutorLang, setTutorLang] = useState<string>(() => db.getTutorLanguage());
     const lastSpokenIdx = useRef(-1);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        const sync = () => setTutorMode(db.getTutorMode());
+        const sync = () => {
+            setTutorMode(db.getTutorMode());
+            setTutorLang(db.getTutorLanguage());
+        };
         window.addEventListener('lwa:tutor-mode-changed', sync);
         return () => window.removeEventListener('lwa:tutor-mode-changed', sync);
     }, []);
@@ -41,6 +45,10 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
     const switchMode = (next: 'tutor' | 'interview') => {
         db.setTutorMode(next);
         setTutorMode(next);
+    };
+    const switchLang = (next: string) => {
+        db.setTutorLanguage(next);
+        setTutorLang(next);
     };
 
     useEffect(() => {
@@ -99,9 +107,19 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                     intro={tutorMode === 'interview' ? 'Socratic oral exam — answer clearly, defend trade-offs, and get a readiness score.' : getHeaderText()}
                     onBack={onBack}
                 >
-                    <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
-                        <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
-                        <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
+                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
+                        </div>
+                        <select
+                            aria-label="Tutor language"
+                            value={tutorLang}
+                            onChange={e => switchLang(e.target.value)}
+                            className="rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 text-xs text-brand-text"
+                        >
+                            {db.COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
+                        </select>
                     </div>
                 </PageHeader>
 

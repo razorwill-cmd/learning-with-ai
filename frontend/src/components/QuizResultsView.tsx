@@ -5,6 +5,7 @@ import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
 import { Module } from '../types';
 import { RepeatIcon } from './icons/RepeatIcon';
+import { RemediationCard } from './RemediationCard';
 
 interface QuizResultsViewProps {
   waitingFor: string; // why Continue has to wait, or empty
@@ -152,6 +153,17 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                     </div>
                   )}
                   <p className="mt-4 max-w-[80ch] text-sm text-brand-text-muted">{q.explanation}</p>
+                  {!q.isCorrect && (
+                    <RemediationCard
+                      planTitle={module.title}
+                      moduleTitle={module.title}
+                      question={q.question}
+                      wrongAnswer={answeredText}
+                      rightAnswer={q.options[q.correctOptionIndex] || ''}
+                      explanation={q.explanation}
+                      buttonLabel="Teach me what I missed"
+                    />
+                  )}
                 </article>
               );
             })

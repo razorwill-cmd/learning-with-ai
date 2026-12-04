@@ -216,6 +216,20 @@ const SCHEMAS = {
       text: str('Natural spoken line (1-3 short sentences, under 400 characters, no markdown or bullet symbols).'),
     }), '8 to 12 alternating conversational turns between Host A and Host B.'),
   }),
+  remediation: obj({
+    misconception: str('1-2 crisp sentences diagnosing the likely misconception or gap behind missing this question.'),
+    freshExplanation: str('Markdown: a fresh explanation using a completely different everyday analogy or mental model (120-200 words).'),
+    workedExample: str('Markdown: one concrete, step-by-step worked example (code block if technical, real scenario otherwise).'),
+    checkQuestion: str('A brand-new multiple-choice question testing the exact same concept from a fresh angle.'),
+    options: list(str(), 'Exactly 4 distinct plausible options.'),
+    correctOptionIndex: { type: 'integer', description: '0-based index (0-3) of the correct option.' },
+    checkExplanation: str('1-2 sentences explaining why the new check answer is right.'),
+  }),
+  interactiveLab: obj({
+    title: str('Short catchy lab title (e.g. "Interactive Compound Interest Explorer").'),
+    instructions: str('2-3 short bullet points telling the learner what to experiment with.'),
+    html: str('A complete, self-contained HTML5 document (<!DOCTYPE html>...) with inline <style> and <script> (NO external CDNs, NO network calls) implementing a clean, dark-theme interactive visual simulation or hands-on sandbox tailored to this lesson.'),
+  }),
 };
 
 // --- Cost log (approximate list prices, USD per million tokens) ---
@@ -644,6 +658,58 @@ export const explainQuestion = async (q: { planTitle: string; moduleTitle: strin
   return { explanation: s(r?.explanation, 4000) };
 };
 
+export const generateRemediation = async (q: {
+  planTitle: string;
+  moduleTitle: string;
+  question: string;
+  wrongAnswer?: string;
+  rightAnswer: string;
+  explanation?: string;
+}) => {
+  const r = await askJson(
+    'remediate',
+    MAIN,
+    'low',
+    SCHEMAS.remediation,
+    'You are an adaptive AI teacher. When a learner misses a quiz question, diagnose why they likely missed it, re-teach the concept using a fresh mental model/analogy, walk through one concrete worked example, and test their understanding with a brand-new multiple-choice question (never repeating the original question).',
+    `Course: "${s(q.planTitle, 300)}"\nModule: "${s(q.moduleTitle, 300)}"\n\nMissed question: ${s(q.question, 1000)}${q.wrongAnswer ? `\nLearner chose: ${s(q.wrongAnswer, 500)}` : ''}\nCorrect answer: ${s(q.rightAnswer, 500)}${q.explanation ? `\nQuiz note: ${s(q.explanation, 1000)}` : ''}`,
+    3000,
+  );
+  const opts = Array.isArray(r?.options) ? (r.options as any[]).slice(0, 4).map(x => s(x, 400)) : [];
+  const ci = Number.isInteger(r?.correctOptionIndex) && r.correctOptionIndex >= 0 && r.correctOptionIndex < opts.length ? r.correctOptionIndex : 0;
+  return {
+    misconception: s(r?.misconception, 800),
+    freshExplanation: s(r?.freshExplanation, 4000),
+    workedExample: s(r?.workedExample, 4000),
+    checkQuestion: s(r?.checkQuestion, 1000),
+    options: opts,
+    correctOptionIndex: ci,
+    checkExplanation: s(r?.checkExplanation, 1000),
+  };
+};
+
+export const generateInteractiveLab = async (input: {
+  planTitle: string;
+  moduleTitle: string;
+  lessonTitle: string;
+  lessonExcerpt: string;
+}) => {
+  const r = await askJson(
+    'lab',
+    MAIN,
+    'low',
+    SCHEMAS.interactiveLab,
+    'You build compact, zero-dependency, self-contained HTML5/SVG/Canvas interactive educational labs. Use a sleek dark background (#141518), crisp text (#f4f4f5), muted labels (#a1a1aa), and cyan (#22d3ee) / amber (#fbbf24) accents. Include interactive sliders, toggles, step buttons, or editable inputs that visibly update a live diagram, chart, simulation, or code output in real time. Never use external CDNs, fetch(), or alert(). Keep everything self-contained in one HTML document under 14KB.',
+    `Course: "${s(input.planTitle, 250)}"\nModule: "${s(input.moduleTitle, 250)}"\nLesson: "${s(input.lessonTitle, 250)}"\n\nLesson summary:\n${s(input.lessonExcerpt, 2200)}\n\nBuild an engaging interactive lab that lets the learner experiment directly with the core concept of this lesson.`,
+    6000,
+  );
+  return {
+    title: s(r?.title, 200) || `Interactive Lab: ${s(input.lessonTitle, 120)}`,
+    instructions: s(r?.instructions, 1200),
+    html: s(r?.html, 48000),
+  };
+};
+
 export const generatePlacementQuiz = async (planTitle: string, modules: { title: string; description: string }[]) => {
   const listText = modules.map((m, i) => `${i}. ${s(m.title, 200)} — ${s(m.description, 300)}`).join('\n');
   const count = Math.min(5, Math.max(1, modules.length));
@@ -767,7 +833,7 @@ const INTERVIEW_MODE_RULES = `MOCK INTERVIEW / GRILL ME MODE:
 - After 4-5 exchanges (or whenever the learner says "score me" / "how did I do"), provide a clear **Readiness Score (0-100%)**, 2-3 specific strengths, and 1-2 gaps to review.`;
 
 type TutorContext = Awaited<ReturnType<typeof getTutorContext>>;
-const tutorSystem = (ctx: TutorContext, mode: 'tutor' | 'interview' = 'tutor'): string => {
+const tutorSystem = (ctx: TutorContext, mode: 'tutor' | 'interview' = 'tutor', language = ''): string => {
   const base = !ctx
     ? P.DEFAULT_CHAT_PERSONA
     : [
@@ -783,12 +849,15 @@ const tutorSystem = (ctx: TutorContext, mode: 'tutor' | 'interview' = 'tutor'): 
       ]
         .filter(Boolean)
         .join('\n\n');
-  return mode === 'interview' ? `${base}\n\n${INTERVIEW_MODE_RULES}` : base;
+  const langRule = language && language !== 'English'
+    ? `\n\nLANGUAGE: Respond naturally and clearly in ${language}. Keep code syntax/identifiers accurate, and translate explanations and examples into ${language}.`
+    : '';
+  return (mode === 'interview' ? `${base}\n\n${INTERVIEW_MODE_RULES}` : base) + langRule;
 };
 
-export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tutor' | 'interview' = 'tutor'): any => {
+export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tutor' | 'interview' = 'tutor', language = ''): any => {
   if (useOpenAi()) {
-    const sys = tutorSystem(context, mode);
+    const sys = tutorSystem(context, mode, language);
     const msgs = [
       { role: 'system', content: sys },
       ...sl(turns, 200).map((t): any => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: s(t.text, 8000) || '(image)' })),
@@ -851,7 +920,7 @@ export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tuto
   if (!messages.length || messages[0].role !== 'user' || messages[messages.length - 1].role !== 'user') throw new AiError(400, 'Invalid chat history.');
   const params: any = {
     model: MAIN, max_tokens: 16000,
-    system: tutorSystem(context, mode),
+    system: tutorSystem(context, mode, language),
     messages,
     cache_control: { type: 'ephemeral' },
     output_config: { effort: 'low' },

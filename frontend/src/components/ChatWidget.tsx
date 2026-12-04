@@ -29,12 +29,16 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
     const [imageData, setImageData] = useState<string | null>(null);
     const [voiceReplies, setVoiceReplies] = useState(false);
     const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
+    const [tutorLang, setTutorLang] = useState<string>(() => db.getTutorLanguage());
     const lastSpokenIdx = useRef(-1);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
-        const sync = () => setTutorMode(db.getTutorMode());
+        const sync = () => {
+            setTutorMode(db.getTutorMode());
+            setTutorLang(db.getTutorLanguage());
+        };
         window.addEventListener('lwa:tutor-mode-changed', sync);
         return () => window.removeEventListener('lwa:tutor-mode-changed', sync);
     }, []);
@@ -42,6 +46,10 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
     const switchMode = (next: 'tutor' | 'interview') => {
         db.setTutorMode(next);
         setTutorMode(next);
+    };
+    const switchLang = (next: string) => {
+        db.setTutorLanguage(next);
+        setTutorLang(next);
     };
 
     useEffect(() => {
@@ -172,6 +180,15 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                             <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
                             <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Grill me</button>
                         </div>
+                        <select
+                            aria-label="Tutor language"
+                            value={tutorLang}
+                            onMouseDown={e => e.stopPropagation()}
+                            onChange={e => switchLang(e.target.value)}
+                            className="rounded-full border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[11px] text-brand-text"
+                        >
+                            {db.COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
+                        </select>
                     </div>
                     {subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}
                 </div>

@@ -185,7 +185,9 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
 }) => {
   const [newComment, setNewComment] = useState('');
   const [selectedPlanId, setSelectedPlanId] = useState('');
-  const [openAccordion, setOpenAccordion] = useState<number | null>(0);
+  const [openFaqKeys, setOpenFaqKeys] = useState<Set<string>>(() => new Set(['0']));
+  const [faqQuery, setFaqQuery] = useState('');
+  const [faqCategory, setFaqCategory] = useState<string>('All');
   const [commentSort, setCommentSort] = useState<CommentSort>('top');
   const [replyPreview, setReplyPreview] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
@@ -224,7 +226,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
       try {
         const parsed = JSON.parse(post.content);
         if (parsed.faqs && Array.isArray(parsed.faqs)) {
-          return parsed.faqs as { question: string; answer: string }[];
+          return parsed.faqs as { category?: string; question: string; answer: string }[];
         }
       } catch (e) {
         console.error('Failed to parse FAQ content JSON', e);
@@ -232,6 +234,25 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
     }
     return [];
   }, [isFaqPost, post.content]);
+
+  const faqCategories = useMemo(() => {
+    const cats: string[] = [];
+    for (const item of faqItems) {
+      if (item.category && !cats.includes(item.category)) cats.push(item.category);
+    }
+    return cats;
+  }, [faqItems]);
+
+  const filteredFaqs = useMemo(() => {
+    const q = faqQuery.trim().toLowerCase();
+    return faqItems
+      .map((item, idx) => ({ ...item, key: String(idx) }))
+      .filter(item => {
+        if (faqCategory !== 'All' && item.category !== faqCategory) return false;
+        if (q && !`${item.question} ${item.answer} ${item.category || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+  }, [faqItems, faqCategory, faqQuery]);
 
   const handleQuote = (c: ForumComment) => {
     const snippet = c.content.trim().split('\n')[0].slice(0, 140);
@@ -275,26 +296,89 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
 
   const renderPostContent = () => {
     if (isFaqPost) {
+      const allOpen = filteredFaqs.length > 0 && filteredFaqs.every(f => openFaqKeys.has(f.key));
+      const toggleFaq = (k: string) => {
+        setOpenFaqKeys(prev => {
+          const next = new Set(prev);
+          if (next.has(k)) next.delete(k);
+          else next.add(k);
+          return next;
+        });
+      };
+      const toggleAll = () => {
+        if (allOpen) setOpenFaqKeys(new Set());
+        else setOpenFaqKeys(new Set(filteredFaqs.map(f => f.key)));
+      };
+
       return (
-        <div className="divide-y divide-brand-border">
-          {faqItems.map((item, index) => (
-            <div key={index}>
-              <button
-                type="button"
-                onClick={() => setOpenAccordion(openAccordion === index ? null : index)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-4 text-left transition hover:bg-brand-surface-light"
-                aria-expanded={openAccordion === index}
-              >
-                <h3 className="text-base font-semibold">{item.question}</h3>
-                <ChevronDownIcon className={`h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${openAccordion === index ? 'rotate-180' : ''}`} />
-              </button>
-              {openAccordion === index && (
-                <div className="px-2 pb-4">
-                  <div className="prose max-w-none text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }} />
-                </div>
-              )}
+        <div className="space-y-5">
+          {/* Search + Category Pills + Expand/Collapse */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="search"
+              value={faqQuery}
+              onChange={e => setFaqQuery(e.target.value)}
+              placeholder="Search frequently asked questions…"
+              className="field-sm w-full sm:w-72"
+            />
+            <button type="button" onClick={toggleAll} className="btn-quiet px-3 py-1.5 text-xs">
+              {allOpen ? 'Collapse all' : 'Expand all'}
+            </button>
+          </div>
+
+          {faqCategories.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {['All', ...faqCategories].map(cat => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setFaqCategory(cat)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    faqCategory === cat
+                      ? 'border-brand-accent bg-brand-accent/15 text-brand-text'
+                      : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
-          ))}
+          )}
+
+          {filteredFaqs.length === 0 ? (
+            <p className="py-6 text-center text-sm text-brand-text-muted">No questions match “{faqQuery}”.</p>
+          ) : (
+            <div className="divide-y divide-brand-border">
+              {filteredFaqs.map(item => {
+                const isOpen = openFaqKeys.has(item.key);
+                return (
+                  <div key={item.key}>
+                    <button
+                      type="button"
+                      onClick={() => toggleFaq(item.key)}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-4 text-left transition hover:bg-brand-surface-light"
+                      aria-expanded={isOpen}
+                    >
+                      <div className="min-w-0">
+                        {item.category && faqCategory === 'All' && (
+                          <span className="mb-1 inline-block rounded-full bg-brand-accent/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                            {item.category}
+                          </span>
+                        )}
+                        <h3 className="text-base font-semibold leading-snug">{item.question}</h3>
+                      </div>
+                      <ChevronDownIcon className={`h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="px-2 pb-4">
+                        <div className="prose max-w-none text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       );
     }

@@ -479,11 +479,76 @@ export const clearEntireDatabase = async () => {
 export const seedStaticPosts = async () => {
     const faqContent = JSON.stringify({
         faqs: [
-            { question: "How do I create a new learning plan?", answer: "Simply go to the main welcome screen (or click **New Plan** in the top bar) and type any topic you want to learn into the input box. Our AI will generate a structured curriculum with modules and lessons." },
-            { question: "How do lessons and modules work?", answer: "Your learning plan is broken down into modules. You must complete all the lessons in a module and then pass a quiz with at least **70%** to unlock the next module." },
-            { question: "What is the AI Assistant?", answer: "The AI Assistant is your personal tutor. When you're in a learning plan, the AI's personality changes to be an expert on that specific topic!" },
-            { question: "What is the Community Forum?", answer: "The forum is a place to connect with other learners. You can share plans, request features, and ask questions." },
-            { question: "How do I manage my data?", answer: "Click on your avatar and go to **Settings**. From there you can change your theme, export a backup of your data, import a backup, and manage your plans." }
+            {
+                category: "Getting Started",
+                question: "How do I create a new course from a topic, PDF, notes, or URL?",
+                answer: "Type any subject into **What do you want to learn?** on the Dashboard and click **Set up course** to generate a full structured curriculum with modules, lessons, quizzes, and hands-on projects.\n\nWant to learn from your own material? Click **Or start from a PDF, notes, or URL →** to upload a PDF textbook (up to 1,000 pages with page citations), Word doc, Markdown notes, web article, or YouTube video."
+            },
+            {
+                category: "Getting Started",
+                question: "How do modules, lessons, quizzes, and projects work?",
+                answer: "Each course is organized into sequential modules. Finish the lessons in a module, then pass the module quiz with at least **70%** to earn mastery and unlock the next module. Every module also includes a practical **hands-on project** you can submit for AI feedback and review in the **Projects** library."
+            },
+            {
+                category: "Getting Started",
+                question: "How do streaks, the Study Heatmap, and daily goals work?",
+                answer: "Finishing lessons, taking quizzes, completing reviews, or submitting projects all count toward your daily study goal. On the Dashboard, the **52-week Study Heatmap** tracks your full year of activity, and you can adjust your target between **1/day**, **3/day**, or **5/day** anytime."
+            },
+            {
+                category: "Podcast Studio & Audio",
+                question: "How does the 2-Host Podcast Studio work?",
+                answer: "Open any course or module and launch **Audio Overview** (or browse all generated episodes in **Podcasts** in the sidebar). Two AI hosts break down your material in four selectable styles: **Deep Dive**, **Debate**, **Rapid Cram**, or **ELI5 Story**.\n\nWhile playing, the **Studio Cams** stage animates both hosts in real time synced to their speech, and you can switch to the clickable **Transcript** view, change playback speed (`0.75×`–`2×`), or swap host voices anytime."
+            },
+            {
+                category: "Podcast Studio & Audio",
+                question: "Can I interrupt the podcast hosts to ask a question?",
+                answer: "Yes! Type or dictate a question into the **Interrupt & ask…** bar at the bottom of the Podcast Studio. The hosts pause, answer your question directly in character using the episode context, and then seamlessly continue."
+            },
+            {
+                category: "Podcast Studio & Audio",
+                question: "Can I download podcast episodes or listen to lessons out loud?",
+                answer: "Yes. Click **Download audio** inside the Podcast Studio to export a full episode (MP3/WAV) for offline listening on your phone. Inside any lesson, use **Listen** to have it read aloud using local Kokoro TTS voices or your browser's built-in speech."
+            },
+            {
+                category: "Study Tools",
+                question: "What is the Knowledge Map and how does memory strength work?",
+                answer: "The **Knowledge Map** visualizes every concept across all your courses colored by live memory strength (**Strong**, **Fading soon**, **Weak spot**, or **Not started**). Click any course hub to zoom into **Course Focus** mode, switch to **By course** for a scannable mastery matrix, or click any concept dot to jump straight to its lesson or create a flashcard."
+            },
+            {
+                category: "Study Tools",
+                question: "How do Spaced Repetition Reviews, Weak Spots, and Flashcards work?",
+                answer: "Questions you've seen resurface automatically in **Review** on a spaced-repetition schedule right before you're likely to forget them. Missed quiz questions are gathered in **Weak spots** so you can drill them until they stick, and you can save custom flashcards from any lesson, concept node, or note."
+            },
+            {
+                category: "Study Tools",
+                question: "What can I do in the Notes section?",
+                answer: "**Notes** is a private split-pane Markdown notebook. You can start from templates (*Lesson summary*, *Cornell notes*, *Code snippet*), format with Markdown + live **Write / Split / Preview**, dictate with your microphone, pin important notes, export to `.md`, or turn any note into a flashcard with one click."
+            },
+            {
+                category: "Study Tools",
+                question: "How does the AI Tutor and Mock Interview ('Grill me') mode work?",
+                answer: "Open the AI Tutor from any lesson or the floating chat widget to ask questions — its persona adapts to the exact course and lesson you're studying. Switch the tutor toggle to **Mock interview / Grill me** for a Socratic Q&A where the AI tests your understanding with follow-up questions instead of just giving away answers."
+            },
+            {
+                category: "Account & Privacy",
+                question: "Why do I have both a Username and a Full Name?",
+                answer: "Your **Username** is displayed across the app (Dashboard, Forum, Live Chat, and Leaderboard) so you can keep your real name private. Your **Full Name** is reserved for **Official Transcripts** and completion certificates."
+            },
+            {
+                category: "Account & Privacy",
+                question: "How do Official Transcripts, Public Portfolios, and Backups work?",
+                answer: "From **Profile**, you can issue verifiable **Official Transcripts** with a shareable verification code or publish a **Public Portfolio** showcasing your completed courses. From **Settings**, you can export or import individual courses (`.json`) or take a full backup of your learning data."
+            },
+            {
+                category: "AI & Self-Hosting",
+                question: "Which AI providers are supported?",
+                answer: "Admins can configure **Claude (Anthropic)**, **Gemini (Google)**, **OpenAI**, a completely free local **Ollama** instance, or any OpenAI-compatible custom endpoint in **Admin → AI & Updates**. Optional local **Kokoro TTS** powers voice read-aloud and podcasts without sending audio to external services."
+            },
+            {
+                category: "AI & Self-Hosting",
+                question: "Can I install Learning with AI as an app or update it from Admin?",
+                answer: "Yes! Click **Install app** in the top bar (or use your browser's Install / Add to Home Screen menu) to run Learning with AI as an installable **PWA** with offline study support. Admins can also check GitHub for new releases and view update instructions right inside **Admin → AI & Updates**."
+            }
         ]
     });
 

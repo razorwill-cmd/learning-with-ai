@@ -3,7 +3,7 @@
 // It uses the browser's fetch API to communicate with a backend server.
 // The rest of the app should only interact with this file.
 
-import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage } from '../types';
+import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage, ChatMember, DirectMessage } from '../types';
 
 // --- Configuration ---
 const API_BASE_URL = '/api'; // proxied to the backend by nginx
@@ -275,17 +275,37 @@ export const getFeatures = (): Promise<{ liveChat: boolean }> => apiFetch('/feat
 export const setLiveChatEnabled = (liveChat: boolean): Promise<{ liveChat: boolean }> =>
     apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ liveChat }) });
 
-export const getLiveChatMessages = (since?: number): Promise<LiveChatMessage[]> => {
-    const endpoint = since ? `/chat/live?since=${since}` : '/chat/live';
+export const getLiveChatMessages = (since?: number, channel: string = 'general'): Promise<LiveChatMessage[]> => {
+    const q = new URLSearchParams({ channel });
+    if (since) q.set('since', String(since));
+    return apiFetch(`/chat/live?${q.toString()}`);
+};
+
+export const sendLiveChatMessage = (content: string, channel: string = 'general'): Promise<LiveChatMessage> => {
+    return apiFetch('/chat/live', {
+        method: 'POST',
+        body: JSON.stringify({ content, channel }),
+    });
+};
+
+export const deleteLiveChatMessage = (id: string): Promise<void> =>
+    apiFetch(`/chat/live/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const getChatMembers = (): Promise<ChatMember[]> => apiFetch('/chat/members');
+
+export const getDirectMessages = (peerId: string, since?: number): Promise<DirectMessage[]> => {
+    const endpoint = since ? `/chat/dm/${encodeURIComponent(peerId)}?since=${since}` : `/chat/dm/${encodeURIComponent(peerId)}`;
     return apiFetch(endpoint);
 };
 
-export const sendLiveChatMessage = (content: string): Promise<LiveChatMessage> => {
-    return apiFetch('/chat/live', {
+export const sendDirectMessage = (peerId: string, content: string): Promise<DirectMessage> =>
+    apiFetch(`/chat/dm/${encodeURIComponent(peerId)}`, {
         method: 'POST',
         body: JSON.stringify({ content }),
     });
-};
+
+export const deleteDirectMessage = (id: string): Promise<void> =>
+    apiFetch(`/chat/dm/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 
 // --- Data Import / Export ---

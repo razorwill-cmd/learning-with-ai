@@ -345,6 +345,27 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    // Multi-channel live chat + private 1-on-1 direct messages between learners.
+    id: '030-chat-channels-dms',
+    up: async c => {
+      const [cols]: any[] = await c.query("SHOW COLUMNS FROM live_chat_messages LIKE 'channel'");
+      if (!cols.length) {
+        await c.query("ALTER TABLE live_chat_messages ADD COLUMN channel VARCHAR(64) NOT NULL DEFAULT 'general'");
+        await c.query('CREATE INDEX idx_lcm_channel_created ON live_chat_messages (channel, createdAt)');
+      }
+      await c.query(`CREATE TABLE IF NOT EXISTS direct_messages (
+        id VARCHAR(64) PRIMARY KEY,
+        senderId VARCHAR(255) NOT NULL,
+        recipientId VARCHAR(255) NOT NULL,
+        content TEXT NOT NULL,
+        createdAt BIGINT NOT NULL,
+        readAt BIGINT NULL,
+        INDEX idx_dm_pair (senderId, recipientId, createdAt),
+        INDEX idx_dm_recipient_unread (recipientId, readAt)
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

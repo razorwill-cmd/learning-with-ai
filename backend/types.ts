@@ -155,9 +155,31 @@ export interface ExportData {
 
 export interface LiveChatMessage {
   id: string;
+  channel?: string;
   userId: string;
   userName: string;
   userAvatar: UserAvatar;
   content: string;
   createdAt: number;
+}
+
+export interface ChatMember {
+  id: string;
+  displayName: string;
+  avatar: UserAvatar;
+  isAdmin: boolean;
+  unreadCount: number;
+  lastMessageAt: number | null;
+  lastMessagePreview: string | null;
+}
+
+export interface DirectMessage {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  senderName: string;
+  senderAvatar: UserAvatar;
+  content: string;
+  createdAt: number;
+  readAt: number | null;
 }

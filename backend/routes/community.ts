@@ -159,7 +159,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
     try {
       if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
       const since = req.query.since ? Number(req.query.since) : 0;
-      res.json(await mysql.getLiveChatMessages(since));
+      const channel = typeof req.query.channel === 'string' ? req.query.channel : 'general';
+      res.json(await mysql.getLiveChatMessages(since, channel));
     } catch (error) {
       console.error('Get Live Chat Error:', error);
       res.status(500).json({ message: 'Failed to fetch live chat messages.' });
@@ -168,13 +169,66 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.post('/api/chat/live', authMiddleware, async (req, res) => {
     try {
       if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
-      const { content } = req.body;
+      const { content, channel } = req.body;
       const u = req.user!;
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
-      res.status(201).json(await mysql.addLiveChatMessage(u.id, u.username || u.name, u.avatar as UserAvatar, content.trim().slice(0, 4000)));
+      res.status(201).json(await mysql.addLiveChatMessage(u.id, u.username || u.name, u.avatar as UserAvatar, content.trim().slice(0, 4000), typeof channel === 'string' ? channel : 'general'));
     } catch (error) {
       console.error('Send Live Chat Error:', error);
       res.status(500).json({ message: 'Failed to send message.' });
+    }
+  });
+  app.delete('/api/chat/live/:id', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      const ok = await mysql.deleteLiveChatMessage(req.params.id, req.user!.id, Boolean(req.user!.isAdmin));
+      return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
+    } catch (error) {
+      console.error('Delete Live Chat Error:', error);
+      res.status(500).json({ message: 'Failed to delete message.' });
+    }
+  });
+
+  app.get('/api/chat/members', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      res.json(await mysql.getChatMembers(req.user!.id));
+    } catch (error) {
+      console.error('Get Chat Members Error:', error);
+      res.status(500).json({ message: 'Failed to load members.' });
+    }
+  });
+  app.get('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      const since = req.query.since ? Number(req.query.since) : 0;
+      res.json(await mysql.getDirectMessages(req.user!.id, req.params.peerId, since));
+    } catch (error) {
+      console.error('Get DMs Error:', error);
+      res.status(500).json({ message: 'Failed to load direct messages.' });
+    }
+  });
+  app.post('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      const { content } = req.body;
+      const u = req.user!;
+      if (req.params.peerId === u.id) return res.status(400).json({ message: 'Cannot send a direct message to yourself.' });
+      if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
+      res.status(201).json(await mysql.addDirectMessage(u.id, u.username || u.name, u.avatar as UserAvatar, req.params.peerId, content.trim().slice(0, 4000)));
+    } catch (error) {
+      console.error('Send DM Error:', error);
+      res.status(500).json({ message: 'Failed to send direct message.' });
+    }
+  });
+  app.delete('/api/chat/dm/:id', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      const ok = await mysql.deleteDirectMessage(req.params.id, req.user!.id);
+      return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
+    } catch (error) {
+      console.error('Delete DM Error:', error);
+      res.status(500).json({ message: 'Failed to delete message.' });
     }
   });
 };

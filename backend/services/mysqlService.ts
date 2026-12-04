@@ -2,7 +2,7 @@
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
-import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage, Privacy } from '../types';
+import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage, ChatMember, DirectMessage, Privacy } from '../types';
 import { pool } from './database';
 import { getPlanMeta } from './planMeta';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
@@ -65,6 +65,7 @@ const rowToComment = (row: any): ForumComment => ({
 
 const rowToLiveChatMessage = (row: any): LiveChatMessage => ({
   id: row.id,
+  channel: row.channel || 'general',
   userId: row.userId,
   userName: row.userName,
   userAvatar: row.userAvatar,
@@ -422,19 +423,24 @@ export const setPlanOfTheWeek = async (commentId: string): Promise<void> => {
     }
 };
 
-// --- Live Chat ---
-export const getLiveChatMessages = async (since: number = 0): Promise<LiveChatMessage[]> => {
+// --- Live Chat & Private Direct Messages ---
+const VALID_CHANNELS = new Set(['general', 'study-help', 'showcase', 'off-topic']);
+export const normalizeChannel = (ch?: string): string => (ch && VALID_CHANNELS.has(ch) ? ch : 'general');
+
+export const getLiveChatMessages = async (since: number = 0, channel: string = 'general'): Promise<LiveChatMessage[]> => {
+    const ch = normalizeChannel(channel);
     const query = since > 0
-        ? 'SELECT * FROM live_chat_messages WHERE createdAt > ? ORDER BY createdAt ASC LIMIT 200'
-        : 'SELECT * FROM (SELECT * FROM live_chat_messages ORDER BY createdAt DESC LIMIT 100) AS sub ORDER BY createdAt ASC';
-    const params = since > 0 ? [since] : [];
+        ? 'SELECT * FROM live_chat_messages WHERE channel = ? AND createdAt > ? ORDER BY createdAt ASC LIMIT 200'
+        : 'SELECT * FROM (SELECT * FROM live_chat_messages WHERE channel = ? ORDER BY createdAt DESC LIMIT 100) AS sub ORDER BY createdAt ASC';
+    const params = since > 0 ? [ch, since] : [ch];
     const [rows]: any[] = await pool.query(query, params);
     return rows.map(rowToLiveChatMessage);
 };
 
-export const addLiveChatMessage = async (userId: string, userName: string, userAvatar: UserAvatar, content: string): Promise<LiveChatMessage> => {
+export const addLiveChatMessage = async (userId: string, userName: string, userAvatar: UserAvatar, content: string, channel: string = 'general'): Promise<LiveChatMessage> => {
     const newMessage = {
         id: `livechat-${uuidv4()}`,
+        channel: normalizeChannel(channel),
         userId,
         userName,
         userAvatar,
@@ -443,6 +449,115 @@ export const addLiveChatMessage = async (userId: string, userName: string, userA
     };
     await pool.query('INSERT INTO live_chat_messages SET ?', [newMessage]);
     return newMessage;
+};
+
+export const deleteLiveChatMessage = async (id: string, userId: string, isAdmin: boolean): Promise<boolean> => {
+    const [res]: any = isAdmin
+        ? await pool.query('DELETE FROM live_chat_messages WHERE id = ?', [id])
+        : await pool.query('DELETE FROM live_chat_messages WHERE id = ? AND userId = ?', [id, userId]);
+    return res.affectedRows > 0;
+};
+
+export const getChatMembers = async (viewerId: string): Promise<ChatMember[]> => {
+    const [users]: any[] = await pool.query(
+        'SELECT id, username, name, avatar, isAdmin FROM users WHERE id != ? ORDER BY COALESCE(username, name) ASC',
+        [viewerId],
+    );
+    const [dmRows]: any[] = await pool.query(
+        `SELECT senderId, recipientId, content, createdAt, readAt
+         FROM direct_messages
+         WHERE senderId = ? OR recipientId = ?
+         ORDER BY createdAt DESC`,
+        [viewerId, viewerId],
+    );
+    const stats = new Map<string, { unread: number; lastAt: number | null; lastPreview: string | null }>();
+    for (const r of dmRows) {
+        const peer = r.senderId === viewerId ? r.recipientId : r.senderId;
+        let cur = stats.get(peer);
+        if (!cur) {
+            cur = { unread: 0, lastAt: Number(r.createdAt), lastPreview: String(r.content || '').slice(0, 90) };
+            stats.set(peer, cur);
+        }
+        if (r.recipientId === viewerId && !r.readAt) cur.unread++;
+    }
+    return users
+        .map((u: any) => {
+            const s = stats.get(u.id);
+            return {
+                id: u.id,
+                displayName: (u.username && String(u.username).trim()) || u.name,
+                avatar: u.avatar as UserAvatar,
+                isAdmin: Boolean(u.isAdmin),
+                unreadCount: s?.unread || 0,
+                lastMessageAt: s?.lastAt ?? null,
+                lastMessagePreview: s?.lastPreview ?? null,
+            };
+        })
+        .sort((a: ChatMember, b: ChatMember) => {
+            if (b.unreadCount !== a.unreadCount) return b.unreadCount - a.unreadCount;
+            if ((b.lastMessageAt || 0) !== (a.lastMessageAt || 0)) return (b.lastMessageAt || 0) - (a.lastMessageAt || 0);
+            return a.displayName.localeCompare(b.displayName);
+        });
+};
+
+export const getDirectMessages = async (viewerId: string, peerId: string, since: number = 0): Promise<DirectMessage[]> => {
+    // Mark incoming messages from peer as read
+    await pool.query(
+        'UPDATE direct_messages SET readAt = ? WHERE senderId = ? AND recipientId = ? AND readAt IS NULL',
+        [Date.now(), peerId, viewerId],
+    );
+    const sql = since > 0
+        ? `SELECT dm.*, COALESCE(NULLIF(u.username, ''), u.name) AS senderName, u.avatar AS senderAvatar
+           FROM direct_messages dm
+           LEFT JOIN users u ON u.id = dm.senderId
+           WHERE ((dm.senderId = ? AND dm.recipientId = ?) OR (dm.senderId = ? AND dm.recipientId = ?))
+             AND dm.createdAt > ?
+           ORDER BY dm.createdAt ASC LIMIT 200`
+        : `SELECT * FROM (
+             SELECT dm.*, COALESCE(NULLIF(u.username, ''), u.name) AS senderName, u.avatar AS senderAvatar
+             FROM direct_messages dm
+             LEFT JOIN users u ON u.id = dm.senderId
+             WHERE (dm.senderId = ? AND dm.recipientId = ?) OR (dm.senderId = ? AND dm.recipientId = ?)
+             ORDER BY dm.createdAt DESC LIMIT 100
+           ) AS sub ORDER BY createdAt ASC`;
+    const params = since > 0
+        ? [viewerId, peerId, peerId, viewerId, since]
+        : [viewerId, peerId, peerId, viewerId];
+    const [rows]: any[] = await pool.query(sql, params);
+    return rows.map((r: any) => ({
+        id: r.id,
+        senderId: r.senderId,
+        recipientId: r.recipientId,
+        senderName: r.senderName || 'Learner',
+        senderAvatar: (r.senderAvatar || 'avatar01') as UserAvatar,
+        content: r.content,
+        createdAt: Number(r.createdAt),
+        readAt: r.readAt ? Number(r.readAt) : null,
+    }));
+};
+
+export const addDirectMessage = async (
+    senderId: string,
+    senderName: string,
+    senderAvatar: UserAvatar,
+    recipientId: string,
+    content: string,
+): Promise<DirectMessage> => {
+    const row = {
+        id: `dm-${uuidv4()}`,
+        senderId,
+        recipientId,
+        content,
+        createdAt: Date.now(),
+        readAt: null,
+    };
+    await pool.query('INSERT INTO direct_messages SET ?', [row]);
+    return { ...row, senderName, senderAvatar };
+};
+
+export const deleteDirectMessage = async (id: string, userId: string): Promise<boolean> => {
+    const [res]: any = await pool.query('DELETE FROM direct_messages WHERE id = ? AND senderId = ?', [id, userId]);
+    return res.affectedRows > 0;
 };
 
 

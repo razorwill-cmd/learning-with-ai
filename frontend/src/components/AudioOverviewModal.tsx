@@ -410,7 +410,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
                 onClick={() => setStyle(s.id)}
                 className={`rounded-full px-2.5 py-1 font-medium transition ${
                   style === s.id
-                    ? 'bg-brand-accent text-brand-ink shadow-sm'
+                    ? 'bg-brand-gold text-brand-ink shadow-sm'
                     : 'text-brand-text-muted hover:bg-brand-surface hover:text-brand-text'
                 }`}
               >

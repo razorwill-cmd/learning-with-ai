@@ -240,7 +240,7 @@ export const mountLearningRoutes = (app: express.Express) => {
       const voiceB = voices.find(v => v.id === 'af_bella')?.id || voices.find(v => v.id !== voiceA)?.id || voiceA;
 
       if (!regenerate) {
-        const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [cacheKey]);
+        const [cachedRows]: any[] = await pool.query('SELECT script FROM podcast_episodes WHERE cacheKey = ? LIMIT 1', [cacheKey]);
         if (cachedRows.length) {
           const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
           return res.json({ ...parsed, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
@@ -290,8 +290,8 @@ export const mountLearningRoutes = (app: express.Express) => {
         ),
       );
       await pool.query(
-        'INSERT INTO audio_overviews (moduleId, script, createdAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
-        [cacheKey, JSON.stringify(script), Date.now()],
+        'INSERT INTO podcast_episodes (cacheKey, planId, script, createdAt) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
+        [cacheKey, planId, JSON.stringify(script), Date.now()],
       );
       res.json({ ...script, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: false });
     } catch (error) {
@@ -363,7 +363,7 @@ export const mountLearningRoutes = (app: express.Express) => {
           text: String(t?.text || '').slice(0, 480),
         })).filter((t: { text: string }) => t.text.trim());
       } else {
-        const [cachedRows]: any[] = await pool.query('SELECT script FROM audio_overviews WHERE moduleId = ? LIMIT 1', [cacheKey]);
+        const [cachedRows]: any[] = await pool.query('SELECT script FROM podcast_episodes WHERE cacheKey = ? LIMIT 1', [cacheKey]);
         if (cachedRows.length) {
           const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
           title = parsed.title || title;

@@ -322,6 +322,19 @@ const migrations: Migration[] = [
         FOREIGN KEY (moduleId) REFERENCES plan_modules(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    // Multi-style & full-course podcast cache keyed by composite cacheKey (cascades on plan delete).
+    id: '028-podcast-episodes',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS podcast_episodes (
+        cacheKey VARCHAR(255) PRIMARY KEY, planId VARCHAR(255) NOT NULL, script JSON NOT NULL, createdAt BIGINT NOT NULL,
+        INDEX idx_pe_plan (planId),
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE)`);
+      await c.query(`INSERT IGNORE INTO podcast_episodes (cacheKey, planId, script, createdAt)
+        SELECT a.moduleId, m.planId, a.script, a.createdAt
+        FROM audio_overviews a JOIN plan_modules m ON m.id = a.moduleId`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

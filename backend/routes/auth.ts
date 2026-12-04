@@ -117,7 +117,8 @@ export const mountAuthRoutes = (app: express.Express) => {
           if (inviteOnly) return res.status(e?.status || 403).json({ message: e?.message || 'Sign-up is by invite only. Ask the person running this site for an invite link.' });
         }
       }
-      const result = await mysql.createUserWithEmailAndPassword(name, email, password, isAdmin);
+      const username = text(req.body.username, 64) || null;
+      const result = await mysql.createUserWithEmailAndPassword(name, email, password, isAdmin, username);
       if (setupClaim) { setupClaim.finish(); setupClaim = null; }
       if (inviteClaim) { await inviteClaim.finish(result.user.id).catch(() => undefined); inviteClaim = null; }
       if (process.env.SAMPLE_COURSE !== 'off') await plans.addSampleCourse(result.user.id).catch(e => console.error('Sample course seed failed:', e));

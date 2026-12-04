@@ -124,7 +124,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
     const title = text(req.body.title, 200), content = text(req.body.content, 20000);
     if (!title || !content) return res.status(400).json({ message: 'A title and some text are required.' });
     const u = req.user!;
-    return res.status(201).json(await mysql.addForumPost({ title, content, userId: u.id, userName: u.name, userAvatar: u.avatar }));
+    return res.status(201).json(await mysql.addForumPost({ title, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar }));
   });
   app.post('/api/forum/posts/:postId/comments', authMiddleware, async (req, res) => {
     const content = text(req.body.content, 10000);
@@ -133,7 +133,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
     if (!(await mysql.getForumPost(req.params.postId))) return res.status(404).json({ message: 'Post not found.' });
     const u = req.user!;
     return res.status(201).json(await mysql.addCommentToPost({
-      postId: req.params.postId, content, userId: u.id, userName: u.name, userAvatar: u.avatar, sharedPlanTitle,
+      postId: req.params.postId, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar, sharedPlanTitle,
       sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined,
       sharedPlanTopic: (text(req.body.sharedPlanTopic, 300) === SAMPLE_TOPIC ? sharedPlanTitle || SAMPLE_COURSE.title : text(req.body.sharedPlanTopic, 300)) || undefined,
     }));
@@ -169,9 +169,9 @@ export const mountCommunityRoutes = (app: express.Express) => {
     try {
       if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
       const { content } = req.body;
-      const { id: userId, name: userName, avatar: userAvatar } = req.user!;
+      const u = req.user!;
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
-      res.status(201).json(await mysql.addLiveChatMessage(userId, userName, userAvatar as UserAvatar, content.trim().slice(0, 4000)));
+      res.status(201).json(await mysql.addLiveChatMessage(u.id, u.username || u.name, u.avatar as UserAvatar, content.trim().slice(0, 4000)));
     } catch (error) {
       console.error('Send Live Chat Error:', error);
       res.status(500).json({ message: 'Failed to send message.' });

@@ -13,6 +13,7 @@ export interface AppUser {
   id: string;
   email: string;
   name: string;
+  username?: string | null;
   avatar: UserAvatar;
   defaultTheme: DefaultTheme;
   accent?: Accent | null; // null: not chosen yet

@@ -153,7 +153,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         {notice && <div className="mx-auto max-w-5xl">{notice}</div>}
         <div className={`mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1.6fr_1fr] ${notice ? 'pt-5' : 'pt-[6vh]'}`}>
           <section className="card p-8 sm:p-10">
-            <h1 className="text-4xl font-semibold leading-tight tracking-tight">Welcome, {user.name}. What do you want to learn?</h1>
+            <h1 className="text-4xl font-semibold leading-tight tracking-tight">Welcome, {user.username || user.name}. What do you want to learn?</h1>
             <p className="mt-3 text-brand-text-muted">Name any subject and your course appears here as a route with lessons and quizzes.</p>
             <div className="mt-7">{builder}</div>
             <div className="mt-5 flex flex-wrap gap-2">{suggestions.map(x => <button key={x} onClick={() => handleSuggestionClick(x)} className="btn-quiet px-4 py-2">{x}</button>)}</div>
@@ -170,7 +170,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       {notice}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.name)}</h1>
+          <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.username || user.name)}</h1>
           <StreakTag />
         </div>
         {builder}

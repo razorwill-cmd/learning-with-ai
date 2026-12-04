@@ -125,9 +125,9 @@ export const TopBar: React.FC<TopBarProps> = ({
         <Menu
           ariaLabel="Account menu"
           buttonClassName="flex items-center gap-2 rounded-full p-1 hover:bg-brand-surface-light"
-          label={<><Avatar avatar={user.avatar} className="h-9 w-9 rounded-full" /><span className="hidden max-w-[130px] truncate pr-2 text-sm md:block">{user.name}</span></>}
+          label={<><Avatar avatar={user.avatar} className="h-9 w-9 rounded-full" /><span className="hidden max-w-[130px] truncate pr-2 text-sm md:block">{user.username || user.name}</span></>}
         >
-          <p className="truncate px-3 pb-2 pt-1 font-semibold">{user.name}</p>
+          <p className="truncate px-3 pb-2 pt-1 font-semibold">{user.username || user.name}</p>
           <button className={menuItem} onClick={onViewProfile}><UserCircleIcon className="h-5 w-5" />Profile</button>
           <button className={menuItem} onClick={onViewSettings}><SettingsIcon className="h-5 w-5" />Settings</button>
           {user.isAdmin && <button className={menuItem} onClick={onViewAdmin}><ShieldCheckIcon className="h-5 w-5" />Admin</button>}

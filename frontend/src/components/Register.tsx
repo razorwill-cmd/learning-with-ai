@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import * as db from '../services/db';
 import { AuthLayout, Field } from './AuthLayout';
 
-interface RegisterProps { invite: string; onSignIn: () => void; onRegister: (name: string, email: string, password: string, invite?: string, setupCode?: string) => Promise<{ success: boolean; message: string }> }
+interface RegisterProps { invite: string; onSignIn: () => void; onRegister: (name: string, email: string, password: string, invite?: string, setupCode?: string, username?: string) => Promise<{ success: boolean; message: string }> }
 
 // Where the owner of a new site finds the setup code.
 const WHERE = <>It’s printed in the server log when the app starts. On the server, run:<code className="mt-1.5 block break-all rounded-md bg-brand-well px-2 py-1.5 font-mono text-[13px] text-brand-text">docker compose logs backend | grep "Setup code" | tail -n 1</code><span className="mt-1.5 block">If nothing shows yet, wait a few seconds and run it again.</span></>;
@@ -12,6 +12,7 @@ const PROBLEM = { used: 'This invite link has already been used.', expired: 'Thi
 export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister }) => {
   const [status, setStatus] = useState<db.SignupStatus | null>(null);
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -34,7 +35,7 @@ export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister
     if (password.length < 8) return setError('Use at least 8 characters for your password.');
     if (password !== confirm) return setError('The two passwords are different.');
     setError(''); setBusy(true);
-    const r = await onRegister(name.trim(), email, password, invite || undefined, setupCode.trim() || undefined);
+    const r = await onRegister(name.trim(), email, password, invite || undefined, setupCode.trim() || undefined, username.trim() || undefined);
     if (!r.success) { setError(r.message); setBusy(false); }
   };
 
@@ -62,7 +63,8 @@ export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister
       <form onSubmit={submit} className="space-y-5">
         {error && <p className="notice-bad" role="alert">{error}</p>}
         {status.setup && <Field id="setup-code" label={ownerOnly ? 'Setup code' : 'Setup code (only if you run this site)'} hint={WHERE} autoComplete="off" autoCapitalize="characters" spellCheck={false} required={ownerOnly} maxLength={40} placeholder="ABCD-EFGH-JKLM" className="field font-mono" value={setupCode} onChange={e => setSetupCode(e.target.value)} />}
-        <Field id="name" label="Name" autoComplete="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+        <Field id="username-register" label="Username" hint="Shown in the app, forum, and chat (letters, numbers, ., _, -)." autoComplete="username" spellCheck={false} maxLength={32} placeholder="e.g. alex_dev" value={username} onChange={e => setUsername(e.target.value)} />
+        <Field id="name" label="Full name" hint="Used on your official transcripts and certificates." autoComplete="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
         <Field id="email-register" label="Email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />
         <Field id="password-register" label="Password" hint="At least 8 characters." type="password" autoComplete="new-password" required value={password} onChange={e => setPassword(e.target.value)} />
         <Field id="confirm-register" label="Password again" type="password" autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)} />

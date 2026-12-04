@@ -335,6 +335,16 @@ const migrations: Migration[] = [
         FROM audio_overviews a JOIN plan_modules m ON m.id = a.moduleId`);
     },
   },
+  {
+    // Optional public username handle for in-app display (keeping legal name for transcripts & certificates).
+    id: '029-username',
+    up: async c => {
+      const [cols]: any[] = await c.query("SHOW COLUMNS FROM users LIKE 'username'");
+      if (!cols.length) {
+        await c.query('ALTER TABLE users ADD COLUMN username VARCHAR(64) NULL UNIQUE');
+      }
+    },
+  },
 ];
 
 export const runMigrations = async () => {

@@ -19,6 +19,7 @@ interface ProfileViewProps {
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, onSave, onBack }) => {
   const [name, setName] = useState(user.name);
+  const [username, setUsername] = useState(user.username || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -116,8 +117,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
 
     const updates: Partial<AppUser> = {};
 
-    if(name.trim() !== user.name) updates.name = name.trim();
-    if(selectedAvatar !== user.avatar) updates.avatar = selectedAvatar;
+    if (name.trim() !== user.name) updates.name = name.trim();
+    if (username.trim() !== (user.username || '')) updates.username = username.trim();
+    if (selectedAvatar !== user.avatar) updates.avatar = selectedAvatar;
     if(password) { updates.password_plaintext = password; updates.currentPassword = currentPassword; }
     
     if (Object.keys(updates).length === 0) {
@@ -141,7 +143,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
     }
   };
 
-  const isFormChanged = name.trim() !== user.name || (password !== '' && password === confirmPassword && currentPassword !== '') || selectedAvatar !== user.avatar;
+  const isFormChanged = name.trim() !== user.name || username.trim() !== (user.username || '') || (password !== '' && password === confirmPassword && currentPassword !== '') || selectedAvatar !== user.avatar;
 
   return (
     <div className="page">
@@ -149,7 +151,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
       <form onSubmit={handleSubmit} className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="card p-6 text-center">
           <Avatar avatar={selectedAvatar} className="mx-auto h-28 w-28" />
-          <p className="mt-4 text-xl font-medium">{name || user.name}</p>
+          <p className="mt-4 text-xl font-medium">{username.trim() || name || user.name}</p>
+          {username.trim() && <p className="text-xs text-brand-text-muted">{name || user.name}</p>}
           <p className="break-all text-sm text-brand-text-muted">{user.email}</p>
           <dl className="mt-5 grid grid-cols-3 gap-2">{([['Taken', stats.quizzesTaken], ['Passed', stats.quizzesPassed], ['Average', stats.quizzesPassed ? `${stats.averageScore}%` : '–']] as [string, string | number][]).map(([l, v]) => <div key={l} className="inset-card px-2 py-3"><dd className="text-lg font-medium">{v}</dd><dt className="text-xs text-brand-text-muted">{l}</dt></div>)}</dl>
           <p className="mt-2 text-xs text-brand-text-muted">Quizzes</p>
@@ -159,7 +162,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
         </Panel>
         <Panel title="Account">
           <div className="space-y-4">
-            <Field id="name" label="Name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+            <Field id="username" label="Username" hint="Shown in the app, forum, and chat instead of your real name." autoComplete="username" spellCheck={false} maxLength={32} placeholder="e.g. alex_dev" value={username} onChange={e => setUsername(e.target.value)} />
+            <Field id="name" label="Full name" hint="Used on your official transcripts and certificates." required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
             <Field id="new-password" label="New password" hint="Leave empty to keep your current one." type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
             {password && <Field id="current-password" label="Current password" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />}
             <Field id="confirm-password" label="New password again" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />

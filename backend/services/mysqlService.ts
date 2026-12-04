@@ -21,6 +21,7 @@ const rowToUser = (row: any): AppUser => ({
   id: row.id,
   email: row.email,
   name: row.name,
+  username: row.username ?? null,
   avatar: row.avatar,
   defaultTheme: row.defaultTheme,
   accent: row.accent ?? null,
@@ -77,8 +78,16 @@ const ACCENTS: Accent[] = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 
 const SALT_ROUNDS = 10;
 const JWT_SECRET = process.env.JWT_SECRET as string; // checked at startup
 
-export const createUserWithEmailAndPassword = async (name: string, email: string, password_plaintext: string, isAdmin = false) => {
+export const createUserWithEmailAndPassword = async (name: string, email: string, password_plaintext: string, isAdmin = false, username?: string | null) => {
     const lowerEmail = email.toLowerCase();
+    const cleanUsername = username ? username.trim().replace(/^@+/, '') : null;
+    if (cleanUsername) {
+        if (!/^[a-zA-Z0-9._-]{2,32}$/.test(cleanUsername)) {
+            throw Object.assign(new Error('Username must be 2–32 characters (letters, numbers, ., _, or -).'), { status: 400 });
+        }
+        const [taken]: any[] = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1', [cleanUsername]);
+        if (taken.length) throw Object.assign(new Error('That username is already taken.'), { status: 409 });
+    }
     const passwordHash = await bcrypt.hash(password_plaintext, SALT_ROUNDS);
     const id = `user-${uuidv4()}`;
     
@@ -86,6 +95,7 @@ export const createUserWithEmailAndPassword = async (name: string, email: string
         id,
         email: lowerEmail,
         name,
+        username: cleanUsername,
         passwordHash,
         avatar: `avatar${String(1 + Math.floor(Math.random() * 12)).padStart(2, '0')}` as UserAvatar,
         defaultTheme: 'system' as DefaultTheme,
@@ -146,6 +156,18 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     // Only these fields may be changed by a user. Never isAdmin, email or id.
     const updatePayload: any = {};
     if (typeof updates.name === 'string' && updates.name.trim()) updatePayload.name = updates.name.trim().slice(0, 100);
+    if (updates.username !== undefined) {
+        const raw = typeof updates.username === 'string' ? updates.username.trim().replace(/^@+/, '') : '';
+        if (!raw) {
+            updatePayload.username = null;
+        } else if (!/^[a-zA-Z0-9._-]{2,32}$/.test(raw)) {
+            throw Object.assign(new Error('Username must be 2–32 characters (letters, numbers, ., _, or -).'), { status: 400 });
+        } else {
+            const [taken]: any[] = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id <> ? LIMIT 1', [raw, userId]);
+            if (taken.length) throw Object.assign(new Error('That username is already taken.'), { status: 409 });
+            updatePayload.username = raw;
+        }
+    }
     if (/^avatar(0[1-9]|1[0-2])$/.test(String(updates.avatar))) updatePayload.avatar = updates.avatar;
     if (['light', 'dark', 'mixed', 'system'].includes(String(updates.defaultTheme))) updatePayload.defaultTheme = updates.defaultTheme;
     if (ACCENTS.includes(updates.accent as Accent)) updatePayload.accent = updates.accent;

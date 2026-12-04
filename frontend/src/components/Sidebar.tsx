@@ -9,6 +9,8 @@ import { MyPlansModule } from './MyPlansModule';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { BookOpenIcon } from './icons/BookOpenIcon';
+import { ClipboardCheckIcon } from './icons/ClipboardCheckIcon';
+import { SpeakerIcon } from './icons/SpeakerIcon';
 import { ChatBubbleLeftRightIcon } from './icons/ChatBubbleLeftRightIcon';
 import { DocumentTextIcon } from './icons/DocumentTextIcon';
 import { HomeIcon } from './icons/HomeIcon';
@@ -96,6 +98,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
       ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
       ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
+      ['Projects', ClipboardCheckIcon, paths.projects, pathname === paths.projects],
+      ['Podcasts', SpeakerIcon, paths.podcasts, pathname === paths.podcasts],
       ['Knowledge map', LightBulbIcon, paths.knowledgeMap, pathname === paths.knowledgeMap],
       ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
       ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],

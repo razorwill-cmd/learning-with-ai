@@ -622,6 +622,32 @@ export const askPodcastHosts = (
 ): Promise<{ turns: { speaker: 'A' | 'B'; text: string }[] }> =>
     apiFetch(`/plans/${planId}/audio-overview/ask`, { method: 'POST', body: JSON.stringify(body) });
 
+export interface ProjectLibraryItem {
+    planId: string;
+    planTitle: string;
+    moduleId: string;
+    moduleTitle: string;
+    projectTitle: string;
+    deliverable: string;
+    submissionCount: number;
+    lastSubmittedAt: number | null;
+    verdict: string | null;
+}
+export const getProjectsLibrary = (): Promise<ProjectLibraryItem[]> => apiFetch('/projects');
+
+export interface PodcastLibraryItem {
+    cacheKey: string;
+    planId: string;
+    planTitle: string;
+    moduleId?: string;
+    moduleTitle: string;
+    style: PodcastStyle;
+    title: string;
+    turnCount: number;
+    createdAt: number;
+}
+export const getPodcastsLibrary = (): Promise<PodcastLibraryItem[]> => apiFetch('/podcasts');
+
 export const downloadModulePodcast = async (
     planId: string,
     moduleId: string | undefined,

@@ -10,6 +10,7 @@ interface AudioOverviewModalProps {
   planId: string;
   moduleId?: string;
   moduleTitle: string;
+  initialStyle?: db.PodcastStyle;
   onClose: () => void;
 }
 
@@ -81,9 +82,10 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   planId,
   moduleId,
   moduleTitle,
+  initialStyle = 'deep_dive',
   onClose,
 }) => {
-  const [style, setStyle] = useState<db.PodcastStyle>('deep_dive');
+  const [style, setStyle] = useState<db.PodcastStyle>(initialStyle);
   const [data, setData] = useState<db.AudioOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

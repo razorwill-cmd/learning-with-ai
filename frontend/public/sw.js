@@ -25,6 +25,8 @@ const isCacheableApi = (url) =>
   url.pathname === '/api/activity' ||
   url.pathname === '/api/activity/heatmap' ||
   url.pathname === '/api/flashcards' ||
+  url.pathname === '/api/projects' ||
+  url.pathname === '/api/podcasts' ||
   /^\/api\/users\/[^/]+\/plans$/.test(url.pathname) ||
   /^\/api\/users\/[^/]+\/notes$/.test(url.pathname) ||
   /^\/api\/plans\/[^/]+$/.test(url.pathname) ||

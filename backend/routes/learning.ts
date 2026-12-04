@@ -419,6 +419,67 @@ export const mountLearningRoutes = (app: express.Express) => {
     handleAudioDownload(req, res, req.params.moduleId));
   app.post('/api/plans/:planId/audio-overview/download', authMiddleware, (req, res) =>
     handleAudioDownload(req, res));
+
+  app.get('/api/projects', authMiddleware, async (req, res) => {
+    try {
+      res.json(await projects.listUserProjects(req.user!.id));
+    } catch (error) {
+      sendError(res, error, 'Could not load projects.');
+    }
+  });
+
+  app.get('/api/podcasts', authMiddleware, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const [rows]: any[] = await pool.query(
+        `SELECT pe.cacheKey, pe.planId, p.title AS planTitle, pe.script, pe.createdAt
+         FROM podcast_episodes pe
+         JOIN learning_plans p ON p.id = pe.planId
+         WHERE p.ownerId = ? OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.planId = p.id AND pm.userId = ?)
+         ORDER BY pe.createdAt DESC`,
+        [userId, userId],
+      );
+      const [mods]: any[] = await pool.query(
+        `SELECT m.id, m.title FROM plan_modules m
+         JOIN learning_plans p ON p.id = m.planId
+         WHERE p.ownerId = ? OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.planId = p.id AND pm.userId = ?)`,
+        [userId, userId],
+      );
+      const modMap = new Map<string, string>(mods.map((m: any) => [m.id, m.title]));
+      const list = rows.map((r: any) => {
+        const key = String(r.cacheKey || '');
+        const script = typeof r.script === 'string' ? JSON.parse(r.script) : r.script;
+        let moduleId: string | undefined;
+        let style: PodcastStyle = 'deep_dive';
+        if (key.startsWith('course:')) {
+          const lastColon = key.lastIndexOf(':');
+          style = parseStyle(key.slice(lastColon + 1));
+        } else {
+          const colonIdx = key.lastIndexOf(':');
+          if (colonIdx > 0 && VALID_STYLES.has(key.slice(colonIdx + 1) as PodcastStyle)) {
+            moduleId = key.slice(0, colonIdx);
+            style = parseStyle(key.slice(colonIdx + 1));
+          } else {
+            moduleId = key;
+          }
+        }
+        return {
+          cacheKey: key,
+          planId: r.planId,
+          planTitle: r.planTitle,
+          moduleId,
+          moduleTitle: moduleId ? (modMap.get(moduleId) || 'Module') : 'Full Course Recap',
+          style,
+          title: script?.title || (moduleId ? modMap.get(moduleId) : r.planTitle) || 'Podcast',
+          turnCount: Array.isArray(script?.turns) ? script.turns.length : 0,
+          createdAt: Number(r.createdAt),
+        };
+      });
+      res.json(list);
+    } catch (error) {
+      sendError(res, error, 'Could not load podcasts.');
+    }
+  });
   app.get('/api/reminders/key', authMiddleware, (_req, res) => res.json({ key: reminderKey() }));
   app.post('/api/reminders/status', authMiddleware, async (req, res) => res.json(await reminderSettings(req.user!.id, req.body?.endpoint)));
   app.put('/api/reminders', authMiddleware, async (req, res) => {

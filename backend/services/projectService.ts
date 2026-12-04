@@ -56,3 +56,45 @@ export const submitProject = async (userId: string, planId: string, moduleId: st
   await pool.query('INSERT INTO project_submissions SET ?', [{ id: `sub-${uuid()}`, userId, moduleId, work: text, feedback: JSON.stringify(feedback), createdAt: Date.now() }]);
   return getProject(userId, planId, moduleId);
 };
+
+export interface ProjectLibraryItem {
+  planId: string;
+  planTitle: string;
+  moduleId: string;
+  moduleTitle: string;
+  projectTitle: string;
+  deliverable: string;
+  submissionCount: number;
+  lastSubmittedAt: number | null;
+  verdict: string | null;
+}
+
+export const listUserProjects = async (userId: string): Promise<ProjectLibraryItem[]> => {
+  const [rows]: any[] = await pool.query(
+    `SELECT p.id AS planId, p.title AS planTitle, m.id AS moduleId, m.title AS moduleTitle, m.project,
+            (SELECT COUNT(*) FROM project_submissions s WHERE s.userId = ? AND s.moduleId = m.id) AS submissionCount,
+            (SELECT MAX(s.createdAt) FROM project_submissions s WHERE s.userId = ? AND s.moduleId = m.id) AS lastSubmittedAt,
+            (SELECT s.feedback FROM project_submissions s WHERE s.userId = ? AND s.moduleId = m.id ORDER BY s.createdAt DESC LIMIT 1) AS latestFeedback
+     FROM plan_modules m
+     JOIN learning_plans p ON p.id = m.planId
+     WHERE m.project IS NOT NULL
+       AND (p.ownerId = ? OR EXISTS (SELECT 1 FROM plan_members pm WHERE pm.planId = p.id AND pm.userId = ?))
+     ORDER BY COALESCE(lastSubmittedAt, 0) DESC, p.createdAt DESC, m.position ASC`,
+    [userId, userId, userId, userId, userId],
+  );
+  return rows.map((r: any) => {
+    const proj = parse(r.project, null);
+    const fb = parse(r.latestFeedback, null);
+    return {
+      planId: r.planId,
+      planTitle: r.planTitle,
+      moduleId: r.moduleId,
+      moduleTitle: r.moduleTitle,
+      projectTitle: proj?.title || r.moduleTitle,
+      deliverable: proj?.deliverable || '',
+      submissionCount: Number(r.submissionCount || 0),
+      lastSubmittedAt: r.lastSubmittedAt ? Number(r.lastSubmittedAt) : null,
+      verdict: fb?.verdict || (fb?.passed === true ? 'Strong' : fb?.passed === false ? 'Needs revision' : null),
+    };
+  });
+};

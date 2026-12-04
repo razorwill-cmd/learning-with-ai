@@ -64,15 +64,35 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     fetchPlanOfWeek();
   }, [user.id]);
 
-  // The course to continue: one under way first, else any with a lesson left, else the newest.
+  // The course to continue: most recently opened course first, else one under way, else any with a lesson left, else newest.
+  const lastActivity = useMemo<{ planId?: string; lessonId?: string }>(() => {
+    try { return JSON.parse(localStorage.getItem('lwa:last-activity') || '{}'); } catch { return {}; }
+  }, []);
+
   const focus = useMemo(() => {
     const unfinished = (p: LearningPlan) => lessonsOf(p).some(l => !l.completed);
-    return learningPlans.find(p => planStatus(p) === 'active' && unfinished(p)) || learningPlans.find(p => planStatus(p) === 'active')
+    const recent = lastActivity.planId ? learningPlans.find(p => p.id === lastActivity.planId) : undefined;
+    if (recent && unfinished(recent)) return recent;
+    return learningPlans.find(p => planStatus(p) === 'active' && unfinished(p)) || recent || learningPlans.find(p => planStatus(p) === 'active')
       || learningPlans.find(unfinished) || learningPlans[learningPlans.length - 1];
-  }, [learningPlans]);
+  }, [learningPlans, lastActivity.planId]);
+
+  // The exact lesson you are currently on (last opened in focus, or the next uncompleted lesson in focus).
+  const currentLesson = useMemo(() => {
+    if (!focus) return null;
+    const all = lessonsOf(focus);
+    if (lastActivity.planId === focus.id && lastActivity.lessonId) {
+      const hit = all.find(l => l.id === lastActivity.lessonId);
+      if (hit) return hit;
+    }
+    return all.find(l => !l.completed) || all[all.length - 1] || null;
+  }, [focus, lastActivity.planId, lastActivity.lessonId]);
 
   // Web search costs money, so it runs only when asked for.
-  const readingTopic = focus && isSample(focus) ? focus.title : focus?.topic; // the sample's topic is only a marker
+  const readingLabel = currentLesson ? currentLesson.title : focus ? shortTitle(focus.title) : '';
+  const readingTopic = currentLesson && focus
+    ? `${currentLesson.title} (${shortTitle(focus.title)})`
+    : focus && isSample(focus) ? focus.title : focus?.topic;
   const latestTopic = useRef(readingTopic);
   latestTopic.current = readingTopic;
   useEffect(() => { setFurtherReading(null); setIsLoadingReading(false); }, [readingTopic]);
@@ -208,8 +228,20 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         <h2 className="text-lg font-semibold">Discover</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {topicCard}
-          <article className="card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className={`flex items-center gap-2 ${label}`}><NewspaperIcon className="h-4 w-4" />Further reading for {shortTitle(focus.title)}</h2>{!isLoadingReading && !furtherReading?.resources.length && <button onClick={loadReading} className="btn-quiet px-4 py-2">{furtherReading ? 'Try again' : 'Find articles'}</button>}</div>
+          <article className="card flex flex-col p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className={`flex items-center gap-2 ${label}`}><NewspaperIcon className="h-4 w-4 flex-shrink-0" />Further reading for your current lesson</h2>
+                <p className="mt-1.5 text-lg font-semibold leading-snug">{readingLabel}</p>
+                {currentLesson && <p className="mt-0.5 text-xs text-brand-text-muted">{shortTitle(focus.title)}</p>}
+              </div>
+              {!isLoadingReading && <button onClick={loadReading} className="btn-quiet flex-shrink-0 px-4 py-2">{furtherReading ? 'Refresh' : 'Find articles'}</button>}
+            </div>
+            {!isLoadingReading && !furtherReading && (
+              <p className="mt-4 text-sm text-brand-text-muted">
+                Pull fresh web articles and references specifically tailored to <strong>{readingLabel}</strong>.
+              </p>
+            )}
             {isLoadingReading && <div className="mt-4"><LoadingSpinner /></div>}
             {furtherReading && <p className="mt-2 text-sm text-brand-text-muted">{furtherReading.resources.length ? furtherReading.summary : 'Nothing found this time.'}</p>}
             {furtherReading && furtherReading.resources.length > 0 && <ul className="mt-4 grid grid-cols-1 gap-2">{furtherReading.resources.map(r => <li key={r.web.uri} className="min-w-0"><a href={r.web.uri} target="_blank" rel="noopener noreferrer" className="inset-card block h-full min-w-0 hover:bg-brand-text/10"><span className="line-clamp-2 break-words font-medium leading-snug">{r.web.title}</span><span className="mt-1 block truncate text-sm text-brand-text-muted">{r.web.uri.replace(/^https?:\/\//, '')}</span></a></li>)}</ul>}

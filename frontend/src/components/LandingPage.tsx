@@ -1,112 +1,366 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckIcon } from './icons/CheckIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { Ring } from './Ring';
+import * as db from '../services/db';
 
 interface Props { onNavigate: (view: 'LOGIN' | 'REGISTER') => void }
 
-const PATH = [
-  { title: 'How bread works', note: '7 lessons, quiz passed', state: 'done' },
-  { title: 'Building a starter', note: 'Lesson 4 of 6', state: 'now' },
-  { title: 'Shaping and proofing', note: 'Opens after the quiz', state: 'locked' },
-  { title: 'Baking with steam', note: 'Opens after the quiz', state: 'locked' },
+type PreviewTab = 'podcast' | 'course' | 'interview' | 'mastery';
+
+const PREVIEW_TABS: { id: PreviewTab; label: string }[] = [
+  { id: 'podcast', label: 'Podcast Studio' },
+  { id: 'course', label: 'Course & Code' },
+  { id: 'interview', label: 'Mock Interview' },
+  { id: 'mastery', label: 'Mastery & Heatmap' },
 ];
 
-const PlanPreview: React.FC = () => (
-  <div className="card rise p-6 sm:p-7" style={{ animationDelay: '.1s' }} aria-hidden="true">
-    <div className="flex items-center justify-between gap-4">
-      <div><p className="text-sm text-brand-text-muted">Example plan</p><p className="mt-1 font-display text-xl font-semibold">Sourdough, from flour to crust</p></div>
-      <Ring percent={38} size={56} />
-    </div>
-    <ol className="mt-6">
-      {PATH.map((m, i) => (
-        <li key={m.title} className="flex gap-4">
-          <div className="flex flex-col items-center">
-            <span className={`grid h-8 w-8 place-items-center rounded-full border-2 ${m.state === 'done' ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text' : m.state === 'now' ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
-              {m.state === 'done' ? <CheckIcon className="h-4 w-4" /> : m.state === 'locked' ? <LockClosedIcon className="h-4 w-4" /> : <span className="h-2.5 w-2.5 rounded-full bg-current" />}
-            </span>
-            {i < PATH.length - 1 && <span className={`w-0.5 flex-1 ${m.state === 'done' ? 'bg-brand-gold/60' : 'bg-brand-border'}`} />}
+const MINI_HEATMAP = [
+  0, 1, 2, 0, 1, 3, 2, 1, 2, 4, 3, 1,
+  1, 0, 2, 3, 2, 1, 0, 2, 3, 4, 2, 3,
+  2, 3, 1, 2, 4, 3, 2, 1, 3, 2, 4, 4,
+];
+
+const HEAT_TONE = [
+  'bg-brand-text/[.06]',
+  'bg-brand-gold/25',
+  'bg-brand-gold/45',
+  'bg-brand-gold/70',
+  'bg-brand-gold',
+];
+
+const LiveHeroPreview: React.FC = () => {
+  const [tab, setTab] = useState<PreviewTab>('podcast');
+  const [pinned, setPinned] = useState(false);
+
+  useEffect(() => {
+    if (pinned) return;
+    const id = window.setInterval(() => {
+      setTab(cur => {
+        const idx = PREVIEW_TABS.findIndex(t => t.id === cur);
+        return PREVIEW_TABS[(idx + 1) % PREVIEW_TABS.length].id;
+      });
+    }, 6500);
+    return () => window.clearInterval(id);
+  }, [pinned]);
+
+  const choose = (next: PreviewTab) => {
+    setPinned(true);
+    setTab(next);
+  };
+
+  return (
+    <div className="card rise overflow-hidden shadow-float" style={{ animationDelay: '.08s' }}>
+      {/* Interactive Tab Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/50 px-4 py-2.5">
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Interactive feature preview">
+          {PREVIEW_TABS.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => choose(t.id)}
+              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                tab === t.id
+                  ? 'bg-brand-gold text-brand-ink shadow-sm'
+                  : 'text-brand-text-muted hover:text-brand-text'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <span className="hidden items-center gap-1.5 text-[11px] text-brand-text-muted sm:inline-flex">
+          <span className="h-2 w-2 rounded-full bg-brand-good" />
+          Live preview
+        </span>
+      </div>
+
+      {/* Tab Content */}
+      <div className="min-h-[340px] p-5 sm:p-6">
+        {tab === 'podcast' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">2-Host Podcast Studio · Debate Mode</p>
+                <p className="font-display text-lg font-semibold">Stocks on Trial: Do They Really Build Wealth?</p>
+              </div>
+              <span className="rounded-full border border-brand-border px-2.5 py-0.5 text-[11px] text-brand-text-muted">Puck &amp; Bella</span>
+            </div>
+            <div className="rounded-xl border border-brand-gold/50 bg-brand-gold/10 p-3.5 text-sm">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
+                Puck (Host)
+                <span className="inline-flex items-end gap-0.5" aria-hidden="true">
+                  <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-current" />
+                  <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-current [animation-delay:120ms]" />
+                  <span className="h-2 w-0.5 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
+                </span>
+              </p>
+              <p className="mt-1 leading-relaxed">“Devil’s advocate: if prices swing wildly on mood, why not just stay in a savings account?”</p>
+            </div>
+            <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3.5 text-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-text-muted">Bella (Teacher)</p>
+              <p className="mt-1 leading-relaxed">“Because inflation quietly erodes cash. Over decades, earnings growth and compounding do the heavy lifting.”</p>
+            </div>
+            <div className="ml-6 rounded-xl border border-brand-gold/30 bg-brand-gold/[.07] px-3.5 py-2.5 text-xs">
+              <span className="font-semibold uppercase tracking-wide text-brand-gold-text">You called in: </span>
+              <span className="text-brand-text">“How does the Rule of 72 work with reinvested dividends?”</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/60 pt-3 text-xs text-brand-text-muted">
+              <span>1.25× · Zero-gap Kokoro voices · Music stingers</span>
+              <span className="font-medium text-brand-gold-text">MP3 / WAV export</span>
+            </div>
           </div>
-          <div className="pb-6"><p className={`font-semibold ${m.state === 'locked' ? 'text-brand-text-muted' : ''}`}>{m.title}</p><p className="text-sm text-brand-text-muted">{m.note}</p></div>
-        </li>
-      ))}
-    </ol>
-  </div>
-);
+        )}
 
-// The app's best parts, each with a screenshot (the README's, in Dark with Teal) and two sentences.
+        {tab === 'course' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-xs text-brand-text-muted">Built from textbook PDF · 284 pages indexed</p>
+                <p className="mt-0.5 font-display text-lg font-semibold">Distributed Systems &amp; Consensus</p>
+              </div>
+              <Ring percent={62} size={50} />
+            </div>
+            <ol className="space-y-2.5 text-sm">
+              {[
+                { title: 'Clocks, Ordering & Lamport Timestamps', note: 'Passed 92% · Cited pp. 14–29', state: 'done' },
+                { title: 'Raft Leader Election & Log Replication', note: 'Lesson 3 of 5 · Runnable Python lab', state: 'now' },
+                { title: 'Byzantine Fault Tolerance', note: 'Opens after Module 2 exam', state: 'locked' },
+              ].map(m => (
+                <li key={m.title} className="flex items-center gap-3 rounded-lg border border-brand-border/70 bg-brand-text/[.02] px-3 py-2.5">
+                  <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border ${m.state === 'done' ? 'border-brand-good bg-brand-good/15 text-brand-good' : m.state === 'now' ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
+                    {m.state === 'done' ? <CheckIcon className="h-3.5 w-3.5" /> : m.state === 'locked' ? <LockClosedIcon className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full bg-current" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate font-medium ${m.state === 'locked' ? 'text-brand-text-muted' : ''}`}>{m.title}</p>
+                    <p className="text-xs text-brand-text-muted">{m.note}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="rounded-lg border border-brand-border bg-brand-well p-3 font-mono text-xs">
+              <div className="flex items-center justify-between text-[11px] text-brand-text-muted">
+                <span>sandbox.py (runs in browser)</span>
+                <span className="text-brand-good">✓ Output: Quorum reached (3/5)</span>
+              </div>
+              <p className="mt-1.5 text-brand-text">quorum = (nodes // 2) + 1  # Raft safety guarantee (p. 48)</p>
+            </div>
+          </div>
+        )}
+
+        {tab === 'interview' && (
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Socratic Mock Interview · Grill Me Mode</p>
+                <p className="font-display text-lg font-semibold">Oral Defense &amp; Readiness Score</p>
+              </div>
+              <span className="rounded-full bg-brand-good/15 px-2.5 py-1 text-xs font-semibold text-brand-good">Readiness: 88%</span>
+            </div>
+            <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3.5 text-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-text-muted">Interviewer</p>
+              <p className="mt-1">“Your cache hit rate just dropped to 20% under a traffic spike. Walk me through why a write-through cache wouldn’t save you here.”</p>
+            </div>
+            <div className="ml-6 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-3.5 text-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">You (Voice reply)</p>
+              <p className="mt-1">“Because the bottleneck is read misses — a thundering herd hammering the DB for expired keys. We need request coalescing or stale-while-revalidate.”</p>
+            </div>
+            <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 px-3.5 py-2.5 text-xs text-brand-text">
+              <span className="font-semibold text-brand-good">Strong defense.</span> Now probe deeper: what happens if the coalesced leader request times out?
+            </div>
+          </div>
+        )}
+
+        {tab === 'mastery' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Memory Engine</p>
+                <p className="font-display text-lg font-semibold">12-Week Study Heatmap &amp; Knowledge Map</p>
+              </div>
+              <span className="rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-semibold text-brand-gold-text">14-day streak</span>
+            </div>
+            <div className="rounded-xl border border-brand-border bg-brand-text/[.02] p-4">
+              <div className="mb-2 flex items-center justify-between text-xs text-brand-text-muted">
+                <span>Daily goal: 3 / 3 completed today</span>
+                <span>42 active days</span>
+              </div>
+              <div className="grid grid-cols-12 gap-1.5">
+                {MINI_HEATMAP.map((lvl, idx) => (
+                  <span key={idx} className={`aspect-square rounded-sm ${HEAT_TONE[lvl]}`} />
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 p-2.5">
+                <p className="text-lg font-semibold text-brand-good">28</p>
+                <p className="text-brand-text-muted">Strong concepts</p>
+              </div>
+              <div className="rounded-lg border border-brand-gold/30 bg-brand-gold/10 p-2.5">
+                <p className="text-lg font-semibold text-brand-gold-text">6</p>
+                <p className="text-brand-text-muted">Fading soon</p>
+              </div>
+              <div className="rounded-lg border border-brand-border bg-brand-text/[.03] p-2.5">
+                <p className="text-lg font-semibold">Anki CSV</p>
+                <p className="text-brand-text-muted">1-click export</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// Real screenshots from the app (in Dark with Teal).
 type Shot = { src: string; alt: string; phone?: boolean };
-const SHOWCASE: { title: string; text: string; shots: Shot[] }[] = [
-  { title: 'Code that runs in your browser', text: 'Programming lessons come with Python and JavaScript you can run right on the page, with nothing to install. Change the code, run it again, and see what happens.', shots: [{ src: 'lesson-code', alt: 'A lesson with a Python example and its output, run in the browser' }] },
-  { title: 'Highlights and notes', text: 'Select any sentence in a lesson to highlight it or write a note beside it. They stay where you put them, the next time you open the lesson too.', shots: [{ src: 'highlight-note', alt: 'A highlighted sentence in a lesson with a note attached' }] },
-  { title: 'Teach it back', text: 'Explain an idea in your own words, and get told what you got right and what you missed. If you can teach it, you’ve learned it.', shots: [{ src: 'teach-back', alt: 'A learner’s explanation with feedback on what was right and what was missing' }] },
-  { title: 'Listen to any lesson', text: 'Have a lesson read aloud by your device’s own voice, free, heading by heading. Good for a walk, the kitchen, or tired eyes.', shots: [{ src: 'phone-listen', alt: 'A lesson being read aloud on a phone', phone: true }] },
-  { title: 'Weak spots and spaced review', text: 'Questions you miss come back at growing intervals until they stick. Weak spots shows which topics need another look, and lets you practise just those.', shots: [{ src: 'weak-spots', alt: 'The Weak spots page, listing topics with missed questions' }] },
-  { title: 'A route through every course', text: 'Each course is a map of modules, and each module ends with a quiz. Pass it and the next one opens, so you always know what comes next.', shots: [{ src: 'course-map', alt: 'A course map with finished, current and locked modules' }] },
-  { title: 'On your phone, too', text: 'Lessons, quizzes and the course contents all fit a phone screen. Start on your laptop and finish on the bus.', shots: [{ src: 'phone-contents', alt: 'A lesson’s contents on a phone', phone: true }, { src: 'phone-quiz', alt: 'A quiz question on a phone', phone: true }] },
+const SHOWCASE: { tag: string; title: string; text: string; shots: Shot[] }[] = [
+  { tag: 'Hands-on Labs', title: 'Run Python & JavaScript right inside the lesson', text: 'Programming lessons come with sandboxed Python and JS you can edit and execute directly in the browser — zero installs, zero server risk.', shots: [{ src: 'lesson-code', alt: 'A lesson with a Python example and its output, run in the browser' }] },
+  { tag: 'Active Reading', title: 'Highlights, margin notes & instant flashcards', text: 'Select any passage to highlight or annotate it, click any key concept to turn it into a spaced-repetition flashcard, and export your deck to Anki CSV anytime.', shots: [{ src: 'highlight-note', alt: 'A highlighted sentence in a lesson with a note attached' }] },
+  { tag: 'Active Recall', title: 'Teach it back — typed or spoken aloud', text: 'Explain the core idea in your own words (or speak it with your mic) and get immediate coaching on what you nailed and what you missed.', shots: [{ src: 'teach-back', alt: 'A learner’s explanation with feedback on what was right and what was missing' }] },
+  { tag: 'Spaced Repetition', title: 'Weak spots & unified daily review', text: 'Missed quiz questions and due flashcards interleave in one keyboard-driven queue so concepts come back right before you would forget them.', shots: [{ src: 'weak-spots', alt: 'The Weak spots page, listing topics with missed questions' }] },
+  { tag: 'Mobile & Offline PWA', title: 'Install on your phone. Study offline.', text: 'Install as a native-feel PWA on iOS, Android, or desktop. Cached courses, lessons, flashcards, and local Kokoro audio keep working on flights and commutes.', shots: [{ src: 'phone-contents', alt: 'A lesson’s contents on a phone', phone: true }, { src: 'phone-listen', alt: 'A lesson being read aloud on a phone', phone: true }] },
 ];
 
-// Smaller copies for smaller screens: 720 and 1440 px wide for screens, 480 px for phones (the full size stays the fallback).
 const srcSet = (shot: Shot) => (shot.phone ? [480, 1170] : [720, 1440, 2880]).map((w, i, all) => `/landing/${shot.src}${i === all.length - 1 ? '' : `-${w}`}.webp ${w}w`).join(', ');
 const Screenshot: React.FC<{ shot: Shot }> = ({ shot }) => (
   <img data-shot src={`/landing/${shot.src}.webp`} srcSet={srcSet(shot)} sizes={shot.phone ? '240px' : '(min-width: 1024px) 640px, calc(100vw - 32px)'} alt={shot.alt} loading="lazy" decoding="async"
     width={shot.phone ? 1170 : 2880} height={shot.phone ? 2532 : 1800}
-    className={`h-auto min-w-0 border border-brand-border shadow-float ${shot.phone ? 'w-full max-w-[240px] rounded-[28px]' : 'w-full rounded-xl'}`} />
+    className={`h-auto min-w-0 border border-brand-border shadow-float ${shot.phone ? 'w-full max-w-[230px] rounded-[28px]' : 'w-full rounded-xl'}`} />
 );
 
-const FEATURES = [
-  ['A plan built for your topic', 'Type any subject. You get six to eight modules that go from first principles to advanced work.'],
-  ['Lessons that explain, then check', 'Each lesson has clear sections, worked examples and short exercises with feedback on your answer.'],
-  ['A tutor for that subject', 'Ask anything while you study. The tutor takes on the role of an expert in your plan.'],
-  ['Study with other people', 'Invite someone to a plan, share it on the forum, or talk in live chat.'],
-  ['Keep what you make', 'Export lessons as PDF or Markdown, earn a certificate, and back up everything to a file.'],
-  ['Make it yours', 'Light, dark or mixed, with ten accent colors, saved to your account.'],
+const BENTO = [
+  ['2-Host Podcast Studio', 'Turn any module or full course into a conversation between Puck & Bella (or any 2 of 13 offline Kokoro voices) in Deep Dive, Debate, Rapid Cram, or ELI5 mode — with live Call-In questions and MP3/WAV export.'],
+  ['Textbook & Syllabus PDF Remixer', 'Upload PDFs up to 1,000 pages, Word docs, Markdown, web articles, or YouTube videos. Lessons chunk your material and cite exact page numbers like (p. 14).'],
+  ['Socratic Voice Tutor & Mock Exams', 'Switch the Tutor into “Grill me” mode for oral defense with a readiness score, take timed exam-mode module quizzes, and flag tricky questions for review.'],
+  ['Module Projects & Verified Proof', 'Build a real rubric-graded project per module, publish a public Proof-of-Work Portfolio, export printable PDF course books, and share verified Official Transcripts.'],
+  ['Memory Engine & Study Heatmap', 'Track momentum with a 12-week GitHub-style study heatmap, customizable daily goal ring, Personal Knowledge Map, unified Today’s Review, and Anki CSV export.'],
+  ['Teams, Classrooms & Self-Hosted', 'Run on Claude, OpenAI, Gemini, or 100% local Ollama in Docker (amd64/arm64). Includes Team Cohorts with Compliance CSV, White-Label Branding, OIDC/SSO, and offline PWA mode.'],
 ];
 
-export const LandingPage: React.FC<Props> = ({ onNavigate }) => (
-  <div className="h-full overflow-y-auto scroll-smooth pt-16">
-    <section className="border-b border-brand-border">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-8 lg:grid-cols-[1.1fr_.9fr] lg:py-24">
-        <div className="rise">
-          <h1 className="text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">Pick a subject. Climb it one lesson at a time.</h1>
-          <p className="mt-6 max-w-xl text-lg text-brand-text-muted">Name anything you want to learn and get a full course: modules, lessons, exercises, quizzes and a tutor who knows the material.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first plan</button>
-            <button onClick={() => onNavigate('LOGIN')} className="btn-quiet px-7 py-3.5 text-base">Sign in</button>
+const STEPS = [
+  ['01', 'Bring any topic or source', 'Type a subject, drop a textbook PDF or syllabus, paste notes, or link a YouTube video. Take a 5-question Test Out to skip what you already know.'],
+  ['02', 'Learn actively, not passively', 'Read visual lessons with Mermaid diagrams and live Python/JS, listen to 2-host podcasts, call in mid-episode, or grill yourself with the voice tutor.'],
+  ['03', 'Prove & retain mastery', 'Ship rubric-graded module projects, lock in concepts via spaced review and Anki export, and share verified transcripts or one-click course links.'],
+];
+
+export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
+  const [branding, setBranding] = useState<db.BrandingConfig>({ appName: 'Learning with AI', logoUrl: '', tagline: '' });
+
+  useEffect(() => {
+    let live = true;
+    db.getBranding().then(b => {
+      if (!live) return;
+      setBranding(b);
+      if (b.appName) document.title = b.appName;
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+
+  return (
+    <div className="h-full overflow-y-auto scroll-smooth pt-16">
+      {/* Hero */}
+      <section className="relative overflow-hidden border-b border-brand-border">
+        <div className="pointer-events-none absolute inset-x-0 -top-24 h-72 bg-gradient-to-b from-brand-gold/[.08] to-transparent" aria-hidden="true" />
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:py-20">
+          <div className="rise">
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface px-3 py-1 text-xs font-medium text-brand-text-muted">
+              <span className="h-2 w-2 rounded-full bg-brand-gold" />
+              {branding.tagline || 'Self-hosted · Local Ollama or Cloud AI · 100% Private'}
+            </div>
+            <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+              Turn anything into a course you actually master.
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-brand-text-muted sm:text-lg">
+              Drop a topic, textbook PDF, syllabus, or YouTube link. Get structured modules with page citations, runnable Python &amp; JS, 2-host podcasts with live call-in, Socratic mock interviews, hands-on projects, and spaced review.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first course</button>
+              <button onClick={() => onNavigate('LOGIN')} className="btn-quiet px-7 py-3.5 text-base">Sign in</button>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-2 text-xs text-brand-text-muted">
+              {['Claude · OpenAI · Gemini · Ollama', '13 Offline Kokoro Voices', 'PDF Page Citations', 'Offline PWA'].map(chip => (
+                <span key={chip} className="rounded-full border border-brand-border/80 bg-brand-surface/70 px-2.5 py-1">{chip}</span>
+              ))}
+            </div>
+          </div>
+          <LiveHeroPreview />
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="border-b border-brand-border bg-brand-surface/40">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-8">
+          <div className="grid gap-6 md:grid-cols-3">
+            {STEPS.map(([num, title, desc]) => (
+              <div key={num} className="card p-6">
+                <span className="font-mono text-xs font-semibold text-brand-gold-text">{num}</span>
+                <h2 className="mt-2 font-display text-xl font-semibold">{title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-brand-text-muted">{desc}</p>
+              </div>
+            ))}
           </div>
         </div>
-        <PlanPreview />
-      </div>
-    </section>
-    <section className="mx-auto max-w-6xl px-4 py-20 sm:px-8" aria-labelledby="showcase">
-      <h2 id="showcase" className="max-w-2xl text-4xl font-semibold tracking-tight">More than lessons on a page</h2>
-      <p className="mt-3 max-w-2xl text-lg text-brand-text-muted">The parts people use most, as they look in the app.</p>
-      <div className="mt-14 space-y-20 lg:space-y-28">
-        {SHOWCASE.map((f, i) => (
-          <article key={f.title} className="grid items-center gap-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-14">
-            <div className={i % 2 ? 'lg:order-2' : ''}>
-              <h3 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">{f.title}</h3>
-              <p className="mt-3 max-w-md text-brand-text-muted">{f.text}</p>
-            </div>
-            <div className={`flex min-w-0 justify-center gap-4 ${i % 2 ? 'lg:order-1' : ''}`}>{f.shots.map(s => <Screenshot key={s.src} shot={s} />)}</div>
-          </article>
-        ))}
-      </div>
-    </section>
-    <section className="border-t border-brand-border">
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8">
-        <h2 className="max-w-2xl text-3xl font-semibold tracking-tight">Everything a course needs, for any topic</h2>
-        <dl className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(([t, d]) => <div key={t} className="card p-6"><dt className="font-display text-xl font-semibold">{t}</dt><dd className="mt-2 text-brand-text-muted">{d}</dd></div>)}
-        </dl>
-      </div>
-    </section>
-    <section className="border-t border-brand-border bg-brand-surface">
-      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-8 md:flex-row md:items-center">
-        <h2 className="text-3xl font-semibold tracking-tight">What do you want to understand next?</h2>
-        <button onClick={() => onNavigate('REGISTER')} className="btn-quiet px-7 py-3.5 text-base">Create your first plan</button>
-      </div>
-    </section>
-    <footer className="px-4 py-8 text-center text-sm text-brand-text-muted">Designed by William McFarland</footer>
-  </div>
-);
+      </section>
+
+      {/* Bento Feature Overview */}
+      <section className="border-b border-brand-border">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-8">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-brand-gold-text">Built for real retention</p>
+            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Everything a serious learning studio needs</h2>
+            <p className="mt-3 text-brand-text-muted">Not a chatbot wall of text. Every course is an interactive workspace designed to help you understand, build, and remember.</p>
+          </div>
+          <dl className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BENTO.map(([t, d]) => (
+              <div key={t} className="card flex flex-col justify-between p-6 transition hover:border-brand-gold/50">
+                <div>
+                  <dt className="font-display text-lg font-semibold">{t}</dt>
+                  <dd className="mt-2 text-sm leading-relaxed text-brand-text-muted">{d}</dd>
+                </div>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      {/* Real App Screenshots */}
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-8" aria-labelledby="showcase">
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand-gold-text">Inside the app</p>
+        <h2 id="showcase" className="mt-2 max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">See it in action</h2>
+        <div className="mt-12 space-y-16 lg:space-y-24">
+          {SHOWCASE.map((f, i) => (
+            <article key={f.title} className="grid items-center gap-8 lg:grid-cols-[.82fr_1.18fr] lg:gap-14">
+              <div className={i % 2 ? 'lg:order-2' : ''}>
+                <span className="inline-block rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-xs font-medium text-brand-gold-text">{f.tag}</span>
+                <h3 className="mt-3 font-display text-2xl font-semibold tracking-tight sm:text-3xl">{f.title}</h3>
+                <p className="mt-3 max-w-md leading-relaxed text-brand-text-muted">{f.text}</p>
+              </div>
+              <div className={`flex min-w-0 justify-center gap-4 ${i % 2 ? 'lg:order-1' : ''}`}>{f.shots.map(s => <Screenshot key={s.src} shot={s} />)}</div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="border-t border-brand-border bg-brand-surface">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-8 md:flex-row md:items-center">
+          <div>
+            <h2 className="text-3xl font-semibold tracking-tight">What do you want to master next?</h2>
+            <p className="mt-1.5 text-brand-text-muted">Start from a topic, a textbook PDF, or a YouTube lecture — free to self-host and 100% yours.</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first course</button>
+            <button onClick={() => onNavigate('LOGIN')} className="btn-quiet px-6 py-3.5 text-base">Sign in</button>
+          </div>
+        </div>
+      </section>
+
+      <footer className="px-4 py-8 text-center text-sm text-brand-text-muted">
+        {branding.appName || 'Learning with AI'} · Designed by William McFarland
+      </footer>
+    </div>
+  );
+};

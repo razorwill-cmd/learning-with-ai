@@ -57,7 +57,18 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   }, [userId]);
 
   // --- Plans ---
+  const rememberActivity = (planId: string, lessonId?: string) => {
+    try {
+      const prev = JSON.parse(localStorage.getItem('lwa:last-activity') || '{}');
+      localStorage.setItem('lwa:last-activity', JSON.stringify({
+        planId,
+        lessonId: lessonId ?? (prev.planId === planId ? prev.lessonId : undefined),
+      }));
+    } catch { /* ignore */ }
+  };
+
   const openPlan = (plan: LearningPlan) => {
+    rememberActivity(plan.id);
     navigate(paths.plan(plan.id));
     reload(plan.id).catch(error => console.error('Refreshing the plan failed', error));
   };
@@ -83,6 +94,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
 
   // --- Lessons ---
   const startLesson = (lesson: Lesson, plan: LearningPlan) => {
+    rememberActivity(plan.id, lesson.id);
     if (lesson.contentParts?.length) navigate(paths.lesson(plan.id, lesson.id));
     else jobs.start({ kind: 'content', planId: plan.id, targetId: lesson.id });
   };

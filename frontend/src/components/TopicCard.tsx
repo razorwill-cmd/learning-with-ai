@@ -22,6 +22,7 @@ export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => v
   const id = useId();
   const [t, setT] = useState<db.DailyTopic | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
 
   useEffect(() => {
@@ -29,6 +30,22 @@ export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => v
     db.getTopicOfTheDay().then(x => { if (!live) return; setT(x); setPicked(recall(userId, x.day)); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [userId]);
+
+  const rollNew = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setFailed(false);
+    try {
+      const fresh = await db.getTopicOfTheDay(true);
+      setT(fresh);
+      setPicked(null);
+      try { localStorage.removeItem(answerKey(userId, fresh.day)); } catch { /* ignore */ }
+    } catch {
+      setFailed(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const pick = (i: number) => {
     if (picked !== null || !t) return;
@@ -40,7 +57,12 @@ export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => v
 
   return (
     <article className="card flex flex-1 flex-col p-5">
-      <h2 className="text-sm text-brand-text-muted">Topic of the day</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm text-brand-text-muted">Topic of the day</h2>
+        <button type="button" onClick={rollNew} disabled={refreshing} className="btn-quiet px-2.5 py-1 text-xs">
+          {refreshing ? 'Loading…' : 'New topic'}
+        </button>
+      </div>
       {failed ? <p className="mt-2 text-sm text-brand-text-muted">Today’s topic isn’t available right now. Try again later.</p>
         : !t ? <div className="mt-4"><LoadingSpinner /></div> : <>
           <h3 className="mt-2 text-lg font-semibold leading-snug">{t.topic}</h3>

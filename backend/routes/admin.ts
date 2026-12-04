@@ -115,7 +115,8 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.get('/api/topic-of-the-day', authMiddleware, async (req, res) => {
     try {
       const day = localDay(tzOf(req.get('x-timezone-offset')));
-      const kept = await storedTopic(req.user!.id, day);
+      const force = req.query.refresh === '1';
+      const kept = force ? null : await storedTopic(req.user!.id, day);
       if (kept) return res.json(kept);
       try { await assertBudget(req.user!.id); }
       catch (e) { const old = await storedTopic(req.user!.id, day, true); if (old) return res.json(old); throw e; }

@@ -7,9 +7,11 @@ import { shortTitle } from '../lib/progress';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PageHeader } from './Page';
 import { FlashcardsPanel } from './FlashcardsPanel';
+import { RemediationCard } from './RemediationCard';
 import { StreakTag } from './Streak';
 import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
+import { SpeakerIcon } from './icons/SpeakerIcon';
 
 type UnifiedItem =
   | { kind: 'quiz'; key: string; card: db.ReviewCard }
@@ -21,6 +23,14 @@ const when = (at: number): string => {
   return days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`;
 };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+const speakText = (text: string) => {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  } catch { /* ignore */ }
+};
 
 export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> = ({ onChange, onBack }) => {
   const [session, setSession] = useState<db.Review | null>(null);
@@ -36,6 +46,13 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const [unifiedQueue, setUnifiedQueue] = useState<UnifiedItem[]>([]);
   const [unifiedTotal, setUnifiedTotal] = useState(0);
   const [flipped, setFlipped] = useState(false);
+
+  // Live session performance metrics
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [runStreak, setRunStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+
   const navigate = useNavigate();
   const nextRef = useRef<HTMLButtonElement>(null);
   // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule).
@@ -71,6 +88,10 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
       setChosen(null);
       setResult(null);
       setFlipped(false);
+      setAnsweredCount(0);
+      setCorrectCount(0);
+      setRunStreak(0);
+      setBestStreak(0);
     } catch (e) {
       if (loadSeq.current !== seq) return;
       setError(messageOf(e, 'Your review could not be loaded.'));
@@ -83,6 +104,20 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const card = activeUnified ? (unifiedItem?.kind === 'quiz' ? unifiedItem.card : undefined) : queue[0];
   const id = (c: db.ReviewCard) => `${c.moduleId}:${c.position}`;
 
+  const recordOutcome = (ok: boolean) => {
+    setAnsweredCount(n => n + 1);
+    if (ok) {
+      setCorrectCount(n => n + 1);
+      setRunStreak(s => {
+        const nextS = s + 1;
+        setBestStreak(b => Math.max(b, nextS));
+        return nextS;
+      });
+    } else {
+      setRunStreak(0);
+    }
+  };
+
   const answer = async (option: string) => {
     if (!card || isBusy || result) return;
     setBusy(true);
@@ -91,6 +126,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     try {
       const r = await db.answerReview(card, option);
       setResult(r);
+      recordOutcome(r.correct);
       if (!r.correct) setMissed(prev => new Set(prev).add(id(card)));
       onChange();
     } catch (e) {
@@ -107,6 +143,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     setError('');
     try {
       await db.reviewFlashcard(fc.id, knew);
+      recordOutcome(knew);
       setUnifiedQueue(prev => (knew ? prev.slice(1) : [...prev.slice(1), prev[0]]));
       setFlipped(false);
       onChange();
@@ -132,6 +169,8 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     if (activeUnified) setUnifiedQueue(prev => prev.slice(1));
     else setQueue(prev => prev.slice(1));
     setError('');
+    setChosen(null);
+    setResult(null);
     setFlipped(false);
   };
 
@@ -140,7 +179,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
       if (activeUnified && unifiedItem?.kind === 'flashcard') {
-        if (e.code === 'Space' && !flipped) { e.preventDefault(); setFlipped(true); }
+        if (e.code === 'Space') { e.preventDefault(); setFlipped(f => !f); }
         else if (flipped && e.key === '1') { e.preventDefault(); answerFlashcard(unifiedItem.card, false); }
         else if (flipped && e.key === '2') { e.preventDefault(); answerFlashcard(unifiedItem.card, true); }
         return;
@@ -155,122 +194,394 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
 
   const modeTabs = !weak && (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div className="inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5">
+      <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
         {([
           ['today', `Today's review${session ? ` (${session.cards.length + dueFlashcards.length})` : ''}`],
-          ['quiz', 'Quiz questions'],
-          ['flashcards', 'Flashcards'],
+          ['quiz', `Quiz questions${session ? ` (${session.cards.length})` : ''}`],
+          ['flashcards', `Flashcards (${totalFlashcards})`],
         ] as const).map(([m, label]) => (
-          <button key={m} onClick={() => setMode(m)} className={`rounded-md px-3.5 py-1 text-sm transition ${mode === m ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>{label}</button>
+          <button
+            key={m}
+            type="button"
+            onClick={() => setMode(m)}
+            className={`rounded-full px-3.5 py-1 font-medium transition ${
+              mode === m
+                ? 'bg-brand-accent text-brand-on-accent shadow-sm'
+                : 'text-brand-text-muted hover:text-brand-text'
+            }`}
+          >
+            {label}
+          </button>
         ))}
       </div>
-      <StreakTag />
+      <div className="flex items-center gap-2">
+        <StreakTag />
+        <Link to={paths.analytics} className="btn-quiet px-3 py-1 text-xs">
+          Analytics
+        </Link>
+      </div>
     </div>
   );
 
   if (!weak && mode === 'flashcards') {
     return (
       <div className="page">
-        <PageHeader title="Review" onBack={onBack} />
+        <PageHeader title="Review" intro="Spaced-repetition quizzes and 3D flashcards in one place." onBack={onBack} />
         {modeTabs}
         <FlashcardsPanel />
       </div>
     );
   }
 
-  if (!session) return <div className="page"><PageHeader title={title} onBack={onBack} />{modeTabs}{error ? <div className="space-y-4"><p className="notice-bad">{error}</p><button className="btn-primary" onClick={load}>Try again</button></div> : <LoadingSpinner />}</div>;
-
-  if (activeUnified && unifiedItem?.kind === 'flashcard') {
-    const fc = unifiedItem.card;
-    const remaining = new Set(unifiedQueue.map(x => x.key)).size;
-    const cleared = Math.max(0, unifiedTotal - remaining);
+  if (!session) {
     return (
       <div className="page">
-        <PageHeader title={title} intro={`${plural(remaining, 'item')} left in today's session`} onBack={onBack} />
+        <PageHeader title={title} onBack={onBack} />
         {modeTabs}
-        <div className="card overflow-hidden">
-          <div className="h-1.5 bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, unifiedTotal)} aria-label="Review progress"><div className="h-full bg-brand-gold transition-all" style={{ width: `${(cleared / Math.max(1, unifiedTotal)) * 100}%` }} /></div>
-          <div className="p-6 sm:p-9">
-          <span className="inline-block rounded-full border border-brand-border bg-brand-text/[.04] px-2.5 py-0.5 text-xs text-brand-text-muted">Flashcard</span>
-          <button onClick={() => setFlipped(f => !f)} className="mt-3 block w-full text-left focus:outline-none">
-            <p className="text-xs uppercase tracking-wide text-brand-text-muted">{flipped ? 'Back (click to flip)' : 'Front (click or press Space to reveal)'}</p>
-            <p className="mt-3 whitespace-pre-wrap text-2xl font-semibold leading-snug">{flipped ? fc.back : fc.front}</p>
-          </button>
-          {error && <p className="notice-bad mt-4" role="alert">{error}</p>}
-          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-5">
-            <div className="flex flex-wrap items-center gap-3">
-              {!flipped
-                ? <button onClick={() => setFlipped(true)} className="btn-primary">Show answer</button>
-                : <>
-                    <button disabled={isBusy} onClick={() => answerFlashcard(fc, false)} className="btn-quiet">1 · Still learning</button>
-                    <button disabled={isBusy} onClick={() => answerFlashcard(fc, true)} className="btn-primary">2 · Got it</button>
-                  </>}
-            </div>
-            <span className="text-xs text-brand-text-muted">{flipped ? 'Keys: 1 or 2' : 'Key: Space'}</span>
+        {error ? (
+          <div className="space-y-4">
+            <p className="notice-bad">{error}</p>
+            <button className="btn-primary" onClick={load}>Try again</button>
           </div>
+        ) : (
+          <LoadingSpinner />
+        )}
+      </div>
+    );
+  }
+
+  const total = activeUnified ? unifiedTotal : session.cards.length;
+  const remaining = activeUnified
+    ? new Set(unifiedQueue.map(x => x.key)).size
+    : new Set(queue.map(id)).size;
+  const cleared = Math.max(0, total - remaining);
+  const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : null;
+  const estMinutes = Math.max(1, Math.ceil((remaining * 20) / 60));
+
+  const kpiStrip = (
+    <dl className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <dt className="text-xs text-brand-text-muted">Remaining</dt>
+        <dd className="mt-1 flex items-baseline gap-2">
+          <span className="text-2xl font-semibold tracking-tight text-brand-text">{remaining}</span>
+          {remaining > 0 && <span className="text-xs text-brand-text-muted">~{estMinutes} min</span>}
+        </dd>
+      </div>
+      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <dt className="text-xs text-brand-text-muted">Session accuracy</dt>
+        <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">
+          {accuracy === null ? '—' : `${accuracy}%`}
+        </dd>
+      </div>
+      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <dt className="text-xs text-brand-text-muted">Hot streak</dt>
+        <dd className="mt-1 flex items-baseline gap-2">
+          <span className="text-2xl font-semibold tracking-tight text-brand-gold-text">{runStreak}</span>
+          {bestStreak > 0 && <span className="text-xs text-brand-text-muted">best {bestStreak}</span>}
+        </dd>
+      </div>
+      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <dt className="text-xs text-brand-text-muted">Review bank</dt>
+        <dd className="mt-1 text-sm font-medium text-brand-text">
+          {session.total} quiz · {totalFlashcards} cards
+        </dd>
+      </div>
+    </dl>
+  );
+
+  // Unified Flashcard turn (3D Flip Card)
+  if (activeUnified && unifiedItem?.kind === 'flashcard') {
+    const fc = unifiedItem.card;
+    return (
+      <div className="page">
+        <PageHeader title={title} intro="Spaced-repetition quizzes and flashcards interleaved for maximum retention." onBack={onBack} />
+        {modeTabs}
+        {kpiStrip}
+
+        <div className="mx-auto max-w-2xl space-y-4">
+          <div className="flex items-center gap-3 text-xs text-brand-text-muted">
+            <span className="font-medium tabular-nums text-brand-text">{cleared} / {total} cleared</span>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress">
+              <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} />
+            </div>
+            <span className="rounded-full border border-brand-accent/40 bg-brand-accent/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+              Flashcard
+            </span>
+          </div>
+
+          <div className="fc-scene">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setFlipped(f => !f)}
+              onKeyDown={e => { if (e.key === 'Enter') setFlipped(f => !f); }}
+              className={`fc-inner min-h-[260px] cursor-pointer select-none ${flipped ? 'is-flipped' : ''}`}
+              aria-label={flipped ? 'Flashcard answer, click to flip to front' : 'Flashcard question, click to reveal answer'}
+            >
+              <div className="fc-face card absolute inset-0 flex flex-col justify-between p-7 sm:p-9">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">Front · Recall prompt</span>
+                  <button type="button" onClick={e => { e.stopPropagation(); speakText(fc.front); }} className="icon-btn" title="Read aloud" aria-label="Read flashcard front aloud">
+                    <SpeakerIcon className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="my-auto py-4 text-center text-xl font-semibold leading-relaxed text-brand-text sm:text-2xl">{fc.front}</p>
+                <p className="text-center text-xs text-brand-text-muted">Click card or press Space to flip</p>
+              </div>
+
+              <div className="fc-face fc-back card absolute inset-0 flex flex-col justify-between border-brand-accent/45 bg-brand-well p-7 sm:p-9">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Back · Answer</span>
+                  <button type="button" onClick={e => { e.stopPropagation(); speakText(fc.back); }} className="icon-btn" title="Read aloud" aria-label="Read flashcard back aloud">
+                    <SpeakerIcon className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="my-auto whitespace-pre-wrap py-4 text-center text-lg leading-relaxed text-brand-text sm:text-xl">{fc.back}</p>
+                <p className="text-center text-xs text-brand-text-muted">Rate your recall below</p>
+              </div>
+            </div>
+          </div>
+
+          {error && <p className="notice-bad" role="alert">{error}</p>}
+
+          <div className="pt-1">
+            {!flipped ? (
+              <button type="button" onClick={() => setFlipped(true)} className="btn-primary w-full py-3 text-sm">
+                Reveal answer (Space)
+              </button>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => answerFlashcard(fc, false)}
+                  className="rounded-xl border border-brand-bad/40 bg-brand-bad/10 px-4 py-3 text-sm font-semibold text-brand-bad transition hover:bg-brand-bad/20"
+                >
+                  1 · Still learning
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => answerFlashcard(fc, true)}
+                  className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-semibold text-emerald-400 transition hover:bg-emerald-500/25"
+                >
+                  2 · Got it
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
+  // Session Complete / Empty Queue State
   if (!card) {
     const done = activeUnified ? unifiedTotal : session.cards.length;
     const first = Math.max(0, done - missed.size);
     const hasAnything = session.total > 0 || totalFlashcards > 0;
     return (
       <div className="page">
-        <PageHeader title={title} onBack={onBack} />
+        <PageHeader title={title} intro="Spaced-repetition review keeps knowledge sharp right before you would forget it." onBack={onBack} />
         {modeTabs}
-        <div className="card p-8 sm:p-10">
-          <h2 className="text-3xl font-semibold tracking-tight">{done ? 'Review finished' : hasAnything ? 'Nothing to review right now' : 'Your review starts with a quiz or flashcard'}</h2>
-          <p className="mt-2 max-w-[60ch] text-brand-text-muted">
-            {done ? `Great session — you cleared ${plural(done, 'item')} (${first} straight away).${weak ? ' Practice doesn’t change when Review brings these back.' : missed.size ? ` ${plural(missed.size, 'question')} you missed will come back tomorrow.` : ''}`
-              : hasAnything ? `${plural(session.total, 'quiz question')} and ${plural(totalFlashcards, 'flashcard')} in your review.${session.nextAt ? ` Next quiz question due ${when(session.nextAt)}.` : ''}`
-              : 'Take a module quiz or save a flashcard from a lesson and it will come back here just before you would forget it.'}
+        {kpiStrip}
+
+        <div className="card mx-auto max-w-2xl p-8 text-center sm:p-10">
+          <span className="inline-flex rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-xs font-semibold text-emerald-400">
+            {done ? 'Session complete' : hasAnything ? 'All caught up' : 'Ready when you are'}
+          </span>
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight">
+            {done ? 'Nice work — review cleared!' : hasAnything ? 'Nothing due right now' : 'Your review starts with a quiz or flashcard'}
+          </h2>
+          <p className="mx-auto mt-2 max-w-[54ch] text-sm text-brand-text-muted">
+            {done
+              ? `You cleared ${plural(done, 'item')} (${first} right on the first try).${weak ? ' Practice doesn’t change when Review brings these back.' : missed.size ? ` ${plural(missed.size, 'question')} you missed will return tomorrow.` : ''}`
+              : hasAnything
+                ? `${plural(session.total, 'quiz question')} and ${plural(totalFlashcards, 'flashcard')} are tracked in your review bank.${session.nextAt ? ` Next quiz question due ${when(session.nextAt)}.` : ''}`
+                : 'Take a module quiz or save a flashcard from a lesson and it will come back here automatically.'}
           </p>
-          <div className="mt-7 flex flex-wrap gap-2">
-            {done > 0 && session.due > session.cards.length && <button className="btn-primary" onClick={load}>Keep going ({session.due - session.cards.length} left)</button>}
-            {weak
-              ? <button className="btn-primary" onClick={() => navigate(paths.weakSpots)}>Back to weak spots</button>
-              : <button className={done > 0 && session.due > session.cards.length ? 'btn-quiet' : 'btn-primary'} onClick={() => navigate(paths.home)}>Go to dashboard</button>}
+
+          {done > 0 && (
+            <dl className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-3">
+              <div className="rounded-xl border border-brand-border bg-brand-text/[.03] px-3 py-2.5">
+                <dt className="text-[11px] text-brand-text-muted">Cleared</dt>
+                <dd className="mt-0.5 text-lg font-semibold text-brand-text">{done}</dd>
+              </div>
+              <div className="rounded-xl border border-brand-border bg-brand-text/[.03] px-3 py-2.5">
+                <dt className="text-[11px] text-brand-text-muted">Accuracy</dt>
+                <dd className="mt-0.5 text-lg font-semibold text-emerald-400">{accuracy ?? 100}%</dd>
+              </div>
+              <div className="rounded-xl border border-brand-border bg-brand-text/[.03] px-3 py-2.5">
+                <dt className="text-[11px] text-brand-text-muted">Best streak</dt>
+                <dd className="mt-0.5 text-lg font-semibold text-brand-gold-text">{bestStreak}</dd>
+              </div>
+            </dl>
+          )}
+
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
+            {done > 0 && session.due > session.cards.length && (
+              <button className="btn-primary px-5 py-2.5 text-sm" onClick={load}>
+                Keep going ({session.due - session.cards.length} left)
+              </button>
+            )}
+            {totalFlashcards > 0 && !weak && (
+              <button className="btn-quiet px-4 py-2 text-sm" onClick={() => setMode('flashcards')}>
+                Open 3D Flashcards
+              </button>
+            )}
+            <Link to={paths.analytics} className="btn-quiet px-4 py-2 text-sm">
+              View Analytics
+            </Link>
+            {weak ? (
+              <button className="btn-primary px-5 py-2 text-sm" onClick={() => navigate(paths.weakSpots)}>
+                Back to weak spots
+              </button>
+            ) : (
+              <button
+                className={done > 0 && session.due > session.cards.length ? 'btn-quiet px-4 py-2 text-sm' : 'btn-primary px-5 py-2 text-sm'}
+                onClick={() => navigate(paths.home)}
+              >
+                Dashboard
+              </button>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
-  const total = activeUnified ? unifiedTotal : session.cards.length;
-  const remaining = activeUnified ? new Set(unifiedQueue.map(x => x.key)).size : new Set(queue.map(id)).size;
-  const cleared = Math.max(0, total - remaining);
+  // Active Quiz Question Card
+  const isRetry = missed.has(id(card)) && !result;
   return (
     <div className="page">
-      <PageHeader title={title} intro={missed.has(id(card)) && !result ? 'Try this one again' : `${plural(remaining, activeUnified ? 'item' : 'question')} left`} onBack={onBack} />
+      <PageHeader
+        title={title}
+        intro={weak ? 'Drill missed quiz questions until they stick.' : 'Spaced-repetition quizzes and flashcards interleaved for maximum retention.'}
+        onBack={onBack}
+      />
       {modeTabs}
-      <div className="card overflow-hidden">
-        <div className="h-1.5 bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress"><div className="h-full bg-brand-gold transition-all" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} /></div>
-        <div className="p-6 sm:p-9">
-        {activeUnified && <span className="mb-2 inline-block rounded-full border border-brand-border bg-brand-text/[.04] px-2.5 py-0.5 text-xs text-brand-text-muted">Quiz</span>}
-        <p className="text-sm text-brand-text-muted"><Link to={paths.plan(card.planId)} className="hover:text-brand-text hover:underline">{shortTitle(card.planTitle)}</Link>, {card.moduleTitle}</p>
-        <h2 className="mt-2 max-w-[60ch] break-words text-2xl font-semibold leading-snug">{card.question}</h2>
-        <div className="mt-6 grid gap-3 md:grid-cols-2">
-          {card.options.map((option, i) => {
-            const right = result && option === result.correctOption, wrong = result && option === chosen && !result.correct;
-            return (
-              <button key={i} disabled={Boolean(result) || isBusy} onClick={() => answer(option)} className={`flex min-w-0 items-start rounded-lg border p-4 text-left transition ${right ? 'border-brand-good bg-brand-good/20' : wrong ? 'border-brand-bad bg-brand-bad/20' : result ? 'border-brand-border opacity-60' : 'border-brand-border bg-brand-text/[.04] hover:border-brand-text/40 hover:bg-brand-text/[.07]'}`}>
-                <span className="mr-3 grid h-7 w-7 flex-shrink-0 place-items-center rounded-full bg-brand-text/10 text-sm">{right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}</span><span className="min-w-0 break-words">{option}</span>
-              </button>
-            );
-          })}
-        </div>
-        {error && <div className="mt-5 flex flex-wrap items-center gap-3"><p className="notice-bad" role="alert">{error}</p><button className="btn-quiet" onClick={skip}>Skip this one</button></div>}
-        {result && (
-          <div className={`mt-5 rounded-xl p-5 ${result.correct ? 'bg-brand-good/10' : 'bg-brand-bad/10'}`} aria-live="polite">
-            <p className={`flex items-center gap-2 font-medium ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>{result.correct ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}{result.correct ? `Correct. Back ${when(result.nextAt)}.` : 'Not quite. You will see it again shortly.'}</p>
-            {result.explanation && <p className="mt-2 max-w-[75ch] break-words">{result.explanation}</p>}
+      {kpiStrip}
+
+      <div className="mx-auto max-w-3xl space-y-3">
+        {/* Progress header */}
+        <div className="flex items-center gap-3 text-xs text-brand-text-muted">
+          <span className="font-medium tabular-nums text-brand-text">{cleared} / {total} cleared</span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress">
+            <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} />
           </div>
-        )}
-        <div className="mt-6 flex items-center justify-between gap-4"><p className="hidden text-sm text-brand-text-muted sm:block">{result ? 'Press Enter to continue' : `Press 1 to ${card.options.length} to answer`}</p>{result && <button ref={nextRef} className="btn-primary ml-auto px-7 py-3" onClick={next}>{queue.length === 1 && result.correct ? 'Finish' : 'Next'}</button>}</div>
+          {isRetry && (
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
+              Retry
+            </span>
+          )}
+        </div>
+
+        <div className="card overflow-hidden p-6 sm:p-8">
+          {/* Course breadcrumb + Audio button */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-brand-text-muted">
+              {activeUnified && (
+                <span className="rounded-full border border-brand-border bg-brand-text/[.04] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                  Quiz
+                </span>
+              )}
+              <Link to={paths.plan(card.planId)} className="font-medium hover:text-brand-text hover:underline">
+                {shortTitle(card.planTitle)}
+              </Link>
+              <span>·</span>
+              <span>{card.moduleTitle}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => speakText(card.question)}
+              className="icon-btn flex-shrink-0"
+              title="Read question aloud"
+              aria-label="Read question aloud"
+            >
+              <SpeakerIcon className="h-4 w-4" />
+            </button>
+          </div>
+
+          <h2 className="mt-3 max-w-[62ch] break-words text-xl font-semibold leading-snug sm:text-2xl">
+            {card.question}
+          </h2>
+
+          <div className="mt-6 grid gap-3 md:grid-cols-2">
+            {card.options.map((option, i) => {
+              const right = result && option === result.correctOption;
+              const wrong = result && option === chosen && !result.correct;
+              return (
+                <button
+                  key={i}
+                  disabled={Boolean(result) || isBusy}
+                  onClick={() => answer(option)}
+                  className={`flex min-w-0 items-start rounded-xl border p-4 text-left text-sm transition ${
+                    right
+                      ? 'border-brand-good bg-brand-good/15'
+                      : wrong
+                        ? 'border-brand-bad bg-brand-bad/15'
+                        : result
+                          ? 'border-brand-border opacity-55'
+                          : 'border-brand-border bg-brand-text/[.03] hover:border-brand-accent/60 hover:bg-brand-surface-light'
+                  }`}
+                >
+                  <span className={`mr-3 grid h-7 w-7 flex-shrink-0 place-items-center rounded-full text-xs font-semibold ${
+                    right ? 'bg-brand-good text-white' : wrong ? 'bg-brand-bad text-white' : 'bg-brand-text/10 text-brand-text'
+                  }`}>
+                    {right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}
+                  </span>
+                  <span className="min-w-0 break-words pt-0.5 leading-snug">{option}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {error && (
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <p className="notice-bad" role="alert">{error}</p>
+              <button className="btn-quiet" onClick={skip}>Skip this one</button>
+            </div>
+          )}
+
+          {result && (
+            <div className={`mt-5 rounded-xl border p-5 ${result.correct ? 'border-brand-good/30 bg-brand-good/10' : 'border-brand-bad/30 bg-brand-bad/10'}`} aria-live="polite">
+              <p className={`flex items-center gap-2 text-sm font-semibold ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>
+                {result.correct ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}
+                {result.correct ? `Correct! Coming back ${when(result.nextAt)}.` : 'Not quite — we’ll bring this one back shortly.'}
+              </p>
+              {result.explanation && <p className="mt-2 max-w-[75ch] break-words text-sm leading-relaxed text-brand-text/90">{result.explanation}</p>}
+
+              {!result.correct && (
+                <RemediationCard
+                  planTitle={card.planTitle}
+                  moduleTitle={card.moduleTitle}
+                  question={card.question}
+                  wrongAnswer={chosen || undefined}
+                  rightAnswer={result.correctOption}
+                  explanation={result.explanation}
+                  buttonLabel="Teach me differently before moving on"
+                />
+              )}
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
+            <p className="text-xs text-brand-text-muted">
+              {result ? 'Press Enter to continue' : `Keys: 1–${card.options.length} to answer`}
+            </p>
+            <div className="flex items-center gap-2">
+              {!result && (
+                <button type="button" onClick={skip} className="btn-quiet px-3 py-2 text-xs">
+                  Skip
+                </button>
+              )}
+              {result && (
+                <button ref={nextRef} className="btn-primary px-7 py-2.5 text-sm" onClick={next}>
+                  {remaining === 1 && result.correct ? 'Finish session' : 'Next →'}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

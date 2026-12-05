@@ -99,7 +99,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       </Route>
       <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
       <Route path={paths.projects} element={<ProjectsLibraryView onBack={goBack} />} />
-      <Route path={paths.podcasts} element={<PodcastsLibraryView onBack={goBack} />} />
+      <Route path={paths.podcasts} element={<PodcastsLibraryView plans={learning.plans} onBack={goBack} />} />
       <Route path={paths.marketplace} element={<Navigate to={paths.home} replace />} />
       <Route path={paths.weakSpots} element={<WeakSpotsView onBack={goBack} />} />
       <Route path={paths.knowledgeMap} element={<KnowledgeGraphView onBack={goBack} />} />

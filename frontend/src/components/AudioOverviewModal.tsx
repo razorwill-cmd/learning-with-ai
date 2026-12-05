@@ -168,6 +168,39 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     } catch { /* ignore */ }
   }, [speed]);
 
+  // Studio keyboard shortcuts (Space play/pause, ←/→ skip turn, T transcript, Esc close).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        stopPlayback();
+        onClose();
+        return;
+      }
+      const total = dataRef.current?.turns.length || 0;
+      if (!total) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (playing) stopPlayback();
+        else playFrom(activeIdx >= 0 && activeIdx < total ? activeIdx : 0);
+      } else if (e.key === 'ArrowLeft' && activeIdx > 0) {
+        e.preventDefault();
+        playFrom(Math.max(0, activeIdx - 1));
+      } else if (e.key === 'ArrowRight' && activeIdx >= 0 && activeIdx < total - 1) {
+        e.preventDefault();
+        playFrom(Math.min(total - 1, activeIdx + 1));
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        setViewMode(m => (m === 'studio' ? 'transcript' : 'studio'));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, activeIdx]);
+
   const updateVoice = (host: 'A' | 'B', id: string) => {
     const nextA = host === 'A' ? id : voiceA;
     const nextB = host === 'B' ? id : voiceB;
@@ -548,12 +581,36 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
         {/* Studio Transport & Export Footer */}
         {data && !loading && (
           <div className="border-t border-brand-border px-5 py-3">
-            {/* Progress bar */}
-            <div className="mb-2.5 flex items-center gap-2 text-[11px] text-brand-text-muted">
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-brand-text/10">
-                <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${progressPct}%` }} />
+            {/* Clickable progress scrubber */}
+            <div className="mb-2.5 flex items-center gap-2.5 text-[11px] text-brand-text-muted">
+              <div
+                role="slider"
+                aria-label="Episode progress"
+                aria-valuemin={0}
+                aria-valuemax={totalTurns}
+                aria-valuenow={activeIdx >= 0 ? activeIdx + 1 : 0}
+                tabIndex={0}
+                onClick={e => {
+                  if (!totalTurns) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                  const targetIdx = Math.min(totalTurns - 1, Math.floor(ratio * totalTurns));
+                  playFrom(targetIdx);
+                }}
+                title="Click anywhere to jump to a turn"
+                className="group relative h-2 flex-1 cursor-pointer overflow-hidden rounded-full bg-brand-text/10"
+              >
+                <div
+                  className="h-full rounded-full bg-brand-accent transition-all duration-300 group-hover:brightness-110"
+                  style={{ width: `${progressPct}%` }}
+                />
               </div>
-              <span className="tabular-nums">{activeIdx >= 0 ? activeIdx + 1 : 0} / {totalTurns}</span>
+              <span className="tabular-nums">
+                {activeIdx >= 0 ? activeIdx + 1 : 0} / {totalTurns} · ~{Math.max(1, Math.round((totalTurns * 13) / 60))} min
+              </span>
+              <span className="hidden text-[10px] text-brand-text-muted/70 sm:inline">
+                Space play · ←/→ skip · T transcript
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { BellIcon } from './icons/BellIcon';
+import { loadNotificationPrefs, NOTIF_PREFS_EVENT, NotificationPrefs } from '../lib/notificationPrefs';
 
 interface NotificationCenterProps {
   pendingInvitationCount: number;
@@ -57,8 +58,15 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<db.AppNotification[]>([]);
   const [readIds, setReadIds] = useState<Set<string>>(() => loadRead());
+  const [prefs, setPrefs] = useState<NotificationPrefs>(() => loadNotificationPrefs());
   const [tab, setTab] = useState<FilterTab>('all');
   const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onPrefs = () => setPrefs(loadNotificationPrefs());
+    window.addEventListener(NOTIF_PREFS_EVENT, onPrefs);
+    return () => window.removeEventListener(NOTIF_PREFS_EVENT, onPrefs);
+  }, []);
 
   const refresh = () => {
     db.getNotifications()
@@ -106,19 +114,24 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     });
   };
 
+  const enabledItems = useMemo(
+    () => items.filter(i => prefs[i.kind] !== false),
+    [items, prefs],
+  );
+
   const unreadCount = useMemo(() => {
-    const fromItems = items.filter(i => !readIds.has(i.id)).length;
-    return Math.max(fromItems, pendingInvitationCount);
-  }, [items, readIds, pendingInvitationCount]);
+    const fromItems = enabledItems.filter(i => !readIds.has(i.id)).length;
+    return prefs.invitation ? Math.max(fromItems, pendingInvitationCount) : fromItems;
+  }, [enabledItems, readIds, pendingInvitationCount, prefs.invitation]);
 
   const filtered = useMemo(() => {
-    return items.filter(i => {
+    return enabledItems.filter(i => {
       if (tab === 'unread') return !readIds.has(i.id);
       if (tab === 'messages') return i.kind === 'dm' || i.kind === 'forum_reply' || i.kind === 'invitation';
       if (tab === 'study') return i.kind === 'review' || i.kind === 'weak_spots' || i.kind === 'planner';
       return true;
     });
-  }, [items, readIds, tab]);
+  }, [enabledItems, readIds, tab]);
 
   const openNotification = (n: db.AppNotification) => {
     markRead(n.id);

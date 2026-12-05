@@ -66,7 +66,14 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
   const asked = (params.get('topic') || '').trim().slice(0, 300);
   const [topic, setTopic] = useState(asked);
   const [prefs, setPrefs] = useState<PlanPreferences>(remembered);
-  const [language, setLanguage] = useState<string>('English');
+  const [language, setLanguage] = useState<string>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || '{}')?.language;
+      return typeof saved === 'string' && (COURSE_LANGUAGES as readonly string[]).includes(saved) ? saved : 'English';
+    } catch {
+      return 'English';
+    }
+  });
   const [sources, setSources] = useState(true);
   const [material, setMaterial] = useState<MaterialInfo | null>(null);
   const [step, setStep] = useState(0);
@@ -94,7 +101,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
     e.preventDefault();
     if (!topic.trim()) { setStep(0); return; }
     if (step < STEPS.length - 1) { goTo(step + 1); return; }
-    try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '' })); } catch { /* private window */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '', language })); } catch { /* private window */ }
     const langNote = language !== 'English' ? `Write the entire course (modules, lessons, quizzes, flashcards, and projects) in ${language}.` : '';
     const combinedGoal = [prefs.goal.trim(), langNote].filter(Boolean).join(' ').slice(0, 300);
     onCreate(topic.trim(), { ...prefs, goal: combinedGoal }, sources, material?.id);

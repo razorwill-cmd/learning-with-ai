@@ -173,3 +173,18 @@ html[data-font-size='lg'] [data-lesson-body] .prose { font-size: 19px !important
 html[data-font-size='xl'] [data-lesson-body] .prose { font-size: 21px !important; }
 html[data-read-width='narrow'] [data-lesson-body] { max-width: 54ch !important; }
 html[data-read-width='wide'] [data-lesson-body] { max-width: 92ch !important; }
+
+/* --- 3D Flashcard Flip --- */
+.fc-scene { perspective: 1200px; }
+.fc-inner {
+  position: relative;
+  width: 100%;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+.fc-inner.is-flipped { transform: rotateY(180deg); }
+.fc-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.fc-back { transform: rotateY(180deg); }

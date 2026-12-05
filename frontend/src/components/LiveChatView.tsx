@@ -272,12 +272,11 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   return (
     <div className="page-fixed">
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        <div className="flex items-center justify-between gap-3">
-          <PageHeader
-            title="Live Chat & Messages"
-            intro="Public study channels and private 1-on-1 direct messages."
-            onBack={onBack}
-          />
+        <PageHeader
+          title="Live Chat & Messages"
+          intro="Public study channels and private 1-on-1 direct messages."
+          onBack={onBack}
+        >
           <button
             type="button"
             onClick={() => setMobileMenuOpen(v => !v)}
@@ -285,21 +284,47 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           >
             {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
           </button>
+        </PageHeader>
+
+        {/* Compact 4-Stat Strip matching Dashboard, Review, Projects, Podcasts & Planner */}
+        <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
+          <div className="card px-4 py-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Active room</p>
+            <p className="mt-0.5 truncate text-base font-semibold text-brand-text">
+              {activeChannel ? `#${activeChannel.name}` : activePeer ? activePeer.displayName : 'Direct Message'}
+            </p>
+          </div>
+          <div className="card px-4 py-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Messages</p>
+            <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">{messages.length}</p>
+          </div>
+          <div className="card px-4 py-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Community</p>
+            <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">
+              {members.length + 1} {members.length === 0 ? 'learner' : 'learners'}
+            </p>
+          </div>
+          <div className="card px-4 py-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Unread DMs</p>
+            <p className={`mt-0.5 text-base font-semibold tabular-nums ${totalUnreadDms > 0 ? 'text-brand-gold-text' : 'text-brand-text'}`}>
+              {totalUnreadDms}
+            </p>
+          </div>
         </div>
 
-        <div className="card relative grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[270px_minmax(0,1fr)]">
-          {/* Left Sidebar: Channels + Direct Messages */}
+        <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[272px_minmax(0,1fr)]">
+          {/* Left Sidebar Card: Channels + Direct Messages */}
           <aside
             className={`${
-              mobileMenuOpen ? 'absolute inset-0 z-20 flex bg-brand-surface' : 'hidden lg:flex'
-            } min-h-0 flex-col border-r border-brand-border bg-brand-surface-light/25`}
+              mobileMenuOpen ? 'absolute inset-0 z-20 flex' : 'hidden lg:flex'
+            } card min-h-0 flex-col overflow-hidden`}
           >
             {/* Channels */}
             <div className="p-3">
               <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">
                 Channels
               </p>
-              <ul className="mt-1.5 space-y-0.5">
+              <ul className="mt-1.5 space-y-1">
                 {CHANNELS.map(ch => {
                   const active = room.kind === 'channel' && room.id === ch.id;
                   return (
@@ -307,13 +332,13 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       <button
                         type="button"
                         onClick={() => openRoom({ kind: 'channel', id: ch.id })}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition ${
+                        className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition ${
                           active
-                            ? 'bg-brand-accent/15 font-semibold text-brand-text'
+                            ? 'bg-brand-gold font-semibold text-brand-ink shadow-sm'
                             : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
                         }`}
                       >
-                        <span className={active ? 'text-brand-accent' : 'opacity-60'}>#</span>
+                        <span className={active ? 'text-brand-ink/80' : 'text-brand-gold-text'}>#</span>
                         <span className="truncate">{ch.name}</span>
                       </button>
                     </li>
@@ -323,13 +348,13 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             </div>
 
             {/* Direct Messages */}
-            <div className="flex min-h-0 flex-1 flex-col border-t border-brand-border p-3">
+            <div className="flex min-h-0 flex-1 flex-col border-t border-brand-border/70 p-3">
               <div className="flex items-center justify-between px-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">
                   Direct Messages
                 </p>
                 {totalUnreadDms > 0 && (
-                  <span className="rounded-full bg-brand-accent px-1.5 py-0.5 text-[10px] font-bold text-brand-on-accent">
+                  <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-bold text-brand-ink">
                     {totalUnreadDms}
                   </span>
                 )}
@@ -340,10 +365,10 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 value={memberQuery}
                 onChange={e => setMemberQuery(e.target.value)}
                 placeholder="Find a learner…"
-                className="field-sm mt-2 w-full text-xs"
+                className="field-sm mt-2 w-full py-1.5 text-xs"
               />
 
-              <ul className="mt-2 flex-1 space-y-0.5 overflow-y-auto">
+              <ul className="mt-2 flex-1 space-y-1 overflow-y-auto">
                 {filteredMembers.length === 0 ? (
                   <li className="px-2 py-4 text-center text-xs text-brand-text-muted">
                     {members.length === 0 ? 'No other members yet.' : 'No matching learners.'}
@@ -356,30 +381,54 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         <button
                           type="button"
                           onClick={() => openRoom({ kind: 'dm', peerId: m.id })}
-                          className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                          className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition ${
                             active
-                              ? 'bg-brand-accent/15 text-brand-text'
+                              ? 'bg-brand-gold text-brand-ink shadow-sm'
                               : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
                           }`}
                         >
                           <Avatar avatar={m.avatar} className="h-7 w-7 flex-shrink-0 rounded-full" />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                              <span className={`truncate text-sm ${active || m.unreadCount > 0 ? 'font-semibold text-brand-text' : ''}`}>
+                              <span
+                                className={`truncate text-sm ${
+                                  active
+                                    ? 'font-semibold text-brand-ink'
+                                    : m.unreadCount > 0
+                                      ? 'font-semibold text-brand-text'
+                                      : ''
+                                }`}
+                              >
                                 {m.displayName}
                               </span>
                               {m.isAdmin && (
-                                <span className="rounded bg-brand-text/[.08] px-1 py-px text-[9px] font-semibold uppercase text-brand-text-muted">
+                                <span
+                                  className={`rounded px-1 py-px text-[9px] font-semibold uppercase ${
+                                    active
+                                      ? 'bg-brand-ink/15 text-brand-ink'
+                                      : 'bg-brand-text/[.08] text-brand-text-muted'
+                                  }`}
+                                >
                                   Admin
                                 </span>
                               )}
                             </div>
                             {m.lastMessagePreview && (
-                              <p className="truncate text-[11px] text-brand-text-muted/80">{m.lastMessagePreview}</p>
+                              <p
+                                className={`truncate text-[11px] ${
+                                  active ? 'text-brand-ink/75' : 'text-brand-text-muted/80'
+                                }`}
+                              >
+                                {m.lastMessagePreview}
+                              </p>
                             )}
                           </div>
                           {m.unreadCount > 0 && (
-                            <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand-accent px-1.5 text-[10px] font-bold text-brand-on-accent">
+                            <span
+                              className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                                active ? 'bg-brand-ink text-brand-gold' : 'bg-brand-gold text-brand-ink'
+                              }`}
+                            >
                               {m.unreadCount}
                             </span>
                           )}
@@ -392,14 +441,14 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             </div>
           </aside>
 
-          {/* Right Chat Canvas */}
-          <section className="flex min-h-0 flex-col">
+          {/* Right Chat Canvas Card */}
+          <section className="card flex min-h-0 flex-col overflow-hidden">
             {/* Room Header */}
-            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border px-5 py-3">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/70 px-5 py-3">
               {activeChannel ? (
                 <div className="min-w-0">
                   <h2 className="flex items-center gap-1.5 text-base font-semibold text-brand-text">
-                    <span className="text-brand-accent">#</span>
+                    <span className="text-brand-gold-text">#</span>
                     <span>{activeChannel.name}</span>
                   </h2>
                   <p className="truncate text-xs text-brand-text-muted">{activeChannel.desc}</p>
@@ -410,7 +459,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h2 className="truncate text-base font-semibold text-brand-text">{activePeer.displayName}</h2>
-                      <span className="rounded-full border border-brand-accent/35 bg-brand-accent/10 px-2 py-0.5 text-[10px] font-semibold text-brand-gold-text">
+                      <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 text-[10px] font-semibold text-brand-gold-text">
                         Private DM
                       </span>
                     </div>
@@ -418,7 +467,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                   </div>
                 </div>
               ) : (
-                <h2 className="text-base font-semibold">Direct Message</h2>
+                <h2 className="text-base font-semibold text-brand-text">Direct Message</h2>
               )}
 
               <input
@@ -426,7 +475,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 value={msgQuery}
                 onChange={e => setMsgQuery(e.target.value)}
                 placeholder="Search messages…"
-                className="field-sm w-44 text-xs sm:w-52"
+                className="field-sm w-44 py-1.5 text-xs sm:w-52"
               />
             </header>
 
@@ -465,21 +514,21 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       <React.Fragment key={msg.id}>
                         {showDate && (
                           <div className="my-4 flex items-center gap-3">
-                            <div className="h-px flex-1 bg-brand-border" />
-                            <span className="rounded-full border border-brand-border bg-brand-surface px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
+                            <div className="h-px flex-1 bg-brand-border/70" />
+                            <span className="rounded-full border border-brand-border/70 bg-brand-surface-light px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
                               {dayLabel(msg.createdAt)}
                             </span>
-                            <div className="h-px flex-1 bg-brand-border" />
+                            <div className="h-px flex-1 bg-brand-border/70" />
                           </div>
                         )}
 
                         <div
-                          className={`group relative flex items-start gap-3 rounded-lg px-2 py-1 transition hover:bg-brand-surface-light/45 ${
-                            grouped ? '' : 'mt-2.5 pt-1.5'
+                          className={`group relative flex items-start gap-3 rounded-lg px-2.5 py-1.5 transition hover:bg-brand-text/[.04] ${
+                            grouped ? '' : 'mt-2 pt-1.5'
                           }`}
                         >
                           {grouped ? (
-                            <span className="w-8 flex-shrink-0 pt-0.5 text-right text-[10px] text-brand-text-muted/0 group-hover:text-brand-text-muted">
+                            <span className="w-8 flex-shrink-0 pt-0.5 text-right text-[10px] tabular-nums text-brand-text-muted/0 group-hover:text-brand-text-muted">
                               {timeShort(msg.createdAt)}
                             </span>
                           ) : (
@@ -507,7 +556,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                                 >
                                   {msg.senderName}
                                 </button>
-                                <span className="text-[11px] text-brand-text-muted">{timeShort(msg.createdAt)}</span>
+                                <span className="text-[11px] tabular-nums text-brand-text-muted">{timeShort(msg.createdAt)}</span>
                               </div>
                             )}
                             <div
@@ -517,7 +566,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                           </div>
 
                           {/* Hover action toolbar */}
-                          <div className="absolute -top-2.5 right-2 hidden items-center gap-0.5 rounded-lg border border-brand-border bg-brand-surface p-0.5 text-[11px] shadow-sm group-hover:flex">
+                          <div className="absolute -top-2.5 right-2 hidden items-center gap-0.5 rounded-md border border-brand-border bg-brand-surface p-0.5 text-[11px] shadow-card group-hover:flex">
                             <button
                               type="button"
                               onClick={() => handleQuote(msg)}
@@ -555,10 +604,10 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Rich Multiline Composer */}
-            <footer className="flex-shrink-0 border-t border-brand-border bg-brand-surface-light/20 px-4 py-3">
+            {/* Rich Multiline Composer matching .field / .composer across the app */}
+            <footer className="flex-shrink-0 border-t border-brand-border/70 bg-brand-surface px-4 py-3">
               <form onSubmit={handleSend} className="flex items-end gap-2">
-                <div className="flex min-w-0 flex-1 items-end gap-1.5 rounded-xl border border-brand-border bg-brand-surface px-2.5 py-1.5 focus-within:border-brand-accent">
+                <div className="flex min-w-0 flex-1 items-end gap-1.5 rounded-md border border-brand-border bg-brand-well px-2.5 py-1.5 transition focus-within:border-brand-gold-text focus-within:ring-2 focus-within:ring-brand-gold-text/25">
                   <VoiceInputButton
                     label="Dictate message"
                     onTranscript={spoken => setInput(prev => (prev.trim() ? `${prev.trimEnd()} ${spoken}` : spoken))}
@@ -579,7 +628,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         ? `Message #${activeChannel.name}… (Shift+Enter for new line)`
                         : `Message ${activePeer?.displayName || 'learner'} privately…`
                     }
-                    className="max-h-32 min-h-[28px] flex-1 resize-none bg-transparent py-1 text-sm text-brand-text placeholder:text-brand-text-muted/70 focus:outline-none"
+                    className="max-h-32 min-h-[28px] flex-1 resize-none bg-transparent py-1 text-sm text-brand-text placeholder:text-brand-text-muted focus:outline-none"
                   />
                   <button
                     type="button"

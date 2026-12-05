@@ -1,34 +1,20 @@
-# Commercial Licensing — Learning with AI
+# Commercial licensing for Learning with AI
 
-Copyright © 2026 William McFarland. All rights reserved.
+Learning with AI is free for personal, noncommercial use under the
+[Personal Use License](LICENSE). A paid commercial license is required for
+business or organizational use of releases issued under these terms.
 
-**Learning with AI** is dual-licensed:
+A commercial agreement can cover internal employee training, a company
+pilot, school or nonprofit deployment, client work, white-label use, or
+inclusion in a product or hosted service. Pricing, scope, and any support
+are agreed in writing before use. Self-hosting, using an unmodified copy,
+or offering access for free does not remove the commercial license
+requirement for organizational use.
 
-1. **Open Source License ([GNU AGPL v3.0 or later](LICENSE))** — free for individuals, families, educators, students, and organizations that comply with the terms of AGPL-3.0 (including offering the complete corresponding source code to network users if you run a modified version).
-2. **Commercial License** — available for organizations, schools, agencies, and businesses that want to use or deploy Learning with AI without AGPL-3.0 copyleft obligations, or that want dedicated deployment and support.
+To request a quote, open a
+[licensing inquiry](https://github.com/razorwill-cmd/learning-with-ai/issues/new?title=Commercial+License+Inquiry).
+Include the organization name, how you intend to use the software, and the
+approximate number of learners. Keep confidential details out of the public issue.
 
----
-
-## When you need a Commercial License
-
-A Commercial License is available if you want to:
-
-- **White-label or modify privately** without releasing your changes under AGPL-3.0.
-- **Embed or resell** Learning with AI as part of a commercial product, SaaS offering, or client deliverable.
-- **Deploy on-premise for an organization or agency** with custom branding, SSO/OIDC integration, custom AI/LLM workflows, or compliance/procurement paperwork.
-- **Contract for setup, customization, or priority support** (managed Docker/GPU TTS setup, custom integrations, SLA).
-
-## Who does NOT need a Commercial License
-
-You do **not** need a Commercial License if you are self-hosting an unmodified copy for yourself, your family, your class, or your team under the [AGPL-3.0](LICENSE) license, or if you share your modifications publicly under AGPL-3.0.
-
----
-
-## How to inquire
-
-To request a commercial license, custom deployment, or quote, contact **William McFarland** via GitHub:
-
-- GitHub: [https://github.com/razorwill-cmd](https://github.com/razorwill-cmd)
-- Open a licensing inquiry on [Issues](https://github.com/razorwill-cmd/learning-with-ai/issues) with the title `Commercial License Inquiry`
-
-*(Note: This document is a summary of licensing options and is not itself a license grant. Commercial rights are granted only via a signed written agreement with the copyright holder.)*
+This page describes the commercial licensing process. Commercial rights
+are granted in a separate written agreement with William McFarland.

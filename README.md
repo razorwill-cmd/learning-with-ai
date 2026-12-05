@@ -10,7 +10,7 @@ A calm, self-hosted learning platform for you, your family, your class, or your 
 Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Ollama).
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Try_Now-40c8e0?style=flat-square)](https://schema-furniture-arrested-benjamin.trycloudflare.com)
-[![License: AGPL v3 / Commercial](https://img.shields.io/badge/license-AGPL_v3_%7C_Commercial-40c8e0?style=flat-square)](#license)
+[![Free personal use / Paid business use](https://img.shields.io/badge/license-Free_personal_%7C_Paid_business-40c8e0?style=flat-square)](#license)
 [![Release](https://img.shields.io/github/v/release/razorwill-cmd/learning-with-ai?style=flat-square&color=40c8e0)](https://github.com/razorwill-cmd/learning-with-ai/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?label=CI&style=flat-square)](.github/workflows/ci.yml)
 [![Runs with Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square)](#quick-start)
@@ -309,7 +309,7 @@ tests/tts/run.sh     # real Kokoro speech service test (offline container)
 
 Copyright © 2026 William McFarland.
 
-Learning with AI is **dual-licensed**:
+- **Personal use is free.** Individuals can self-host for personal study, hobbies, or private household use under the [Personal Use License](LICENSE).
+- **Business and organizational use requires a paid license.** This includes internal training and pilots, even when the app is self-hosted or unmodified. [Request a commercial license](COMMERCIAL-LICENSE.md).
 
-- **Open source ([GNU AGPL v3.0 or later](LICENSE)):** Free to use, modify, and self-host. If you run a modified version for others over a network, you must offer them its source code under the same license.
-- **Commercial license ([COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)):** Available for businesses, schools, and agencies that need proprietary/white-label modifications without AGPL-3.0 obligations, commercial SaaS/OEM embedding, custom integrations (SSO, branding, internal SOP pipelines), or dedicated deployment and support.
+Versions previously released under the GNU AGPL remain available under the terms of those releases.

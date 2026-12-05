@@ -1,7 +1,7 @@
 {
   "name": "learning-with-ai-tools",
   "private": true,
-  "license": "AGPL-3.0-or-later",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Development tools only. Not part of the running app.",
   "scripts": {
     "lint": "eslint frontend/src backend",

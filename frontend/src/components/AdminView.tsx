@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
-import { AppUser, LearningPlan, ForumPost } from '../types';
+import { AppUser, ForumPost } from '../types';
 import * as db from '../services/db';
 import { TrashIcon } from './icons/TrashIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
@@ -36,7 +36,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
   const confirm = useConfirm();
   const [tab, setTab] = useState<AdminTab>('ai');
   const [users, setUsers] = useState<AppUser[]>([]);
-  const [plans, setPlans] = useState<LearningPlan[]>([]);
+  const [plans, setPlans] = useState<db.AdminPlan[]>([]);
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [helpReports, setHelpReports] = useState<db.HelpReport[]>([]);
   const [jobs, setJobs] = useState<db.Job[]>([]);
@@ -106,6 +106,27 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
     }
   };
 
+  const handleToggleAdmin = async (target: AppUser) => {
+    if (target.id === user.id) return;
+    const nextAdmin = !target.isAdmin;
+    const ok = await confirm({
+      title: nextAdmin ? `Make “${target.name}” an admin?` : `Remove admin privileges from “${target.name}”?`,
+      body: nextAdmin
+        ? 'They will be able to manage AI settings, users, cohorts, branding, and content across this server.'
+        : 'They will keep their account and courses, but will no longer have access to the Admin Console.',
+      action: nextAdmin ? 'Make admin' : 'Remove admin',
+      danger: !nextAdmin,
+    });
+    if (!ok) return;
+    try {
+      await db.setUserAdmin(target.id, nextAdmin);
+      setUsers(prev => prev.map(u => (u.id === target.id ? { ...u, isAdmin: nextAdmin } : u)));
+      notify(nextAdmin ? `${target.name} is now an admin.` : `Removed admin privileges from ${target.name}.`);
+    } catch (error: any) {
+      notify(error?.message || 'Could not update admin role.');
+    }
+  };
+
   const handleResetLink = async (userId: string, name: string) => {
     try {
       const { code } = await db.createResetLink(userId);
@@ -148,11 +169,23 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
     return map;
   }, [plans]);
 
+  const planStats = (p: db.AdminPlan) => {
+    const modCount = p.moduleCount ?? p.modules.length;
+    const lesCount = p.lessonCount ?? lessonsOf(p).length;
+    const pct =
+      typeof p.lessonCount === 'number'
+        ? p.lessonCount > 0
+          ? Math.round(((p.completedCount || 0) / p.lessonCount) * 100)
+          : 0
+        : planPercent(p);
+    return { modCount, lesCount, pct };
+  };
+
   const kpis = useMemo(() => {
     const admins = users.filter(u => u.isAdmin).length;
-    const totalLessons = plans.reduce((sum, p) => sum + lessonsOf(p).length, 0);
+    const totalLessons = plans.reduce((sum, p) => sum + planStats(p).lesCount, 0);
     const avgPct = plans.length
-      ? Math.round(plans.reduce((sum, p) => sum + planPercent(p), 0) / plans.length)
+      ? Math.round(plans.reduce((sum, p) => sum + planStats(p).pct, 0) / plans.length)
       : 0;
     const totalComments = posts.reduce((sum, p) => sum + (p.commentCount || 0), 0);
     const openReports = helpReports.filter(r => r.status !== 'done').length;
@@ -473,15 +506,29 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                           <td className="px-3 py-2.5 text-brand-text-muted">{u.email}</td>
                           <td className="px-3 py-2.5 tabular-nums text-brand-text-muted">{count}</td>
                           <td className="py-1.5 text-right">
-                            <div className="flex items-center justify-end gap-1">
+                            <div className="flex items-center justify-end gap-1.5">
                               {u.id !== user.id && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleResetLink(u.id, u.name)}
-                                  className="btn-quiet px-2.5 py-1 text-xs"
-                                >
-                                  Reset link
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleAdmin(u)}
+                                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                                      u.isAdmin
+                                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
+                                        : 'border-brand-border bg-transparent text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
+                                    }`}
+                                  >
+                                    {u.isAdmin ? 'Remove admin' : 'Make admin'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleResetLink(u.id, u.name)}
+                                    className="btn-quiet px-2.5 py-1 text-xs"
+                                    title="Copy a 24-hour password reset link (does not change role)"
+                                  >
+                                    Reset password
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
@@ -567,15 +614,14 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                     <tbody>
                       {filteredPlans.map(p => {
                         const owner = userMap.get(p.ownerId);
-                        const pct = planPercent(p);
-                        const lessonCount = lessonsOf(p).length;
+                        const { modCount, lesCount, pct } = planStats(p);
                         return (
                           <tr key={p.id} className="border-t border-brand-border/70">
                             <td className="px-3 py-2.5">
                               <Link to={paths.plan(p.id)} className="font-medium text-brand-text hover:text-brand-gold-text">
                                 {shortTitle(p.title)}
                               </Link>
-                              <p className="text-[11px] text-brand-text-muted">{p.modules.length} modules · {lessonCount} lessons</p>
+                              <p className="text-[11px] text-brand-text-muted">{modCount} modules · {lesCount} lessons</p>
                             </td>
                             <td className="px-3 py-2.5 text-brand-text-muted">
                               {owner?.username ? `@${owner.username}` : owner?.name || 'Unknown'}

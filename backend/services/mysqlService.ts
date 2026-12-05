@@ -577,7 +577,11 @@ export const deleteDirectMessage = async (id: string, userId: string): Promise<b
 
 
 // --- Admin ---
-export const getAllUsers = async () => { const [rows]: any[] = await pool.query('SELECT id, email, name, avatar, defaultTheme, model, isAdmin FROM users'); return rows.map(rowToUser); };
+export const getAllUsers = async () => { const [rows]: any[] = await pool.query('SELECT id, email, name, username, avatar, defaultTheme, model, isAdmin FROM users'); return rows.map(rowToUser); };
+export const setUserAdmin = async (userId: string, isAdmin: boolean): Promise<boolean> => {
+    const [result]: any[] = await pool.query('UPDATE users SET isAdmin = ? WHERE id = ?', [isAdmin ? 1 : 0, userId]);
+    return result.affectedRows > 0;
+};
 export const deleteUserAndData = async (userId: string) => {
     await pool.query('DELETE FROM ai_usage WHERE userId = ?', [userId]);
     await pool.query('DELETE FROM users WHERE id = ?', [userId]); // Cascade delete handles the rest

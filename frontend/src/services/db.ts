@@ -413,7 +413,16 @@ export const getAllUsers = (): Promise<AppUser[]> => {
     return apiFetch('/admin/users');
 };
 
-export const getAllPlans = (): Promise<LearningPlan[]> => {
+export const setUserAdmin = (userId: string, isAdmin: boolean): Promise<{ userId: string; isAdmin: boolean }> => {
+    return apiFetch(`/admin/users/${encodeURIComponent(userId)}/admin`, {
+        method: 'PUT',
+        body: JSON.stringify({ isAdmin }),
+    });
+};
+
+export type AdminPlan = LearningPlan & { moduleCount?: number; lessonCount?: number; completedCount?: number };
+
+export const getAllPlans = (): Promise<AdminPlan[]> => {
     return apiFetch('/admin/plans');
 };
 

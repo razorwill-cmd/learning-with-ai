@@ -84,6 +84,16 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.delete('/api/admin/invites/:code', authMiddleware, adminMiddleware, async (req, res) => { await deleteInvite(req.params.code); res.status(204).send(); });
 
   app.get('/api/admin/users', authMiddleware, adminMiddleware, async (_req, res) => res.json(await mysql.getAllUsers()));
+  app.put('/api/admin/users/:userId/admin', authMiddleware, adminMiddleware, async (req, res) => {
+    const targetId = req.params.userId;
+    if (targetId === req.user!.id) {
+      return res.status(400).json({ message: 'You cannot change your own admin privileges.' });
+    }
+    const isAdmin = Boolean(req.body?.isAdmin);
+    const ok = await mysql.setUserAdmin(targetId, isAdmin);
+    if (!ok) return res.status(404).json({ message: 'User not found.' });
+    res.json({ userId: targetId, isAdmin });
+  });
   app.post('/api/admin/users/:userId/reset-link', authMiddleware, adminMiddleware, async (req, res) => {
     try { res.status(201).json(await passwordResets.createResetLink(req.user!.id, req.params.userId)); } catch (error: any) {
       if (error?.status) return res.status(error.status).json({ message: error.message });

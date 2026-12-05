@@ -90,7 +90,33 @@ export const getPlansForUser = async (userId: string): Promise<LearningPlan[]> =
 };
 export const getAllPlans = async () => {
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans`);
-  return rows.map((p: any) => ({ ...p, modules: [], collaborators: parse(p.collaborators, []), isCollaborative: Boolean(p.isCollaborative) }));
+  const [modCounts]: any[] = await pool.query('SELECT planId, COUNT(*) AS cnt FROM plan_modules GROUP BY planId');
+  const [lesCounts]: any[] = await pool.query(
+    `SELECT m.planId, COUNT(l.id) AS total,
+            SUM(CASE WHEN lp.lessonId IS NOT NULL THEN 1 ELSE 0 END) AS done
+       FROM plan_modules m
+       JOIN plan_lessons l ON l.moduleId = m.id
+       LEFT JOIN lesson_progress lp ON lp.lessonId = l.id AND lp.userId = (
+         SELECT ownerId FROM learning_plans p WHERE p.id = m.planId LIMIT 1
+       )
+      GROUP BY m.planId`,
+  );
+  const modMap = new Map<string, number>(modCounts.map((r: any) => [r.planId, Number(r.cnt) || 0]));
+  const lesMap = new Map<string, { total: number; done: number }>(
+    lesCounts.map((r: any) => [r.planId, { total: Number(r.total) || 0, done: Number(r.done) || 0 }]),
+  );
+  return rows.map((p: any) => {
+    const stats = lesMap.get(p.id) || { total: 0, done: 0 };
+    return {
+      ...p,
+      modules: [],
+      collaborators: parse(p.collaborators, []),
+      isCollaborative: Boolean(p.isCollaborative),
+      moduleCount: modMap.get(p.id) || 0,
+      lessonCount: stats.total,
+      completedCount: stats.done,
+    };
+  });
 };
 
 // What the tutor needs to know about where the learner is.

@@ -46,6 +46,16 @@ Chatbots give you a wall of text and forget you tomorrow. Static courses can't a
 
 ---
 
+## Commercial licensing & custom development
+
+Learning with AI is free for personal, noncommercial use. Businesses and organizations need a paid [commercial license](COMMERCIAL-LICENSE.md).
+
+I also take on paid customization projects for companies and schools, including branded deployments, onboarding workflows, and custom integrations. Custom work is quoted separately based on the scope of each project.
+
+[Request a quote](https://github.com/razorwill-cmd/learning-with-ai/issues/new?title=Commercial+License+Inquiry) with a brief description of what you need and how many learners you expect. Please keep confidential details out of the public issue.
+
+---
+
 ## Quick start
 
 **Requirements:** [Docker](https://docs.docker.com/get-docker/) (with Docker Compose v2) and Git.

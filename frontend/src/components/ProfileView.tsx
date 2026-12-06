@@ -263,12 +263,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
               {headline && <p className="mt-1 text-sm text-brand-text">{headline}</p>}
             </div>
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setTab('account')} className="btn-quiet px-3.5 py-1.5 text-xs">
-              Edit profile &amp; avatar
-            </button>
-          </div>
         </div>
 
         {/* 5-Stat Mastery Strip */}

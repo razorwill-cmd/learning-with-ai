@@ -10,12 +10,12 @@
    Every pair passes 4.5:1 (checked by the click-through). */
 :root, :root[data-theme='light'] {
   color-scheme: light;
-  --bg: 242 243 247; --well: 248 249 251; --surface: 255 255 255; --surface-2: 232 234 240; --border: 203 207 216;
-  --sidebar: 233 235 241; --bar: 255 255 255;
-  --text: 24 25 28; --muted: 88 92 102;
+  --bg: 243 243 243; --well: 248 248 248; --surface: 255 255 255; --surface-2: 234 234 234; --border: 210 210 210;
+  --sidebar: 236 236 236; --bar: 255 255 255;
+  --text: 26 26 26; --muted: 94 94 94;
   --accent: 0 113 237; --accent-2: 0 102 213; --ink: 255 255 255; --accent-text: 0 96 200;
   --good: 27 113 50; --bad: 189 0 18; --amber: 179 46 0;
-  --shadow: 15 23 42;
+  --shadow: 0 0 0;
 }
 :root[data-theme='dark'], :root[data-theme='mixed'] [data-shell] {
   color-scheme: dark;

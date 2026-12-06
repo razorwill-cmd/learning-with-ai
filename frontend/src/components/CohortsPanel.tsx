@@ -100,20 +100,10 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const [dueDate, setDueDate] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // Custom Lesson -> Assign Cohort form state
-  const [showCustomForm, setShowCustomForm] = useState(false);
-  const [clCohortName, setClCohortName] = useState('');
-  const [clTitle, setClTitle] = useState('');
-  const [clSummary, setClSummary] = useState('');
-  const [clBody, setClBody] = useState('');
-  const [clDueDate, setClDueDate] = useState('');
-  const [clSelectedIds, setClSelectedIds] = useState<string[]>([]);
-  const [clQuiz, setClQuiz] = useState<{ question: string; options: string[]; correctAnswer: number; explanation: string }[]>([]);
-  const [clCreating, setClCreating] = useState(false);
-
-  // AI Quiz Cohort + Admin Cheat Sheet state
+  // AI Quiz Cohort + Admin Cheat Sheet state (strictly grounded on installed courses)
+  const [showHelp, setShowHelp] = useState(false);
   const [showQuizForm, setShowQuizForm] = useState(false);
-  const [qzTopic, setQzTopic] = useState('');
+  const [qzPlanId, setQzPlanId] = useState('');
   const [qzCount, setQzCount] = useState(10);
   const [qzDifficulty, setQzDifficulty] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
   const [qzNotes, setQzNotes] = useState('');
@@ -200,59 +190,16 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
     }
   };
 
-  const handleCreateCustomLesson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clCohortName.trim() || !clTitle.trim() || !clBody.trim() || clSelectedIds.length === 0) {
-      notify('Enter a cohort name, lesson title, lesson content, and select at least one learner.');
-      return;
-    }
-    setClCreating(true);
-    try {
-      const dueAt = clDueDate ? new Date(`${clDueDate}T23:59:59`).getTime() : null;
-      const cleanQuiz = clQuiz
-        .map(q => ({
-          question: q.question.trim(),
-          options: q.options.map(o => o.trim()).filter(Boolean),
-          correctAnswer: q.correctAnswer,
-          ...(q.explanation.trim() ? { explanation: q.explanation.trim() } : {}),
-        }))
-        .filter(q => q.question && q.options.length >= 2);
-      await db.createCustomLessonCohort({
-        cohortName: clCohortName.trim(),
-        lessonTitle: clTitle.trim(),
-        lessonSummary: clSummary.trim() || undefined,
-        lessonBody: clBody.trim(),
-        dueAt,
-        memberIds: clSelectedIds,
-        quizQuestions: cleanQuiz.length ? cleanQuiz : undefined,
-      });
-      setClCohortName('');
-      setClTitle('');
-      setClSummary('');
-      setClBody('');
-      setClDueDate('');
-      setClSelectedIds([]);
-      setClQuiz([]);
-      setShowCustomForm(false);
-      notify('Custom lesson created and assigned to cohort!');
-      await load();
-    } catch (err: any) {
-      notify(err?.message || 'Could not create custom lesson cohort.', 'error');
-    } finally {
-      setClCreating(false);
-    }
-  };
-
   const handleGenerateAiQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!qzTopic.trim()) {
-      notify('Enter what the quiz is about.');
+    if (!qzPlanId) {
+      notify('Select an installed course to generate a quiz from.');
       return;
     }
     setQzGenerating(true);
     try {
       const res = await db.generateCohortQuiz({
-        topic: qzTopic.trim(),
+        planId: qzPlanId,
         questionCount: qzCount,
         difficulty: qzDifficulty,
         notes: qzNotes.trim() || undefined,
@@ -284,7 +231,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
         memberIds: qzSelectedIds,
         questions: qzGenerated.questions,
       });
-      setQzTopic('');
+      setQzPlanId('');
       setQzNotes('');
       setQzGenerated(null);
       setQzCohortName('');
@@ -539,21 +486,30 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => { setShowQuizForm(s => !s); setShowCustomForm(false); setShowForm(false); }}
+              onClick={() => setShowHelp(true)}
+              className="btn-quiet text-xs"
+              title="Step-by-step guide for creating courses, cohorts, and AI quizzes"
+            >
+              ? How it works
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/start')}
+              className="btn-quiet text-xs"
+              title="Create a new course using the full builder (PDF/file upload, topic & AI lessons)"
+            >
+              + Create course
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowQuizForm(s => !s); setShowForm(false); }}
               className={showQuizForm ? 'btn-quiet text-xs' : 'btn-quiet border-brand-gold/50 text-xs text-brand-gold-text'}
             >
               {showQuizForm ? 'Cancel' : '✨ AI Quiz Cohort'}
             </button>
             <button
               type="button"
-              onClick={() => { setShowCustomForm(s => !s); setShowQuizForm(false); setShowForm(false); }}
-              className="btn-quiet text-xs"
-            >
-              {showCustomForm ? 'Cancel' : '+ Custom lesson'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setShowForm(s => !s); setShowCustomForm(false); setShowQuizForm(false); }}
+              onClick={() => { setShowForm(s => !s); setShowQuizForm(false); }}
               className="btn-primary text-xs"
             >
               {showForm ? 'Cancel' : '+ New cohort'}
@@ -567,22 +523,25 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
             <div>
               <h4 className="text-sm font-semibold text-brand-text">✨ Generate AI Quiz, Admin Cheat Sheet &amp; Send to Cohort</h4>
               <p className="mt-0.5 text-xs text-brand-text-muted">
-                Tell the AI what the quiz is about and how many questions you want. Review the instant Admin Cheat Sheet / Answer Key, then send it to learners and track their grades.
+                Choose an installed course/lesson below and pick how many questions you want. The AI builds the quiz strictly from that course&apos;s lessons, creates your Admin Cheat Sheet / Answer Key, and lets you send it to learners to track grades.
               </p>
             </div>
 
             <form onSubmit={handleGenerateAiQuiz} className="space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-medium text-brand-text-muted">What is the quiz about?</label>
-                  <input
-                    type="text"
-                    value={qzTopic}
-                    onChange={e => setQzTopic(e.target.value)}
-                    placeholder="e.g. Phishing Awareness & Password Security"
+                  <label className="mb-1 block text-xs font-medium text-brand-text-muted">Installed course / lesson</label>
+                  <select
+                    value={qzPlanId}
+                    onChange={e => setQzPlanId(e.target.value)}
                     className="field"
                     required
-                  />
+                  >
+                    <option value="">Select an installed course…</option>
+                    {plans.map(p => (
+                      <option key={p.id} value={p.id}>{p.title}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-brand-text-muted">Number of questions (3–25)</label>
@@ -776,184 +735,6 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
               </div>
             )}
           </div>
-        )}
-
-        {showCustomForm && (
-          <form onSubmit={handleCreateCustomLesson} className="mb-5 space-y-4 rounded-xl border border-brand-gold/40 bg-brand-well/60 p-4">
-            <div>
-              <h4 className="text-sm font-semibold text-brand-text">Create custom lesson &amp; assign as cohort</h4>
-              <p className="mt-0.5 text-xs text-brand-text-muted">
-                Write your own lesson in Markdown (zero AI cost), optionally add quick quiz questions, and assign it directly to learners.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Cohort name</label>
-                <input
-                  type="text"
-                  value={clCohortName}
-                  onChange={e => setClCohortName(e.target.value)}
-                  placeholder="e.g. Week 1 Orientation"
-                  className="field"
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Lesson title</label>
-                <input
-                  type="text"
-                  value={clTitle}
-                  onChange={e => setClTitle(e.target.value)}
-                  placeholder="e.g. Team Handbook & Standards"
-                  className="field"
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</label>
-                <input type="date" value={clDueDate} onChange={e => setClDueDate(e.target.value)} className="field" />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-brand-text-muted">Short summary (optional)</label>
-              <input
-                type="text"
-                value={clSummary}
-                onChange={e => setClSummary(e.target.value)}
-                placeholder="One-line overview shown on the learner's course page"
-                className="field"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-brand-text-muted">
-                Lesson content <span className="font-normal">(supports Markdown headings, lists, bold, links &amp; code blocks)</span>
-              </label>
-              <textarea
-                rows={7}
-                value={clBody}
-                onChange={e => setClBody(e.target.value)}
-                placeholder={'## Overview\nWrite your lesson here...\n\n- Key takeaway 1\n- Key takeaway 2'}
-                className="field font-mono text-xs leading-relaxed"
-                required
-              />
-            </div>
-
-            {/* Optional Quick Quiz Builder */}
-            <div className="space-y-2.5 rounded-lg border border-brand-border bg-brand-surface p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-brand-text">Quick quiz questions ({clQuiz.length}, optional)</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setClQuiz(prev => [...prev, { question: '', options: ['', '', '', ''], correctAnswer: 0, explanation: '' }])
-                  }
-                  className="btn-quiet px-2.5 py-1 text-xs"
-                >
-                  + Add question
-                </button>
-              </div>
-              {clQuiz.map((q, qi) => (
-                <div key={qi} className="space-y-2 rounded-lg border border-brand-border/70 bg-brand-well/40 p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-brand-text-muted">Question {qi + 1}</span>
-                    <button
-                      type="button"
-                      onClick={() => setClQuiz(prev => prev.filter((_, idx) => idx !== qi))}
-                      className="text-[11px] text-brand-text-muted hover:text-brand-bad"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={q.question}
-                    onChange={e =>
-                      setClQuiz(prev => prev.map((item, idx) => (idx === qi ? { ...item, question: e.target.value } : item)))
-                    }
-                    placeholder="Enter question prompt…"
-                    className="field-sm w-full"
-                  />
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    {q.options.map((opt, oi) => (
-                      <label key={oi} className="flex items-center gap-1.5">
-                        <input
-                          type="radio"
-                          name={`cl-quiz-${qi}`}
-                          checked={q.correctAnswer === oi}
-                          onChange={() =>
-                            setClQuiz(prev => prev.map((item, idx) => (idx === qi ? { ...item, correctAnswer: oi } : item)))
-                          }
-                          title="Mark as correct answer"
-                        />
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={e =>
-                            setClQuiz(prev =>
-                              prev.map((item, idx) =>
-                                idx === qi
-                                  ? { ...item, options: item.options.map((o, k) => (k === oi ? e.target.value : o)) }
-                                  : item,
-                              ),
-                            )
-                          }
-                          placeholder={`Option ${oi + 1}${oi < 2 ? '' : ' (optional)'}`}
-                          className="field-sm flex-1"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-xs font-medium text-brand-text-muted">Assign to learners ({clSelectedIds.length} selected)</span>
-                <button
-                  type="button"
-                  onClick={() => setClSelectedIds(clSelectedIds.length === users.length ? [] : users.map(u => u.id))}
-                  className="text-xs font-medium text-brand-gold-text hover:underline"
-                >
-                  {clSelectedIds.length === users.length ? 'Clear all' : 'Select all'}
-                </button>
-              </div>
-              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-brand-border bg-brand-surface p-2">
-                {users.map(u => {
-                  const checked = clSelectedIds.includes(u.id);
-                  return (
-                    <label
-                      key={u.id}
-                      className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
-                        checked
-                          ? 'border-brand-gold bg-brand-gold/15 font-medium text-brand-text'
-                          : 'border-brand-border text-brand-text-muted hover:text-brand-text'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setClSelectedIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))
-                        }
-                        className="sr-only"
-                      />
-                      <span>{u.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <button type="submit" disabled={clCreating} className="btn-primary text-xs">
-                {clCreating ? 'Creating & assigning…' : 'Create lesson & assign cohort'}
-              </button>
-            </div>
-          </form>
         )}
 
         {showForm && (
@@ -1391,6 +1172,93 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
           </div>
         )}
       </Panel>
+
+      {/* Cohorts & AI Quiz Step-by-Step Help Modal */}
+      {showHelp && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowHelp(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
+              <div>
+                <span className="inline-flex rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
+                  Admin Guide
+                </span>
+                <h3 className="mt-1 text-base font-semibold text-brand-text">How Cohorts &amp; AI Quizzes Work</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHelp(false)}
+                className="btn-quiet px-2.5 py-1 text-xs"
+              >
+                ✕
+              </button>
+            </div>
+
+            <ol className="space-y-4 overflow-y-auto p-5 text-xs leading-relaxed text-brand-text-muted">
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-gold text-[11px] font-bold text-brand-ink">1</span>
+                <div>
+                  <p className="font-semibold text-brand-text">Create or upload a course first</p>
+                  <p className="mt-0.5">
+                    Click <strong className="text-brand-text">+ Create course</strong> to open the full course builder where you can upload a PDF/document, choose preferences, and generate structured modules and lessons.
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-gold text-[11px] font-bold text-brand-ink">2</span>
+                <div>
+                  <p className="font-semibold text-brand-text">Assign the course as a Cohort</p>
+                  <p className="mt-0.5">
+                    Click <strong className="text-brand-text">+ New cohort</strong>, pick any installed course from the dropdown, set an optional due date, and select your learners. The course appears on their Dashboard immediately with the Cohort badge and due date.
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-gold text-[11px] font-bold text-brand-ink">3</span>
+                <div>
+                  <p className="font-semibold text-brand-text">Generate an AI Quiz &amp; Admin Cheat Sheet</p>
+                  <p className="mt-0.5">
+                    Click <strong className="text-brand-text">✨ AI Quiz Cohort</strong>, select an installed course from the dropdown, choose the number of questions (3–25) and difficulty, and generate. You get an instant <strong className="text-brand-text">Admin Cheat Sheet / Answer Key</strong> (downloadable anytime) before sending the quiz out to learners.
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-gold text-[11px] font-bold text-brand-ink">4</span>
+                <div>
+                  <p className="font-semibold text-brand-text">Track grades, nudge learners &amp; run Live Meets</p>
+                  <p className="mt-0.5">
+                    Watch completion %, letter grades (<strong className="text-brand-text">A–F</strong>), and quiz status update live. Use <strong className="text-brand-text">📋 Cheat sheet</strong> to reopen the answer key, <strong className="text-brand-text">🔔 Nudge</strong> to send reminders, <strong className="text-brand-text">📹 Live Meet</strong> to launch a private cohort session, or <strong className="text-brand-text">CSV</strong> to export grades.
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <div className="flex items-center justify-end gap-2 border-t border-brand-border bg-brand-well/40 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => { setShowHelp(false); navigate('/start'); }}
+                className="btn-quiet px-3 py-1.5 text-xs"
+              >
+                + Create course now
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowHelp(false)}
+                className="btn-primary px-4 py-1.5 text-xs"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Admin Answer Key / Cheat Sheet Modal */}
       {cheatSheetModal && (

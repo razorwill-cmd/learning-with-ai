@@ -922,7 +922,7 @@ export interface CohortAnswerKey {
 }
 
 export const generateCohortQuiz = (input: {
-    topic: string;
+    planId: string;
     questionCount: number;
     difficulty: 'beginner' | 'intermediate' | 'advanced';
     notes?: string;

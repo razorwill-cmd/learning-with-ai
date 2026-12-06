@@ -630,17 +630,19 @@ export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'qu
 
 export const generateCustomQuiz = async (input: {
   topic: string;
+  courseContext?: string;
   questionCount?: number;
   difficulty?: string;
   notes?: string;
 }): Promise<{ title: string; summary: string; questions: { question: string; options: string[]; correctOptionIndex: number; explanation: string }[] }> => {
   const topic = s(input.topic, 400).trim();
-  if (!topic) throw new AiError(400, 'Enter what the quiz is about.');
+  if (!topic) throw new AiError(400, 'Select an installed course to quiz on.');
   const count = Math.min(25, Math.max(3, Math.round(Number(input.questionCount) || 10)));
   const difficulty = ['beginner', 'intermediate', 'advanced'].includes(String(input.difficulty || '').toLowerCase())
     ? String(input.difficulty).toLowerCase()
     : 'intermediate';
   const notes = s(input.notes, 2000).trim();
+  const courseContext = s(input.courseContext, 16000).trim();
 
   const schema = obj({
     title: str('A crisp, clear quiz title.'),
@@ -656,13 +658,15 @@ export const generateCustomQuiz = async (input: {
     ),
   });
 
-  const prompt = `Create a ${difficulty}-level multiple-choice assessment quiz about: "${topic}".
+  const prompt = `Create a ${difficulty}-level multiple-choice assessment quiz strictly based on this installed course: "${topic}".
 Number of questions: exactly ${count}.
-${notes ? `Additional instructor notes / focus areas:\n${notes}\n` : ''}
+${courseContext ? `\n<installed_course_content>\n${courseContext}\n</installed_course_content>\n` : ''}
+${notes ? `Additional instructor focus areas:\n${notes}\n` : ''}
 Requirements:
+- Base EVERY question strictly on the installed course content above (do not invent unrelated topics).
 - Each question must have 4 plausible, clearly written options and exactly 1 unambiguously correct answer.
 - Include a clear, concise explanation for every question so the instructor has a complete answer key / cheat sheet.
-- Avoid trick wording; test real understanding.`;
+- Avoid trick wording; test real understanding of the lessons.`;
 
   const res = await askJson('quiz', MAIN, 'medium', schema, P.QUIZ_GENERATION_PROMPT, prompt);
   const questions = (Array.isArray(res?.questions) ? res.questions : [])

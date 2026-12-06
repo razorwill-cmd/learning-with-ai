@@ -75,10 +75,52 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
   app.post('/api/admin/cohorts/generate-quiz', authMiddleware, adminMiddleware, async (req, res) => {
     try {
+      const planId = String(req.body?.planId || '').trim();
+      if (!planId) return res.status(400).json({ message: 'Select an installed course to generate a quiz from.' });
+
+      const [[planRow]]: any[] = await pool.query('SELECT id, title, topic FROM learning_plans WHERE id = ? LIMIT 1', [planId]);
+      if (!planRow) return res.status(404).json({ message: 'Selected course was not found.' });
+
+      const [modRows]: any[] = await pool.query(
+        'SELECT id, title, description FROM plan_modules WHERE planId = ? ORDER BY position ASC',
+        [planId],
+      );
+      const modIds = modRows.map((m: any) => String(m.id));
+      const [lesRows]: any[] = modIds.length
+        ? await pool.query(
+            'SELECT moduleId, title, description, contentParts FROM plan_lessons WHERE moduleId IN (?) ORDER BY position ASC',
+            [modIds],
+          )
+        : [[]];
+
+      const lines: string[] = [`Course: ${planRow.title}`];
+      for (const m of modRows) {
+        lines.push(`\nModule: ${m.title}${m.description ? ` — ${m.description}` : ''}`);
+        const modLessons = lesRows.filter((l: any) => String(l.moduleId) === String(m.id));
+        for (const l of modLessons) {
+          let excerpt = '';
+          if (l.contentParts) {
+            try {
+              const parts = typeof l.contentParts === 'string' ? JSON.parse(l.contentParts) : l.contentParts;
+              if (Array.isArray(parts)) {
+                excerpt = parts
+                  .filter((p: any) => p?.type === 'explanation' && typeof p?.content === 'string')
+                  .map((p: any) => p.content)
+                  .join(' ')
+                  .replace(/\s+/g, ' ')
+                  .slice(0, 450);
+              }
+            } catch { /* ignore */ }
+          }
+          lines.push(`- Lesson: ${l.title}${l.description ? ` (${l.description})` : ''}${excerpt ? ` | ${excerpt}` : ''}`);
+        }
+      }
+
       await assertBudget(req.user!.id);
       const quiz = await runAs(req.user!.id, () =>
         generateCustomQuiz({
-          topic: String(req.body?.topic || ''),
+          topic: String(planRow.title),
+          courseContext: lines.join('\n').slice(0, 15000),
           questionCount: Number(req.body?.questionCount) || 10,
           difficulty: String(req.body?.difficulty || 'intermediate'),
           notes: String(req.body?.notes || ''),

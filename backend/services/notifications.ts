@@ -54,7 +54,7 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
           kind: 'dm',
           title: cnt === 1 ? `Private message from ${r.senderName}` : `${cnt} new messages from ${r.senderName}`,
           body: rawPreview.slice(0, 110),
-          to: '/live-chat',
+          to: `#dm:${r.senderId}`,
           createdAt: Number(r.lastAt) || now,
           urgent: true,
         });

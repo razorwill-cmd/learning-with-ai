@@ -262,13 +262,12 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.get('/api/chat/members', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;
-      if (!(await canViewMeetOrChat(u))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       const allMembers = await mysql.getChatMembers(u.id);
       if (u.isAdmin) return res.json(allMembers);
-      // Non-admin learners can only DM admins (not other learners)
+      // Non-admin learners can only see/reply to admins who have messaged them (never other learners)
       const [adminRows]: any[] = await pool.query('SELECT id FROM users WHERE isAdmin = 1');
       const adminIds = new Set(adminRows.map((r: any) => String(r.id)));
-      res.json(allMembers.filter(m => adminIds.has(m.id)));
+      res.json(allMembers.filter(m => adminIds.has(m.id) && (m.lastMessageAt !== null || m.unreadCount > 0)));
     } catch (error) {
       console.error('Get Chat Members Error:', error);
       res.status(500).json({ message: 'Failed to load members.' });
@@ -277,7 +276,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.get('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;
-      if (!(await canViewMeetOrChat(u))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       if (!u.isAdmin) {
         const [[peer]]: any[] = await pool.query('SELECT isAdmin FROM users WHERE id = ?', [req.params.peerId]);
         if (!peer?.isAdmin) return res.status(403).json({ message: 'Direct messages are only available with administrators.' });
@@ -292,7 +290,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.post('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;
-      if (!(await canSendChatNow(u))) return res.status(403).json({ message: 'Chat is currently closed. It opens when an admin starts a Live Meet or Live Chat.' });
       if (!u.isAdmin) {
         const [[peer]]: any[] = await pool.query('SELECT isAdmin FROM users WHERE id = ?', [req.params.peerId]);
         if (!peer?.isAdmin) return res.status(403).json({ message: 'Only administrators can initiate direct messages with learners.' });
@@ -301,7 +298,16 @@ export const mountCommunityRoutes = (app: express.Express) => {
       if (req.params.peerId === u.id) return res.status(400).json({ message: 'Cannot send a direct message to yourself.' });
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
       const created = await mysql.addDirectMessage(u.id, u.username || u.name, u.avatar as UserAvatar, req.params.peerId, content.trim().slice(0, 4000));
-      pushUserEvent([req.params.peerId], 'dm', { from: u.username || u.name }, u.id);
+      pushUserEvent(
+        [req.params.peerId],
+        'dm',
+        {
+          from: u.username || u.name,
+          fromId: u.id,
+          toast: `💬 Private message from ${u.username || u.name}`,
+        },
+        u.id,
+      );
       res.status(201).json(created);
     } catch (error) {
       console.error('Send DM Error:', error);
@@ -310,7 +316,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.delete('/api/chat/dm/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       const ok = await mysql.deleteDirectMessage(req.params.id, req.user!.id);
       return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
     } catch (error) {

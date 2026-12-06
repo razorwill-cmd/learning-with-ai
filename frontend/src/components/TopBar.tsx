@@ -4,6 +4,7 @@ import { CurrentPlanDropdown } from './CurrentPlanDropdown';
 import { AppearanceButton } from './Appearance';
 import { LogoutIcon } from './icons/LogoutIcon';
 import { ChatBubbleIcon } from './icons/ChatBubbleIcon';
+import { ChatBubbleLeftRightIcon } from './icons/ChatBubbleLeftRightIcon';
 import { UserCircleIcon } from './icons/UserCircleIcon';
 import { SettingsIcon } from './icons/SettingsIcon';
 import { Link } from 'react-router-dom';
@@ -23,6 +24,9 @@ interface TopBarProps {
   onLogout: () => void;
   onOpenSidebar: () => void;
   onToggleChat: () => void;
+  onToggleDm?: () => void;
+  dmUnread?: number;
+  showDmButton?: boolean;
   onViewProfile: () => void;
   onViewSettings: () => void;
   onViewAdmin: () => void;
@@ -41,6 +45,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLogout,
   onOpenSidebar,
   onToggleChat,
+  onToggleDm,
+  dmUnread = 0,
+  showDmButton = false,
   onViewProfile,
   onViewSettings,
   onViewAdmin,
@@ -116,6 +123,23 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         )}
         {search}
+        {showDmButton && onToggleDm && (
+          <button
+            type="button"
+            onClick={onToggleDm}
+            className="btn-quiet relative px-3 sm:px-3.5"
+            aria-label={dmUnread > 0 ? `Messages, ${dmUnread} unread` : 'Messages'}
+            title="Private Admin ↔ Learner messages"
+          >
+            <ChatBubbleLeftRightIcon className="h-4 w-4" />
+            <span className="hidden sm:inline">Messages</span>
+            {dmUnread > 0 && (
+              <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand-gold px-1 text-[10px] font-bold text-brand-ink">
+                {dmUnread > 9 ? '9+' : dmUnread}
+              </span>
+            )}
+          </button>
+        )}
         <button onClick={onToggleChat} className="btn-quiet px-3 sm:px-4" aria-label="Ask the tutor"><ChatBubbleIcon className="h-4 w-4" /><span className="hidden sm:inline">Ask the tutor</span></button>
         <NotificationCenter
           pendingInvitationCount={pendingInvitationCount}

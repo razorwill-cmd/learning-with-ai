@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { ChatWidget } from './components/ChatWidget';
+import { DirectMessageDrawer } from './components/DirectMessageDrawer';
 import { ResetApplication } from './components/ResetApplication';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -47,6 +48,19 @@ const App: React.FC = () => {
   }, [user?.id]);
   const learning = useLearning(user, review.refresh);
   const [isMenuOpen, setMenuOpen] = useState(false);
+  const [dmOpen, setDmOpen] = useState(false);
+  const [dmPeerId, setDmPeerId] = useState<string | null>(null);
+  const [dmUnread, setDmUnread] = useState(0);
+  const [hasDmThreads, setHasDmThreads] = useState(false);
+  useEffect(() => {
+    const onOpenDm = (e: Event) => {
+      const peerId = (e as CustomEvent<{ peerId?: string }>).detail?.peerId || null;
+      if (peerId) setDmPeerId(peerId);
+      setDmOpen(true);
+    };
+    window.addEventListener('lwa:open-dm', onOpenDm);
+    return () => window.removeEventListener('lwa:open-dm', onOpenDm);
+  }, []);
 
   // The plan in the address, or the one last opened, so the tutor keeps its subject while you visit other pages.
   const planInUrl = matchPath('/plans/:planId/*', pathname)?.params.planId;
@@ -97,6 +111,7 @@ const App: React.FC = () => {
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
+              onToggleDm={() => setDmOpen(v => !v)} dmUnread={dmUnread} showDmButton={Boolean(user.isAdmin || hasDmThreads || dmUnread > 0)}
               job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
               onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
@@ -109,6 +124,13 @@ const App: React.FC = () => {
           <ChatWidget
             isOpen={tutor.isOpen} onClose={() => tutor.setOpen(false)} subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending}
             onSendMessage={tutor.send} onViewFullChat={() => { navigate(paths.tutor); tutor.setOpen(false); }}
+          />
+          <DirectMessageDrawer
+            user={user}
+            open={dmOpen}
+            initialPeerId={dmPeerId}
+            onClose={() => setDmOpen(false)}
+            onUnreadChange={(count, any) => { setDmUnread(count); setHasDmThreads(any); }}
           />
         </div>
       )}

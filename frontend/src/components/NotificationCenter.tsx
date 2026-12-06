@@ -95,7 +95,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       };
       es.addEventListener('meeting', handlePush);
       es.addEventListener('features', handlePush);
-      es.addEventListener('dm', handlePush);
+      es.addEventListener('dm', (ev: MessageEvent) => {
+        window.dispatchEvent(new Event('lwa:dm-received'));
+        handlePush(ev);
+      });
       es.addEventListener('cohort', handlePush);
     } catch {
       /* fallback to polling */
@@ -163,6 +166,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const openNotification = (n: db.AppNotification) => {
     markRead(n.id);
     setOpen(false);
+    if (n.to.startsWith('#dm:')) {
+      window.dispatchEvent(new CustomEvent('lwa:open-dm', { detail: { peerId: n.to.slice(4) } }));
+      return;
+    }
     navigate(n.to);
   };
 

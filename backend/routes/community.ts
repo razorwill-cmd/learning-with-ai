@@ -506,7 +506,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
       if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
       joinRoomSse(
         req.params.id,
-        { id: u.id, name: u.username || u.name || 'Learner', avatar: (u.avatar || 'avatar01') as UserAvatar },
+        { id: u.id, name: u.username || u.name || 'Learner', avatar: (u.avatar || 'avatar01') as UserAvatar, isAdmin: Boolean(u.isAdmin) },
         req,
         res,
       );
@@ -520,7 +520,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
     try {
       const u = req.user!;
       if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
-      const result = handleRoomSignal(req.params.id, u.id, req.body || {});
+      const result = handleRoomSignal(req.params.id, { id: u.id, isAdmin: Boolean(u.isAdmin) }, req.body || {});
       if (!result.ok) return res.status(result.status || 400).json({ message: result.message || 'Signal rejected.' });
       res.json({ ok: true });
     } catch (error) {

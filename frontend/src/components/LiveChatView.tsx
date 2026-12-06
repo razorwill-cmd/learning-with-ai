@@ -832,13 +832,26 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 <h2 className="text-base font-semibold text-brand-text">Direct Message</h2>
               )}
 
-              <input
-                type="search"
-                value={msgQuery}
-                onChange={e => setMsgQuery(e.target.value)}
-                placeholder={activeCall ? 'Search…' : 'Search messages…'}
-                className={`field-sm py-1 text-xs ${activeCall ? 'w-32 sm:w-36' : 'w-44 sm:w-52'}`}
-              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="search"
+                  value={msgQuery}
+                  onChange={e => setMsgQuery(e.target.value)}
+                  placeholder={activeCall ? 'Search…' : 'Search messages…'}
+                  className={`field-sm py-1 text-xs ${activeCall ? 'w-28 sm:w-32' : 'w-44 sm:w-52'}`}
+                />
+                {activeCall && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCallChat(false)}
+                    title="Collapse chat to expand Live Meet"
+                    aria-label="Collapse chat"
+                    className="btn-quiet px-2 py-1 text-xs font-semibold"
+                  >
+                    »
+                  </button>
+                )}
+              </div>
             </header>
 
             {/* Message Feed */}

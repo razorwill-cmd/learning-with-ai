@@ -213,3 +213,26 @@ html[data-read-width='wide'] [data-lesson-body] { max-width: 92ch !important; }
   -webkit-backface-visibility: hidden;
 }
 .fc-back { transform: rotateY(180deg); }
+
+@keyframes lwa-float-reaction {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.75);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.08);
+  }
+  80% {
+    opacity: 0.95;
+    transform: translateY(-120px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-165px) scale(0.92);
+  }
+}
+
+.lwa-float-reaction {
+  animation: lwa-float-reaction 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

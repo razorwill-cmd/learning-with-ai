@@ -7,6 +7,7 @@ export interface RoomPeerState {
   userId: string;
   name: string;
   avatar: UserAvatar;
+  isAdmin: boolean;
   muted: boolean;
   camOff: boolean;
   handRaised: boolean;
@@ -18,6 +19,8 @@ interface ConnectedPeer extends RoomPeerState {
   heartbeat: ReturnType<typeof setInterval>;
 }
 
+const ALLOWED_REACTIONS = new Set(['👏', '🔥', '❤️', '👍', '🎉', '😂']);
+
 const rooms = new Map<string, Map<string, ConnectedPeer>>();
 
 const publicPeer = (p: ConnectedPeer): RoomPeerState => ({
@@ -25,6 +28,7 @@ const publicPeer = (p: ConnectedPeer): RoomPeerState => ({
   userId: p.userId,
   name: p.name,
   avatar: p.avatar,
+  isAdmin: p.isAdmin,
   muted: p.muted,
   camOff: p.camOff,
   handRaised: p.handRaised,
@@ -50,7 +54,7 @@ const broadcast = (roomId: string, event: string, data: unknown, exceptPeerId?: 
 
 export const joinRoomSse = (
   roomId: string,
-  user: { id: string; name: string; avatar: UserAvatar },
+  user: { id: string; name: string; avatar: UserAvatar; isAdmin?: boolean },
   req: express.Request,
   res: express.Response,
 ) => {
@@ -81,6 +85,7 @@ export const joinRoomSse = (
     userId: user.id,
     name: user.name,
     avatar: user.avatar,
+    isAdmin: Boolean(user.isAdmin),
     muted: false,
     camOff: false,
     handRaised: false,
@@ -108,14 +113,14 @@ export const joinRoomSse = (
 
 export const handleRoomSignal = (
   roomId: string,
-  userId: string,
+  user: { id: string; isAdmin?: boolean },
   body: { fromPeerId?: string; toPeerId?: string; type?: string; payload?: any },
 ): { ok: boolean; status?: number; message?: string } => {
   const room = rooms.get(roomId);
   if (!room) return { ok: false, status: 404, message: 'Room not active.' };
   const fromPeerId = String(body.fromPeerId || '');
   const sender = room.get(fromPeerId);
-  if (!sender || sender.userId !== userId) {
+  if (!sender || sender.userId !== user.id) {
     return { ok: false, status: 403, message: 'Invalid peer session.' };
   }
 
@@ -128,6 +133,71 @@ export const handleRoomSignal = (
     if (typeof p.sharing === 'boolean') sender.sharing = p.sharing;
     broadcast(roomId, 'peer-state', publicPeer(sender), fromPeerId);
     return { ok: true };
+  }
+
+  if (type === 'reaction') {
+    const emoji = String(body.payload?.emoji || '');
+    if (!ALLOWED_REACTIONS.has(emoji)) return { ok: false, status: 400, message: 'Unsupported reaction.' };
+    broadcast(
+      roomId,
+      'reaction',
+      {
+        id: `rx-${crypto.randomBytes(4).toString('hex')}`,
+        fromPeerId,
+        name: sender.name,
+        emoji,
+        ts: Date.now(),
+      },
+      fromPeerId,
+    );
+    return { ok: true };
+  }
+
+  if (type === 'mod-mute' || type === 'mod-lower-hand' || type === 'mod-kick') {
+    if (!user.isAdmin) return { ok: false, status: 403, message: 'Host privileges required.' };
+    const toPeerId = String(body.toPeerId || '');
+
+    if (type === 'mod-mute') {
+      const targets =
+        toPeerId === 'all'
+          ? [...room.values()].filter(p => p.peerId !== fromPeerId && !p.isAdmin)
+          : [room.get(toPeerId)].filter((p): p is ConnectedPeer => Boolean(p));
+      for (const target of targets) {
+        target.muted = true;
+        sendEvent(target.res, 'mod-action', { action: 'mute', by: sender.name });
+        broadcast(roomId, 'peer-state', publicPeer(target));
+      }
+      return { ok: true };
+    }
+
+    if (type === 'mod-lower-hand') {
+      const targets =
+        toPeerId === 'all'
+          ? [...room.values()].filter(p => p.handRaised)
+          : [room.get(toPeerId)].filter((p): p is ConnectedPeer => Boolean(p));
+      for (const target of targets) {
+        target.handRaised = false;
+        sendEvent(target.res, 'mod-action', { action: 'lower-hand', by: sender.name });
+        broadcast(roomId, 'peer-state', publicPeer(target));
+      }
+      return { ok: true };
+    }
+
+    if (type === 'mod-kick') {
+      const target = room.get(toPeerId);
+      if (!target || target.peerId === fromPeerId) return { ok: true };
+      sendEvent(target.res, 'mod-action', { action: 'kick', by: sender.name });
+      clearInterval(target.heartbeat);
+      room.delete(target.peerId);
+      try {
+        target.res.end();
+      } catch {
+        /* already closed */
+      }
+      if (room.size === 0) rooms.delete(roomId);
+      else broadcast(roomId, 'peer-left', { peerId: target.peerId });
+      return { ok: true };
+    }
   }
 
   if (type === 'offer' || type === 'answer' || type === 'ice') {

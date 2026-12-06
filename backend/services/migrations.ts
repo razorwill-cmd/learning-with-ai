@@ -431,6 +431,22 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '034-chat-attachments',
+    up: async (c) => {
+      await c.query(`CREATE TABLE IF NOT EXISTS chat_attachments (
+        id VARCHAR(64) PRIMARY KEY,
+        userId VARCHAR(64) NOT NULL,
+        filename VARCHAR(255) NOT NULL,
+        mimeType VARCHAR(120) NOT NULL,
+        kind ENUM('image', 'video', 'file') NOT NULL,
+        sizeBytes INT NOT NULL,
+        data LONGBLOB NOT NULL,
+        createdAt BIGINT NOT NULL,
+        INDEX idx_chat_att_user (userId, createdAt DESC)
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

@@ -326,6 +326,31 @@ export const deleteLiveMeeting = (id: string): Promise<void> =>
 export const toggleMeetingRsvp = (id: string): Promise<{ rsvped: boolean; rsvpCount: number }> =>
     apiFetch(`/chat/meetings/${encodeURIComponent(id)}/rsvp`, { method: 'POST' });
 
+export interface ChatAttachment {
+    id: string;
+    filename: string;
+    mimeType: string;
+    kind: 'image' | 'video' | 'file';
+    sizeBytes: number;
+    url: string;
+}
+
+export const uploadChatAttachment = async (file: File): Promise<ChatAttachment> => {
+    const res = await fetch(`${API_BASE_URL}/chat/attachments`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+            'Content-Type': file.type || 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(file.name || 'attachment'),
+            'X-File-Type': file.type || 'application/octet-stream',
+        },
+        body: file,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Upload failed (${res.status})`);
+    return data as ChatAttachment;
+};
+
 export const deleteLiveChatMessage = (id: string): Promise<void> =>
     apiFetch(`/chat/live/${encodeURIComponent(id)}`, { method: 'DELETE' });
 

@@ -396,4 +396,102 @@ export const mountCommunityRoutes = (app: express.Express) => {
       res.status(500).json({ message: 'Failed to update RSVP.' });
     }
   });
+
+  // --- Chat Attachments (Images, Videos, Files) ---
+  const SAFE_INLINE_IMAGES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
+  const SAFE_INLINE_VIDEOS = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg']);
+  const MAX_CHAT_UPLOAD = 25 * 1024 * 1024;
+
+  app.post(
+    '/api/chat/attachments',
+    authMiddleware,
+    express.raw({ type: '*/*', limit: '26mb' }),
+    async (req, res) => {
+      try {
+        if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+        if (limited(`chat-att:${req.user!.id}`, 30, MIN15)) return res.status(429).json({ message: 'Too many uploads. Wait a few minutes and try again.' });
+        const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        if (!buf.length) return res.status(400).json({ message: 'Empty file upload.' });
+        if (buf.length > MAX_CHAT_UPLOAD) return res.status(413).json({ message: 'File exceeds the 25 MB limit.' });
+
+        let rawName = String(req.headers['x-file-name'] || 'attachment');
+        try { rawName = decodeURIComponent(rawName); } catch { /* keep raw */ }
+        const filename = rawName.replace(/[\\/\r\n\0|[\]]+/g, '_').trim().slice(0, 180) || 'attachment';
+        const rawMime = String(req.headers['x-file-type'] || req.headers['content-type'] || 'application/octet-stream')
+          .split(';')[0]
+          .trim()
+          .toLowerCase()
+          .slice(0, 100);
+        const mimeType = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(rawMime) ? rawMime : 'application/octet-stream';
+        const kind: 'image' | 'video' | 'file' = SAFE_INLINE_IMAGES.has(mimeType)
+          ? 'image'
+          : SAFE_INLINE_VIDEOS.has(mimeType)
+            ? 'video'
+            : 'file';
+
+        const id = `att-${crypto.randomBytes(8).toString('hex')}`;
+        const now = Date.now();
+        await pool.query(
+          `INSERT INTO chat_attachments (id, userId, filename, mimeType, kind, sizeBytes, data, createdAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, req.user!.id, filename, mimeType, kind, buf.length, buf, now],
+        );
+
+        res.status(201).json({
+          id,
+          filename,
+          mimeType,
+          kind,
+          sizeBytes: buf.length,
+          url: `/api/chat/attachments/${id}`,
+        });
+      } catch (error) {
+        console.error('Chat Attachment Upload Error:', error);
+        res.status(500).json({ message: 'Failed to upload attachment.' });
+      }
+    },
+  );
+
+  app.get('/api/chat/attachments/:id', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      const [[row]]: any[] = await pool.query(
+        'SELECT filename, mimeType, kind, sizeBytes, data FROM chat_attachments WHERE id = ?',
+        [req.params.id],
+      );
+      if (!row || !row.data) return res.status(404).json({ message: 'Attachment not found.' });
+
+      const data: Buffer = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+      const total = data.length;
+      const forceDownload = req.query.download === '1' || row.kind === 'file';
+      const safeName = String(row.filename || 'file').replace(/["\\]/g, '_');
+
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Type', forceDownload ? 'application/octet-stream' : String(row.mimeType));
+      res.setHeader('Content-Disposition', `${forceDownload ? 'attachment' : 'inline'}; filename="${safeName}"`);
+
+      const range = req.headers.range;
+      if (range && !forceDownload) {
+        const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (m) {
+          const start = m[1] ? parseInt(m[1], 10) : 0;
+          const end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+          if (start >= 0 && start <= end && start < total) {
+            res.status(206);
+            res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+            res.setHeader('Content-Length', String(end - start + 1));
+            return res.end(data.subarray(start, end + 1));
+          }
+        }
+      }
+
+      res.setHeader('Content-Length', String(total));
+      return res.end(data);
+    } catch (error) {
+      console.error('Chat Attachment Fetch Error:', error);
+      res.status(500).json({ message: 'Failed to load attachment.' });
+    }
+  });
 };

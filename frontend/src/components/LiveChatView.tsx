@@ -5,11 +5,66 @@ import * as db from '../services/db';
 import { Avatar } from './Avatar';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { TrashIcon } from './icons/TrashIcon';
+import { DownloadIcon } from './icons/DownloadIcon';
 import { VoiceInputButton } from './VoiceInputButton';
 import { renderMarkdown } from '../lib/markdown';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
 import { LiveMeetBar } from './LiveMeetBar';
+
+interface ParsedAttachment {
+  id: string;
+  kind: 'image' | 'video' | 'file';
+  filename: string;
+  sizeBytes: number;
+  url: string;
+}
+
+interface PendingUpload {
+  key: string;
+  file: File;
+  kind: 'image' | 'video' | 'file';
+  previewUrl?: string;
+}
+
+const ATT_RE = /\[\[att:([a-zA-Z0-9_-]+)\|(image|video|file)\|([^|\]]+)\|(\d+)\]\]/g;
+const QUICK_EMOJIS = ['👍', '❤️', '🎉', '🔥', '💡', '😂', '🚀', '✅', '🙌', '👀'];
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+const formatBytes = (n: number) => {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const fileExt = (name: string) => {
+  const m = /\.([a-zA-Z0-9]{1,6})$/.exec(name);
+  return m ? m[1].toUpperCase() : 'FILE';
+};
+
+const classifyFile = (f: File): 'image' | 'video' | 'file' => {
+  const t = (f.type || '').toLowerCase();
+  if (t.startsWith('image/') && t !== 'image/svg+xml') return 'image';
+  if (t.startsWith('video/')) return 'video';
+  return 'file';
+};
+
+const parseMessageAttachments = (raw: string): { text: string; attachments: ParsedAttachment[] } => {
+  const attachments: ParsedAttachment[] = [];
+  const text = raw
+    .replace(ATT_RE, (_m, id, kind, filename, size) => {
+      attachments.push({
+        id,
+        kind: kind as 'image' | 'video' | 'file',
+        filename,
+        sizeBytes: Number(size) || 0,
+        url: `/api/chat/attachments/${encodeURIComponent(id)}`,
+      });
+      return '';
+    })
+    .trim();
+  return { text, attachments };
+};
 
 interface LiveChatViewProps {
   user: AppUser;
@@ -62,6 +117,47 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [meetings, setMeetings] = useState<db.LiveMeeting[]>([]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<PendingUpload[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<{ url: string; filename: string } | null>(null);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLightbox(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightbox]);
+
+  const stageFiles = (files: FileList | File[]) => {
+    const incoming = Array.from(files);
+    if (!incoming.length) return;
+    const next: PendingUpload[] = [];
+    for (const file of incoming) {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        notify(`"${file.name}" exceeds the 25 MB upload limit.`, 'error');
+        continue;
+      }
+      const kind = classifyFile(file);
+      const previewUrl = kind === 'image' ? URL.createObjectURL(file) : undefined;
+      next.push({ key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file, kind, previewUrl });
+    }
+    if (!next.length) return;
+    setPendingFiles(prev => [...prev, ...next].slice(0, 4));
+    requestAnimationFrame(() => composerRef.current?.focus());
+  };
+
+  const removePending = (key: string) => {
+    setPendingFiles(prev => {
+      const target = prev.find(p => p.key === key);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter(p => p.key !== key);
+    });
+  };
 
   const refreshMeetings = async () => {
     try {
@@ -203,26 +299,46 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const text = input.trim();
-    if (!text || isSending) return;
+    const rawText = input.trim();
+    if ((!rawText && pendingFiles.length === 0) || isSending) return;
 
+    const filesToUpload = [...pendingFiles];
+    setIsSending(true);
+    setEmojiOpen(false);
+
+    let uploadedTokens: string[] = [];
+    try {
+      if (filesToUpload.length > 0) {
+        const uploaded = await Promise.all(filesToUpload.map(p => db.uploadChatAttachment(p.file)));
+        uploadedTokens = uploaded.map(
+          a => `[[att:${a.id}|${a.kind}|${a.filename.replace(/[|\]]+/g, '_')}|${a.sizeBytes}]]`,
+        );
+      }
+    } catch (err: any) {
+      notify(err?.message || 'Could not upload attachment. Try again.', 'error');
+      setIsSending(false);
+      return;
+    }
+
+    const combined = [rawText, ...uploadedTokens].filter(Boolean).join('\n');
     const tempId = `temp-${Date.now()}`;
     const optimistic: UnifiedMessage = {
       id: tempId,
       senderId: user.id,
       senderName: myDisplayName,
       senderAvatar: user.avatar,
-      content: text,
+      content: combined,
       createdAt: Date.now(),
     };
 
-    setIsSending(true);
+    filesToUpload.forEach(p => { if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); });
+    setPendingFiles([]);
     setMessages(prev => [...prev, optimistic]);
     setInput('');
 
     try {
       if (room.kind === 'channel') {
-        const sent = await db.sendLiveChatMessage(text, room.id);
+        const sent = await db.sendLiveChatMessage(combined, room.id);
         const unified: UnifiedMessage = {
           id: sent.id,
           senderId: sent.userId,
@@ -234,7 +350,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
         latestTsRef.current = Math.max(latestTsRef.current, sent.createdAt);
         setMessages(prev => [...prev.filter(m => m.id !== tempId && m.id !== unified.id), unified]);
       } else {
-        const sent = await db.sendDirectMessage(room.peerId, text);
+        const sent = await db.sendDirectMessage(room.peerId, combined);
         const unified: UnifiedMessage = {
           id: sent.id,
           senderId: sent.senderId,
@@ -245,15 +361,16 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
         };
         latestTsRef.current = Math.max(latestTsRef.current, sent.createdAt);
         setMessages(prev => [...prev.filter(m => m.id !== tempId && m.id !== unified.id), unified]);
+        const preview = rawText || (filesToUpload[0] ? `Sent ${filesToUpload[0].file.name}` : 'Sent an attachment');
         setMembers(prev =>
           prev.map(m =>
-            m.id === room.peerId ? { ...m, lastMessageAt: sent.createdAt, lastMessagePreview: text.slice(0, 90) } : m,
+            m.id === room.peerId ? { ...m, lastMessageAt: sent.createdAt, lastMessagePreview: preview.slice(0, 90) } : m,
           ),
         );
       }
     } catch {
       setMessages(prev => prev.filter(m => m.id !== tempId));
-      setInput(text);
+      setInput(rawText);
       notify('Your message was not sent. Please try again.');
     } finally {
       setIsSending(false);
@@ -484,7 +601,35 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           </aside>
 
           {/* Right Chat Canvas Card */}
-          <section className="card flex min-h-0 flex-col overflow-hidden">
+          <section
+            onDragOver={e => {
+              if (e.dataTransfer.types.includes('Files')) {
+                e.preventDefault();
+                setDragging(true);
+              }
+            }}
+            onDragLeave={e => {
+              if (e.currentTarget === e.target) setDragging(false);
+            }}
+            onDrop={e => {
+              e.preventDefault();
+              setDragging(false);
+              if (e.dataTransfer.files?.length) stageFiles(e.dataTransfer.files);
+            }}
+            className="card relative flex min-h-0 flex-col overflow-hidden"
+          >
+            {/* Drag & Drop Frosted Overlay */}
+            {dragging && (
+              <div
+                onDragLeave={() => setDragging(false)}
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-brand-surface/85 p-6 backdrop-blur-sm"
+              >
+                <div className="rounded-2xl border-2 border-dashed border-brand-gold bg-brand-gold/10 px-8 py-6 text-center">
+                  <p className="text-base font-semibold text-brand-gold-text">Drop images, videos, or files here</p>
+                  <p className="mt-1 text-xs text-brand-text-muted">Up to 4 attachments · 25 MB max per file</p>
+                </div>
+              </div>
+            )}
             {/* Room Header */}
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/70 px-5 py-3">
               {activeChannel ? (
@@ -601,10 +746,91 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                                 <span className="text-[11px] tabular-nums text-brand-text-muted">{timeShort(msg.createdAt)}</span>
                               </div>
                             )}
-                            <div
-                              className="prose max-w-none text-sm leading-relaxed text-brand-text [&_p]:my-0.5"
-                              dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.content) }}
-                            />
+                            {(() => {
+                              const { text, attachments } = parseMessageAttachments(msg.content);
+                              return (
+                                <>
+                                  {text && (
+                                    <div
+                                      className="prose max-w-none text-sm leading-relaxed text-brand-text [&_p]:my-0.5"
+                                      dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }}
+                                    />
+                                  )}
+                                  {attachments.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-2.5">
+                                      {attachments.map(att => {
+                                        if (att.kind === 'image') {
+                                          return (
+                                            <div key={att.id} className="group/att relative overflow-hidden rounded-xl border border-brand-border bg-brand-well">
+                                              <button
+                                                type="button"
+                                                onClick={() => setLightbox({ url: att.url, filename: att.filename })}
+                                                className="block cursor-zoom-in focus:outline-none"
+                                                title={`View ${att.filename}`}
+                                              >
+                                                <img
+                                                  src={att.url}
+                                                  alt={att.filename}
+                                                  loading="lazy"
+                                                  className="max-h-[300px] max-w-[360px] object-cover transition group-hover/att:brightness-95"
+                                                />
+                                              </button>
+                                              <a
+                                                href={`${att.url}?download=1`}
+                                                download={att.filename}
+                                                title={`Download ${att.filename}`}
+                                                className="absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm group-hover/att:inline-flex"
+                                              >
+                                                <DownloadIcon className="h-3 w-3" />
+                                                Save
+                                              </a>
+                                            </div>
+                                          );
+                                        }
+                                        if (att.kind === 'video') {
+                                          return (
+                                            <div key={att.id} className="w-full max-w-md overflow-hidden rounded-xl border border-brand-border bg-black">
+                                              <video
+                                                src={att.url}
+                                                controls
+                                                preload="metadata"
+                                                className="max-h-[340px] w-full"
+                                              />
+                                              <div className="flex items-center justify-between gap-2 bg-brand-well px-3 py-1.5 text-[11px] text-brand-text-muted">
+                                                <span className="truncate font-medium text-brand-text">{att.filename}</span>
+                                                <span className="flex flex-shrink-0 items-center gap-2">
+                                                  <span>{formatBytes(att.sizeBytes)}</span>
+                                                  <a href={`${att.url}?download=1`} download={att.filename} className="text-brand-gold-text hover:underline">
+                                                    Download
+                                                  </a>
+                                                </span>
+                                              </div>
+                                            </div>
+                                          );
+                                        }
+                                        return (
+                                          <a
+                                            key={att.id}
+                                            href={`${att.url}?download=1`}
+                                            download={att.filename}
+                                            className="flex max-w-xs items-center gap-3 rounded-xl border border-brand-border bg-brand-well px-3.5 py-2.5 text-xs transition hover:border-brand-gold/60"
+                                          >
+                                            <span className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-brand-gold/15 font-mono text-[10px] font-bold text-brand-gold-text">
+                                              {fileExt(att.filename)}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                              <span className="block truncate font-semibold text-brand-text">{att.filename}</span>
+                                              <span className="block text-[11px] text-brand-text-muted">{formatBytes(att.sizeBytes)}</span>
+                                            </span>
+                                            <DownloadIcon className="h-4 w-4 flex-shrink-0 text-brand-text-muted" />
+                                          </a>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
 
                           {/* Hover action toolbar */}
@@ -646,51 +872,225 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Rich Multiline Composer matching .field / .composer across the app */}
+            {/* Premium 2-Row Media & Markdown Composer */}
             <footer className="flex-shrink-0 border-t border-brand-border/70 bg-brand-surface px-4 py-3">
-              <form onSubmit={handleSend} className="flex items-end gap-2">
-                <div className="flex min-w-0 flex-1 items-end gap-1.5 rounded-md border border-brand-border bg-brand-well px-2.5 py-1.5 transition focus-within:border-brand-gold-text focus-within:ring-2 focus-within:ring-brand-gold-text/25">
-                  <VoiceInputButton
-                    label="Dictate message"
-                    onTranscript={spoken => setInput(prev => (prev.trim() ? `${prev.trimEnd()} ${spoken}` : spoken))}
-                  />
-                  <textarea
-                    ref={composerRef}
-                    rows={1}
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        void handleSend();
+              {/* Hidden file pickers */}
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                multiple
+                className="hidden"
+                onChange={e => { if (e.target.files) stageFiles(e.target.files); e.target.value = ''; }}
+              />
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,video/ogg"
+                multiple
+                className="hidden"
+                onChange={e => { if (e.target.files) stageFiles(e.target.files); e.target.value = ''; }}
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={e => { if (e.target.files) stageFiles(e.target.files); e.target.value = ''; }}
+              />
+
+              <form onSubmit={handleSend}>
+                <div className="rounded-2xl border border-brand-border bg-brand-well transition focus-within:border-brand-gold-text focus-within:ring-2 focus-within:ring-brand-gold-text/20">
+                  {/* Pending Attachments Preview Tray */}
+                  {pendingFiles.length > 0 && (
+                    <div className="flex flex-wrap gap-2 border-b border-brand-border/70 px-3 py-2.5">
+                      {pendingFiles.map(p => (
+                        <div
+                          key={p.key}
+                          className="relative flex items-center gap-2 rounded-xl border border-brand-border bg-brand-surface p-1.5 pr-7 text-xs shadow-sm"
+                        >
+                          {p.kind === 'image' && p.previewUrl ? (
+                            <img src={p.previewUrl} alt={p.file.name} className="h-10 w-10 rounded-lg object-cover" />
+                          ) : (
+                            <span className="inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-brand-gold/15 font-mono text-[10px] font-bold text-brand-gold-text">
+                              {p.kind === 'video' ? 'VID' : fileExt(p.file.name)}
+                            </span>
+                          )}
+                          <div className="max-w-[140px]">
+                            <p className="truncate font-medium text-brand-text">{p.file.name}</p>
+                            <p className="text-[10px] text-brand-text-muted">{formatBytes(p.file.size)}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removePending(p.key)}
+                            aria-label={`Remove ${p.file.name}`}
+                            className="absolute right-1.5 top-1.5 rounded-full px-1 text-xs text-brand-text-muted hover:bg-brand-bad/15 hover:text-brand-bad"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Multiline Text Input (supports Ctrl+V screenshot paste) */}
+                  <div className="px-3.5 pt-2.5">
+                    <textarea
+                      ref={composerRef}
+                      rows={2}
+                      value={input}
+                      onChange={e => setInput(e.target.value)}
+                      onPaste={e => {
+                        const items = e.clipboardData?.files;
+                        if (items && items.length > 0) {
+                          e.preventDefault();
+                          stageFiles(items);
+                        }
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          void handleSend();
+                        }
+                      }}
+                      placeholder={
+                        activeChannel
+                          ? `Message #${activeChannel.name}… Drop or paste images, videos & files`
+                          : `Message ${activePeer?.displayName || 'learner'} privately…`
                       }
-                    }}
-                    placeholder={
-                      activeChannel
-                        ? `Message #${activeChannel.name}… (Shift+Enter for new line)`
-                        : `Message ${activePeer?.displayName || 'learner'} privately…`
-                    }
-                    className="max-h-32 min-h-[28px] flex-1 resize-none bg-transparent py-1 text-sm text-brand-text placeholder:text-brand-text-muted focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={insertCode}
-                    title="Insert code block"
-                    className="rounded-md px-1.5 py-1 font-mono text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
-                  >
-                    {'</>'}
-                  </button>
+                      className="max-h-36 min-h-[40px] w-full resize-none bg-transparent text-sm leading-relaxed text-brand-text placeholder:text-brand-text-muted focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Bottom Rich Action Toolbar */}
+                  <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/60 px-2.5 py-2">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        title="Share image"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                      >
+                        <span aria-hidden="true">🖼️</span>
+                        <span className="hidden sm:inline">Image</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => videoInputRef.current?.click()}
+                        title="Share video (MP4, WebM)"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                      >
+                        <span aria-hidden="true">🎬</span>
+                        <span className="hidden sm:inline">Video</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        title="Attach file (PDF, ZIP, docs, code)"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                      >
+                        <span aria-hidden="true">📎</span>
+                        <span className="hidden sm:inline">File</span>
+                      </button>
+                      <span className="mx-0.5 h-4 w-px bg-brand-border/70" aria-hidden="true" />
+                      <button
+                        type="button"
+                        onClick={insertCode}
+                        title="Insert code block"
+                        className="rounded-lg px-2 py-1 font-mono text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                      >
+                        {'</>'}
+                      </button>
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setEmojiOpen(v => !v)}
+                          title="Insert emoji"
+                          className="rounded-lg px-2 py-1 text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                        >
+                          😊
+                        </button>
+                        {emojiOpen && (
+                          <div className="absolute bottom-9 left-0 z-20 flex items-center gap-0.5 rounded-full border border-brand-border bg-brand-surface px-2 py-1 shadow-xl">
+                            {QUICK_EMOJIS.map(em => (
+                              <button
+                                key={em}
+                                type="button"
+                                onClick={() => {
+                                  setInput(prev => `${prev}${em}`);
+                                  setEmojiOpen(false);
+                                  composerRef.current?.focus();
+                                }}
+                                className="rounded-full p-1 text-base transition hover:scale-125 hover:bg-brand-surface-light"
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <VoiceInputButton
+                        label="Dictate message"
+                        onTranscript={spoken => setInput(prev => (prev.trim() ? `${prev.trimEnd()} ${spoken}` : spoken))}
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <span className="hidden text-[11px] text-brand-text-muted md:inline">
+                        Enter to send · Shift+Enter new line
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={isSending || (!input.trim() && pendingFiles.length === 0)}
+                        className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs"
+                        aria-label="Send message"
+                      >
+                        <span>{isSending ? 'Sending…' : 'Send'}</span>
+                        <PaperPlaneIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  type="submit"
-                  disabled={isSending || !input.trim()}
-                  className="send"
-                  aria-label="Send message"
-                >
-                  <PaperPlaneIcon className="h-5 w-5" />
-                </button>
               </form>
             </footer>
+
+            {/* Full-screen Image Lightbox (blurred backdrop) */}
+            {lightbox && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                onClick={() => setLightbox(null)}
+                className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+              >
+                <div onClick={e => e.stopPropagation()} className="relative max-h-[88vh] max-w-[92vw]">
+                  <img
+                    src={lightbox.url}
+                    alt={lightbox.filename}
+                    className="max-h-[80vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
+                  />
+                  <div className="mt-3 flex items-center justify-between gap-4 text-xs text-white/90">
+                    <span className="truncate font-medium">{lightbox.filename}</span>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`${lightbox.url}?download=1`}
+                        download={lightbox.filename}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 font-medium text-white backdrop-blur hover:bg-white/25"
+                      >
+                        <DownloadIcon className="h-3.5 w-3.5" />
+                        Download
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setLightbox(null)}
+                        className="rounded-full bg-white/15 px-3 py-1.5 font-medium text-white backdrop-blur hover:bg-white/25"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </div>

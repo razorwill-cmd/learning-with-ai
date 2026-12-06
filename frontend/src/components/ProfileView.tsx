@@ -455,26 +455,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
       {/* Tab 3: Account & Avatar */}
       {tab === 'account' && (
         <form onSubmit={handleSubmit} className="grid items-start gap-6 lg:grid-cols-2">
-          <Panel title="Choose your avatar" intro="Shown in your top bar, forum posts, and chat.">
-            <div className="grid grid-cols-4 gap-3" role="radiogroup" aria-label="Avatar">
-              {AVATARS.map(a => (
-                <button
-                  key={a}
-                  type="button"
-                  role="radio"
-                  aria-checked={selectedAvatar === a}
-                  aria-label={avatarName(a)}
-                  title={avatarName(a)}
-                  onClick={() => setSelectedAvatar(a)}
-                  className={`rounded-full transition ${
-                    selectedAvatar === a
-                      ? 'ring-2 ring-brand-gold ring-offset-4 ring-offset-brand-surface'
-                      : 'opacity-75 hover:opacity-100'
-                  }`}
-                >
-                  <Avatar avatar={a} className="h-full w-full" />
-                </button>
-              ))}
+          <Panel title="Choose your avatar" intro="Follows your site theme accent. Shown in your top bar, forum posts, and chat.">
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4" role="radiogroup" aria-label="Avatar">
+              {AVATARS.map(a => {
+                const active = selectedAvatar === a;
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={avatarName(a)}
+                    onClick={() => setSelectedAvatar(a)}
+                    className={`group flex flex-col items-center gap-1.5 rounded-xl border p-2.5 transition ${
+                      active
+                        ? 'border-brand-gold bg-brand-gold/10 shadow-sm'
+                        : 'border-brand-border/70 bg-brand-well hover:border-brand-gold/50 hover:bg-brand-surface-light/60'
+                    }`}
+                  >
+                    <Avatar
+                      avatar={a}
+                      className={`h-16 w-16 transition-transform duration-150 ${
+                        active ? 'ring-2 ring-brand-gold ring-offset-2 ring-offset-brand-surface' : 'group-hover:scale-105'
+                      }`}
+                    />
+                    <span className={`text-[11px] font-medium ${active ? 'text-brand-gold-text' : 'text-brand-text-muted group-hover:text-brand-text'}`}>
+                      {avatarName(a)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </Panel>
 

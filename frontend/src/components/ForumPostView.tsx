@@ -1,9 +1,12 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { ForumPost, ForumComment, AppUser, LearningPlan } from '../types';
 import { Avatar } from './Avatar';
 import { FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { renderMarkdown } from '../lib/markdown';
+import { paths } from '../lib/paths';
+import { planPercent } from '../lib/progress';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ArrowDownIcon } from './icons/ArrowDownIcon';
@@ -310,68 +313,111 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
         else setOpenFaqKeys(new Set(filteredFaqs.map(f => f.key)));
       };
 
+      const catCounts = new Map<string, number>();
+      faqItems.forEach(f => {
+        if (f.category) catCounts.set(f.category, (catCounts.get(f.category) || 0) + 1);
+      });
+
       return (
         <div className="space-y-5">
-          {/* Search + Category Pills + Expand/Collapse */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <input
-              type="search"
-              value={faqQuery}
-              onChange={e => setFaqQuery(e.target.value)}
-              placeholder="Search frequently asked questions…"
-              className="field-sm w-full sm:w-72"
-            />
-            <button type="button" onClick={toggleAll} className="btn-quiet px-3 py-1.5 text-xs">
-              {allOpen ? 'Collapse all' : 'Expand all'}
-            </button>
+          {/* FAQ Hero Search & Stats Bar */}
+          <div className="rounded-xl border border-brand-border/80 bg-brand-well p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative min-w-0 flex-1 sm:max-w-md">
+                <input
+                  type="search"
+                  value={faqQuery}
+                  onChange={e => setFaqQuery(e.target.value)}
+                  placeholder="Search frequently asked questions…"
+                  className="field-sm w-full"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-full border border-brand-border bg-brand-surface px-3 py-1 tabular-nums text-brand-text-muted">
+                  Showing <strong className="text-brand-text">{filteredFaqs.length}</strong> of {faqItems.length}
+                </span>
+                <button type="button" onClick={toggleAll} className="btn-quiet px-3 py-1.5 text-xs">
+                  {allOpen ? 'Collapse all' : 'Expand all'}
+                </button>
+              </div>
+            </div>
+
+            {faqCategories.length > 0 && (
+              <div className="mt-3.5 flex flex-wrap gap-1.5">
+                {['All', ...faqCategories].map(cat => {
+                  const count = cat === 'All' ? faqItems.length : catCounts.get(cat) || 0;
+                  const active = faqCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setFaqCategory(cat)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                        active
+                          ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text shadow-sm'
+                          : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      <span className="text-[10px] tabular-nums opacity-75">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {faqCategories.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {['All', ...faqCategories].map(cat => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setFaqCategory(cat)}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    faqCategory === cat
-                      ? 'border-brand-accent bg-brand-accent/15 text-brand-text'
-                      : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          )}
-
           {filteredFaqs.length === 0 ? (
-            <p className="py-6 text-center text-sm text-brand-text-muted">No questions match “{faqQuery}”.</p>
+            <div className="rounded-xl border border-dashed border-brand-border bg-brand-well/60 p-8 text-center">
+              <p className="text-sm font-semibold">No questions match “{faqQuery}”</p>
+              <p className="mt-1 text-xs text-brand-text-muted">Try a different keyword or switch back to All categories.</p>
+              <button
+                type="button"
+                onClick={() => { setFaqQuery(''); setFaqCategory('All'); }}
+                className="btn-quiet mt-3 px-3 py-1.5 text-xs"
+              >
+                Reset filters
+              </button>
+            </div>
           ) : (
-            <div className="divide-y divide-brand-border">
+            <div className="space-y-2.5">
               {filteredFaqs.map(item => {
                 const isOpen = openFaqKeys.has(item.key);
                 return (
-                  <div key={item.key}>
+                  <div
+                    key={item.key}
+                    className={`rounded-xl border transition ${
+                      isOpen
+                        ? 'border-brand-gold/60 bg-brand-surface shadow-sm'
+                        : 'border-brand-border/80 bg-brand-well/60 hover:border-brand-text/25'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => toggleFaq(item.key)}
-                      className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-4 text-left transition hover:bg-brand-surface-light"
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
                       aria-expanded={isOpen}
                     >
                       <div className="min-w-0">
                         {item.category && faqCategory === 'All' && (
-                          <span className="mb-1 inline-block rounded-full bg-brand-accent/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                          <span className="mb-1 inline-block rounded-full border border-brand-gold/30 bg-brand-gold/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
                             {item.category}
                           </span>
                         )}
-                        <h3 className="text-base font-semibold leading-snug">{item.question}</h3>
+                        <h3 className="text-[15px] font-semibold leading-snug text-brand-text">{item.question}</h3>
                       </div>
-                      <ChevronDownIcon className={`h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                      <ChevronDownIcon
+                        className={`h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform duration-150 ${
+                          isOpen ? 'rotate-180 text-brand-gold-text' : ''
+                        }`}
+                      />
                     </button>
                     {isOpen && (
-                      <div className="px-2 pb-4">
-                        <div className="prose max-w-none text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }} />
+                      <div className="border-t border-brand-border/60 px-4 pb-4 pt-3">
+                        <div
+                          className="prose max-w-none text-sm leading-relaxed"
+                          dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }}
+                        />
                       </div>
                     )}
                   </div>
@@ -379,6 +425,17 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               })}
             </div>
           )}
+
+          {/* Still need help footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-well p-4 text-xs">
+            <div>
+              <p className="font-semibold text-brand-text">Didn&apos;t find what you were looking for?</p>
+              <p className="mt-0.5 text-brand-text-muted">Ask the AI tutor anytime, or send a question directly to the Help desk.</p>
+            </div>
+            <Link to={paths.helpDesk} className="btn-quiet px-3.5 py-1.5 text-xs">
+              Open Help desk →
+            </Link>
+          </div>
         </div>
       );
     }
@@ -393,10 +450,15 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
 
   const renderCommentForm = () => {
     if (isSharePlanPost) {
+      const pickedPlan = learningPlans.find(p => p.id === selectedPlanId);
+      const pickedLessons = pickedPlan ? pickedPlan.modules.reduce((s, m) => s + m.lessons.length, 0) : 0;
+      const pickedPct = pickedPlan ? planPercent(pickedPlan) : 0;
       return (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="plan-select" className="mb-1 block text-xs font-medium text-brand-text-muted">Select a plan to share</label>
+            <label htmlFor="plan-select" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+              Select a course to share
+            </label>
             <select
               id="plan-select"
               value={selectedPlanId}
@@ -404,47 +466,85 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               className="field-sm"
               required
             >
-              <option value="" disabled>Choose a plan…</option>
+              <option value="" disabled>Choose a course…</option>
               {learningPlans.map(plan => (
                 <option key={plan.id} value={plan.id}>{plan.title}</option>
               ))}
             </select>
           </div>
+
+          {pickedPlan && (
+            <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/5 p-3.5 text-xs">
+              <p className="font-semibold text-brand-text">{pickedPlan.title}</p>
+              <p className="mt-1 text-brand-text-muted">
+                {pickedPlan.modules.length} modules · {pickedLessons} lessons · {pickedPct}% complete
+              </p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-border/60">
+                <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pickedPct}%` }} />
+              </div>
+            </div>
+          )}
+
           <div>
-            <label htmlFor="new-comment" className="sr-only">Add a comment (optional)</label>
+            <label htmlFor="new-comment" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+              Why recommend it? <span className="font-normal normal-case opacity-75">(optional)</span>
+            </label>
             <textarea
               id="new-comment"
               value={newComment}
               onChange={e => setNewComment(e.target.value)}
-              placeholder="Why do you recommend this plan? (optional)"
+              placeholder="Share what made this course helpful or who should try it…"
               className="field-sm"
               rows={3}
             />
           </div>
-          <button type="submit" disabled={!selectedPlanId || isPosting} className="btn-primary w-full">
+          <button type="submit" disabled={!selectedPlanId || isPosting} className="btn-primary w-full text-xs">
             <ShareIcon className="h-4 w-4" />
-            {isPosting ? 'Sharing…' : 'Share plan'}
+            {isPosting ? 'Sharing…' : 'Share course with community'}
           </button>
         </form>
       );
     }
 
+    const insertStarter = (prefix: string) => {
+      setReplyPreview(false);
+      setNewComment(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${prefix}` : prefix));
+      setTimeout(() => replyRef.current?.focus(), 0);
+    };
+
     return (
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="overflow-hidden rounded-xl border border-brand-border">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { label: 'Feature idea', text: '**Idea:** \n**Why it helps:** ' },
+            { label: 'Course topic', text: '**Topic request:** \n**Focus areas:** ' },
+            { label: 'UI tweak', text: '**Suggestion:** ' },
+          ].map(chip => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => insertStarter(chip.text)}
+              className="rounded-full border border-brand-border bg-brand-well px-2.5 py-1 text-[11px] font-medium text-brand-text-muted transition hover:border-brand-gold/50 hover:text-brand-text"
+            >
+              + {chip.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-brand-border bg-brand-well">
           <div className="flex items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-2.5 py-1.5 text-xs">
             <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setReplyPreview(false)}
-                className={`rounded-full px-2.5 py-0.5 transition ${!replyPreview ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+                className={`rounded-full px-2.5 py-0.5 transition ${!replyPreview ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text-muted'}`}
               >
                 Write
               </button>
               <button
                 type="button"
                 onClick={() => setReplyPreview(true)}
-                className={`rounded-full px-2.5 py-0.5 transition ${replyPreview ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+                className={`rounded-full px-2.5 py-0.5 transition ${replyPreview ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text-muted'}`}
               >
                 Preview
               </button>
@@ -456,7 +556,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
           </div>
 
           {replyPreview ? (
-            <div className="min-h-[110px] p-3">
+            <div className="min-h-[116px] p-3">
               {newComment.trim() ? (
                 <div className="prose max-w-none text-sm" dangerouslySetInnerHTML={{ __html: renderMarkdown(newComment) }} />
               ) : (
@@ -476,7 +576,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             />
           )}
         </div>
-        <button type="submit" disabled={!newComment.trim() || isPosting} className="btn-primary w-full">
+        <button type="submit" disabled={!newComment.trim() || isPosting} className="btn-primary w-full text-xs">
           {isPosting ? 'Posting…' : 'Post reply'}
         </button>
       </form>
@@ -509,15 +609,33 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
       <div className={`grid items-start gap-5 ${isFaqPost ? '' : 'lg:grid-cols-[minmax(0,1fr)_360px]'}`}>
         <div className="space-y-4">
           {/* Original post card */}
-          <article className="card p-6">
+          <article className="card relative overflow-hidden p-6">
             {!isFaqPost && (
-              <div className="mb-4 flex items-center gap-3 border-b border-brand-border pb-3.5">
-                <Avatar avatar={post.userAvatar} className="h-9 w-9 rounded-full" />
-                <div>
-                  <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
-                  <p className="text-xs text-brand-text-muted">{new Date(post.createdAt).toLocaleString()}</p>
+              <>
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-gold via-brand-gold/50 to-transparent"
+                  aria-hidden="true"
+                />
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-brand-border pb-3.5">
+                  <div className="flex items-center gap-3">
+                    <Avatar avatar={post.userAvatar} className="h-10 w-10 rounded-full" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
+                        {post.userName === 'Admin' && (
+                          <span className="rounded-full border border-brand-gold/35 bg-brand-gold/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                            Official Thread
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-brand-text-muted">{new Date(post.createdAt).toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
+                    {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
+                  </span>
                 </div>
-              </div>
+              </>
             )}
 
             {renderPostContent()}
@@ -562,8 +680,15 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               </div>
 
               {sortedComments.length === 0 ? (
-                <div className="card p-8 text-center text-sm text-brand-text-muted">
-                  No replies yet — start the conversation on the right.
+                <div className="card border-dashed p-8 text-center">
+                  <p className="text-sm font-semibold text-brand-text">
+                    {isSharePlanPost ? 'No shared courses yet' : 'No replies yet'}
+                  </p>
+                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-brand-text-muted">
+                    {isSharePlanPost
+                      ? 'Pick one of your favorite courses on the right to share its curriculum with other learners.'
+                      : 'Be the first to share a suggestion, vote on ideas, or kick off the discussion on the right.'}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-3">

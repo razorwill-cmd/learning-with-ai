@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -8,43 +8,113 @@ import { Notice } from '../views/Notice';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 
 // The help desk: someone reports a problem, and it becomes a conversation with the admins, with a status.
-export const KIND: Record<db.HelpKind, string> = { broken: 'Something’s broken', confusing: 'Something’s confusing', idea: 'An idea' };
+export const KIND: Record<db.HelpKind, string> = {
+  broken: 'Something’s broken',
+  confusing: 'Something’s confusing',
+  idea: 'An idea',
+};
+const KIND_META: Record<db.HelpKind, { short: string; desc: string }> = {
+  broken: { short: 'Bug', desc: 'Errors, crashes, or broken layouts' },
+  confusing: { short: 'Question', desc: 'Unclear wording or workflow' },
+  idea: { short: 'Idea', desc: 'Feature requests & improvements' },
+};
 const STATUS: Record<db.HelpStatus, string> = { new: 'New', 'in-progress': 'In progress', done: 'Done' };
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (ms: number) =>
+  new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // Tells the sidebar to fetch its badge again, once a reply has been read.
 export const HELP_READ = 'help-read';
 
 const StatusChip: React.FC<{ status: db.HelpStatus }> = ({ status }) => (
-  <span className={`chip flex-shrink-0 ${status === 'done' ? '' : status === 'new' ? 'bg-brand-gold/15 text-brand-gold-text' : 'bg-brand-text/10'}`}>{STATUS[status]}</span>
+  <span
+    className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+      status === 'done'
+        ? 'border-brand-good/35 bg-brand-good/10 text-brand-good'
+        : status === 'new'
+          ? 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text'
+          : 'border-brand-border bg-brand-well text-brand-text-muted'
+    }`}
+  >
+    <span
+      className={`h-1.5 w-1.5 rounded-full ${
+        status === 'done' ? 'bg-brand-good' : status === 'new' ? 'bg-brand-gold' : 'bg-brand-text-muted'
+      }`}
+      aria-hidden="true"
+    />
+    {STATUS[status]}
+  </span>
 );
 
 const Conversation: React.FC<{ thread: db.HelpThread; mine: boolean }> = ({ thread, mine }) => (
   <ol className="space-y-3" aria-label="Messages">
     {thread.messages.map(m => (
-      <li key={m.id} className={`rounded-lg px-4 py-3 ${m.fromAdmin ? 'bg-brand-gold/10' : 'bg-brand-text/[.045]'}`}>
-        <p className="text-xs text-brand-text-muted">{m.fromAdmin ? `${m.authorName || 'The team'} (Learning with AI)` : mine ? 'You' : m.authorName || thread.userName || 'Them'} · {when(m.createdAt)}</p>
-        <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p>
+      <li
+        key={m.id}
+        className={`rounded-xl border px-4 py-3.5 ${
+          m.fromAdmin
+            ? 'border-brand-gold/35 bg-brand-gold/10'
+            : 'border-brand-border/70 bg-brand-well'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-text-muted">
+          <span className="font-semibold text-brand-text">
+            {m.fromAdmin ? `${m.authorName || 'The team'} · Learning with AI` : mine ? 'You' : m.authorName || thread.userName || 'Member'}
+          </span>
+          <span>{when(m.createdAt)}</span>
+        </div>
+        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{m.body}</p>
       </li>
     ))}
   </ol>
 );
 
-const Reply: React.FC<{ id: string; label: string; action: string; primary?: boolean; onSend: (text: string) => Promise<void> }> = ({ id, label, action, primary, onSend }) => {
+const Reply: React.FC<{
+  id: string;
+  label: string;
+  action: string;
+  primary?: boolean;
+  onSend: (text: string) => Promise<void>;
+}> = ({ id, label, action, primary, onSend }) => {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() || busy) return;
-    setBusy(true); setError('');
-    try { await onSend(text); setText(''); } catch (err: any) { setError(err?.message || 'That didn’t send. Try again.'); } finally { setBusy(false); }
+    setBusy(true);
+    setError('');
+    try {
+      await onSend(text);
+      setText('');
+    } catch (err: any) {
+      setError(err?.message || 'That didn’t send. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
-    <form onSubmit={send} className="mt-4">
-      <label htmlFor={id} className="text-sm font-medium">{label}</label>
-      <textarea id={id} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={4000} className="field-sm mt-1.5" />
-      {error && <p role="alert" className="notice-bad mt-2">{error}</p>}
-      <button type="submit" disabled={busy || !text.trim()} className={`${primary ? 'btn-primary' : 'btn-quiet'} mt-2`}>{busy ? 'Sending…' : action}</button>
+    <form onSubmit={send} className="mt-5 border-t border-brand-border/70 pt-4">
+      <label htmlFor={id} className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        value={text}
+        onChange={e => setText(e.target.value)}
+        rows={3}
+        maxLength={4000}
+        placeholder="Write your reply…"
+        className="field-sm mt-2"
+      />
+      {error && (
+        <p role="alert" className="notice-bad mt-2">
+          {error}
+        </p>
+      )}
+      <div className="mt-2.5 flex justify-end">
+        <button type="submit" disabled={busy || !text.trim()} className={`${primary ? 'btn-primary' : 'btn-quiet'} px-4 text-xs`}>
+          {busy ? 'Sending…' : action}
+        </button>
+      </div>
     </form>
   );
 };
@@ -55,66 +125,253 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const from: string = (useLocation().state as { from?: string } | null)?.from || '';
   const [reports, setReports] = useState<db.HelpReport[] | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [writing, setWriting] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'done'>('all');
+  const [search, setSearch] = useState('');
   const [kind, setKind] = useState<db.HelpKind>('broken');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => { db.getHelpReports().then(setReports).catch(e => setLoadError(e?.message || 'Your reports could not be loaded.')); }, []);
+  useEffect(() => {
+    db.getHelpReports()
+      .then(setReports)
+      .catch(e => setLoadError(e?.message || 'Your reports could not be loaded.'));
+  }, []);
+
+  const stats = useMemo(() => {
+    const list = reports || [];
+    const open = list.filter(r => r.status !== 'done').length;
+    const done = list.filter(r => r.status === 'done').length;
+    const unread = list.filter(r => r.unread).length;
+    return { total: list.length, open, done, unread };
+  }, [reports]);
+
+  const filteredReports = useMemo(() => {
+    const list = reports || [];
+    const q = search.trim().toLowerCase();
+    return list.filter(r => {
+      if (statusFilter === 'open' && r.status === 'done') return false;
+      if (statusFilter === 'done' && r.status !== 'done') return false;
+      if (q && !r.title.toLowerCase().includes(q) && !KIND[r.kind].toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [reports, statusFilter, search]);
+
+  const startReport = (k: db.HelpKind) => {
+    setKind(k);
+    composerRef.current?.focus();
+  };
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() || busy) return;
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
-      const { id } = await db.sendHelpReport({ kind, text, page: from, agent: `${navigator.userAgent} · ${window.innerWidth}×${window.innerHeight}` });
+      const { id } = await db.sendHelpReport({
+        kind,
+        text,
+        page: from,
+        agent: `${navigator.userAgent} · ${window.innerWidth}×${window.innerHeight}`,
+      });
       navigate(paths.helpReport(id));
-    } catch (err: any) { setError(err?.message || 'The report didn’t send. Try again.'); setBusy(false); }
+    } catch (err: any) {
+      setError(err?.message || 'The report didn’t send. Try again.');
+      setBusy(false);
+    }
   };
 
   return (
-    <div className="page"><div className="mx-auto max-w-3xl">
-      <PageHeader title="Help desk" intro="Tell us when something’s broken or confusing, or share an idea. We reply here." onBack={onBack}>
-        {!writing && <button onClick={() => setWriting(true)} className="btn-primary">Report a problem</button>}
-      </PageHeader>
-      {writing && (
-        <Panel title="Report a problem" className="mb-4">
-          <form onSubmit={send}>
-            <fieldset>
-              <legend className="text-sm font-medium">What kind?</legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {(Object.keys(KIND) as db.HelpKind[]).map(k => (
-                  <label key={k} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm ${kind === k ? 'border-brand-gold-text bg-brand-gold/10' : 'border-brand-border'}`}>
-                    <input type="radio" name="help-kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="accent-[rgb(var(--accent))]" />{KIND[k]}
-                  </label>
+    <div className="page space-y-5">
+      <PageHeader
+        title="Help desk"
+        intro="Report a bug, ask about something confusing, or suggest an improvement — admins reply right here."
+        onBack={onBack}
+      />
+
+      {/* 4-Stat KPI Strip */}
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: 'Total Reports', value: stats.total, sub: 'All time' },
+          { label: 'Open / Active', value: stats.open, sub: 'Awaiting resolution' },
+          { label: 'New Replies', value: stats.unread, sub: stats.unread ? 'Unread updates' : 'All caught up', highlight: stats.unread > 0 },
+          { label: 'Resolved', value: stats.done, sub: 'Marked done' },
+        ].map(k => (
+          <div key={k.label} className="card p-4">
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">{k.label}</dt>
+            <dd className={`mt-1 text-2xl font-semibold tabular-nums ${k.highlight ? 'text-brand-gold-text' : ''}`}>{k.value}</dd>
+            <p className="mt-0.5 text-[11px] text-brand-text-muted">{k.sub}</p>
+          </div>
+        ))}
+      </dl>
+
+      {/* Main 2-Column Workspace */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        {/* Left: Reports Inbox */}
+        <Panel title="Your reports" intro="Track open conversations and replies from the team.">
+          {reports && reports.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs">
+                {([
+                  ['all', `All (${stats.total})`],
+                  ['open', `Open (${stats.open})`],
+                  ['done', `Done (${stats.done})`],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setStatusFilter(id)}
+                    className={`rounded-full px-3 py-1 font-medium transition ${
+                      statusFilter === id ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                    }`}
+                  >
+                    {label}
+                  </button>
                 ))}
               </div>
-            </fieldset>
-            <label htmlFor="help-text" className="mt-4 block text-sm font-medium">What happened?</label>
-            <textarea id="help-text" value={text} onChange={e => setText(e.target.value)} required rows={5} maxLength={4000} className="field-sm mt-1.5" placeholder="What you did, what you expected, and what happened instead." />
-            <p className="mt-2 text-xs text-brand-text-muted">{from ? <>The page you came from (<span className="break-all">{from}</span>) and your browser are added, to help find the problem.</> : 'Your browser is added, to help find the problem.'}</p>
-            {error && <p role="alert" className="notice-bad mt-3">{error}</p>}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="submit" disabled={busy || !text.trim()} className="btn-primary">{busy ? 'Sending…' : 'Send report'}</button>
-              <button type="button" onClick={() => { setWriting(false); setError(''); }} className="btn-quiet">Cancel</button>
+              <input
+                type="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search reports…"
+                className="field-sm w-44 py-1 text-xs"
+              />
             </div>
+          )}
+
+          {loadError ? (
+            <p className="notice-bad">{loadError}</p>
+          ) : !reports ? (
+            <LoadingSpinner />
+          ) : !reports.length ? (
+            <div className="rounded-xl border border-dashed border-brand-border bg-brand-well/60 p-8 text-center">
+              <p className="text-base font-semibold">No reports yet</p>
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-brand-text-muted">
+                Spot a bug, run into something confusing, or have a feature idea? Pick a category below or use the form on the right — we reply directly in this inbox.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {(Object.keys(KIND) as db.HelpKind[]).map(k => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => startReport(k)}
+                    className="btn-quiet px-3 py-1.5 text-xs"
+                  >
+                    {KIND[k]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : filteredReports.length === 0 ? (
+            <p className="py-6 text-center text-sm text-brand-text-muted">No reports match this filter.</p>
+          ) : (
+            <ul className="space-y-2">
+              {filteredReports.map(r => (
+                <li key={r.id}>
+                  <Link
+                    to={paths.helpReport(r.id)}
+                    className="row group border border-brand-border/70 transition hover:border-brand-gold/50"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        {r.unread && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-brand-gold" aria-hidden="true" />}
+                        <span className="truncate text-sm font-semibold group-hover:text-brand-gold-text">{r.title}</span>
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-brand-text-muted">
+                        <span className="rounded bg-brand-surface-light px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+                          {KIND_META[r.kind].short}
+                        </span>
+                        <span>Updated {when(r.updatedAt)}</span>
+                        {r.unread && <span className="font-semibold text-brand-gold-text">· New reply</span>}
+                      </span>
+                    </span>
+                    <StatusChip status={r.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Right: Always-ready Quick Report Composer */}
+        <Panel
+          title="Submit a report"
+          intro="Send a message directly to the admins."
+          className="lg:sticky lg:top-4"
+        >
+          <form onSubmit={send} className="space-y-4">
+            <fieldset>
+              <legend className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Category</legend>
+              <div className="mt-2 space-y-1.5">
+                {(Object.keys(KIND) as db.HelpKind[]).map(k => {
+                  const active = kind === k;
+                  return (
+                    <label
+                      key={k}
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition ${
+                        active
+                          ? 'border-brand-gold bg-brand-gold/10'
+                          : 'border-brand-border bg-brand-well hover:border-brand-text/25'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="help-kind"
+                        value={k}
+                        checked={active}
+                        onChange={() => setKind(k)}
+                        className="mt-0.5 accent-[rgb(var(--accent))]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-brand-text">{KIND[k]}</span>
+                        <span className="block text-[11px] text-brand-text-muted">{KIND_META[k].desc}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="help-text" className="block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+                Details
+              </label>
+              <textarea
+                ref={composerRef}
+                id="help-text"
+                value={text}
+                onChange={e => setText(e.target.value)}
+                required
+                rows={5}
+                maxLength={4000}
+                className="field-sm mt-1.5"
+                placeholder="What you did, what you expected, and what happened instead."
+              />
+              <p className="mt-1.5 text-[11px] leading-relaxed text-brand-text-muted">
+                {from ? (
+                  <>
+                    Context attached: <span className="font-mono break-all text-brand-text">{from}</span> + browser info.
+                  </>
+                ) : (
+                  'Your browser and viewport size are attached automatically to help diagnose issues.'
+                )}
+              </p>
+            </div>
+
+            {error && (
+              <p role="alert" className="notice-bad">
+                {error}
+              </p>
+            )}
+
+            <button type="submit" disabled={busy || !text.trim()} className="btn-primary w-full text-xs">
+              {busy ? 'Sending…' : 'Send report'}
+            </button>
           </form>
         </Panel>
-      )}
-      <Panel title="Your reports">
-        {loadError ? <p className="notice-bad">{loadError}</p> : !reports ? <LoadingSpinner /> : !reports.length
-          ? <p className="text-brand-text-muted">No reports yet. When something goes wrong, report it here and you’ll get an answer on this page.</p>
-          : <ul className="space-y-2">{reports.map(r => (
-              <li key={r.id}>
-                <Link to={paths.helpReport(r.id)} className="row hover:bg-brand-text/[.07]">
-                  <span className="min-w-0"><span className="block truncate font-medium">{r.title}</span><span className="block text-sm text-brand-text-muted">{KIND[r.kind]} · {when(r.updatedAt)}{r.unread && <span className="font-medium text-brand-gold-text"> · New reply</span>}</span></span>
-                  <StatusChip status={r.status} />
-                </Link>
-              </li>
-            ))}</ul>}
-      </Panel>
-    </div></div>
+      </div>
+    </div>
   );
 };
 
@@ -124,27 +381,75 @@ export const HelpReportView: React.FC = () => {
   const navigate = useNavigate();
   const [thread, setThread] = useState<db.HelpThread | null>(null);
   const [missing, setMissing] = useState(false);
-  const [failed, setFailed] = useState(''); // could not be loaded (network, server): not the same as not found
+  const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let live = true;
     db.getHelpReport(reportId)
-      .then(t => { if (!live) return; setThread(t); setFailed(''); window.dispatchEvent(new Event(HELP_READ)); })
-      .catch((e: any) => { if (!live) return; if (e?.status === 404) setMissing(true); else setFailed(e?.message || 'Check your connection.'); });
-    return () => { live = false; };
+      .then(t => {
+        if (!live) return;
+        setThread(t);
+        setFailed('');
+        window.dispatchEvent(new Event(HELP_READ));
+      })
+      .catch((e: any) => {
+        if (!live) return;
+        if (e?.status === 404) setMissing(true);
+        else setFailed(e?.message || 'Check your connection.');
+      });
+    return () => {
+      live = false;
+    };
   }, [reportId, attempt]);
+
   if (missing) return <Notice title="Report not found" text="It may have been deleted, or it belongs to someone else." />;
-  if (failed && !thread) return <Notice title="Your report couldn’t be loaded" text={failed} action="Try again" onAction={() => { setFailed(''); setAttempt(a => a + 1); }} />;
-  if (!thread) return <div className="page"><LoadingSpinner /></div>;
+  if (failed && !thread)
+    return (
+      <Notice
+        title="Your report couldn’t be loaded"
+        text={failed}
+        action="Try again"
+        onAction={() => {
+          setFailed('');
+          setAttempt(a => a + 1);
+        }}
+      />
+    );
+  if (!thread)
+    return (
+      <div className="page">
+        <LoadingSpinner />
+      </div>
+    );
+
   return (
-    <div className="page"><div className="mx-auto max-w-3xl">
-      <PageHeader title="Your report" intro={`${KIND[thread.kind]} · sent ${when(thread.createdAt)}`} onBack={() => navigate(paths.helpDesk)}><StatusChip status={thread.status} /></PageHeader>
-      <Panel>
-        <Conversation thread={thread} mine />
-        {thread.status === 'done' && <p className="mt-4 text-sm text-brand-text-muted">Marked done. If it’s still happening, add a message and it opens again.</p>}
-        <Reply id="help-add" label="Add a message" action="Send" primary onSend={async t => setThread(await db.addToHelpReport(thread.id, t))} />
-      </Panel>
-    </div></div>
+    <div className="page">
+      <div className="mx-auto max-w-3xl space-y-4">
+        <PageHeader
+          title="Your report"
+          intro={`${KIND[thread.kind]} · sent ${when(thread.createdAt)}`}
+          onBack={() => navigate(paths.helpDesk)}
+        >
+          <StatusChip status={thread.status} />
+        </PageHeader>
+        <Panel>
+          <Conversation thread={thread} mine />
+          {thread.status === 'done' && (
+            <p className="mt-4 rounded-lg border border-brand-good/30 bg-brand-good/10 px-3.5 py-2.5 text-xs text-brand-good">
+              Marked done. If it’s still happening, add a message below and it will reopen automatically.
+            </p>
+          )}
+          <Reply
+            id="help-add"
+            label="Add a follow-up"
+            action="Send message"
+            primary
+            onSend={async t => setThread(await db.addToHelpReport(thread.id, t))}
+          />
+        </Panel>
+      </div>
+    </div>
   );
 };
 
@@ -153,50 +458,126 @@ export const HelpDeskPanel: React.FC = () => {
   const [reports, setReports] = useState<db.HelpReport[] | null>(null);
   const [open, setOpen] = useState<db.HelpThread | null>(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => db.getAllHelpReports().then(setReports).catch(e => setError(e?.message || 'Reports could not be loaded.')), []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(
+    () =>
+      db
+        .getAllHelpReports()
+        .then(setReports)
+        .catch(e => setError(e?.message || 'Reports could not be loaded.')),
+    [],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
   const show = async (id: string) => {
     setError('');
-    try { setOpen(await db.getAnyHelpReport(id)); load(); } catch (e: any) { setError(e?.message || 'That report could not be opened.'); }
+    try {
+      setOpen(await db.getAnyHelpReport(id));
+      load();
+    } catch (e: any) {
+      setError(e?.message || 'That report could not be opened.');
+    }
   };
   const status = async (s: db.HelpStatus) => {
     if (!open) return;
-    try { setOpen(await db.setHelpStatus(open.id, s)); load(); } catch (e: any) { setError(e?.message || 'The status didn’t change.'); }
+    try {
+      setOpen(await db.setHelpStatus(open.id, s));
+      load();
+    } catch (e: any) {
+      setError(e?.message || 'The status didn’t change.');
+    }
   };
   const unread = reports?.filter(r => r.unread).length || 0;
 
   return (
-    <Panel title={`Help desk${unread ? ` · ${unread} unread` : ''}`} intro="Problems and ideas people sent. Reply, and set where each one stands.">
-      {error && <p role="alert" className="notice-bad mb-3">{error}</p>}
+    <Panel
+      title={`Help desk${unread ? ` · ${unread} unread` : ''}`}
+      intro="Problems and ideas people sent. Reply, and set where each one stands."
+    >
+      {error && (
+        <p role="alert" className="notice-bad mb-3">
+          {error}
+        </p>
+      )}
       {open ? (
         <div>
-          <button type="button" onClick={() => setOpen(null)} className="inline-flex items-center gap-1.5 text-sm text-brand-gold-text hover:underline"><ArrowLeftIcon className="h-4 w-4" />All reports</button>
+          <button
+            type="button"
+            onClick={() => setOpen(null)}
+            className="inline-flex items-center gap-1.5 text-sm text-brand-gold-text hover:underline"
+          >
+            <ArrowLeftIcon className="h-4 w-4" />
+            All reports
+          </button>
           <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="font-semibold">{KIND[open.kind]}, from {open.userName}</h3>
-              <p className="text-sm text-brand-text-muted">Sent {when(open.createdAt)} from <span className="break-all">{open.page || 'an unknown page'}</span></p>
+              <h3 className="font-semibold">
+                {KIND[open.kind]}, from {open.userName}
+              </h3>
+              <p className="text-sm text-brand-text-muted">
+                Sent {when(open.createdAt)} from <span className="break-all">{open.page || 'an unknown page'}</span>
+              </p>
               {open.agent && <p className="mt-0.5 break-all text-xs text-brand-text-muted">{open.agent}</p>}
             </div>
             <span className="flex items-center gap-2">
-              <label htmlFor="help-status" className="text-sm">Status</label>
-              <select id="help-status" value={open.status} onChange={e => status(e.target.value as db.HelpStatus)} className="field-sm w-36">
-                {(Object.keys(STATUS) as db.HelpStatus[]).map(s => <option key={s} value={s}>{STATUS[s]}</option>)}
+              <label htmlFor="help-status" className="text-sm">
+                Status
+              </label>
+              <select
+                id="help-status"
+                value={open.status}
+                onChange={e => status(e.target.value as db.HelpStatus)}
+                className="field-sm w-36"
+              >
+                {(Object.keys(STATUS) as db.HelpStatus[]).map(s => (
+                  <option key={s} value={s}>
+                    {STATUS[s]}
+                  </option>
+                ))}
               </select>
             </span>
           </div>
-          <div className="mt-4"><Conversation thread={open} mine={false} /></div>
-          <Reply id="help-reply" label="Reply" action="Send reply" onSend={async t => { setOpen(await db.replyToHelpReport(open.id, t)); load(); }} />
+          <div className="mt-4">
+            <Conversation thread={open} mine={false} />
+          </div>
+          <Reply
+            id="help-reply"
+            label="Reply"
+            action="Send reply"
+            onSend={async t => {
+              setOpen(await db.replyToHelpReport(open.id, t));
+              load();
+            }}
+          />
         </div>
-      ) : !reports ? <LoadingSpinner /> : !reports.length ? <p className="text-brand-text-muted">No reports yet.</p> : (
-        <ul className="max-h-[50vh] space-y-2 overflow-y-auto">{reports.map(r => (
-          <li key={r.id}>
-            <button type="button" onClick={() => show(r.id)} className="row w-full text-left hover:bg-brand-text/[.07]">
-              <span className="min-w-0"><span className="block truncate font-medium">{r.unread && <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-brand-gold align-middle" aria-hidden="true" /><span className="sr-only">Unread: </span></>}{r.title}</span>
-                <span className="block text-sm text-brand-text-muted">{r.userName} · {KIND[r.kind]} · {when(r.updatedAt)}</span></span>
-              <StatusChip status={r.status} />
-            </button>
-          </li>
-        ))}</ul>
+      ) : !reports ? (
+        <LoadingSpinner />
+      ) : !reports.length ? (
+        <p className="text-brand-text-muted">No reports yet.</p>
+      ) : (
+        <ul className="max-h-[50vh] space-y-2 overflow-y-auto">
+          {reports.map(r => (
+            <li key={r.id}>
+              <button type="button" onClick={() => show(r.id)} className="row w-full text-left hover:bg-brand-text/[.07]">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">
+                    {r.unread && (
+                      <>
+                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-brand-gold align-middle" aria-hidden="true" />
+                        <span className="sr-only">Unread: </span>
+                      </>
+                    )}
+                    {r.title}
+                  </span>
+                  <span className="block text-sm text-brand-text-muted">
+                    {r.userName} · {KIND[r.kind]} · {when(r.updatedAt)}
+                  </span>
+                </span>
+                <StatusChip status={r.status} />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </Panel>
   );

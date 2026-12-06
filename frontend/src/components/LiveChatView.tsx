@@ -121,6 +121,29 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const [viewTab, setViewTab] = useState<'meet' | 'chat'>('meet');
   const [activeCall, setActiveCall] = useState<db.LiveMeeting | null>(null);
   const [showCallChat, setShowCallChat] = useState(true);
+  const [liveChatOpen, setLiveChatOpen] = useState(false);
+  const [togglingChat, setTogglingChat] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    db.getFeatures().then(f => { if (alive) setLiveChatOpen(Boolean(f.liveChat)); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
+  const toggleStandaloneChat = async () => {
+    if (!user.isAdmin || togglingChat) return;
+    setTogglingChat(true);
+    try {
+      const res = await db.setLiveChatEnabled(!liveChatOpen);
+      setLiveChatOpen(Boolean(res.liveChat));
+      window.dispatchEvent(new Event('lwa:features-changed'));
+      notify(res.liveChat ? 'Live Chat started — learners can now see it in their sidebar.' : 'Live Chat ended for learners.');
+    } catch (err: any) {
+      notify(err?.message || 'Could not toggle Live Chat.', 'error');
+    } finally {
+      setTogglingChat(false);
+    }
+  };
   const [pendingFiles, setPendingFiles] = useState<PendingUpload[]>([]);
   const [dragging, setDragging] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -507,6 +530,49 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           onOpenSchedule={() => setScheduleOpen(true)}
           onCloseSchedule={() => setScheduleOpen(false)}
         />
+
+        {/* Admin Live Chat Session Control Bar (start/end standalone Live Chat on its own) */}
+        {!activeCall && viewTab === 'chat' && user.isAdmin && (
+          <div
+            className={`card mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs ${
+              liveChatOpen ? 'border-brand-good/40 bg-brand-good/[0.05]' : ''
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${
+                  liveChatOpen ? 'animate-pulse bg-brand-good' : 'bg-brand-text-muted/50'
+                }`}
+                aria-hidden="true"
+              />
+              <div>
+                <span className="font-semibold text-brand-text">
+                  {liveChatOpen ? 'Standalone Live Chat is OPEN for learners' : 'Standalone Live Chat is currently closed'}
+                </span>
+                <span className="ml-2 hidden text-brand-text-muted sm:inline">
+                  {liveChatOpen
+                    ? 'Learners see Live Meet & Chat in their sidebar until you end it.'
+                    : 'Learners only see chat when you start Live Chat here or start a Live Meet.'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={togglingChat}
+              onClick={() => void toggleStandaloneChat()}
+              className={liveChatOpen ? 'btn-quiet px-3.5 py-1.5 text-xs hover:text-brand-bad' : 'btn-primary px-3.5 py-1.5 text-xs'}
+            >
+              {togglingChat ? 'Updating…' : liveChatOpen ? 'End Live Chat' : 'Start Live Chat'}
+            </button>
+          </div>
+        )}
+
+        {/* Learner notice when chat is closed (only scheduled meet, not live yet) */}
+        {!activeCall && viewTab === 'chat' && !user.isAdmin && !liveChatOpen && liveCount === 0 && (
+          <div className="card mb-4 px-4 py-3 text-xs text-brand-text-muted">
+            Chat is currently read-only — it unlocks automatically when the admin starts a Live Meet or opens Live Chat.
+          </div>
+        )}
 
         {/* Compact 4-Stat Strip (shown on Live Chat tab when not in a call) */}
         {!activeCall && viewTab === 'chat' && (

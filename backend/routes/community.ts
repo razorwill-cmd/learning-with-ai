@@ -155,31 +155,36 @@ export const mountCommunityRoutes = (app: express.Express) => {
     }
   });
 
-  const userHasMeetOrDmAccess = async (u: { id: string; isAdmin?: boolean }): Promise<{ liveChat: boolean; liveMeet: boolean }> => {
+  const userHasMeetOrDmAccess = async (u: { id: string; isAdmin?: boolean }): Promise<{ liveChat: boolean; liveMeet: boolean; hasLiveMeet: boolean }> => {
     const liveChat = await isLiveChatEnabled();
-    if (u.isAdmin) return { liveChat, liveMeet: true };
-    if (liveChat) return { liveChat: true, liveMeet: true };
+    let hasLiveMeet = false;
+    let hasScheduledOrLiveMeet = false;
     try {
-      const [[inv]]: any[] = await pool.query(
-        `SELECT 1 AS ok FROM live_meetings m
+      const [rows]: any[] = await pool.query(
+        `SELECT m.status FROM live_meetings m
          LEFT JOIN live_meeting_invites i ON i.meetingId = m.id AND i.userId = ?
-         WHERE m.status IN ('live', 'scheduled') AND (m.isPrivate = 0 OR i.userId IS NOT NULL)
-         LIMIT 1`,
-        [u.id],
+         WHERE m.status IN ('live', 'scheduled')
+           AND (? = 1 OR m.isPrivate = 0 OR m.createdBy = ? OR i.userId IS NOT NULL)
+         LIMIT 5`,
+        [u.id, u.isAdmin ? 1 : 0, u.id],
       );
-      if (inv?.ok) return { liveChat: false, liveMeet: true };
-      const [[dm]]: any[] = await pool.query(
-        'SELECT 1 AS ok FROM direct_messages WHERE senderId = ? OR recipientId = ? LIMIT 1',
-        [u.id, u.id],
-      );
-      if (dm?.ok) return { liveChat: false, liveMeet: true };
+      hasScheduledOrLiveMeet = rows.length > 0;
+      hasLiveMeet = rows.some((r: any) => r.status === 'live');
     } catch { /* ignore */ }
-    return { liveChat: false, liveMeet: false };
+    if (u.isAdmin) return { liveChat, liveMeet: true, hasLiveMeet };
+    return { liveChat, liveMeet: liveChat || hasScheduledOrLiveMeet, hasLiveMeet };
   };
 
-  const canUseChatOrMeet = async (u: { id: string; isAdmin?: boolean }) => {
+  const canViewMeetOrChat = async (u: { id: string; isAdmin?: boolean }) => {
     const { liveChat, liveMeet } = await userHasMeetOrDmAccess(u);
     return liveChat || liveMeet;
+  };
+
+  // Learners can only send chat messages while an Admin-started Live Chat is open OR while a Live Meet they're in is LIVE.
+  const canSendChatNow = async (u: { id: string; isAdmin?: boolean }) => {
+    if (u.isAdmin) return true;
+    const { liveChat, hasLiveMeet } = await userHasMeetOrDmAccess(u);
+    return liveChat || hasLiveMeet;
   };
 
   const canJoinMeeting = async (meetingId: string, u: { id: string; isAdmin?: boolean }): Promise<boolean> => {
@@ -205,7 +210,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/live', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       const since = req.query.since ? Number(req.query.since) : 0;
       const channel = typeof req.query.channel === 'string' ? req.query.channel : 'general';
       res.json(await mysql.getLiveChatMessages(since, channel));
@@ -216,7 +221,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.post('/api/chat/live', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      if (!(await canSendChatNow(req.user!))) return res.status(403).json({ message: 'Chat is currently closed. It opens when an admin starts a Live Meet or Live Chat.' });
       const { content, channel } = req.body;
       const u = req.user!;
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
@@ -228,7 +233,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.delete('/api/chat/live/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       const ok = await mysql.deleteLiveChatMessage(req.params.id, req.user!.id, Boolean(req.user!.isAdmin));
       return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
     } catch (error) {
@@ -239,8 +244,14 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/members', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
-      res.json(await mysql.getChatMembers(req.user!.id));
+      const u = req.user!;
+      if (!(await canViewMeetOrChat(u))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
+      const allMembers = await mysql.getChatMembers(u.id);
+      if (u.isAdmin) return res.json(allMembers);
+      // Non-admin learners can only DM admins (not other learners)
+      const [adminRows]: any[] = await pool.query('SELECT id FROM users WHERE isAdmin = 1');
+      const adminIds = new Set(adminRows.map((r: any) => String(r.id)));
+      res.json(allMembers.filter(m => adminIds.has(m.id)));
     } catch (error) {
       console.error('Get Chat Members Error:', error);
       res.status(500).json({ message: 'Failed to load members.' });
@@ -248,9 +259,14 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.get('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      const u = req.user!;
+      if (!(await canViewMeetOrChat(u))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
+      if (!u.isAdmin) {
+        const [[peer]]: any[] = await pool.query('SELECT isAdmin FROM users WHERE id = ?', [req.params.peerId]);
+        if (!peer?.isAdmin) return res.status(403).json({ message: 'Direct messages are only available with administrators.' });
+      }
       const since = req.query.since ? Number(req.query.since) : 0;
-      res.json(await mysql.getDirectMessages(req.user!.id, req.params.peerId, since));
+      res.json(await mysql.getDirectMessages(u.id, req.params.peerId, since));
     } catch (error) {
       console.error('Get DMs Error:', error);
       res.status(500).json({ message: 'Failed to load direct messages.' });
@@ -258,9 +274,13 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.post('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
-      const { content } = req.body;
       const u = req.user!;
+      if (!(await canSendChatNow(u))) return res.status(403).json({ message: 'Chat is currently closed. It opens when an admin starts a Live Meet or Live Chat.' });
+      if (!u.isAdmin) {
+        const [[peer]]: any[] = await pool.query('SELECT isAdmin FROM users WHERE id = ?', [req.params.peerId]);
+        if (!peer?.isAdmin) return res.status(403).json({ message: 'Only administrators can initiate direct messages with learners.' });
+      }
+      const { content } = req.body;
       if (req.params.peerId === u.id) return res.status(400).json({ message: 'Cannot send a direct message to yourself.' });
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
       res.status(201).json(await mysql.addDirectMessage(u.id, u.username || u.name, u.avatar as UserAvatar, req.params.peerId, content.trim().slice(0, 4000)));
@@ -271,7 +291,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.delete('/api/chat/dm/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       const ok = await mysql.deleteDirectMessage(req.params.id, req.user!.id);
       return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
     } catch (error) {
@@ -284,7 +304,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.get('/api/chat/meetings', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;
-      if (!(await canUseChatOrMeet(u))) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      if (!(await canViewMeetOrChat(u))) return res.status(403).json({ message: 'Live Meet is currently closed.' });
       const [rows]: any[] = await pool.query(
         `SELECT m.*,
                 COUNT(DISTINCT r.userId) AS rsvpCount,
@@ -520,7 +540,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
     express.raw({ type: '*/*', limit: '26mb' }),
     async (req, res) => {
       try {
-        if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+        if (!(await canSendChatNow(req.user!))) return res.status(403).json({ message: 'Chat is currently closed.' });
         if (limited(`chat-att:${req.user!.id}`, 30, MIN15)) return res.status(429).json({ message: 'Too many uploads. Wait a few minutes and try again.' });
         const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
         if (!buf.length) return res.status(400).json({ message: 'Empty file upload.' });
@@ -566,7 +586,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/attachments/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
       const [[row]]: any[] = await pool.query(
         'SELECT filename, mimeType, kind, sizeBytes, data FROM chat_attachments WHERE id = ?',
         [req.params.id],

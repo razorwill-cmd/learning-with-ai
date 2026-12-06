@@ -571,9 +571,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           <Panel title="Community features">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-medium">Live Meet, Chat &amp; direct messages</p>
+                <p className="font-medium">Standalone Live Chat session</p>
                 <p className="text-sm text-brand-text-muted">
-                  Off by default. Turn on to enable public study channels and private 1-on-1 DMs in the sidebar.
+                  Off by default. Turn on to open Live Chat on its own (learners can chat together in channels; only Admins can DM learners). You can also start or end Live Chat directly from Live Meet &rarr; Live Chat.
                 </p>
               </div>
               <button type="button" onClick={toggleLiveChat} disabled={savingChat} className={liveChat ? 'btn-primary' : 'btn-quiet'}>

@@ -52,6 +52,9 @@ services:
       OIDC_AUTO_SIGNUP: ${OIDC_AUTO_SIGNUP:-on}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
       UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
+      TURN_URL: ${TURN_URL:-}
+      TURN_USERNAME: ${TURN_USERNAME:-}
+      TURN_PASSWORD: ${TURN_PASSWORD:-}
     networks: [default, speech]
     depends_on:
       db:
@@ -77,6 +80,28 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes:
       - tts-cache:/cache
+  # Optional self-hosted TURN relay for WebRTC Live Meet across strict corporate/school NAT firewalls.
+  # Enable with: COMPOSE_PROFILES=turn (or tts,turn) and set TURN_URL, TURN_USERNAME, TURN_PASSWORD in .env.
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    profiles: ["turn"]
+    restart: unless-stopped
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49200:49152-49200/udp"
+    command:
+      - "-n"
+      - "--log-file=stdout"
+      - "--min-port=49152"
+      - "--max-port=49200"
+      - "--lt-cred-mech"
+      - "--fingerprint"
+      - "--no-multicast-peers"
+      - "--no-cli"
+      - "--realm=${TURN_REALM:-learning-with-ai.local}"
+      - "--user=${TURN_USERNAME:-lwa}:${TURN_PASSWORD:-changeme}"
+      - "--external-ip=${TURN_EXTERNAL_IP:-}"
 networks:
   default:
   speech:

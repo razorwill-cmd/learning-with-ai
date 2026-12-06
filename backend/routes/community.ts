@@ -530,6 +530,27 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
 
   // --- Native Self-Hosted WebRTC Conference Signaling (SSE + POST) ---
+  app.get('/api/chat/meetings/ice-config', authMiddleware, (_req, res) => {
+    const iceServers: { urls: string | string[]; username?: string; credential?: string }[] = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ];
+    const turnUrls = String(process.env.TURN_URL || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (turnUrls.length > 0) {
+      const username = String(process.env.TURN_USERNAME || '').trim();
+      const credential = String(process.env.TURN_PASSWORD || '').trim();
+      iceServers.push({
+        urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
+        ...(username ? { username } : {}),
+        ...(credential ? { credential } : {}),
+      });
+    }
+    res.json({ iceServers });
+  });
+
   app.get('/api/chat/meetings/:id/events', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;

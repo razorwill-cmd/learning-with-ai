@@ -327,6 +327,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
 
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const peerIdRef = useRef<string>('');
+  const iceServersRef = useRef<RTCIceServer[]>(ICE_SERVERS);
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
@@ -403,9 +404,17 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     await refreshDevices();
   };
 
-  // Initialize Green Room preview stream on mount; clean up everything on unmount
+  // Initialize Green Room preview stream & fetch ICE/TURN config on mount; clean up everything on unmount
   useEffect(() => {
     void acquireLocalMedia();
+    fetch('/api/chat/meetings/ice-config', { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+          iceServersRef.current = data.iceServers;
+        }
+      })
+      .catch(() => undefined);
     return () => {
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         try { recorderRef.current.stop(); } catch { /* ignore */ }
@@ -491,7 +500,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       const existing = pcsRef.current.get(remotePeerId);
       if (existing) return existing;
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
       pcsRef.current.set(remotePeerId, pc);
 
       const audioTrack = getActiveAudioTrack();

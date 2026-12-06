@@ -139,6 +139,10 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 <td valign="top"><img src="docs/screenshots/podcasts.webp" alt="Podcast Studio with on-demand episode producer and show formats"><br><b>2-Host Podcast Studio.</b> Produce episodes on demand for any course or module in Deep Dive, Debate, Rapid Cram, or ELI5 format — with live audio-reactive Studio Cams and voice call-in.</td>
 <td valign="top"><img src="docs/screenshots/planner.webp" alt="AI Study Planner with live pace preview and 7-day agenda"><br><b>AI Study Planner.</b> Set a target finish date and daily time budget — your 7-day roadmap auto-rebalances as you learn and exports straight to `.ics` calendar.</td>
 </tr>
+<tr>
+<td valign="top"><img src="docs/screenshots/live-meet.jpg" alt="Self-hosted WebRTC Live Meet video conference room with side chat"><br><b>Self-Hosted Live Meet &amp; Chat.</b> Built-in WebRTC video rooms with Pre-Join Green Room, active speaker glow, screen sharing, host moderation, floating reactions, local recording, and collapsible side chat.</td>
+<td valign="top"><img src="docs/screenshots/cohorts.png" alt="Admin Console Team and Classroom Cohorts tracker with progress, quizzes, and CSV export"><br><b>Team &amp; Classroom Cohorts + AI Quizzes.</b> Assign installed courses with deadlines, generate AI Cohort Quizzes with downloadable Admin Cheat Sheets, track A–F grades, send instant nudges, and export compliance CSVs.</td>
+</tr>
 </table>
 
 <table>
@@ -210,7 +214,22 @@ learn.example.com {
 }
 ```
 
-Then set `APP_URL=https://learn.example.com` in `.env` and restart. HTTPS enables browser push reminders, PWA installation, and `Secure` `HttpOnly` session cookies.
+Then set `APP_URL=https://learn.example.com` in `.env` and restart. HTTPS enables browser push reminders, PWA installation, WebRTC camera/microphone access, and `Secure` `HttpOnly` session cookies.
+
+### Optional TURN server for WebRTC Live Meet (`coturn`)
+
+Direct WebRTC peer-to-peer calls work out of the box on home and office Wi-Fi. If your learners join from behind strict corporate or school NAT firewalls, enable the built-in optional **Coturn** TURN relay profile in `.env`:
+
+```env
+COMPOSE_PROFILES=turn        # or COMPOSE_PROFILES=tts,turn
+TURN_URL=turn:learn.example.com:3478
+TURN_REALM=learn.example.com
+TURN_USERNAME=lwa
+TURN_PASSWORD=replace-with-a-long-random-secret
+TURN_EXTERNAL_IP=your-public-server-ip
+```
+
+Then run `docker compose up -d` (and open UDP/TCP port `3478` plus UDP `49152–49200` on your firewall). Live Meet automatically picks up the TURN server via `/api/chat/meetings/ice-config`.
 
 ---
 

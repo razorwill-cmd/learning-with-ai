@@ -10,12 +10,12 @@
    Every pair passes 4.5:1 (checked by the click-through). */
 :root, :root[data-theme='light'] {
   color-scheme: light;
-  --bg: 255 255 255; --well: 255 255 255; --surface: 255 255 255; --surface-2: 236 236 238; --border: 220 220 224;
-  --sidebar: 235 235 237; --bar: 246 246 247;
-  --text: 29 29 31; --muted: 99 99 102;
+  --bg: 242 243 247; --well: 248 249 251; --surface: 255 255 255; --surface-2: 232 234 240; --border: 203 207 216;
+  --sidebar: 233 235 241; --bar: 255 255 255;
+  --text: 24 25 28; --muted: 88 92 102;
   --accent: 0 113 237; --accent-2: 0 102 213; --ink: 255 255 255; --accent-text: 0 96 200;
   --good: 27 113 50; --bad: 189 0 18; --amber: 179 46 0;
-  --shadow: 0 0 0;
+  --shadow: 15 23 42;
 }
 :root[data-theme='dark'], :root[data-theme='mixed'] [data-shell] {
   color-scheme: dark;
@@ -60,8 +60,8 @@
   /* Corners (Mac): 10px cards and panels, 6px buttons and inputs; fully round only for tags, badges, avatars and swatches. */
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed; }
   .btn-primary { @apply btn bg-brand-gold text-brand-ink hover:bg-brand-gold-light active:translate-y-px; }
-  .btn-quiet { @apply btn border border-brand-border bg-transparent text-brand-text hover:bg-brand-surface-light; }
-  .card { @apply min-w-0 rounded-[10px] border border-brand-border/70 bg-brand-surface; }
+  .btn-quiet { @apply btn border border-brand-border bg-brand-surface/75 text-brand-text hover:bg-brand-surface-light; }
+  .card { @apply min-w-0 rounded-[10px] border border-brand-border/80 bg-brand-surface; }
   .inset-card { @apply rounded-md bg-brand-text/[.055] p-4; }
   .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-brand-text/10 px-2.5 py-0.5 text-xs; }
@@ -80,6 +80,20 @@
   /* Last in this layer, so it wins over each class's own small-screen padding. Wide windows: the sidebar and top bar reach the edges; the padding grows so content stays within 1400px. */
   @media (min-width: 1024px) { .page, .page-fixed, .gutter { padding-inline: max(2rem, calc((100% - 1400px) / 2)); } }
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
+}
+
+/* Light & Mixed pages: crisp hairline border + soft elevation so white cards stand out cleanly from the canvas. */
+:root:not([data-theme='dark']) .card {
+  border-color: rgb(var(--border));
+  box-shadow: 0 1px 2px rgb(var(--shadow) / .06), 0 2px 6px rgb(var(--shadow) / .035);
+}
+:root:not([data-theme='dark']) .inset-card {
+  background-color: rgb(var(--well));
+  border: 1px solid rgb(var(--border) / .75);
+}
+:root:not([data-theme='dark']) .row {
+  background-color: rgb(var(--well));
+  border: 1px solid rgb(var(--border) / .6);
 }
 
 .rise { animation: rise .5s cubic-bezier(.2, .7, .2, 1) both; }

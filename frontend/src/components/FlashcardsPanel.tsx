@@ -5,6 +5,7 @@ import { TrashIcon } from './icons/TrashIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { VoiceInputButton } from './VoiceInputButton';
 import { notify } from './Toast';
+import { primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
 
 type StudyMode = 'due' | 'cram';
 type DeckFilter = 'all' | 'due' | 'new' | 'learning' | 'mastered';
@@ -24,12 +25,8 @@ const dueLabel = (dueAt: number) => {
 };
 
 const speakText = (text: string) => {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    window.speechSynthesis.speak(u);
-  } catch { /* ignore */ }
+  primeVoice();
+  void speakReply(text);
 };
 
 export const FlashcardsPanel: React.FC = () => {
@@ -70,6 +67,7 @@ export const FlashcardsPanel: React.FC = () => {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => () => stopSpeaking(), []);
 
   const now = Date.now();
   const dueCards = useMemo(() => cards.filter(c => c.dueAt <= now), [cards, now]);

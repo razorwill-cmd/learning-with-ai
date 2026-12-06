@@ -12,6 +12,7 @@ import { StreakTag } from './Streak';
 import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
+import { primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
 
 type UnifiedItem =
   | { kind: 'quiz'; key: string; card: db.ReviewCard }
@@ -25,11 +26,8 @@ const when = (at: number): string => {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const speakText = (text: string) => {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-  } catch { /* ignore */ }
+  primeVoice();
+  void speakReply(text);
 };
 
 export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> = ({ onChange, onBack }) => {
@@ -98,6 +96,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     }
   }, [weak]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => () => stopSpeaking(), []);
 
   const activeUnified = !weak && mode === 'today';
   const unifiedItem = unifiedQueue[0];

@@ -34,7 +34,7 @@ const getBox = (lang: RunLanguage): Box => {
     }, 12_000);
     window.addEventListener('message', onReady);
   });
-  frame.src = `/runner/sandbox.html?lang=${lang}`;
+  frame.src = `/runner/sandbox.html?lang=${lang}&v=3`;
   document.body.appendChild(frame);
   const box: Box = { frame, ready };
   boxes[lang] = box;

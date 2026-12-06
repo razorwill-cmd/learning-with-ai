@@ -907,8 +907,27 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                   value={msgQuery}
                   onChange={e => setMsgQuery(e.target.value)}
                   placeholder={activeCall ? 'Search…' : 'Search messages…'}
-                  className={`field-sm py-1 text-xs ${activeCall ? 'w-28 sm:w-32' : 'w-44 sm:w-52'}`}
+                  className={`field-sm py-1 text-xs ${activeCall ? 'w-24 sm:w-28' : 'w-44 sm:w-52'}`}
                 />
+                {user.isAdmin && room.kind === 'channel' && messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await db.clearLiveChatChannel(room.id);
+                        latestTsRef.current = 0;
+                        setMessages([]);
+                        notify(`Cleared #${room.id} chat.`);
+                      } catch {
+                        notify('Could not clear chat.', 'error');
+                      }
+                    }}
+                    title={`Clear all messages in #${room.id}`}
+                    className="btn-quiet px-2 py-1 text-[11px] hover:text-brand-bad"
+                  >
+                    Clear
+                  </button>
+                )}
                 {activeCall && (
                   <button
                     type="button"

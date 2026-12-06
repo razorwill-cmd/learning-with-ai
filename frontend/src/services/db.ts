@@ -288,6 +288,9 @@ export const sendLiveChatMessage = (content: string, channel: string = 'general'
     });
 };
 
+export const clearLiveChatChannel = (channel: string = 'general'): Promise<void> =>
+    apiFetch(`/chat/live?channel=${encodeURIComponent(channel)}`, { method: 'DELETE' });
+
 export interface LiveMeeting {
     id: string;
     title: string;

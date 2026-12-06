@@ -236,6 +236,18 @@ export const mountCommunityRoutes = (app: express.Express) => {
       res.status(500).json({ message: 'Failed to send message.' });
     }
   });
+  app.delete('/api/chat/live', authMiddleware, async (req, res) => {
+    try {
+      if (!req.user!.isAdmin) return res.status(403).json({ message: 'Only admins can clear chat channels.' });
+      const channel = mysql.normalizeChannel(typeof req.query.channel === 'string' ? req.query.channel : 'general');
+      await pool.query('DELETE FROM live_chat_messages WHERE channel = ?', [channel]);
+      res.status(204).send();
+    } catch (error) {
+      console.error('Clear Live Chat Error:', error);
+      res.status(500).json({ message: 'Failed to clear chat.' });
+    }
+  });
+
   app.delete('/api/chat/live/:id', authMiddleware, async (req, res) => {
     try {
       if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
@@ -418,22 +430,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
         ).catch(() => undefined);
       }
 
-      if (announceInChat) {
-        const whenStr = new Date(startNow ? now : scheduledAt).toLocaleString('en-US', {
-          weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-        });
-        const msg = startNow
-          ? `🔴 LIVE MEETING STARTED: "${title}" (${durationMin} min)${description ? ` — ${description}` : ''}. Open Live Meet and click "Join Call"!`
-          : `📅 MEETING SCHEDULED: "${title}" — ${whenStr} (${durationMin} min)${description ? ` — ${description}` : ''}. Open Live Meet to RSVP or join!`;
-        if (isPrivate) {
-          for (const targetUid of invitedUserIds) {
-            if (targetUid === u.id) continue;
-            await mysql.addDirectMessage(u.id, authorName, u.avatar as UserAvatar, targetUid, msg.slice(0, 4000)).catch(() => undefined);
-          }
-        } else {
-          await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, msg.slice(0, 4000), 'general').catch(() => undefined);
-        }
-      }
+      // Real-time push notifications handle meeting alerts cleanly without spamming the chat feed.
+      void announceInChat;
 
       pushUserEvent(
         isPrivate ? invitedUserIds : 'all',
@@ -468,19 +466,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
       const [[existing]]: any[] = await pool.query('SELECT * FROM live_meetings WHERE id = ?', [req.params.id]);
       if (!existing) return res.status(404).json({ message: 'Meeting not found.' });
       await pool.query('UPDATE live_meetings SET status = ? WHERE id = ?', [status, req.params.id]);
-      if (status === 'live' && existing.status !== 'live') {
-        const authorName = u.username || u.name || 'Admin';
-        const liveMsg = `🔴 LIVE NOW: "${existing.title}" has started! Open Live Meet and click "Join Call" to enter.`;
-        if (existing.isPrivate) {
-          const [invs]: any[] = await pool.query('SELECT userId FROM live_meeting_invites WHERE meetingId = ?', [req.params.id]);
-          for (const row of invs) {
-            if (String(row.userId) === u.id) continue;
-            await mysql.addDirectMessage(u.id, authorName, u.avatar as UserAvatar, String(row.userId), liveMsg).catch(() => undefined);
-          }
-        } else {
-          await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, liveMsg, 'general').catch(() => undefined);
-        }
-      }
       if (status === 'ended') {
         closeRoom(req.params.id, 'ended');
       }

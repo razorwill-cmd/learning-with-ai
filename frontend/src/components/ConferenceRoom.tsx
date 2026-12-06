@@ -168,12 +168,12 @@ const VideoTile: React.FC<{
 
   return (
     <div
-      className={`group relative flex items-center justify-center overflow-hidden rounded-2xl border bg-[#161b24] transition-all duration-200 ${
+      className={`group relative flex items-center justify-center overflow-hidden rounded-2xl border bg-brand-surface transition-all duration-200 ${
         speaking
-          ? 'border-emerald-400/90 ring-2 ring-emerald-400/60 shadow-[0_0_26px_rgba(52,211,153,0.28)]'
+          ? 'border-brand-good ring-2 ring-brand-good/50 shadow-lg'
           : pinned
-            ? 'border-brand-gold/80 ring-1 ring-brand-gold/40 shadow-lg'
-            : 'border-white/10 shadow-md'
+            ? 'border-brand-gold ring-2 ring-brand-gold/35 shadow-md'
+            : 'border-brand-border shadow-sm'
       } ${large ? 'min-h-[340px] flex-1' : 'aspect-video min-h-[175px]'}`}
     >
       <video
@@ -188,15 +188,15 @@ const VideoTile: React.FC<{
 
       {/* Avatar fallback when camera is off */}
       {!hasLiveVideo && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.06),transparent_65%),linear-gradient(180deg,#1a202c_0%,#11151d_100%)]">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-gradient-to-b from-brand-surface to-brand-well">
           <div
             className={`rounded-full p-1 transition-all duration-200 ${
-              speaking ? 'ring-4 ring-emerald-400/50' : ''
+              speaking ? 'ring-4 ring-brand-good/45' : ''
             }`}
           >
-            <Avatar avatar={avatar} className={large ? 'h-24 w-24 shadow-xl' : 'h-16 w-16 shadow-lg'} />
+            <Avatar avatar={avatar} className={large ? 'h-24 w-24 shadow-md' : 'h-16 w-16 shadow-sm'} />
           </div>
-          <p className="text-xs font-medium text-white/60">
+          <p className="text-xs font-medium text-brand-text-muted">
             {camOff ? 'Camera off' : 'Audio only'}
           </p>
         </div>
@@ -205,17 +205,17 @@ const VideoTile: React.FC<{
       {/* Top-left badges: Presenting / Host / Hand raised */}
       <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
         {sharing && (
-          <span className="rounded-full bg-brand-gold px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-ink shadow">
+          <span className="rounded-full bg-brand-gold px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-ink shadow-sm">
             Presenting
           </span>
         )}
         {isHost && (
-          <span className="rounded-full border border-brand-gold/40 bg-black/65 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300 backdrop-blur-md">
+          <span className="rounded-full border border-brand-gold/40 bg-brand-surface/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text shadow-sm backdrop-blur-md">
             Host
           </span>
         )}
         {handRaised && (
-          <span className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 shadow backdrop-blur-md">
+          <span className="rounded-full border border-brand-gold/50 bg-brand-gold/15 px-2.5 py-0.5 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md">
             ✋ Hand raised
           </span>
         )}
@@ -228,10 +228,10 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onTogglePin}
             title={pinned ? 'Unpin from stage' : 'Pin to spotlight'}
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition ${
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md transition ${
               pinned
                 ? 'border-brand-gold bg-brand-gold text-brand-ink'
-                : 'border-white/15 bg-black/65 text-white/90 hover:bg-black/85'
+                : 'border-brand-border bg-brand-surface/90 text-brand-text hover:border-brand-gold/60'
             }`}
           >
             {pinned ? '📌 Pinned' : '📌 Pin'}
@@ -242,7 +242,7 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onModMute}
             title={`Mute ${name}`}
-            className="rounded-full border border-white/15 bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-md transition hover:border-amber-400/60 hover:text-amber-200"
+            className="rounded-full border border-brand-border bg-brand-surface/90 px-2.5 py-1 text-[11px] font-semibold text-brand-text shadow-sm backdrop-blur-md transition hover:border-brand-gold/60"
           >
             🔇 Mute
           </button>
@@ -252,7 +252,7 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onModLowerHand}
             title={`Lower ${name}'s hand`}
-            className="rounded-full border border-white/15 bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-amber-200 backdrop-blur-md transition hover:bg-black/85"
+            className="rounded-full border border-brand-gold/40 bg-brand-surface/90 px-2.5 py-1 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md transition hover:bg-brand-gold/15"
           >
             Lower ✋
           </button>
@@ -262,7 +262,7 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onModKick}
             title={`Remove ${name} from call`}
-            className="rounded-full border border-red-400/40 bg-red-600/80 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-red-500"
+            className="rounded-full border border-brand-bad/40 bg-brand-bad px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm backdrop-blur-md transition hover:opacity-90"
           >
             Remove
           </button>
@@ -271,18 +271,18 @@ const VideoTile: React.FC<{
 
       {/* Bottom name, speaking indicator & mic status */}
       <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-        <span className="inline-flex max-w-[78%] items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
+        <span className="inline-flex max-w-[78%] items-center gap-2 rounded-full border border-brand-border/80 bg-brand-surface/90 px-3 py-1 text-xs font-medium text-brand-text shadow-sm backdrop-blur-md">
           {speaking && (
-            <span className="inline-flex items-end gap-[2px] h-3" aria-label="Speaking">
-              <span className="h-1.5 w-[2.5px] animate-pulse rounded-full bg-emerald-400" />
-              <span className="h-3 w-[2.5px] animate-pulse rounded-full bg-emerald-400" />
-              <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-emerald-400" />
+            <span className="inline-flex h-3 items-end gap-[2px]" aria-label="Speaking">
+              <span className="h-1.5 w-[2.5px] animate-pulse rounded-full bg-brand-good" />
+              <span className="h-3 w-[2.5px] animate-pulse rounded-full bg-brand-good" />
+              <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-brand-good" />
             </span>
           )}
           <span className="truncate">{name}{isLocal ? ' (You)' : ''}</span>
         </span>
         {muted && (
-          <span className="inline-flex items-center rounded-full bg-red-600/90 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow">
+          <span className="inline-flex items-center rounded-full bg-brand-bad px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
             Muted
           </span>
         )}
@@ -830,35 +830,35 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     );
 
     return (
-      <section className="flex min-h-[520px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d1015] text-white shadow-xl">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#131720] px-5 py-3.5">
+      <section className="card flex min-h-[520px] flex-col overflow-hidden">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/80 bg-brand-surface px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
               Green Room
             </span>
-            <h2 className="truncate text-sm font-semibold text-white">{meeting.title}</h2>
+            <h2 className="truncate text-sm font-semibold text-brand-text">{meeting.title}</h2>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onToggleChat}
-              className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+              className="btn-quiet px-3 py-1.5 text-xs"
             >
               {showChat ? 'Collapse chat →|' : '|← Show chat'}
             </button>
             <button
               type="button"
               onClick={onLeave}
-              className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+              className="btn-quiet px-3 py-1.5 text-xs"
             >
               Back
             </button>
           </div>
         </header>
 
-        <div className="grid flex-1 items-center gap-6 p-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="grid flex-1 items-center gap-6 bg-brand-well/50 p-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           {/* Camera Preview Card */}
-          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#161b24] shadow-lg">
+          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-sm">
             <video
               ref={previewVideoRef}
               autoPlay
@@ -869,21 +869,21 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               } ${hasPreviewVideo ? 'opacity-100' : 'opacity-0'}`}
             />
             {!hasPreviewVideo && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.06),transparent_65%),linear-gradient(180deg,#1a202c_0%,#11151d_100%)]">
-                <Avatar avatar={user.avatar} className="h-24 w-24 shadow-xl" />
-                <p className="text-xs font-medium text-white/60">
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-brand-surface to-brand-well">
+                <Avatar avatar={user.avatar} className="h-24 w-24 shadow-md" />
+                <p className="text-xs font-medium text-brand-text-muted">
                   {camOff ? 'Camera is off' : 'No camera detected'}
                 </p>
               </div>
             )}
 
             {/* Preview quick toggles */}
-            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 backdrop-blur-md">
+            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-brand-border bg-brand-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-md">
               <button
                 type="button"
                 onClick={toggleMic}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  muted ? 'bg-red-600 text-white' : 'bg-white/10 text-white hover:bg-white/20'
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  muted ? 'bg-brand-bad text-white' : 'bg-brand-well text-brand-text hover:bg-brand-surface-light'
                 }`}
               >
                 {muted ? '🔇 Muted' : '🎙️ Mic on'}
@@ -891,8 +891,8 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               <button
                 type="button"
                 onClick={toggleCam}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  camOff ? 'bg-red-600 text-white' : 'bg-white/10 text-white hover:bg-white/20'
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  camOff ? 'bg-brand-bad text-white' : 'bg-brand-well text-brand-text hover:bg-brand-surface-light'
                 }`}
               >
                 {camOff ? '📷 Cam off' : '📹 Cam on'}
@@ -900,8 +900,8 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               <button
                 type="button"
                 onClick={() => setSoftBlur(v => !v)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  softBlur ? 'bg-brand-gold text-brand-ink' : 'bg-white/10 text-white hover:bg-white/20'
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  softBlur ? 'bg-brand-gold text-brand-ink' : 'bg-brand-well text-brand-text hover:bg-brand-surface-light'
                 }`}
               >
                 ✨ Blur
@@ -910,22 +910,22 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </div>
 
           {/* Device Check & Join Panel */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#131720] p-5">
+          <div className="card flex flex-col gap-4 p-5">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/50">Ready to join?</p>
-              <h3 className="mt-1 text-lg font-semibold text-white">Check your mic &amp; camera</h3>
-              {mediaNotice && <p className="mt-1.5 text-xs text-amber-300/90">{mediaNotice}</p>}
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Ready to join?</p>
+              <h3 className="mt-1 text-lg font-semibold text-brand-text">Check your mic &amp; camera</h3>
+              {mediaNotice && <p className="mt-1.5 text-xs text-brand-gold-text">{mediaNotice}</p>}
             </div>
 
             {/* Live Mic Level Meter */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-white/65">
+              <div className="flex items-center justify-between text-[11px] text-brand-text-muted">
                 <span>Microphone level</span>
                 <span>{muted ? 'Muted' : previewMicLevel > 0.15 ? 'Sound detected' : 'Speak to test'}</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-brand-well">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-75"
+                  className="h-full rounded-full bg-brand-good transition-all duration-75"
                   style={{ width: `${muted ? 0 : Math.max(4, Math.round(previewMicLevel * 100))}%` }}
                 />
               </div>
@@ -934,7 +934,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             {/* Microphone picker */}
             {audioDevices.length > 0 && (
               <label className="block space-y-1 text-xs">
-                <span className="text-white/65">Microphone</span>
+                <span className="font-medium text-brand-text-muted">Microphone</span>
                 <select
                   value={selectedAudioId}
                   onChange={e => {
@@ -942,7 +942,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                     setSelectedAudioId(id);
                     void acquireLocalMedia(id, selectedVideoId || undefined);
                   }}
-                  className="w-full rounded-lg border border-white/15 bg-[#0d1015] px-3 py-2 text-xs text-white focus:border-brand-gold focus:outline-none"
+                  className="field-sm w-full py-2 text-xs"
                 >
                   {audioDevices.map((d, idx) => (
                     <option key={d.deviceId || idx} value={d.deviceId}>
@@ -956,7 +956,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             {/* Camera picker */}
             {videoDevices.length > 0 && (
               <label className="block space-y-1 text-xs">
-                <span className="text-white/65">Camera</span>
+                <span className="font-medium text-brand-text-muted">Camera</span>
                 <select
                   value={selectedVideoId}
                   onChange={e => {
@@ -964,7 +964,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                     setSelectedVideoId(id);
                     void acquireLocalMedia(selectedAudioId || undefined, id);
                   }}
-                  className="w-full rounded-lg border border-white/15 bg-[#0d1015] px-3 py-2 text-xs text-white focus:border-brand-gold focus:outline-none"
+                  className="field-sm w-full py-2 text-xs"
                 >
                   {videoDevices.map((d, idx) => (
                     <option key={d.deviceId || idx} value={d.deviceId}>
@@ -978,7 +978,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <button
               type="button"
               onClick={() => setPhase('in-call')}
-              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-gold px-5 py-3 text-sm font-semibold text-brand-ink shadow-md transition hover:brightness-105"
+              className="btn-primary mt-1 w-full justify-center py-2.5 text-sm font-semibold"
             >
               Join Live Meet
             </button>
@@ -988,30 +988,30 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     );
   }
 
-  // ==================== PHASE 2: STUDIO THEATER LIVE STAGE ====================
+  // ==================== PHASE 2: THEMED LIVE MEET STAGE ====================
   return (
-    <section className="relative flex min-h-[520px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d1015] text-white shadow-xl">
-      {/* Studio Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#131720]/95 px-4 py-3 text-xs backdrop-blur-md">
+    <section className="card relative flex min-h-[520px] flex-col overflow-hidden">
+      {/* Top Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/80 bg-brand-surface px-4 py-3 text-xs">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-300">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-bad">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-bad" aria-hidden="true" />
             Live
           </span>
-          <h2 className="truncate text-sm font-semibold text-white">{meeting.title}</h2>
-          <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-white/80">
+          <h2 className="truncate text-sm font-semibold text-brand-text">{meeting.title}</h2>
+          <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-brand-text-muted">
             {formatTimer(elapsedSec)}
           </span>
-          <span className="hidden rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-white/75 sm:inline-flex">
+          <span className="hidden rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted sm:inline-flex">
             {participantCount} {participantCount === 1 ? 'participant' : 'participants'}
           </span>
           {recording && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-600/25 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-red-200">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-bad/40 bg-brand-bad/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-brand-bad">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-brand-bad" />
               REC {formatTimer(recSec)}
             </span>
           )}
-          {!connected && <span className="text-[11px] text-white/55">Connecting…</span>}
+          {!connected && <span className="text-[11px] text-brand-text-muted">Connecting…</span>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1019,7 +1019,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <button
               type="button"
               onClick={() => modMute('all')}
-              className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white/85 transition hover:border-amber-400/50 hover:text-amber-200"
+              className="btn-quiet px-2.5 py-1.5 text-xs"
             >
               🔇 Mute all
             </button>
@@ -1028,7 +1028,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             type="button"
             onClick={onToggleChat}
             title={showChat ? 'Collapse chat to expand video' : 'Expand chat sidebar'}
-            className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/90 transition hover:bg-white/15"
+            className="btn-quiet px-3 py-1.5 text-xs"
           >
             {showChat ? 'Collapse chat →|' : '|← Expand chat'}
           </button>
@@ -1036,7 +1036,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <button
               type="button"
               onClick={onEndMeeting}
-              className="rounded-lg border border-red-400/35 bg-red-600/20 px-3 py-1.5 text-xs font-semibold text-red-200 transition hover:bg-red-600/35"
+              className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad"
             >
               End Meet
             </button>
@@ -1046,20 +1046,20 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
 
       {/* Raised Hands Queue Banner */}
       {raisedHands.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-gold/30 bg-brand-gold/10 px-4 py-2 text-xs text-brand-text">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-amber-300">✋ Raised hands ({raisedHands.length}):</span>
+            <span className="font-semibold text-brand-gold-text">✋ Raised hands ({raisedHands.length}):</span>
             {raisedHands.map(h => (
               <span
                 key={h.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-black/35 px-2.5 py-0.5 text-[11px]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-brand-gold/35 bg-brand-surface px-2.5 py-0.5 text-[11px]"
               >
                 <span>{h.name}</span>
                 {user.isAdmin && !h.isLocal && (
                   <button
                     type="button"
                     onClick={() => modLowerHand(h.id)}
-                    className="text-amber-300 hover:underline"
+                    className="font-semibold text-brand-gold-text hover:underline"
                   >
                     lower
                   </button>
@@ -1071,7 +1071,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <button
               type="button"
               onClick={() => modLowerHand('all')}
-              className="text-[11px] font-semibold text-amber-300 hover:underline"
+              className="text-[11px] font-semibold text-brand-gold-text hover:underline"
             >
               Lower all
             </button>
@@ -1079,15 +1079,15 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
         </div>
       )}
 
-      {/* Main Dark Studio Video Stage */}
-      <div className="relative flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto p-4 pb-20">
+      {/* Main Themed Video Stage */}
+      <div className="relative flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto bg-brand-well/60 p-4 pb-20">
         {/* Right-edge quick collapse/expand tab for the chat panel */}
         <button
           type="button"
           onClick={onToggleChat}
           title={showChat ? 'Collapse chat sidebar' : 'Show chat sidebar'}
           aria-label={showChat ? 'Collapse chat sidebar' : 'Show chat sidebar'}
-          className="hidden lg:flex fixed-none absolute right-0 top-1/2 z-20 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-white/15 bg-[#1a202c]/90 px-1.5 py-4 text-xs font-bold text-white/80 shadow-lg backdrop-blur-md transition hover:bg-brand-gold hover:text-brand-ink"
+          className="absolute right-0 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-brand-border bg-brand-surface/95 px-1.5 py-4 text-xs font-bold text-brand-text-muted shadow-md backdrop-blur-md transition hover:bg-brand-gold hover:text-brand-ink lg:flex"
         >
           {showChat ? '›' : '‹'}
         </button>
@@ -1100,8 +1100,8 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               className="lwa-float-reaction absolute bottom-2 flex flex-col items-center"
               style={{ left: `${rx.leftPct}%` }}
             >
-              <span className="text-3xl drop-shadow-lg">{rx.emoji}</span>
-              <span className="mt-0.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+              <span className="text-3xl drop-shadow-md">{rx.emoji}</span>
+              <span className="mt-0.5 rounded-full border border-brand-border bg-brand-surface/90 px-2 py-0.5 text-[10px] font-medium text-brand-text shadow-sm backdrop-blur-sm">
                 {rx.name}
               </span>
             </div>
@@ -1109,7 +1109,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
         </div>
 
         {mediaNotice && (
-          <div className="mx-auto flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1 text-[11px] text-white/70">
+          <div className="mx-auto flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface px-3.5 py-1 text-[11px] text-brand-text-muted shadow-sm">
             <span>{mediaNotice}</span>
           </div>
         )}
@@ -1235,22 +1235,22 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
         )}
 
         {participantCount === 1 && (
-          <p className="text-center text-xs text-white/50">
-            You&apos;re the first one here — others who click <strong className="text-white/80">Join Call</strong> will appear right beside you automatically.
+          <p className="text-center text-xs text-brand-text-muted">
+            You&apos;re the first one here — others who click <strong className="text-brand-text">Join Call</strong> will appear right beside you automatically.
           </p>
         )}
       </div>
 
-      {/* Floating Frosted-Glass Studio Control Dock */}
+      {/* Floating Frosted-Glass Control Dock */}
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-3">
         {showReactionTray && (
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-[#151923]/95 px-2.5 py-1.5 shadow-2xl backdrop-blur-xl">
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 px-2.5 py-1.5 shadow-lg backdrop-blur-xl">
             {REACTIONS.map(emoji => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => sendReaction(emoji)}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-xl transition hover:scale-125 hover:bg-white/10"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-xl transition hover:scale-125 hover:bg-brand-well"
                 title={`Send ${emoji}`}
               >
                 {emoji}
@@ -1259,14 +1259,14 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </div>
         )}
 
-        <footer className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#151923]/90 px-3 py-2 shadow-2xl backdrop-blur-xl">
+        <footer className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-brand-border bg-brand-surface/95 px-3 py-2 shadow-lg backdrop-blur-xl">
           <button
             type="button"
             onClick={toggleMic}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               muted
-                ? 'bg-red-600 text-white hover:bg-red-500'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'border-brand-bad/40 bg-brand-bad/15 text-brand-bad hover:bg-brand-bad/25'
+                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
           >
             <span>{muted ? '🔇 Unmute' : '🎙️ Mute'}</span>
@@ -1275,10 +1275,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           <button
             type="button"
             onClick={toggleCam}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               camOff
-                ? 'bg-red-600 text-white hover:bg-red-500'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'border-brand-bad/40 bg-brand-bad/15 text-brand-bad hover:bg-brand-bad/25'
+                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
           >
             <span>{camOff ? '📷 Start video' : '📹 Stop video'}</span>
@@ -1287,10 +1287,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           <button
             type="button"
             onClick={() => void toggleScreenShare()}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               screenStream
-                ? 'bg-brand-gold text-brand-ink shadow-sm'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'border-brand-gold bg-brand-gold text-brand-ink shadow-sm'
+                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
           >
             <span>{screenStream ? '🖥️ Stop sharing' : '🖥️ Share'}</span>
@@ -1299,10 +1299,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           <button
             type="button"
             onClick={toggleHand}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               handRaised
-                ? 'bg-amber-400 text-black'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'border-brand-gold bg-brand-gold/20 text-brand-gold-text'
+                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
           >
             <span>{handRaised ? '✋ Lower' : '✋ Hand'}</span>
@@ -1311,10 +1311,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           <button
             type="button"
             onClick={() => setShowReactionTray(v => !v)}
-            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               showReactionTray
-                ? 'bg-brand-gold text-brand-ink'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
             title="Send live reaction"
           >
@@ -1324,10 +1324,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           <button
             type="button"
             onClick={() => setSoftBlur(v => !v)}
-            className={`hidden items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold transition sm:inline-flex ${
+            className={`hidden items-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold transition sm:inline-flex ${
               softBlur
-                ? 'bg-brand-gold text-brand-ink'
-                : 'bg-white/10 text-white hover:bg-white/20'
+                ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
             title="Toggle soft camera blur"
           >
@@ -1338,10 +1338,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <button
               type="button"
               onClick={() => void toggleRecording()}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
                 recording
-                  ? 'bg-red-600 text-white animate-pulse'
-                  : 'bg-white/10 text-white hover:bg-white/20'
+                  ? 'animate-pulse border-brand-bad bg-brand-bad text-white'
+                  : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
               }`}
               title={recording ? 'Stop recording and download video' : 'Record meeting'}
             >
@@ -1349,12 +1349,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             </button>
           )}
 
-          <span className="mx-1 hidden h-5 w-px bg-white/15 sm:inline-block" aria-hidden="true" />
+          <span className="mx-1 hidden h-5 w-px bg-brand-border sm:inline-block" aria-hidden="true" />
 
           <button
             type="button"
             onClick={onLeave}
-            className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-red-500"
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
           >
             Leave
           </button>

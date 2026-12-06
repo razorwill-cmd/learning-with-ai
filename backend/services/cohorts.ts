@@ -2,6 +2,7 @@ import { v4 as uuid } from 'uuid';
 import { pool } from './database';
 import { pushUserEvent } from './userEvents';
 import * as mysql from './mysqlService';
+import { createPlan } from './planService';
 import { UserAvatar } from '../types';
 
 export interface CohortMemberProgress {
@@ -325,6 +326,86 @@ export const nudgeCohortMembers = async (
   );
 
   return { sent: targets.length };
+};
+
+export const createCustomLessonCohort = async (
+  createdBy: string,
+  input: {
+    cohortName?: unknown;
+    lessonTitle?: unknown;
+    lessonSummary?: unknown;
+    lessonBody?: unknown;
+    dueAt?: unknown;
+    memberIds?: unknown;
+    quizQuestions?: unknown;
+  },
+): Promise<{ id: string; planId: string }> => {
+  const cohortName = typeof input.cohortName === 'string' ? input.cohortName.trim().slice(0, 200) : '';
+  const lessonTitle = typeof input.lessonTitle === 'string' ? input.lessonTitle.trim().slice(0, 240) : '';
+  const lessonSummary = typeof input.lessonSummary === 'string' ? input.lessonSummary.trim().slice(0, 1000) : '';
+  const lessonBody = typeof input.lessonBody === 'string' ? input.lessonBody.trim().slice(0, 40000) : '';
+
+  if (!cohortName) throw Object.assign(new Error('Cohort name is required.'), { status: 400 });
+  if (!lessonTitle) throw Object.assign(new Error('Lesson title is required.'), { status: 400 });
+  if (!lessonBody) throw Object.assign(new Error('Lesson content is required.'), { status: 400 });
+
+  const memberIds = Array.isArray(input.memberIds)
+    ? [...new Set(input.memberIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0))].slice(0, 200)
+    : [];
+  if (!memberIds.length) throw Object.assign(new Error('Select at least one learner to assign.'), { status: 400 });
+
+  // Clean optional multiple-choice quiz questions
+  const quiz = Array.isArray(input.quizQuestions)
+    ? input.quizQuestions
+        .slice(0, 20)
+        .map((q: any) => {
+          const question = typeof q?.question === 'string' ? q.question.trim().slice(0, 500) : '';
+          const options = Array.isArray(q?.options)
+            ? q.options.map((o: unknown) => (typeof o === 'string' ? o.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 6)
+            : [];
+          if (!question || options.length < 2) return null;
+          const idx = Math.max(0, Math.min(options.length - 1, Number(q?.correctAnswer) || 0));
+          const explanation = typeof q?.explanation === 'string' ? q.explanation.trim().slice(0, 600) : '';
+          return { question, options, correctAnswer: idx, ...(explanation ? { explanation } : {}) };
+        })
+        .filter(Boolean)
+    : [];
+
+  const createdPlan = await createPlan(createdBy, {
+    title: lessonTitle,
+    topic: lessonTitle,
+    useSources: false,
+    autoWrite: false,
+    modules: [
+      {
+        title: lessonTitle,
+        description: lessonSummary || `Custom lesson assigned to ${cohortName}.`,
+        quiz,
+        lessons: [
+          {
+            title: lessonTitle,
+            description: lessonSummary || `Read through this lesson and complete any check questions.`,
+            contentParts: [
+              {
+                type: 'explanation',
+                header: lessonTitle,
+                content: lessonBody,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  const { id } = await createCohort(createdBy, {
+    name: cohortName,
+    planId: createdPlan.id,
+    dueAt: input.dueAt,
+    memberIds,
+  });
+
+  return { id, planId: createdPlan.id };
 };
 
 export const deleteCohort = async (id: string) => {

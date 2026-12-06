@@ -46,6 +46,17 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const [dueDate, setDueDate] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+  // Custom Lesson -> Assign Cohort form state
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [clCohortName, setClCohortName] = useState('');
+  const [clTitle, setClTitle] = useState('');
+  const [clSummary, setClSummary] = useState('');
+  const [clBody, setClBody] = useState('');
+  const [clDueDate, setClDueDate] = useState('');
+  const [clSelectedIds, setClSelectedIds] = useState<string[]>([]);
+  const [clQuiz, setClQuiz] = useState<{ question: string; options: string[]; correctAnswer: number; explanation: string }[]>([]);
+  const [clCreating, setClCreating] = useState(false);
+
   // Per-cohort inline drawer states
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -115,6 +126,49 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
       notify(err?.message || 'Could not create cohort.', 'error');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCreateCustomLesson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clCohortName.trim() || !clTitle.trim() || !clBody.trim() || clSelectedIds.length === 0) {
+      notify('Enter a cohort name, lesson title, lesson content, and select at least one learner.');
+      return;
+    }
+    setClCreating(true);
+    try {
+      const dueAt = clDueDate ? new Date(`${clDueDate}T23:59:59`).getTime() : null;
+      const cleanQuiz = clQuiz
+        .map(q => ({
+          question: q.question.trim(),
+          options: q.options.map(o => o.trim()).filter(Boolean),
+          correctAnswer: q.correctAnswer,
+          ...(q.explanation.trim() ? { explanation: q.explanation.trim() } : {}),
+        }))
+        .filter(q => q.question && q.options.length >= 2);
+      await db.createCustomLessonCohort({
+        cohortName: clCohortName.trim(),
+        lessonTitle: clTitle.trim(),
+        lessonSummary: clSummary.trim() || undefined,
+        lessonBody: clBody.trim(),
+        dueAt,
+        memberIds: clSelectedIds,
+        quizQuestions: cleanQuiz.length ? cleanQuiz : undefined,
+      });
+      setClCohortName('');
+      setClTitle('');
+      setClSummary('');
+      setClBody('');
+      setClDueDate('');
+      setClSelectedIds([]);
+      setClQuiz([]);
+      setShowCustomForm(false);
+      notify('Custom lesson created and assigned to cohort!');
+      await load();
+    } catch (err: any) {
+      notify(err?.message || 'Could not create custom lesson cohort.', 'error');
+    } finally {
+      setClCreating(false);
     }
   };
 
@@ -337,10 +391,201 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
           <p className="text-sm text-brand-text-muted">
             Assign courses with deadlines, manage learners, send instant reminders, launch cohort Live Meets, and export compliance reports.
           </p>
-          <button type="button" onClick={() => setShowForm(s => !s)} className="btn-primary text-xs">
-            {showForm ? 'Cancel' : '+ New cohort'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => { setShowCustomForm(s => !s); setShowForm(false); }}
+              className={showCustomForm ? 'btn-quiet text-xs' : 'btn-quiet text-xs border-brand-gold/50 text-brand-gold-text'}
+            >
+              {showCustomForm ? 'Cancel' : '+ Custom lesson'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowForm(s => !s); setShowCustomForm(false); }}
+              className="btn-primary text-xs"
+            >
+              {showForm ? 'Cancel' : '+ New cohort'}
+            </button>
+          </div>
         </div>
+
+        {showCustomForm && (
+          <form onSubmit={handleCreateCustomLesson} className="mb-5 space-y-4 rounded-xl border border-brand-gold/40 bg-brand-well/60 p-4">
+            <div>
+              <h4 className="text-sm font-semibold text-brand-text">Create custom lesson &amp; assign as cohort</h4>
+              <p className="mt-0.5 text-xs text-brand-text-muted">
+                Write your own lesson in Markdown (zero AI cost), optionally add quick quiz questions, and assign it directly to learners.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Cohort name</label>
+                <input
+                  type="text"
+                  value={clCohortName}
+                  onChange={e => setClCohortName(e.target.value)}
+                  placeholder="e.g. Week 1 Orientation"
+                  className="field"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Lesson title</label>
+                <input
+                  type="text"
+                  value={clTitle}
+                  onChange={e => setClTitle(e.target.value)}
+                  placeholder="e.g. Team Handbook & Standards"
+                  className="field"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</label>
+                <input type="date" value={clDueDate} onChange={e => setClDueDate(e.target.value)} className="field" />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-brand-text-muted">Short summary (optional)</label>
+              <input
+                type="text"
+                value={clSummary}
+                onChange={e => setClSummary(e.target.value)}
+                placeholder="One-line overview shown on the learner's course page"
+                className="field"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-brand-text-muted">
+                Lesson content <span className="font-normal">(supports Markdown headings, lists, bold, links &amp; code blocks)</span>
+              </label>
+              <textarea
+                rows={7}
+                value={clBody}
+                onChange={e => setClBody(e.target.value)}
+                placeholder={'## Overview\nWrite your lesson here...\n\n- Key takeaway 1\n- Key takeaway 2'}
+                className="field font-mono text-xs leading-relaxed"
+                required
+              />
+            </div>
+
+            {/* Optional Quick Quiz Builder */}
+            <div className="space-y-2.5 rounded-lg border border-brand-border bg-brand-surface p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-brand-text">Quick quiz questions ({clQuiz.length}, optional)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClQuiz(prev => [...prev, { question: '', options: ['', '', '', ''], correctAnswer: 0, explanation: '' }])
+                  }
+                  className="btn-quiet px-2.5 py-1 text-xs"
+                >
+                  + Add question
+                </button>
+              </div>
+              {clQuiz.map((q, qi) => (
+                <div key={qi} className="space-y-2 rounded-lg border border-brand-border/70 bg-brand-well/40 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-brand-text-muted">Question {qi + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => setClQuiz(prev => prev.filter((_, idx) => idx !== qi))}
+                      className="text-[11px] text-brand-text-muted hover:text-brand-bad"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={q.question}
+                    onChange={e =>
+                      setClQuiz(prev => prev.map((item, idx) => (idx === qi ? { ...item, question: e.target.value } : item)))
+                    }
+                    placeholder="Enter question prompt…"
+                    className="field-sm w-full"
+                  />
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {q.options.map((opt, oi) => (
+                      <label key={oi} className="flex items-center gap-1.5">
+                        <input
+                          type="radio"
+                          name={`cl-quiz-${qi}`}
+                          checked={q.correctAnswer === oi}
+                          onChange={() =>
+                            setClQuiz(prev => prev.map((item, idx) => (idx === qi ? { ...item, correctAnswer: oi } : item)))
+                          }
+                          title="Mark as correct answer"
+                        />
+                        <input
+                          type="text"
+                          value={opt}
+                          onChange={e =>
+                            setClQuiz(prev =>
+                              prev.map((item, idx) =>
+                                idx === qi
+                                  ? { ...item, options: item.options.map((o, k) => (k === oi ? e.target.value : o)) }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={`Option ${oi + 1}${oi < 2 ? '' : ' (optional)'}`}
+                          className="field-sm flex-1"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-medium text-brand-text-muted">Assign to learners ({clSelectedIds.length} selected)</span>
+                <button
+                  type="button"
+                  onClick={() => setClSelectedIds(clSelectedIds.length === users.length ? [] : users.map(u => u.id))}
+                  className="text-xs font-medium text-brand-gold-text hover:underline"
+                >
+                  {clSelectedIds.length === users.length ? 'Clear all' : 'Select all'}
+                </button>
+              </div>
+              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-brand-border bg-brand-surface p-2">
+                {users.map(u => {
+                  const checked = clSelectedIds.includes(u.id);
+                  return (
+                    <label
+                      key={u.id}
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
+                        checked
+                          ? 'border-brand-gold bg-brand-gold/15 font-medium text-brand-text'
+                          : 'border-brand-border text-brand-text-muted hover:text-brand-text'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setClSelectedIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))
+                        }
+                        className="sr-only"
+                      />
+                      <span>{u.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button type="submit" disabled={clCreating} className="btn-primary text-xs">
+                {clCreating ? 'Creating & assigning…' : 'Create lesson & assign cohort'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {showForm && (
           <form onSubmit={handleCreate} className="mb-5 space-y-3 rounded-xl border border-brand-border bg-brand-well/60 p-4">

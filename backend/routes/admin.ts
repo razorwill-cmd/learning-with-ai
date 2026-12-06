@@ -67,6 +67,12 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       throw e;
     }
   });
+  app.post('/api/admin/cohorts/custom-lesson', authMiddleware, adminMiddleware, async (req, res) => {
+    try { res.status(201).json(await cohorts.createCustomLessonCohort(req.user!.id, req.body || {})); } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
   app.patch('/api/admin/cohorts/:id', authMiddleware, adminMiddleware, async (req, res) => {
     try {
       await cohorts.updateCohort(req.params.id, req.body || {});

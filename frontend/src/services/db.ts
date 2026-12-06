@@ -890,6 +890,16 @@ export interface CohortSummary {
 export const getCohorts = (): Promise<CohortSummary[]> => apiFetch('/admin/cohorts');
 export const createCohort = (input: { name: string; planId: string; dueAt?: number | null; memberIds: string[] }): Promise<{ id: string }> =>
     apiFetch('/admin/cohorts', { method: 'POST', body: JSON.stringify(input) });
+export const createCustomLessonCohort = (input: {
+    cohortName: string;
+    lessonTitle: string;
+    lessonSummary?: string;
+    lessonBody: string;
+    dueAt?: number | null;
+    memberIds: string[];
+    quizQuestions?: { question: string; options: string[]; correctAnswer: number; explanation?: string }[];
+}): Promise<{ id: string; planId: string }> =>
+    apiFetch('/admin/cohorts/custom-lesson', { method: 'POST', body: JSON.stringify(input) });
 export const updateCohort = (id: string, input: { name?: string; dueAt?: number | null }): Promise<void> =>
     apiFetch(`/admin/cohorts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
 export const addCohortMembers = (id: string, memberIds: string[]): Promise<{ added: number }> =>

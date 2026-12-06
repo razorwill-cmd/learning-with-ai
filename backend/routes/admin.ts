@@ -27,7 +27,10 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
 
   // --- Admin ---
-  app.get('/api/admin/ai', authMiddleware, adminMiddleware, (_req, res) => res.json(aiStatus()));
+  // In public DEMO_MODE, report AI as configured so visitors land straight on the Dashboard instead of the API key setup screen.
+  app.get('/api/admin/ai', authMiddleware, adminMiddleware, (_req, res) =>
+    res.json(isDemoMode() ? { ...aiStatus(), configured: true } : aiStatus()),
+  );
   app.get('/api/admin/ai/usage', authMiddleware, adminMiddleware, async (_req, res) => res.json(await mysql.getAiUsageReport()));
   app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req, res) => {
     try {

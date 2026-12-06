@@ -456,18 +456,27 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     requestAnimationFrame(() => composerRef.current?.focus());
   };
 
+  const liveCount = useMemo(() => meetings.filter(m => m.status === 'live').length, [meetings]);
+
   if (disabled) {
     return (
       <div className="page">
-        <PageHeader title="Live Meet & Chat" intro="Live Meet & Chat is turned off on this server." onBack={onBack} />
-        <div className="card p-6 text-sm text-brand-text-muted">
-          An administrator can turn Live Meet &amp; Chat on from <strong>Admin → Branding &amp; Features</strong>.
+        <PageHeader title="Live Meet & Chat" intro="This session has ended." onBack={onBack} />
+        <div className="card mx-auto my-8 flex max-w-md flex-col items-center gap-3 px-6 py-10 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-well text-2xl">
+            📹
+          </span>
+          <h2 className="text-base font-semibold text-brand-text">Live Meet ended</h2>
+          <p className="text-xs leading-relaxed text-brand-text-muted">
+            The host ended this session. When an admin starts a new Live Meet or Live Chat, the link will appear in your sidebar.
+          </p>
+          <button type="button" onClick={onBack} className="btn-primary mt-2 px-5 py-2 text-xs">
+            Return to Dashboard
+          </button>
         </div>
       </div>
     );
   }
-
-  const liveCount = useMemo(() => meetings.filter(m => m.status === 'live').length, [meetings]);
 
   return (
     <div className="page-fixed">

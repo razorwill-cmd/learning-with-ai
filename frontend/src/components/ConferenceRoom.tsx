@@ -407,7 +407,9 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
   useEffect(() => {
     void acquireLocalMedia();
     return () => {
-      recorderRef.current?.stop();
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        try { recorderRef.current.stop(); } catch { /* ignore */ }
+      }
       recStreamRef.current?.getTracks().forEach(t => t.stop());
       pcsRef.current.forEach(pc => pc.close());
       pcsRef.current.clear();

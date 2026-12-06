@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AppUser, FormattedCodePart, LearningPlan } from '../types';
 import { renderMarkdown } from '../lib/markdown';
@@ -12,6 +12,59 @@ import { DownloadIcon } from './icons/DownloadIcon';
 import { notify } from './Toast';
 
 const md = (t: string) => ({ __html: renderMarkdown(t) });
+
+type PaperTheme = 'white' | 'sepia' | 'night';
+type FontScale = 'sm' | 'md' | 'lg';
+type TypeFace = 'sans' | 'serif';
+
+const PAPER_STYLES: Record<PaperTheme, { root: string; bar: string; card: string; subtle: string; vars?: React.CSSProperties }> = {
+  white: {
+    root: 'bg-white text-neutral-900',
+    bar: 'bg-white/95 border-neutral-200',
+    card: 'bg-neutral-50 border-neutral-200',
+    subtle: 'text-neutral-500',
+  },
+  sepia: {
+    root: 'bg-[#f6f0e2] text-[#2b241c]',
+    bar: 'bg-[#f6f0e2]/95 border-[#dfd4bc]',
+    card: 'bg-[#efe7d4]/80 border-[#dfd4bc]',
+    subtle: 'text-[#6e6252]',
+    vars: {
+      ['--bg' as any]: '246 240 226',
+      ['--well' as any]: '239 231 212',
+      ['--surface' as any]: '246 240 226',
+      ['--surface-2' as any]: '231 221 198',
+      ['--border' as any]: '215 203 178',
+      ['--text' as any]: '43 36 28',
+      ['--muted' as any]: '108 96 80',
+    },
+  },
+  night: {
+    root: 'bg-[#17181c] text-[#ececf0]',
+    bar: 'bg-[#17181c]/95 border-[#2c2e36]',
+    card: 'bg-[#202228] border-[#2e3039]',
+    subtle: 'text-[#9a9da8]',
+    vars: {
+      colorScheme: 'dark',
+      ['--bg' as any]: '23 24 28',
+      ['--well' as any]: '32 34 40',
+      ['--surface' as any]: '32 34 40',
+      ['--surface-2' as any]: '44 47 56',
+      ['--border' as any]: '52 56 68',
+      ['--text' as any]: '236 236 240',
+      ['--muted' as any]: '154 157 168',
+      ['--accent' as any]: '96 165 250',
+      ['--accent-2' as any]: '125 182 252',
+      ['--accent-text' as any]: '125 182 252',
+    },
+  },
+};
+
+const FONT_SIZE_CLASS: Record<FontScale, { prose: string; condensed: string }> = {
+  sm: { prose: 'text-[14px] leading-[1.68]', condensed: 'text-[13px] leading-relaxed' },
+  md: { prose: 'text-[15.5px] leading-[1.78]', condensed: 'text-sm leading-relaxed' },
+  lg: { prose: 'text-[17.5px] leading-[1.85]', condensed: 'text-[15px] leading-relaxed' },
+};
 
 const Done = () => (
   <>
@@ -28,7 +81,17 @@ const firstParagraph = (raw: string) => {
   return clean ? (clean.length > 360 ? `${clean.slice(0, 357)}…` : clean) : '';
 };
 
-const Part: React.FC<{ part: FormattedCodePart; condensed: boolean }> = ({ part, condensed }) => {
+const countWords = (parts?: FormattedCodePart[]) =>
+  (parts || []).reduce((sum, p) => sum + (p.content ? p.content.trim().split(/\s+/).filter(Boolean).length : 0), 0);
+
+const readMins = (words: number) => Math.max(1, Math.round(words / 220));
+
+const Part: React.FC<{ part: FormattedCodePart; condensed: boolean; fontScale: FontScale }> = ({
+  part,
+  condensed,
+  fontScale,
+}) => {
+  const sizeCls = condensed ? FONT_SIZE_CLASS[fontScale].condensed : FONT_SIZE_CLASS[fontScale].prose;
   switch (part.type) {
     case 'explanation': {
       const content = condensed ? firstParagraph(part.content || '') : part.content || '';
@@ -36,15 +99,12 @@ const Part: React.FC<{ part: FormattedCodePart; condensed: boolean }> = ({ part,
       return (
         <section>
           {part.header && (
-            <h3 className={`mb-1.5 font-semibold ${condensed ? 'mt-4 text-base' : 'mt-6 text-xl'}`}>
+            <h3 className={`mb-2 font-semibold tracking-tight ${condensed ? 'mt-4 text-base' : 'mt-7 text-xl'}`}>
               {part.header}
             </h3>
           )}
           {content && (
-            <div
-              className={`prose max-w-none ${condensed ? 'text-sm leading-relaxed' : 'text-[15px] leading-[1.7]'}`}
-              dangerouslySetInnerHTML={md(content)}
-            />
+            <div className={`prose max-w-none ${sizeCls}`} dangerouslySetInnerHTML={md(content)} />
           )}
         </section>
       );
@@ -53,31 +113,27 @@ const Part: React.FC<{ part: FormattedCodePart; condensed: boolean }> = ({ part,
       return <CodeBlock code={part.content || ''} lang={part.language} />;
     case 'diagram':
       return condensed ? null : (
-        <div className="my-4">
+        <div className="my-5">
           <Diagram code={part.content || ''} caption={part.caption} />
         </div>
       );
     case 'image':
       return !condensed && part.image ? (
-        <div className="my-4">
+        <div className="my-5">
           <LessonImage image={part.image} eager />
         </div>
       ) : null;
     case 'video':
       return !condensed && part.video ? (
-        <p className="my-4 rounded-2xl border border-brand-border p-4 text-[15px]">
-          <span className="font-semibold">Video: </span>
-          {part.video.title}
-          {part.video.channel && ` (${part.video.channel})`}
-          <br />
-          <span className="text-brand-text-muted">youtube.com/watch?v={part.video.id}</span>
-          {part.content && (
-            <>
-              <br />
-              {part.content}
-            </>
-          )}
-        </p>
+        <div className="my-5 rounded-xl border border-brand-border bg-brand-well p-4 text-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Video reference</p>
+          <p className="mt-1 font-semibold">
+            {part.video.title}
+            {part.video.channel && <span className="font-normal text-brand-text-muted"> · {part.video.channel}</span>}
+          </p>
+          <p className="mt-0.5 font-mono text-xs text-brand-text-muted">youtube.com/watch?v={part.video.id}</p>
+          {part.content && <p className="mt-2 text-brand-text-muted">{part.content}</p>}
+        </div>
       ) : null;
     default:
       return null;
@@ -90,7 +146,13 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
   onBack,
 }) => {
   const [mode, setMode] = useState<'book' | 'cheatsheet'>('book');
+  const [paperTheme, setPaperTheme] = useState<PaperTheme>('white');
+  const [fontScale, setFontScale] = useState<FontScale>('md');
+  const [typeFace, setTypeFace] = useState<TypeFace>('sans');
   const [search, setSearch] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [activeLessonId, setActiveLessonId] = useState<string>('');
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const before = document.title;
@@ -105,13 +167,50 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
     };
   }, [plan.title, mode, onBack]);
 
-  const written = plan.modules.flatMap(m => m.lessons.filter(l => l.contentParts?.length));
-  const all = plan.modules.flatMap(m => m.lessons);
-  const quizzes = plan.modules.filter(m => m.quiz?.length);
+  const all = useMemo(() => plan.modules.flatMap(m => m.lessons), [plan.modules]);
+  const written = useMemo(() => all.filter(l => l.contentParts?.length), [all]);
+  const completedCount = useMemo(() => all.filter(l => l.completed).length, [all]);
+  const totalWords = useMemo(() => written.reduce((s, l) => s + countWords(l.contentParts), 0), [written]);
+  const totalReadMins = useMemo(() => readMins(totalWords), [totalWords]);
+  const quizzes = useMemo(() => plan.modules.filter(m => m.quiz?.length), [plan.modules]);
   const number = useMemo(() => {
     let n = 0;
     return new Map(all.map(l => [l.id, ++n]));
   }, [all]);
+
+  const nextUnread = useMemo(
+    () => written.find(l => !l.completed) || written[0] || null,
+    [written],
+  );
+
+  // Scroll progress + active lesson scrollspy
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const max = Math.max(1, el.scrollHeight - el.clientHeight);
+        setProgress(Math.min(100, Math.max(0, Math.round((el.scrollTop / max) * 100))));
+
+        const topOffset = el.getBoundingClientRect().top + 110;
+        let current = '';
+        for (const l of written) {
+          const node = document.getElementById(`book-${l.id}`);
+          if (node && node.getBoundingClientRect().top <= topOffset) current = l.id;
+        }
+        setActiveLessonId(current);
+      });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [written, mode, search]);
 
   const q = search.trim().toLowerCase();
   const matchesLesson = (title: string, desc?: string, parts?: FormattedCodePart[]) => {
@@ -125,6 +224,11 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
       ),
     );
   };
+
+  const matchedLessonCount = useMemo(
+    () => written.filter(l => matchesLesson(l.title, l.description, l.contentParts)).length,
+    [written, q],
+  );
 
   const exportMarkdown = () => {
     const condensed = mode === 'cheatsheet';
@@ -165,10 +269,9 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
     notify(condensed ? 'Exported Cheat Sheet (.md).' : 'Exported Course Book (.md).');
   };
 
-  const go = (id: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
+  const scrollToId = (id: string) => {
     const to = document.getElementById(id);
-    const book = e.currentTarget.closest<HTMLElement>('.book');
+    const book = scrollRef.current;
     const bar = book?.querySelector<HTMLElement>('.book-toolbar');
     if (!to || !book) return;
     const top =
@@ -176,126 +279,309 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
       to.getBoundingClientRect().top -
       book.getBoundingClientRect().top -
       (bar?.offsetHeight || 0) -
-      12;
+      16;
     book.scrollTo({ top, behavior: scrollBehavior() });
     to.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   };
 
+  const go = (id: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    scrollToId(id);
+  };
+
   const link = 'underline decoration-brand-border underline-offset-4 hover:decoration-current print:no-underline';
   const condensed = mode === 'cheatsheet';
+  const themeCfg = PAPER_STYLES[paperTheme];
+  const completionPct = all.length ? Math.round((completedCount / all.length) * 100) : 0;
 
   return createPortal(
-    <div className="book paper fixed inset-0 z-50 overflow-auto bg-white">
-      <div className="book-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2.5 border-b border-brand-border bg-white/95 px-4 py-3 backdrop-blur print:hidden sm:px-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={onBack} className="btn-quiet px-3 py-1.5 text-xs">
-            <ArrowLeftIcon className="h-4 w-4" />
-            Back
-          </button>
-          <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setMode('book')}
-              className={`rounded-full px-3 py-1 font-medium transition ${
-                mode === 'book' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
-              }`}
-            >
-              Full Book
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('cheatsheet')}
-              className={`rounded-full px-3 py-1 font-medium transition ${
-                mode === 'cheatsheet' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
-              }`}
-            >
-              Cheat Sheet
-            </button>
-          </div>
+    <div
+      ref={scrollRef}
+      style={themeCfg.vars}
+      className={`book paper fixed inset-0 z-50 overflow-auto transition-colors duration-200 ${themeCfg.root} print:!bg-white print:!text-neutral-900`}
+    >
+      {/* Sticky Top Reader Toolbar */}
+      <div className={`book-toolbar sticky top-0 z-20 border-b backdrop-blur-md print:hidden ${themeCfg.bar}`}>
+        {/* Reading Progress Rail */}
+        <div className="h-[2.5px] w-full bg-brand-border/40">
+          <div
+            className="h-full bg-brand-gold transition-[width] duration-150"
+            style={{ width: `${progress}%` }}
+            aria-hidden="true"
+          />
         </div>
 
-        <input
-          type="search"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search inside book…"
-          className="field-sm w-44 py-1 text-xs sm:w-56"
-        />
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={onBack} className="btn-quiet px-3 py-1.5 text-xs">
+              <ArrowLeftIcon className="h-4 w-4" />
+              Back
+            </button>
 
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={exportMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
-            <DownloadIcon className="h-3.5 w-3.5" />
-            Export .md
-          </button>
-          <button type="button" onClick={() => window.print()} className="btn-primary px-3.5 py-1.5 text-xs">
-            <PrinterIcon className="h-3.5 w-3.5" />
-            Print / PDF
-          </button>
+            <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setMode('book')}
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  mode === 'book' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                }`}
+              >
+                Full Book
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('cheatsheet')}
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  mode === 'cheatsheet' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                }`}
+              >
+                Cheat Sheet
+              </button>
+            </div>
+          </div>
+
+          {/* Search + Reading Comfort Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <input
+                type="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search book…"
+                className="field-sm w-40 py-1 pr-7 text-xs sm:w-52"
+              />
+              {q && (
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-brand-text-muted">
+                  {matchedLessonCount}
+                </span>
+              )}
+            </div>
+
+            {/* Paper Theme Switcher */}
+            <div className="hidden items-center gap-1 rounded-full border border-brand-border bg-brand-well px-1.5 py-1 sm:inline-flex" role="group" aria-label="Paper tone">
+              {([
+                { id: 'white', label: 'White', dot: 'bg-white border-neutral-300' },
+                { id: 'sepia', label: 'Sepia', dot: 'bg-[#efe4cc] border-[#c8b896]' },
+                { id: 'night', label: 'Night', dot: 'bg-[#1f2128] border-neutral-600' },
+              ] as const).map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  title={`${t.label} paper`}
+                  onClick={() => setPaperTheme(t.id)}
+                  className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
+                    paperTheme === t.id ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                  }`}
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full border ${t.dot}`} aria-hidden="true" />
+                  <span className="hidden md:inline">{t.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Typography Controls */}
+            <div className="hidden items-center gap-0.5 rounded-full border border-brand-border bg-brand-well p-0.5 text-[11px] sm:inline-flex" role="group" aria-label="Typography">
+              {(['sm', 'md', 'lg'] as FontScale[]).map((s, idx) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setFontScale(s)}
+                  title={s === 'sm' ? 'Compact text' : s === 'md' ? 'Standard text' : 'Large text'}
+                  className={`rounded-full px-2 py-0.5 font-semibold transition ${
+                    fontScale === s ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                  }`}
+                >
+                  {idx === 0 ? 'A−' : idx === 1 ? 'A' : 'A+'}
+                </button>
+              ))}
+              <span className="mx-0.5 h-3 w-px bg-brand-border" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => setTypeFace(f => (f === 'sans' ? 'serif' : 'sans'))}
+                title="Toggle serif / sans font"
+                className="rounded-full px-2 py-0.5 font-medium text-brand-text-muted transition hover:text-brand-text"
+              >
+                {typeFace === 'serif' ? 'Serif' : 'Sans'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={exportMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
+              <DownloadIcon className="h-3.5 w-3.5" />
+              Export .md
+            </button>
+            <button type="button" onClick={() => window.print()} className="btn-primary px-3.5 py-1.5 text-xs">
+              <PrinterIcon className="h-3.5 w-3.5" />
+              Print / PDF
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 pb-24 pt-6 sm:px-8 lg:grid-cols-[240px_minmax(0,1fr)] print:block">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 pb-24 pt-6 sm:px-8 lg:grid-cols-[260px_minmax(0,1fr)] print:block">
         {/* Sticky Table of Contents Sidebar (desktop, hidden on print) */}
         <aside className="hidden lg:block print:hidden">
-          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-2 text-xs">
-            <p className="font-semibold uppercase tracking-wider text-brand-text-muted">Contents</p>
-            <p className="mt-1 text-[11px] text-brand-text-muted">
-              {written.length} of {all.length} lessons written
-            </p>
-            <ol className="mt-3 space-y-3">
-              {plan.modules.map((m, i) => (
-                <li key={m.id}>
-                  <p className="font-semibold text-brand-text">
-                    {i + 1}. {m.title}
-                  </p>
-                  <ul className="mt-1 space-y-1 pl-3">
-                    {m.lessons.map(l => (
-                      <li key={l.id}>
-                        {l.contentParts?.length ? (
-                          <a
-                            href={`#book-${l.id}`}
-                            onClick={go(`book-${l.id}`)}
-                            className="block truncate text-brand-text-muted hover:text-brand-gold-text"
-                          >
-                            {number.get(l.id)}. {l.title}
-                          </a>
-                        ) : (
-                          <span className="block truncate text-brand-text-muted/50">
-                            {number.get(l.id)}. {l.title}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-              {!condensed && quizzes.length > 0 && (
-                <li>
-                  <a href="#book-practice" onClick={go('book-practice')} className="font-semibold text-brand-gold-text hover:underline">
-                    Practice questions &amp; answers
-                  </a>
-                </li>
-              )}
-            </ol>
+          <div className="sticky top-20 flex max-h-[calc(100vh-6rem)] flex-col overflow-hidden text-xs">
+            <div className={`rounded-xl border p-3.5 ${themeCfg.card}`}>
+              <div className="flex items-center justify-between">
+                <p className="font-semibold uppercase tracking-wider text-brand-text-muted">Contents</p>
+                <span className="tabular-nums text-[11px] font-semibold text-brand-gold-text">{progress}% read</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-border/60">
+                <div className="h-full rounded-full bg-brand-gold transition-[width] duration-150" style={{ width: `${completionPct}%` }} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-brand-text-muted">
+                {written.length}/{all.length} written · {completedCount} finished · ~{totalReadMins} min
+              </p>
+            </div>
+
+            <nav className="mt-4 flex-1 overflow-y-auto pr-2" aria-label="Book table of contents">
+              <ol className="space-y-4">
+                {plan.modules.map((m, i) => {
+                  const mDone = m.lessons.filter(l => l.completed).length;
+                  return (
+                    <li key={m.id}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="font-semibold text-brand-text">
+                          <span className="mr-1 font-mono text-[10px] text-brand-text-muted">{String(i + 1).padStart(2, '0')}</span>
+                          {m.title}
+                        </p>
+                        <span className="flex-shrink-0 text-[10px] tabular-nums text-brand-text-muted">
+                          {mDone}/{m.lessons.length}
+                        </span>
+                      </div>
+                      <ul className="mt-1.5 space-y-0.5 border-l border-brand-border/70 pl-2.5">
+                        {m.lessons.map(l => {
+                          const isActive = activeLessonId === l.id;
+                          return (
+                            <li key={l.id}>
+                              {l.contentParts?.length ? (
+                                <a
+                                  href={`#book-${l.id}`}
+                                  onClick={go(`book-${l.id}`)}
+                                  className={`flex items-center justify-between gap-1.5 rounded-md px-2 py-1 transition ${
+                                    isActive
+                                      ? 'bg-brand-gold/15 font-semibold text-brand-gold-text'
+                                      : 'text-brand-text-muted hover:bg-brand-well hover:text-brand-text'
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    {number.get(l.id)}. {l.title}
+                                  </span>
+                                  {l.completed && <CheckIcon className="h-3 w-3 flex-shrink-0 text-brand-gold-text" />}
+                                </a>
+                              ) : (
+                                <span className="block truncate px-2 py-1 text-brand-text-muted/45">
+                                  {number.get(l.id)}. {l.title}
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </li>
+                  );
+                })}
+                {!condensed && quizzes.length > 0 && (
+                  <li className="border-t border-brand-border pt-3">
+                    <a
+                      href="#book-practice"
+                      onClick={go('book-practice')}
+                      className="block rounded-md px-2 py-1 font-semibold text-brand-gold-text hover:bg-brand-gold/10"
+                    >
+                      Practice questions &amp; answers →
+                    </a>
+                  </li>
+                )}
+              </ol>
+            </nav>
+
+            {progress > 12 && (
+              <button
+                type="button"
+                onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() })}
+                className="mt-3 rounded-lg border border-brand-border px-3 py-1.5 text-[11px] font-medium text-brand-text-muted transition hover:text-brand-text"
+              >
+                ↑ Back to cover
+              </button>
+            )}
           </div>
         </aside>
 
-        {/* Main Paper Article */}
-        <article className="mx-auto w-full max-w-[760px]">
-          <header className={`flex flex-col justify-center ${condensed ? 'py-8' : 'min-h-[70vh] py-14'}`}>
-            <p className="text-sm font-semibold uppercase tracking-widest text-brand-gold-text">
-              {condensed ? 'Quick-Reference Cheat Sheet' : 'Course book'}
-            </p>
-            <h1 className="mt-3 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">{plan.title}</h1>
-            <p className="mt-5 text-base text-brand-text-muted sm:text-lg">
-              {plan.modules.length} modules · {all.length} lessons
-              {plan.material ? ` · built from ${plan.material}` : ''}
-            </p>
-            <p className="mt-10 text-sm text-brand-text-muted">
-              Prepared for {user.name} ·{' '}
-              {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Learning with AI
-            </p>
+        {/* Main Book Column */}
+        <article
+          className={`mx-auto w-full max-w-[760px] ${typeFace === 'serif' ? 'font-serif' : ''}`}
+        >
+          {/* Editorial Book Cover Header */}
+          <header
+            className={`relative flex flex-col justify-center ${
+              condensed ? 'border-b border-brand-border pb-8 pt-6' : 'min-h-[62vh] border-b border-brand-border py-12'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full border border-brand-gold/40 bg-brand-gold/10 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-widest text-brand-gold-text">
+                {condensed ? 'Quick-Reference Cheat Sheet' : 'Course Book · Edition'}
+              </span>
+              {plan.material && (
+                <span className="text-xs text-brand-text-muted">Built from {plan.material}</span>
+              )}
+            </div>
+
+            <h1 className="mt-4 text-4xl font-semibold leading-[1.12] tracking-tight sm:text-5xl">
+              {plan.title}
+            </h1>
+
+            <div className="mt-6 h-1 w-16 rounded-full bg-brand-gold/80" aria-hidden="true" />
+
+            {/* 4-Stat Metadata Strip */}
+            <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: 'Modules', value: String(plan.modules.length) },
+                { label: 'Lessons written', value: `${written.length} / ${all.length}` },
+                { label: 'Est. reading time', value: totalWords ? `~${totalReadMins} min` : '—' },
+                { label: 'Completed', value: `${completionPct}%` },
+              ].map(stat => (
+                <div key={stat.label} className={`rounded-xl border px-3.5 py-3 ${themeCfg.card}`}>
+                  <dt className={`text-[10px] font-semibold uppercase tracking-wider ${themeCfg.subtle}`}>
+                    {stat.label}
+                  </dt>
+                  <dd className="mt-1 text-lg font-semibold tabular-nums">{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+              <p className={`text-sm ${themeCfg.subtle}`}>
+                Prepared for <span className="font-medium text-brand-text">{user.name}</span> ·{' '}
+                {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Learning with AI
+              </p>
+              {nextUnread && !q && (
+                <button
+                  type="button"
+                  onClick={() => scrollToId(`book-${nextUnread.id}`)}
+                  className="btn-primary px-4 py-2 text-xs print:hidden"
+                >
+                  {completedCount > 0 && completedCount < written.length
+                    ? `Continue: Lesson ${number.get(nextUnread.id)} →`
+                    : 'Start reading →'}
+                </button>
+              )}
+            </div>
           </header>
+
+          {/* Search status banner */}
+          {q && (
+            <div className={`mt-6 flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs print:hidden ${themeCfg.card}`}>
+              <span>
+                Showing <strong>{matchedLessonCount}</strong> matching {matchedLessonCount === 1 ? 'lesson' : 'lessons'} for{' '}
+                <span className="font-mono font-semibold">“{search.trim()}”</span>
+              </span>
+              <button type="button" onClick={() => setSearch('')} className="font-semibold text-brand-gold-text hover:underline">
+                Clear search
+              </button>
+            </div>
+          )}
 
           {!condensed && !q && (
             <nav className="book-page py-8 lg:hidden print:block" aria-label="Contents">
@@ -303,7 +589,9 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
               <ol className="mt-6 space-y-5">
                 {plan.modules.map((m, i) => (
                   <li key={m.id}>
-                    <p className="font-semibold">Module {i + 1}: {m.title}</p>
+                    <p className="font-semibold">
+                      Module {i + 1}: {m.title}
+                    </p>
                     <ol className="mt-2 space-y-1 pl-5">
                       {m.lessons.map(l => (
                         <li key={l.id} className={l.contentParts?.length ? '' : 'text-brand-text-muted'}>
@@ -336,6 +624,13 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
             </nav>
           )}
 
+          {q && matchedLessonCount === 0 && (
+            <div className={`mt-10 rounded-2xl border p-10 text-center ${themeCfg.card}`}>
+              <p className="text-lg font-semibold">No lessons match “{search.trim()}”</p>
+              <p className="mt-1 text-sm text-brand-text-muted">Try a different keyword or clear the search filter.</p>
+            </div>
+          )}
+
           {plan.modules.map((m, i) => {
             const visibleLessons = m.lessons.filter(
               l => l.contentParts?.length && matchesLesson(l.title, l.description, l.contentParts),
@@ -343,73 +638,146 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
             if (!visibleLessons.length) return null;
             return (
               <section key={m.id}>
-                <div className={`book-page ${condensed ? 'border-t border-brand-border py-6' : 'py-10'}`}>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold-text">
-                    Module {i + 1}
-                  </p>
-                  <h2 className={`mt-1 font-semibold leading-tight ${condensed ? 'text-2xl' : 'text-4xl'}`}>
+                {/* Chapter Opener */}
+                <div
+                  className={`book-page ${
+                    condensed ? 'border-t border-brand-border py-6' : 'mt-12 border-t-2 border-brand-border pt-10 pb-6'
+                  }`}
+                >
+                  <div className="flex items-baseline gap-3">
+                    <span className="font-mono text-2xl font-bold text-brand-gold-text/80 sm:text-3xl">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold-text">
+                      Module {i + 1}
+                    </p>
+                  </div>
+                  <h2 className={`mt-2 font-semibold leading-tight tracking-tight ${condensed ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>
                     {m.title}
                   </h2>
-                  {m.description && <p className="mt-2 text-sm text-brand-text-muted sm:text-base">{m.description}</p>}
+                  {m.description && (
+                    <p className={`mt-2.5 text-sm leading-relaxed sm:text-base ${themeCfg.subtle}`}>{m.description}</p>
+                  )}
                 </div>
-                {visibleLessons.map(l => (
-                  <section
-                    key={l.id}
-                    id={`book-${l.id}`}
-                    className={`book-page ${condensed ? 'border-b border-brand-border/50 py-5' : 'py-8'}`}
-                  >
-                    <p className="text-xs text-brand-text-muted">Lesson {number.get(l.id)}</p>
-                    <h2
-                      tabIndex={-1}
-                      className={`mt-1 font-semibold leading-tight outline-none ${condensed ? 'text-xl' : 'text-3xl'}`}
+
+                {visibleLessons.map(l => {
+                  const words = countWords(l.contentParts);
+                  const mins = readMins(words);
+                  return (
+                    <section
+                      key={l.id}
+                      id={`book-${l.id}`}
+                      className={`book-page ${condensed ? 'border-b border-brand-border/50 py-5' : 'border-b border-brand-border/40 py-9'}`}
                     >
-                      {l.title}
-                    </h2>
-                    {l.description && <p className="mt-2 text-sm text-brand-text-muted">{l.description}</p>}
-                    <div className="mt-3">
-                      {l.contentParts!.map((p, k) => (
-                        <Part key={k} part={p} condensed={condensed} />
-                      ))}
-                    </div>
-                    {!condensed && l.sources?.length ? (
-                      <div className="mt-8 border-t border-brand-border pt-4 text-sm">
-                        <p className="font-semibold">Sources</p>
-                        <ol className="mt-2 list-decimal space-y-1 pl-5 text-brand-text-muted">
-                          {l.sources.map((s, k) => (
-                            <li key={k} className="[overflow-wrap:anywhere]">
-                              {s.title}. {s.url}
-                            </li>
-                          ))}
-                        </ol>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-brand-text-muted">
+                        <span className="font-mono font-semibold uppercase tracking-wider text-brand-gold-text">
+                          Lesson {number.get(l.id)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>~{mins} min read</span>
+                        {l.completed && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 font-medium text-brand-good print:hidden">
+                              <CheckIcon className="h-3.5 w-3.5" />
+                              Completed
+                            </span>
+                          </>
+                        )}
                       </div>
-                    ) : null}
-                  </section>
-                ))}
+
+                      <h2
+                        tabIndex={-1}
+                        className={`mt-1.5 font-semibold leading-tight tracking-tight outline-none ${
+                          condensed ? 'text-xl' : 'text-2xl sm:text-3xl'
+                        }`}
+                      >
+                        {l.title}
+                      </h2>
+
+                      {l.description && (
+                        <p className={`mt-2 text-sm leading-relaxed ${themeCfg.subtle}`}>{l.description}</p>
+                      )}
+
+                      {l.concepts && l.concepts.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {l.concepts.slice(0, 6).map((c, ci) => (
+                            <span
+                              key={ci}
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${themeCfg.card} ${themeCfg.subtle}`}
+                            >
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-4">
+                        {l.contentParts!.map((p, k) => (
+                          <Part key={k} part={p} condensed={condensed} fontScale={fontScale} />
+                        ))}
+                      </div>
+
+                      {!condensed && l.sources?.length ? (
+                        <div className={`mt-8 rounded-xl border p-4 text-sm ${themeCfg.card}`}>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+                            References &amp; Sources
+                          </p>
+                          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-xs text-brand-text-muted">
+                            {l.sources.map((s, k) => (
+                              <li key={k} className="[overflow-wrap:anywhere]">
+                                <span className="font-medium text-brand-text">{s.title}</span> —{' '}
+                                <a href={s.url} target="_blank" rel="noopener noreferrer" className={link}>
+                                  {s.url}
+                                </a>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      ) : null}
+                    </section>
+                  );
+                })}
               </section>
             );
           })}
 
           {!condensed && !q && quizzes.length > 0 && (
-            <section id="book-practice" className="book-page py-10">
-              <h2 tabIndex={-1} className="text-3xl font-semibold outline-none">
-                Practice questions and answers
+            <section id="book-practice" className="book-page mt-12 border-t-2 border-brand-border py-10">
+              <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold-text">Appendix</p>
+              <h2 tabIndex={-1} className="mt-1 text-3xl font-semibold outline-none">
+                Practice questions &amp; answers
               </h2>
               {quizzes.map(m => (
                 <div key={m.id} className="mt-8">
                   <h3 className="text-xl font-semibold">{m.title}</h3>
-                  <ol className="mt-4 list-decimal space-y-5 pl-5">
+                  <ol className="mt-4 space-y-4">
                     {m.quiz!.map((item, k) => (
-                      <li key={k}>
-                        <p className="font-medium">{item.question}</p>
-                        <ul className="mt-1 space-y-0.5">
+                      <li key={k} className={`rounded-xl border p-4 ${themeCfg.card}`}>
+                        <p className="font-medium">
+                          <span className="mr-1.5 font-mono text-xs text-brand-gold-text">{k + 1}.</span>
+                          {item.question}
+                        </p>
+                        <ul className="mt-2.5 space-y-1 text-sm">
                           {item.options.map((o, j) => (
-                            <li key={j} className={j === item.correctOptionIndex ? 'font-semibold' : 'text-brand-text-muted'}>
+                            <li
+                              key={j}
+                              className={
+                                j === item.correctOptionIndex
+                                  ? 'font-semibold text-brand-good'
+                                  : 'text-brand-text-muted'
+                              }
+                            >
                               {String.fromCharCode(65 + j)}. {o}
                               {j === item.correctOptionIndex ? ' ✓' : ''}
                             </li>
                           ))}
                         </ul>
-                        {item.explanation && <p className="mt-1 text-sm text-brand-text-muted">{item.explanation}</p>}
+                        {item.explanation && (
+                          <p className="mt-2.5 border-t border-brand-border/60 pt-2 text-xs leading-relaxed text-brand-text-muted">
+                            {item.explanation}
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ol>

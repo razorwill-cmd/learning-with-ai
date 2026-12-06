@@ -6,6 +6,7 @@ import * as passwordResets from '../services/passwordResets';
 import * as cohorts from '../services/cohorts';
 import { isDemoMode } from '../services/demo';
 import { getBranding, isLiveChatEnabled, setBranding, setLiveChatEnabled } from '../services/settings';
+import { pushUserEvent } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
 import { forgetTopicFailures, newTopic, storedTopic } from '../services/dailyTopic';
@@ -76,6 +77,12 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.put('/api/admin/features', authMiddleware, adminMiddleware, async (req, res) => {
     const liveChat = Boolean(req.body?.liveChat);
     await setLiveChatEnabled(liveChat);
+    pushUserEvent(
+      'all',
+      'features',
+      { liveChat, toast: liveChat ? 'Admin opened Live Chat — check the Live Meet link in your sidebar.' : undefined },
+      req.user!.id,
+    );
     res.json({ liveChat });
   });
   app.put('/api/admin/signup', authMiddleware, adminMiddleware, async (req, res) => {

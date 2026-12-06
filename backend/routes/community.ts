@@ -5,6 +5,7 @@ import { pool } from '../services/database';
 import { isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
 import { joinRoomSse, handleRoomSignal, closeRoom } from '../services/webrtcSignaling';
+import { subscribeUserEvents, pushUserEvent } from '../services/userEvents';
 import * as help from '../services/helpdesk';
 import * as tts from '../services/tts';
 import { fetchImage } from '../services/media';
@@ -208,6 +209,10 @@ export const mountCommunityRoutes = (app: express.Express) => {
     }
   });
 
+  app.get('/api/notifications/stream', authMiddleware, (req, res) => {
+    subscribeUserEvents(req.user!.id, req, res);
+  });
+
   app.get('/api/chat/live', authMiddleware, async (req, res) => {
     try {
       if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
@@ -283,7 +288,9 @@ export const mountCommunityRoutes = (app: express.Express) => {
       const { content } = req.body;
       if (req.params.peerId === u.id) return res.status(400).json({ message: 'Cannot send a direct message to yourself.' });
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
-      res.status(201).json(await mysql.addDirectMessage(u.id, u.username || u.name, u.avatar as UserAvatar, req.params.peerId, content.trim().slice(0, 4000)));
+      const created = await mysql.addDirectMessage(u.id, u.username || u.name, u.avatar as UserAvatar, req.params.peerId, content.trim().slice(0, 4000));
+      pushUserEvent([req.params.peerId], 'dm', { from: u.username || u.name }, u.id);
+      res.status(201).json(created);
     } catch (error) {
       console.error('Send DM Error:', error);
       res.status(500).json({ message: 'Failed to send direct message.' });
@@ -428,6 +435,19 @@ export const mountCommunityRoutes = (app: express.Express) => {
         }
       }
 
+      pushUserEvent(
+        isPrivate ? invitedUserIds : 'all',
+        'meeting',
+        {
+          id,
+          status,
+          toast: startNow
+            ? `🔴 Live Meet now: "${title}"`
+            : `📅 New Meet scheduled: "${title}"`,
+        },
+        u.id,
+      );
+
       res.status(201).json({
         id, title, description, scheduledAt: startNow ? now : scheduledAt, durationMin, roomSlug, externalUrl, status,
         isPrivate, invitedUserIds, invitedNames: [],
@@ -464,6 +484,21 @@ export const mountCommunityRoutes = (app: express.Express) => {
       if (status === 'ended') {
         closeRoom(req.params.id, 'ended');
       }
+      let targets: string[] | 'all' = 'all';
+      if (existing.isPrivate) {
+        const [invs]: any[] = await pool.query('SELECT userId FROM live_meeting_invites WHERE meetingId = ?', [req.params.id]);
+        targets = invs.map((row: any) => String(row.userId));
+      }
+      pushUserEvent(
+        targets,
+        'meeting',
+        {
+          id: req.params.id,
+          status,
+          toast: status === 'live' && existing.status !== 'live' ? `🔴 Live Meet now: "${existing.title}"` : undefined,
+        },
+        u.id,
+      );
       res.json({ ok: true, id: req.params.id, status });
     } catch (error) {
       console.error('Update Meeting Error:', error);
@@ -476,6 +511,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
       if (!req.user!.isAdmin) return res.status(403).json({ message: 'Only admins can delete meetings.' });
       closeRoom(req.params.id, 'deleted');
       const [result]: any = await pool.query('DELETE FROM live_meetings WHERE id = ?', [req.params.id]);
+      pushUserEvent('all', 'meeting', { id: req.params.id, status: 'deleted' }, req.user!.id);
       return result.affectedRows > 0 ? res.status(204).send() : res.status(404).json({ message: 'Meeting not found.' });
     } catch (error) {
       console.error('Delete Meeting Error:', error);

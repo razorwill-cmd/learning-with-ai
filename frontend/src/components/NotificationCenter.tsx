@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { BellIcon } from './icons/BellIcon';
+import { notify } from './Toast';
 import { loadNotificationPrefs, NOTIF_PREFS_EVENT, NotificationPrefs } from '../lib/notificationPrefs';
 
 interface NotificationCenterProps {
@@ -77,7 +78,32 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   useEffect(() => {
     refresh();
     const id = window.setInterval(refresh, 30_000);
-    return () => window.clearInterval(id);
+
+    // Real-time SSE push for instant meeting, Live Chat, and DM notifications
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource('/api/notifications/stream', { withCredentials: true });
+      const handlePush = (ev: MessageEvent) => {
+        refresh();
+        window.dispatchEvent(new Event('lwa:features-changed'));
+        try {
+          const data = JSON.parse(ev.data || '{}') as { toast?: string };
+          if (data.toast) notify(data.toast);
+        } catch {
+          /* ignore */
+        }
+      };
+      es.addEventListener('meeting', handlePush);
+      es.addEventListener('features', handlePush);
+      es.addEventListener('dm', handlePush);
+    } catch {
+      /* fallback to polling */
+    }
+
+    return () => {
+      window.clearInterval(id);
+      es?.close();
+    };
   }, []);
 
   useEffect(() => {

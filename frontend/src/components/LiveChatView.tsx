@@ -117,6 +117,8 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [meetings, setMeetings] = useState<db.LiveMeeting[]>([]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [activeCall, setActiveCall] = useState<db.LiveMeeting | null>(null);
+  const [showCallChat, setShowCallChat] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingUpload[]>([]);
   const [dragging, setDragging] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -413,70 +415,152 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   return (
     <div className="page-fixed">
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        <PageHeader
-          title="Live Meet & Chat"
-          intro="Live video conference sessions, scheduled announcements, study channels, and direct messages."
-          onBack={onBack}
-        >
-          {user.isAdmin && (
+        {!activeCall && (
+          <PageHeader
+            title="Live Meet & Chat"
+            intro="Live video conference sessions, scheduled announcements, study channels, and direct messages."
+            onBack={onBack}
+          >
+            {user.isAdmin && (
+              <button
+                type="button"
+                onClick={() => setScheduleOpen(true)}
+                className="btn-primary px-3.5 py-1.5 text-xs"
+              >
+                + Schedule / Announce Meet
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setScheduleOpen(true)}
-              className="btn-primary px-3.5 py-1.5 text-xs"
+              onClick={() => setMobileMenuOpen(v => !v)}
+              className="btn-quiet px-3 py-1.5 text-xs lg:hidden"
             >
-              + Schedule / Announce Meet
+              {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(v => !v)}
-            className="btn-quiet px-3 py-1.5 text-xs lg:hidden"
-          >
-            {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
-          </button>
-        </PageHeader>
+          </PageHeader>
+        )}
 
         <LiveMeetBar
           user={user}
           meetings={meetings}
+          activeCall={activeCall}
+          onJoinCall={m => { setActiveCall(m); setShowCallChat(true); }}
+          onEndCall={() => setActiveCall(null)}
           onRefresh={refreshMeetings}
           scheduleOpen={scheduleOpen}
           onCloseSchedule={() => setScheduleOpen(false)}
         />
 
-        {/* Compact 4-Stat Strip matching Dashboard, Review, Projects, Podcasts & Planner */}
-        <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
-          <div className="card px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Active room</p>
-            <p className="mt-0.5 truncate text-base font-semibold text-brand-text">
-              {activeChannel ? `#${activeChannel.name}` : activePeer ? activePeer.displayName : 'Direct Message'}
-            </p>
+        {/* Compact 4-Stat Strip (hidden while in a live video call to maximize stage height) */}
+        {!activeCall && (
+          <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
+            <div className="card px-4 py-3">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Active room</p>
+              <p className="mt-0.5 truncate text-base font-semibold text-brand-text">
+                {activeChannel ? `#${activeChannel.name}` : activePeer ? activePeer.displayName : 'Direct Message'}
+              </p>
+            </div>
+            <div className="card px-4 py-3">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Messages</p>
+              <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">{messages.length}</p>
+            </div>
+            <div className="card px-4 py-3">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Community</p>
+              <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">
+                {members.length + 1} {members.length === 0 ? 'learner' : 'learners'}
+              </p>
+            </div>
+            <div className="card px-4 py-3">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Unread DMs</p>
+              <p className={`mt-0.5 text-base font-semibold tabular-nums ${totalUnreadDms > 0 ? 'text-brand-gold-text' : 'text-brand-text'}`}>
+                {totalUnreadDms}
+              </p>
+            </div>
           </div>
-          <div className="card px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Messages</p>
-            <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">{messages.length}</p>
-          </div>
-          <div className="card px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Community</p>
-            <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">
-              {members.length + 1} {members.length === 0 ? 'learner' : 'learners'}
-            </p>
-          </div>
-          <div className="card px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Unread DMs</p>
-            <p className={`mt-0.5 text-base font-semibold tabular-nums ${totalUnreadDms > 0 ? 'text-brand-gold-text' : 'text-brand-text'}`}>
-              {totalUnreadDms}
-            </p>
-          </div>
-        </div>
+        )}
 
-        <div className="relative grid min-h-0 flex-1 gap-4 lg:grid-cols-[272px_minmax(0,1fr)]">
-          {/* Left Sidebar Card: Channels + Direct Messages */}
-          <aside
-            className={`${
-              mobileMenuOpen ? 'absolute inset-0 z-20 flex' : 'hidden lg:flex'
-            } card min-h-0 flex-col overflow-hidden`}
-          >
+        <div
+          className={`relative grid min-h-0 flex-1 gap-4 ${
+            activeCall
+              ? showCallChat
+                ? 'lg:grid-cols-[minmax(0,1fr)_360px]'
+                : 'grid-cols-1'
+              : 'lg:grid-cols-[272px_minmax(0,1fr)]'
+          }`}
+        >
+          {/* Active Conference Theater Stage (Full-Height Left Column when in a call) */}
+          {activeCall && (
+            <section className="card flex min-h-[420px] flex-col overflow-hidden border-brand-border bg-neutral-950">
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-neutral-900 px-4 py-2.5 text-xs text-white">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-400">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" aria-hidden="true" />
+                    Live
+                  </span>
+                  <span className="truncate font-semibold">{activeCall.title}</span>
+                  <span className="hidden text-white/55 sm:inline">· Host: {activeCall.createdByName}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCallChat(v => !v)}
+                    className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/90 transition hover:bg-white/15"
+                  >
+                    {showCallChat ? 'Hide chat' : 'Show chat'}
+                  </button>
+                  <a
+                    href={`https://meet.jit.si/${encodeURIComponent(activeCall.roomSlug)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/90 transition hover:bg-white/15"
+                  >
+                    Pop out ↗
+                  </a>
+                  {user.isAdmin && activeCall.status !== 'ended' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await db.updateLiveMeetingStatus(activeCall.id, 'ended');
+                          setActiveCall(null);
+                          await refreshMeetings();
+                          notify(`"${activeCall.title}" ended.`);
+                        } catch {
+                          notify('Could not end meeting.', 'error');
+                        }
+                      }}
+                      className="rounded-lg border border-red-400/30 bg-red-500/15 px-2.5 py-1 text-[11px] font-medium text-red-300 transition hover:bg-red-500/25"
+                    >
+                      End Meet
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveCall(null)}
+                    className="rounded-lg bg-red-600 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-red-500"
+                  >
+                    Leave
+                  </button>
+                </div>
+              </header>
+              <div className="relative min-h-0 flex-1 bg-black">
+                <iframe
+                  title={`Conference room: ${activeCall.title}`}
+                  src={`https://meet.jit.si/${encodeURIComponent(activeCall.roomSlug)}#userInfo.displayName=${encodeURIComponent(JSON.stringify(myDisplayName))}&config.prejoinPageEnabled=false&config.startWithAudioMuted=true&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_WATERMARK_FOR_GUESTS=false`}
+                  allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
+                  className="absolute inset-0 h-full w-full border-0"
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Left Sidebar Card: Channels + Direct Messages (hidden during active call) */}
+          {!activeCall && (
+            <aside
+              className={`${
+                mobileMenuOpen ? 'absolute inset-0 z-20 flex' : 'hidden lg:flex'
+              } card min-h-0 flex-col overflow-hidden`}
+            >
             {/* Channels */}
             <div className="p-3">
               <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">
@@ -598,8 +682,10 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               </ul>
             </div>
           </aside>
+          )}
 
-          {/* Right Chat Canvas Card */}
+          {/* Right Chat Canvas Card (hidden if user clicks "Hide chat" in full-screen call theater) */}
+          {(!activeCall || showCallChat) && (
           <section
             onDragOver={e => {
               if (e.dataTransfer.types.includes('Files')) {
@@ -1091,6 +1177,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               </div>
             )}
           </section>
+          )}
         </div>
       </div>
     </div>

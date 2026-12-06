@@ -6,6 +6,9 @@ import { notify } from './Toast';
 interface LiveMeetBarProps {
   user: AppUser;
   meetings: db.LiveMeeting[];
+  activeCall: db.LiveMeeting | null;
+  onJoinCall: (m: db.LiveMeeting) => void;
+  onEndCall: () => void;
   onRefresh: () => Promise<void>;
   scheduleOpen: boolean;
   onCloseSchedule: () => void;
@@ -73,12 +76,13 @@ const downloadIcs = (m: db.LiveMeeting) => {
 export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
   user,
   meetings,
+  activeCall,
+  onJoinCall,
+  onEndCall,
   onRefresh,
   scheduleOpen,
   onCloseSchedule,
 }) => {
-  const [activeCall, setActiveCall] = useState<db.LiveMeeting | null>(null);
-  const [expandedStage, setExpandedStage] = useState(false);
   const [showAllSessions, setShowAllSessions] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [busyId, setBusyId] = useState('');
@@ -119,14 +123,13 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
     [meetings],
   );
   const featured = activeOrUpcoming[0] || null;
-  const displayName = user.username || user.name || 'Learner';
 
   const joinMeeting = (m: db.LiveMeeting) => {
     if (m.externalUrl) {
       window.open(m.externalUrl, '_blank', 'noopener,noreferrer');
       return;
     }
-    setActiveCall(m);
+    onJoinCall(m);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -157,7 +160,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
       setStartNow(false);
       onCloseSchedule();
       notify(startNow ? 'Live conference started & announced!' : 'Meeting scheduled & announced!');
-      if (startNow && !created.externalUrl) setActiveCall(created);
+      if (startNow && !created.externalUrl) onJoinCall(created);
     } catch (err: any) {
       setFormError(err?.message || 'Could not schedule meeting.');
     } finally {
@@ -170,7 +173,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
     try {
       await db.updateLiveMeetingStatus(m.id, status);
       await onRefresh();
-      if (status === 'ended' && activeCall?.id === m.id) setActiveCall(null);
+      if (status === 'ended' && activeCall?.id === m.id) onEndCall();
       notify(status === 'live' ? `"${m.title}" is now LIVE!` : `"${m.title}" ended.`);
     } catch (err: any) {
       notify(err?.message || 'Could not update meeting status.', 'error');
@@ -183,7 +186,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
     setBusyId(m.id);
     try {
       await db.deleteLiveMeeting(m.id);
-      if (activeCall?.id === m.id) setActiveCall(null);
+      if (activeCall?.id === m.id) onEndCall();
       await onRefresh();
       notify('Meeting removed.');
     } catch (err: any) {
@@ -206,62 +209,10 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
     }
   };
 
-  const jitsiSrc = activeCall
-    ? `https://meet.jit.si/${encodeURIComponent(activeCall.roomSlug)}#userInfo.displayName=${encodeURIComponent(JSON.stringify(displayName))}&config.prejoinPageEnabled=true`
-    : '';
-
   return (
     <>
-      {/* Embedded Live Conference Video Stage */}
-      {activeCall && (
-        <section className="card mb-4 overflow-hidden border-brand-gold/60">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/50 px-4 py-2.5 text-xs">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-bad">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-bad" aria-hidden="true" />
-                In Call
-              </span>
-              <span className="truncate font-semibold text-brand-text">{activeCall.title}</span>
-              <span className="hidden text-brand-text-muted sm:inline">· Hosted by {activeCall.createdByName}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setExpandedStage(v => !v)}
-                className="btn-quiet px-2.5 py-1 text-[11px]"
-              >
-                {expandedStage ? 'Compact view' : 'Expand stage'}
-              </button>
-              <a
-                href={`https://meet.jit.si/${encodeURIComponent(activeCall.roomSlug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-quiet px-2.5 py-1 text-[11px]"
-              >
-                Pop out ↗
-              </a>
-              <button
-                type="button"
-                onClick={() => { setActiveCall(null); setExpandedStage(false); }}
-                className="btn-danger px-2.5 py-1 text-[11px]"
-              >
-                Leave call
-              </button>
-            </div>
-          </div>
-          <div className={`w-full bg-black ${expandedStage ? 'h-[62vh]' : 'h-[340px]'}`}>
-            <iframe
-              title={`Conference room: ${activeCall.title}`}
-              src={jitsiSrc}
-              allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
-              className="h-full w-full border-0"
-            />
-          </div>
-        </section>
-      )}
-
-      {/* Pinned Live / Upcoming Session Banner */}
-      {featured ? (
+      {/* Pinned Live / Upcoming Session Banner (hidden while already inside the Conference Theater) */}
+      {activeCall ? null : featured ? (
         <section
           className={`card mb-4 p-4 ${
             featured.status === 'live'
@@ -322,7 +273,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 onClick={() => joinMeeting(featured)}
                 className="btn-primary px-4 py-1.5 text-xs"
               >
-                {featured.externalUrl ? 'Join Call ↗' : activeCall?.id === featured.id ? 'In Call ✓' : 'Join Call'}
+                {featured.externalUrl ? 'Join Call ↗' : 'Join Call'}
               </button>
 
               {user.isAdmin && (

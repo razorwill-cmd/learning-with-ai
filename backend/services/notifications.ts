@@ -47,16 +47,17 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     }
   } catch { /* direct_messages table may not exist on older DBs */ }
 
-  // 1b. Live or upcoming conference meetings (within next 48 hours)
+  // 1b. Live or upcoming conference meetings (within next 48 hours; respects private invites)
   try {
     const horizon = now + 48 * 3_600_000;
     const [meetRows]: any[] = await pool.query(
-      `SELECT id, title, description, scheduledAt, status, createdByName
-       FROM live_meetings
-       WHERE status = 'live' OR (status = 'scheduled' AND scheduledAt >= ? AND scheduledAt <= ?)
-       ORDER BY FIELD(status, 'live', 'scheduled'), scheduledAt ASC
+      `SELECT m.id, m.title, m.description, m.scheduledAt, m.status, m.createdByName
+       FROM live_meetings m
+       WHERE (m.status = 'live' OR (m.status = 'scheduled' AND m.scheduledAt >= ? AND m.scheduledAt <= ?))
+         AND (m.isPrivate = 0 OR m.createdBy = ? OR EXISTS (SELECT 1 FROM live_meeting_invites i WHERE i.meetingId = m.id AND i.userId = ?))
+       ORDER BY FIELD(m.status, 'live', 'scheduled'), m.scheduledAt ASC
        LIMIT 5`,
-      [now - 3_600_000, horizon],
+      [now - 3_600_000, horizon, userId, userId],
     );
     for (const m of meetRows) {
       const isLive = m.status === 'live';

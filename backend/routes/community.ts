@@ -155,8 +155,43 @@ export const mountCommunityRoutes = (app: express.Express) => {
     }
   });
 
-  app.get('/api/features', authMiddleware, async (_req, res) => {
-    res.json({ liveChat: await isLiveChatEnabled() });
+  const userHasMeetOrDmAccess = async (u: { id: string; isAdmin?: boolean }): Promise<{ liveChat: boolean; liveMeet: boolean }> => {
+    const liveChat = await isLiveChatEnabled();
+    if (u.isAdmin) return { liveChat, liveMeet: true };
+    if (liveChat) return { liveChat: true, liveMeet: true };
+    try {
+      const [[inv]]: any[] = await pool.query(
+        `SELECT 1 AS ok FROM live_meetings m
+         LEFT JOIN live_meeting_invites i ON i.meetingId = m.id AND i.userId = ?
+         WHERE m.status IN ('live', 'scheduled') AND (m.isPrivate = 0 OR i.userId IS NOT NULL)
+         LIMIT 1`,
+        [u.id],
+      );
+      if (inv?.ok) return { liveChat: false, liveMeet: true };
+      const [[dm]]: any[] = await pool.query(
+        'SELECT 1 AS ok FROM direct_messages WHERE senderId = ? OR recipientId = ? LIMIT 1',
+        [u.id, u.id],
+      );
+      if (dm?.ok) return { liveChat: false, liveMeet: true };
+    } catch { /* ignore */ }
+    return { liveChat: false, liveMeet: false };
+  };
+
+  const canUseChatOrMeet = async (u: { id: string; isAdmin?: boolean }) => {
+    const { liveChat, liveMeet } = await userHasMeetOrDmAccess(u);
+    return liveChat || liveMeet;
+  };
+
+  const canJoinMeeting = async (meetingId: string, u: { id: string; isAdmin?: boolean }): Promise<boolean> => {
+    const [[m]]: any[] = await pool.query('SELECT isPrivate, createdBy FROM live_meetings WHERE id = ?', [meetingId]);
+    if (!m) return false;
+    if (u.isAdmin || !m.isPrivate || m.createdBy === u.id) return true;
+    const [[inv]]: any[] = await pool.query('SELECT 1 AS ok FROM live_meeting_invites WHERE meetingId = ? AND userId = ?', [meetingId, u.id]);
+    return Boolean(inv?.ok);
+  };
+
+  app.get('/api/features', authMiddleware, async (req, res) => {
+    res.json(await userHasMeetOrDmAccess(req.user!));
   });
 
   app.get('/api/notifications', authMiddleware, async (req, res) => {
@@ -170,7 +205,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/live', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const since = req.query.since ? Number(req.query.since) : 0;
       const channel = typeof req.query.channel === 'string' ? req.query.channel : 'general';
       res.json(await mysql.getLiveChatMessages(since, channel));
@@ -181,7 +216,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.post('/api/chat/live', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const { content, channel } = req.body;
       const u = req.user!;
       if (!content || typeof content !== 'string' || content.trim().length === 0) return res.status(400).json({ message: 'Message content cannot be empty.' });
@@ -193,7 +228,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.delete('/api/chat/live/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const ok = await mysql.deleteLiveChatMessage(req.params.id, req.user!.id, Boolean(req.user!.isAdmin));
       return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
     } catch (error) {
@@ -204,7 +239,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/members', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       res.json(await mysql.getChatMembers(req.user!.id));
     } catch (error) {
       console.error('Get Chat Members Error:', error);
@@ -213,7 +248,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.get('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const since = req.query.since ? Number(req.query.since) : 0;
       res.json(await mysql.getDirectMessages(req.user!.id, req.params.peerId, since));
     } catch (error) {
@@ -223,7 +258,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.post('/api/chat/dm/:peerId', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const { content } = req.body;
       const u = req.user!;
       if (req.params.peerId === u.id) return res.status(400).json({ message: 'Cannot send a direct message to yourself.' });
@@ -236,7 +271,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
   app.delete('/api/chat/dm/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const ok = await mysql.deleteDirectMessage(req.params.id, req.user!.id);
       return ok ? res.status(204).send() : res.status(404).json({ message: 'Message not found.' });
     } catch (error) {
@@ -245,38 +280,62 @@ export const mountCommunityRoutes = (app: express.Express) => {
     }
   });
 
-  // --- Live Conference Meetings (Admin-scheduled, built-in Jitsi or external link) ---
+  // --- Live Conference Meetings (Admin-scheduled, private invites supported, native WebRTC or external link) ---
   app.get('/api/chat/meetings', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
-      const uid = req.user!.id;
+      const u = req.user!;
+      if (!(await canUseChatOrMeet(u))) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
       const [rows]: any[] = await pool.query(
         `SELECT m.*,
-                COUNT(r.userId) AS rsvpCount,
+                COUNT(DISTINCT r.userId) AS rsvpCount,
                 MAX(CASE WHEN r.userId = ? THEN 1 ELSE 0 END) AS rsvped
          FROM live_meetings m
          LEFT JOIN live_meeting_rsvps r ON r.meetingId = m.id
+         WHERE (? = 1 OR m.isPrivate = 0 OR m.createdBy = ? OR EXISTS (SELECT 1 FROM live_meeting_invites i WHERE i.meetingId = m.id AND i.userId = ?))
          GROUP BY m.id
          ORDER BY FIELD(m.status, 'live', 'scheduled', 'ended'), m.scheduledAt ASC
          LIMIT 40`,
-        [uid],
+        [u.id, u.isAdmin ? 1 : 0, u.id, u.id],
       );
+      const ids = rows.map((r: any) => String(r.id));
+      const inviteMap = new Map<string, { userId: string; name: string }[]>();
+      if (ids.length) {
+        const [invRows]: any[] = await pool.query(
+          `SELECT i.meetingId, i.userId, COALESCE(NULLIF(u.username, ''), u.name, 'Learner') AS displayName
+           FROM live_meeting_invites i
+           JOIN users u ON u.id = i.userId
+           WHERE i.meetingId IN (?)`,
+          [ids],
+        );
+        for (const ir of invRows) {
+          const mid = String(ir.meetingId);
+          const list = inviteMap.get(mid) || [];
+          list.push({ userId: String(ir.userId), name: String(ir.displayName) });
+          inviteMap.set(mid, list);
+        }
+      }
       res.json(
-        rows.map((r: any) => ({
-          id: String(r.id),
-          title: String(r.title),
-          description: r.description ? String(r.description) : '',
-          scheduledAt: Number(r.scheduledAt),
-          durationMin: Number(r.durationMin) || 60,
-          roomSlug: String(r.roomSlug),
-          externalUrl: r.externalUrl ? String(r.externalUrl) : null,
-          status: String(r.status) as 'scheduled' | 'live' | 'ended',
-          createdBy: String(r.createdBy),
-          createdByName: String(r.createdByName),
-          createdAt: Number(r.createdAt),
-          rsvpCount: Number(r.rsvpCount) || 0,
-          rsvped: Boolean(r.rsvped),
-        })),
+        rows.map((r: any) => {
+          const invs = inviteMap.get(String(r.id)) || [];
+          return {
+            id: String(r.id),
+            title: String(r.title),
+            description: r.description ? String(r.description) : '',
+            scheduledAt: Number(r.scheduledAt),
+            durationMin: Number(r.durationMin) || 60,
+            roomSlug: String(r.roomSlug),
+            externalUrl: r.externalUrl ? String(r.externalUrl) : null,
+            status: String(r.status) as 'scheduled' | 'live' | 'ended',
+            isPrivate: Boolean(r.isPrivate),
+            invitedUserIds: invs.map(x => x.userId),
+            invitedNames: invs.map(x => x.name),
+            createdBy: String(r.createdBy),
+            createdByName: String(r.createdByName),
+            createdAt: Number(r.createdAt),
+            rsvpCount: Number(r.rsvpCount) || 0,
+            rsvped: Boolean(r.rsvped),
+          };
+        }),
       );
     } catch (error) {
       console.error('List Meetings Error:', error);
@@ -286,7 +345,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.post('/api/chat/meetings', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
       const u = req.user!;
       if (!u.isAdmin) return res.status(403).json({ message: 'Only admins can schedule or announce meetings.' });
       const title = text(req.body?.title, 200);
@@ -296,6 +354,13 @@ export const mountCommunityRoutes = (app: express.Express) => {
       const durationMin = Math.min(480, Math.max(10, Number(req.body?.durationMin) || 60));
       const startNow = Boolean(req.body?.startNow);
       const announceInChat = req.body?.announceInChat !== false;
+      const isPrivate = Boolean(req.body?.isPrivate);
+      const invitedUserIds: string[] = isPrivate && Array.isArray(req.body?.invitedUserIds)
+        ? [...new Set(req.body.invitedUserIds.map((x: unknown) => String(x || '').trim()).filter(Boolean))].slice(0, 100) as string[]
+        : [];
+      if (isPrivate && invitedUserIds.length === 0) {
+        return res.status(400).json({ message: 'Select at least one person to invite for a private meeting.' });
+      }
       let externalUrl: string | null = null;
       const rawUrl = text(req.body?.externalUrl, 500);
       if (rawUrl) {
@@ -314,23 +379,38 @@ export const mountCommunityRoutes = (app: express.Express) => {
       const authorName = u.username || u.name || 'Admin';
 
       await pool.query(
-        `INSERT INTO live_meetings (id, title, description, scheduledAt, durationMin, roomSlug, externalUrl, status, createdBy, createdByName, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, title, description || null, startNow ? now : scheduledAt, durationMin, roomSlug, externalUrl, status, u.id, authorName, now],
+        `INSERT INTO live_meetings (id, title, description, scheduledAt, durationMin, roomSlug, externalUrl, status, isPrivate, createdBy, createdByName, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, title, description || null, startNow ? now : scheduledAt, durationMin, roomSlug, externalUrl, status, isPrivate ? 1 : 0, u.id, authorName, now],
       );
+
+      for (const targetUid of invitedUserIds) {
+        await pool.query(
+          'INSERT IGNORE INTO live_meeting_invites (meetingId, userId, createdAt) VALUES (?, ?, ?)',
+          [id, targetUid, now],
+        ).catch(() => undefined);
+      }
 
       if (announceInChat) {
         const whenStr = new Date(startNow ? now : scheduledAt).toLocaleString('en-US', {
           weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
         });
         const msg = startNow
-          ? `🔴 LIVE MEETING STARTED: "${title}" (${durationMin} min)${description ? ` — ${description}` : ''}. Click "Join Call" in the Live Meet banner above!`
-          : `📅 MEETING SCHEDULED: "${title}" — ${whenStr} (${durationMin} min)${description ? ` — ${description}` : ''}. RSVP or add it to your calendar above!`;
-        await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, msg.slice(0, 4000), 'general').catch(() => undefined);
+          ? `🔴 LIVE MEETING STARTED: "${title}" (${durationMin} min)${description ? ` — ${description}` : ''}. Open Live Meet and click "Join Call"!`
+          : `📅 MEETING SCHEDULED: "${title}" — ${whenStr} (${durationMin} min)${description ? ` — ${description}` : ''}. Open Live Meet to RSVP or join!`;
+        if (isPrivate) {
+          for (const targetUid of invitedUserIds) {
+            if (targetUid === u.id) continue;
+            await mysql.addDirectMessage(u.id, authorName, u.avatar as UserAvatar, targetUid, msg.slice(0, 4000)).catch(() => undefined);
+          }
+        } else {
+          await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, msg.slice(0, 4000), 'general').catch(() => undefined);
+        }
       }
 
       res.status(201).json({
         id, title, description, scheduledAt: startNow ? now : scheduledAt, durationMin, roomSlug, externalUrl, status,
+        isPrivate, invitedUserIds, invitedNames: [],
         createdBy: u.id, createdByName: authorName, createdAt: now, rsvpCount: 0, rsvped: false,
       });
     } catch (error) {
@@ -341,7 +421,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.patch('/api/chat/meetings/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
       const u = req.user!;
       if (!u.isAdmin) return res.status(403).json({ message: 'Only admins can update meetings.' });
       const status = String(req.body?.status || '');
@@ -351,11 +430,16 @@ export const mountCommunityRoutes = (app: express.Express) => {
       await pool.query('UPDATE live_meetings SET status = ? WHERE id = ?', [status, req.params.id]);
       if (status === 'live' && existing.status !== 'live') {
         const authorName = u.username || u.name || 'Admin';
-        await mysql.addLiveChatMessage(
-          u.id, authorName, u.avatar as UserAvatar,
-          `🔴 LIVE NOW: "${existing.title}" has started! Click "Join Call" above to enter the conference room.`,
-          'general',
-        ).catch(() => undefined);
+        const liveMsg = `🔴 LIVE NOW: "${existing.title}" has started! Open Live Meet and click "Join Call" to enter.`;
+        if (existing.isPrivate) {
+          const [invs]: any[] = await pool.query('SELECT userId FROM live_meeting_invites WHERE meetingId = ?', [req.params.id]);
+          for (const row of invs) {
+            if (String(row.userId) === u.id) continue;
+            await mysql.addDirectMessage(u.id, authorName, u.avatar as UserAvatar, String(row.userId), liveMsg).catch(() => undefined);
+          }
+        } else {
+          await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, liveMsg, 'general').catch(() => undefined);
+        }
       }
       res.json({ ok: true, id: req.params.id, status });
     } catch (error) {
@@ -366,7 +450,6 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.delete('/api/chat/meetings/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
       if (!req.user!.isAdmin) return res.status(403).json({ message: 'Only admins can delete meetings.' });
       const [result]: any = await pool.query('DELETE FROM live_meetings WHERE id = ?', [req.params.id]);
       return result.affectedRows > 0 ? res.status(204).send() : res.status(404).json({ message: 'Meeting not found.' });
@@ -378,16 +461,14 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.post('/api/chat/meetings/:id/rsvp', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
-      const uid = req.user!.id;
-      const [[existing]]: any[] = await pool.query('SELECT id FROM live_meetings WHERE id = ?', [req.params.id]);
-      if (!existing) return res.status(404).json({ message: 'Meeting not found.' });
-      const [[has]]: any[] = await pool.query('SELECT 1 AS ok FROM live_meeting_rsvps WHERE meetingId = ? AND userId = ?', [req.params.id, uid]);
+      const u = req.user!;
+      if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
+      const [[has]]: any[] = await pool.query('SELECT 1 AS ok FROM live_meeting_rsvps WHERE meetingId = ? AND userId = ?', [req.params.id, u.id]);
       let rsvped = false;
       if (has) {
-        await pool.query('DELETE FROM live_meeting_rsvps WHERE meetingId = ? AND userId = ?', [req.params.id, uid]);
+        await pool.query('DELETE FROM live_meeting_rsvps WHERE meetingId = ? AND userId = ?', [req.params.id, u.id]);
       } else {
-        await pool.query('INSERT IGNORE INTO live_meeting_rsvps (meetingId, userId, createdAt) VALUES (?, ?, ?)', [req.params.id, uid, Date.now()]);
+        await pool.query('INSERT IGNORE INTO live_meeting_rsvps (meetingId, userId, createdAt) VALUES (?, ?, ?)', [req.params.id, u.id, Date.now()]);
         rsvped = true;
       }
       const [[cnt]]: any[] = await pool.query('SELECT COUNT(*) AS n FROM live_meeting_rsvps WHERE meetingId = ?', [req.params.id]);
@@ -401,10 +482,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
   // --- Native Self-Hosted WebRTC Conference Signaling (SSE + POST) ---
   app.get('/api/chat/meetings/:id/events', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
-      const [[existing]]: any[] = await pool.query('SELECT id FROM live_meetings WHERE id = ?', [req.params.id]);
-      if (!existing) return res.status(404).json({ message: 'Meeting not found.' });
       const u = req.user!;
+      if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
       joinRoomSse(
         req.params.id,
         { id: u.id, name: u.username || u.name || 'Learner', avatar: (u.avatar || 'avatar01') as UserAvatar },
@@ -419,8 +498,9 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.post('/api/chat/meetings/:id/signal', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
-      const result = handleRoomSignal(req.params.id, req.user!.id, req.body || {});
+      const u = req.user!;
+      if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
+      const result = handleRoomSignal(req.params.id, u.id, req.body || {});
       if (!result.ok) return res.status(result.status || 400).json({ message: result.message || 'Signal rejected.' });
       res.json({ ok: true });
     } catch (error) {
@@ -440,7 +520,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
     express.raw({ type: '*/*', limit: '26mb' }),
     async (req, res) => {
       try {
-        if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+        if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
         if (limited(`chat-att:${req.user!.id}`, 30, MIN15)) return res.status(429).json({ message: 'Too many uploads. Wait a few minutes and try again.' });
         const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
         if (!buf.length) return res.status(400).json({ message: 'Empty file upload.' });
@@ -486,7 +566,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/attachments/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
+      if (!(await canUseChatOrMeet(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is disabled on this server.' });
       const [[row]]: any[] = await pool.query(
         'SELECT filename, mimeType, kind, sizeBytes, data FROM chat_attachments WHERE id = ?',
         [req.params.id],

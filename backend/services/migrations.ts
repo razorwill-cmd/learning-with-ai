@@ -447,6 +447,23 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '035-meeting-invites',
+    up: async (c) => {
+      const [cols]: any[] = await c.query("SHOW COLUMNS FROM live_meetings LIKE 'isPrivate'");
+      if (!cols.length) {
+        await c.query('ALTER TABLE live_meetings ADD COLUMN isPrivate TINYINT(1) NOT NULL DEFAULT 0 AFTER status');
+      }
+      await c.query(`CREATE TABLE IF NOT EXISTS live_meeting_invites (
+        meetingId VARCHAR(64) NOT NULL,
+        userId VARCHAR(64) NOT NULL,
+        createdAt BIGINT NOT NULL,
+        PRIMARY KEY (meetingId, userId),
+        FOREIGN KEY (meetingId) REFERENCES live_meetings(id) ON DELETE CASCADE,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

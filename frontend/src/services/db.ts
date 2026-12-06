@@ -270,7 +270,7 @@ export const setDoc = async <T extends { id: string }>(collectionName: string, i
 
 // --- Features & Live Chat ---
 
-export const getFeatures = (): Promise<{ liveChat: boolean }> => apiFetch('/features');
+export const getFeatures = (): Promise<{ liveChat: boolean; liveMeet?: boolean }> => apiFetch('/features');
 
 export const setLiveChatEnabled = (liveChat: boolean): Promise<{ liveChat: boolean }> =>
     apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ liveChat }) });
@@ -297,6 +297,9 @@ export interface LiveMeeting {
     roomSlug: string;
     externalUrl: string | null;
     status: 'scheduled' | 'live' | 'ended';
+    isPrivate?: boolean;
+    invitedUserIds?: string[];
+    invitedNames?: string[];
     createdBy: string;
     createdByName: string;
     createdAt: number;
@@ -314,6 +317,8 @@ export const createLiveMeeting = (input: {
     externalUrl?: string;
     startNow?: boolean;
     announceInChat?: boolean;
+    isPrivate?: boolean;
+    invitedUserIds?: string[];
 }): Promise<LiveMeeting> =>
     apiFetch('/chat/meetings', { method: 'POST', body: JSON.stringify(input) });
 

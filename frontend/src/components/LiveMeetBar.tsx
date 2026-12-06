@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppUser } from '../types';
+import { AppUser, ChatMember } from '../types';
 import * as db from '../services/db';
+import { Avatar } from './Avatar';
 import { notify } from './Toast';
 
 interface LiveMeetBarProps {
   user: AppUser;
+  members: ChatMember[];
   meetings: db.LiveMeeting[];
   activeCall: db.LiveMeeting | null;
+  mode: 'hub' | 'modal-only';
   onJoinCall: (m: db.LiveMeeting) => void;
   onEndCall: () => void;
   onRefresh: () => Promise<void>;
   scheduleOpen: boolean;
+  onOpenSchedule: () => void;
   onCloseSchedule: () => void;
 }
 
@@ -75,15 +79,17 @@ const downloadIcs = (m: db.LiveMeeting) => {
 
 export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
   user,
+  members,
   meetings,
   activeCall,
+  mode,
   onJoinCall,
   onEndCall,
   onRefresh,
   scheduleOpen,
+  onOpenSchedule,
   onCloseSchedule,
 }) => {
-  const [showAllSessions, setShowAllSessions] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [busyId, setBusyId] = useState('');
 
@@ -101,6 +107,9 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
   const [externalUrl, setExternalUrl] = useState('');
   const [startNow, setStartNow] = useState(false);
   const [announceInChat, setAnnounceInChat] = useState(true);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [memberSearch, setMemberSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -118,11 +127,23 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [scheduleOpen, onCloseSchedule]);
 
-  const activeOrUpcoming = useMemo(
-    () => meetings.filter(m => m.status === 'live' || m.status === 'scheduled'),
-    [meetings],
-  );
-  const featured = activeOrUpcoming[0] || null;
+  const liveMeetings = useMemo(() => meetings.filter(m => m.status === 'live'), [meetings]);
+  const upcomingMeetings = useMemo(() => meetings.filter(m => m.status === 'scheduled'), [meetings]);
+  const pastMeetings = useMemo(() => meetings.filter(m => m.status === 'ended'), [meetings]);
+
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    return q ? members.filter(m => m.displayName.toLowerCase().includes(q)) : members;
+  }, [members, memberSearch]);
+
+  const toggleInvite = (uid: string) => {
+    setSelectedUserIds(prev => {
+      const next = new Set(prev);
+      if (next.has(uid)) next.delete(uid);
+      else next.add(uid);
+      return next;
+    });
+  };
 
   const joinMeeting = (m: db.LiveMeeting) => {
     if (m.externalUrl) {
@@ -135,6 +156,10 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || creating) return;
+    if (isPrivate && selectedUserIds.size === 0) {
+      setFormError('Select at least one person to invite for a private meeting.');
+      return;
+    }
     setCreating(true);
     setFormError('');
     try {
@@ -152,12 +177,17 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
         externalUrl: externalUrl.trim() || undefined,
         startNow,
         announceInChat,
+        isPrivate,
+        invitedUserIds: isPrivate ? [...selectedUserIds] : undefined,
       });
       await onRefresh();
       setTitle('');
       setDescription('');
       setExternalUrl('');
       setStartNow(false);
+      setIsPrivate(false);
+      setSelectedUserIds(new Set());
+      setMemberSearch('');
       onCloseSchedule();
       notify(startNow ? 'Live conference started & announced!' : 'Meeting scheduled & announced!');
       if (startNow && !created.externalUrl) onJoinCall(created);
@@ -209,170 +239,196 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
     }
   };
 
+  const renderMeetingCard = (m: db.LiveMeeting) => {
+    const isLive = m.status === 'live';
+    const isEnded = m.status === 'ended';
+    return (
+      <article
+        key={m.id}
+        className={`card p-5 transition ${
+          isLive
+            ? 'border-brand-bad/50 bg-brand-bad/[0.03]'
+            : isEnded
+              ? 'opacity-75'
+              : 'hover:border-brand-gold/50'
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {isLive ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-bad">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-bad" aria-hidden="true" />
+                  Live Now
+                </span>
+              ) : isEnded ? (
+                <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-text-muted">
+                  Ended
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full border border-brand-gold/40 bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                  {relativeCountdown(m.scheduledAt, now)}
+                </span>
+              )}
+
+              {m.isPrivate ? (
+                <span
+                  title={m.invitedNames?.length ? `Invited: ${m.invitedNames.join(', ')}` : 'Private invite-only'}
+                  className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[10px] font-semibold text-brand-text-muted"
+                >
+                  🔒 Invite-only{m.invitedNames?.length ? ` (${m.invitedNames.length})` : ''}
+                </span>
+              ) : (
+                <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                  Open to all
+                </span>
+              )}
+
+              <span className="text-xs text-brand-text-muted">
+                {formatMeetingTime(m.scheduledAt)} · {m.durationMin} min · Host: {m.createdByName}
+              </span>
+            </div>
+
+            <h3 className="mt-2 text-base font-semibold text-brand-text">{m.title}</h3>
+            {m.description && (
+              <p className="mt-1 text-xs leading-relaxed text-brand-text-muted">{m.description}</p>
+            )}
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-brand-text-muted">
+              {m.rsvpCount > 0 && (
+                <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 font-medium">
+                  {m.rsvpCount} attending
+                </span>
+              )}
+              {m.isPrivate && m.invitedNames && m.invitedNames.length > 0 && (
+                <span className="truncate">
+                  Guests: <span className="font-medium text-brand-text">{m.invitedNames.join(', ')}</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {m.status === 'scheduled' && (
+              <button
+                type="button"
+                disabled={busyId === m.id}
+                onClick={() => void toggleRsvp(m)}
+                className={`px-3 py-1.5 text-xs ${m.rsvped ? 'btn-primary' : 'btn-quiet'}`}
+              >
+                {m.rsvped ? 'Attending ✓' : 'RSVP'}
+              </button>
+            )}
+            {!isEnded && (
+              <>
+                <button type="button" onClick={() => downloadIcs(m)} className="btn-quiet px-3 py-1.5 text-xs">
+                  + Calendar
+                </button>
+                <button type="button" onClick={() => joinMeeting(m)} className="btn-primary px-4 py-1.5 text-xs">
+                  {m.externalUrl ? 'Join Call ↗' : 'Join Call'}
+                </button>
+              </>
+            )}
+            {user.isAdmin && !isEnded && (
+              isLive ? (
+                <button
+                  type="button"
+                  disabled={busyId === m.id}
+                  onClick={() => void setStatus(m, 'ended')}
+                  className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad"
+                >
+                  End Meet
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyId === m.id}
+                  onClick={() => void setStatus(m, 'live')}
+                  className="btn-quiet px-3 py-1.5 text-xs text-brand-gold-text"
+                >
+                  Go Live
+                </button>
+              )
+            )}
+            {user.isAdmin && (
+              <button
+                type="button"
+                disabled={busyId === m.id}
+                onClick={() => void removeMeeting(m)}
+                className="rounded-md px-2.5 py-1.5 text-xs text-brand-text-muted hover:text-brand-bad"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <>
-      {/* Pinned Live / Upcoming Session Banner (hidden while already inside the Conference Theater) */}
-      {activeCall ? null : featured ? (
-        <section
-          className={`card mb-4 p-4 ${
-            featured.status === 'live'
-              ? 'border-brand-bad/50 bg-brand-bad/[0.04]'
-              : 'border-brand-gold/50 bg-brand-gold/[0.05]'
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {featured.status === 'live' ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-bad">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-bad" aria-hidden="true" />
-                    Live Now
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-gold/40 bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
-                    Upcoming Meet · {relativeCountdown(featured.scheduledAt, now)}
-                  </span>
-                )}
-                <span className="text-xs font-medium text-brand-text-muted">
-                  {formatMeetingTime(featured.scheduledAt)} · {featured.durationMin} min
-                </span>
-                <span className="text-xs text-brand-text-muted">· Host: {featured.createdByName}</span>
-                {featured.rsvpCount > 0 && (
-                  <span className="rounded-full border border-brand-border bg-brand-surface px-2 py-0.5 text-[11px] font-medium text-brand-text-muted">
-                    {featured.rsvpCount} attending
-                  </span>
-                )}
-              </div>
-
-              <h2 className="mt-1.5 truncate text-base font-semibold text-brand-text">{featured.title}</h2>
-              {featured.description && (
-                <p className="mt-0.5 line-clamp-2 text-xs text-brand-text-muted">{featured.description}</p>
-              )}
+      {/* Full Conference & Meetings Hub (shown when "Meet" pill is active and not in a call) */}
+      {mode === 'hub' && !activeCall && (
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-0.5">
+          {/* 3-Stat Meet KPI Strip */}
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="card p-4">
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Live Now</dt>
+              <dd className={`mt-1 text-2xl font-semibold tabular-nums ${liveMeetings.length ? 'text-brand-bad' : ''}`}>
+                {liveMeetings.length}
+              </dd>
             </div>
+            <div className="card p-4">
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Upcoming</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">{upcomingMeetings.length}</dd>
+            </div>
+            <div className="card p-4">
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Past Sessions</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums">{pastMeetings.length}</dd>
+            </div>
+          </dl>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {featured.status === 'scheduled' && (
-                <button
-                  type="button"
-                  disabled={busyId === featured.id}
-                  onClick={() => void toggleRsvp(featured)}
-                  className={`px-3 py-1.5 text-xs ${featured.rsvped ? 'btn-primary' : 'btn-quiet'}`}
-                >
-                  {featured.rsvped ? 'Attending ✓' : 'RSVP'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => downloadIcs(featured)}
-                className="btn-quiet px-3 py-1.5 text-xs"
-              >
-                + Calendar
-              </button>
-              <button
-                type="button"
-                onClick={() => joinMeeting(featured)}
-                className="btn-primary px-4 py-1.5 text-xs"
-              >
-                {featured.externalUrl ? 'Join Call ↗' : 'Join Call'}
-              </button>
-
+          {meetings.length === 0 ? (
+            <div className="card px-6 py-12 text-center">
+              <h2 className="text-lg font-semibold">No meetings scheduled yet</h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-brand-text-muted">
+                {user.isAdmin
+                  ? 'Schedule a public class session or invite specific people to a private video room with built-in screen sharing and side chat.'
+                  : 'When an admin invites you to a live meeting, it will appear right here.'}
+              </p>
               {user.isAdmin && (
-                <>
-                  {featured.status === 'scheduled' ? (
-                    <button
-                      type="button"
-                      disabled={busyId === featured.id}
-                      onClick={() => void setStatus(featured, 'live')}
-                      className="btn-quiet px-3 py-1.5 text-xs text-brand-gold-text"
-                    >
-                      Go Live
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busyId === featured.id}
-                      onClick={() => void setStatus(featured, 'ended')}
-                      className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad"
-                    >
-                      End Meet
-                    </button>
-                  )}
-                </>
-              )}
-
-              {meetings.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllSessions(v => !v)}
-                  className="btn-quiet px-3 py-1.5 text-xs"
-                >
-                  {showAllSessions ? 'Hide schedule' : `Schedule (${meetings.length})`}
+                <button type="button" onClick={onOpenSchedule} className="btn-primary mt-5 px-5 py-2 text-xs">
+                  + Schedule / Announce Meet
                 </button>
               )}
             </div>
-          </div>
-
-          {/* Expandable Schedule List */}
-          {showAllSessions && meetings.length > 1 && (
-            <div className="mt-3.5 space-y-2 border-t border-brand-border/70 pt-3">
-              {meetings.map(m => (
-                <div
-                  key={m.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-border/70 bg-brand-surface px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                          m.status === 'live'
-                            ? 'bg-brand-bad/15 text-brand-bad'
-                            : m.status === 'scheduled'
-                              ? 'bg-brand-gold/15 text-brand-gold-text'
-                              : 'bg-brand-well text-brand-text-muted'
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                      <span className="truncate font-semibold text-brand-text">{m.title}</span>
-                      <span className="text-brand-text-muted">· {formatMeetingTime(m.scheduledAt)} ({m.durationMin}m)</span>
-                      {m.rsvpCount > 0 && <span className="text-brand-text-muted">· {m.rsvpCount} attending</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {m.status !== 'ended' && (
-                      <button type="button" onClick={() => joinMeeting(m)} className="btn-quiet px-2.5 py-1 text-[11px]">
-                        Join
-                      </button>
-                    )}
-                    {user.isAdmin && (
-                      <button
-                        type="button"
-                        disabled={busyId === m.id}
-                        onClick={() => void removeMeeting(m)}
-                        className="rounded px-2 py-1 text-[11px] text-brand-text-muted hover:text-brand-bad"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+          ) : (
+            <div className="space-y-6">
+              {liveMeetings.length > 0 && (
+                <section className="space-y-2.5">
+                  <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-brand-bad">Live Now</h2>
+                  {liveMeetings.map(renderMeetingCard)}
+                </section>
+              )}
+              {upcomingMeetings.length > 0 && (
+                <section className="space-y-2.5">
+                  <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Upcoming</h2>
+                  {upcomingMeetings.map(renderMeetingCard)}
+                </section>
+              )}
+              {pastMeetings.length > 0 && (
+                <section className="space-y-2.5">
+                  <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Past Sessions</h2>
+                  {pastMeetings.map(renderMeetingCard)}
+                </section>
+              )}
             </div>
           )}
-        </section>
-      ) : (
-        <section className="card mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-2 w-2 rounded-full bg-brand-text-muted/50" aria-hidden="true" />
-            <span className="text-brand-text-muted">
-              No live conference scheduled yet.{' '}
-              {user.isAdmin ? 'Use "+ Schedule / Announce Meet" above to notify learners and open a video room.' : 'Admins will post upcoming live meetings here.'}
-            </span>
-          </div>
-        </section>
+        </div>
       )}
 
-      {/* Admin Schedule & Announce Modal (blurred backdrop) */}
+      {/* Admin Schedule & Announce Modal (blurred backdrop + Invite People picker) */}
       {scheduleOpen && user.isAdmin && (
         <div
           role="dialog"
@@ -391,7 +447,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                   Schedule or Start a Live Meet
                 </h3>
                 <p className="mt-0.5 text-xs text-brand-text-muted">
-                  Announce a meeting time (e.g. 8:00 AM), notify learners, and open a built-in video room.
+                  Invite everyone or pick specific people for a private video room.
                 </p>
               </div>
               <button
@@ -419,6 +475,96 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                   placeholder="e.g. Morning Study Session · 8:00 AM"
                   className="field-sm"
                 />
+              </div>
+
+              {/* Who can join? (Everyone vs Selected people only) */}
+              <div className="space-y-2.5">
+                <span className="block font-semibold uppercase tracking-wider text-brand-text-muted">Who can join?</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPrivate(false)}
+                    className={`rounded-xl border px-3 py-2 text-left transition ${
+                      !isPrivate
+                        ? 'border-brand-gold bg-brand-gold/10 text-brand-text'
+                        : 'border-brand-border bg-brand-well text-brand-text-muted hover:text-brand-text'
+                    }`}
+                  >
+                    <span className="block font-semibold">Everyone</span>
+                    <span className="block text-[11px] opacity-80">Open to all learners</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPrivate(true)}
+                    className={`rounded-xl border px-3 py-2 text-left transition ${
+                      isPrivate
+                        ? 'border-brand-gold bg-brand-gold/10 text-brand-text'
+                        : 'border-brand-border bg-brand-well text-brand-text-muted hover:text-brand-text'
+                    }`}
+                  >
+                    <span className="block font-semibold">🔒 Selected people</span>
+                    <span className="block text-[11px] opacity-80">Private invite-only room</span>
+                  </button>
+                </div>
+
+                {isPrivate && (
+                  <div className="rounded-xl border border-brand-border bg-brand-well p-3">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        type="search"
+                        value={memberSearch}
+                        onChange={e => setMemberSearch(e.target.value)}
+                        placeholder="Search people…"
+                        className="field-sm w-44 py-1 text-xs"
+                      />
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="font-semibold text-brand-gold-text">{selectedUserIds.size} selected</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUserIds(new Set(members.map(m => m.id)))}
+                          className="text-brand-text-muted hover:text-brand-text"
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUserIds(new Set())}
+                          className="text-brand-text-muted hover:text-brand-text"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    {filteredMembers.length === 0 ? (
+                      <p className="py-3 text-center text-brand-text-muted">No matching learners found.</p>
+                    ) : (
+                      <ul className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                        {filteredMembers.map(m => {
+                          const checked = selectedUserIds.has(m.id);
+                          return (
+                            <li key={m.id}>
+                              <label
+                                className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition ${
+                                  checked ? 'bg-brand-gold/15' : 'hover:bg-brand-surface'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleInvite(m.id)}
+                                  className="h-3.5 w-3.5 accent-[rgb(var(--accent))]"
+                                />
+                                <Avatar avatar={m.avatar} className="h-6 w-6 flex-shrink-0 rounded-full" />
+                                <span className="truncate font-medium text-brand-text">{m.displayName}</span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2 rounded-xl border border-brand-border bg-brand-well px-3 py-2.5">
@@ -479,7 +625,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                   maxLength={1000}
                   value={description}
                   onChange={e => setDescription(e.target.value)}
-                  placeholder="Meeting will be at 8:00 AM — bring your Module 2 questions!"
+                  placeholder="Meeting will be at 8:00 AM — bring your questions!"
                   className="field-sm"
                 />
               </div>
@@ -505,7 +651,13 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                   onChange={e => setAnnounceInChat(e.target.checked)}
                   className="h-4 w-4 accent-[rgb(var(--accent))]"
                 />
-                <span>Also post announcement message in <strong className="text-brand-text">#general</strong> chat</span>
+                <span>
+                  {isPrivate ? (
+                    <>Send a private DM invite to each selected person</>
+                  ) : (
+                    <>Also post announcement message in <strong className="text-brand-text">#general</strong> chat</>
+                  )}
+                </span>
               </label>
 
               {formError && <p role="alert" className="notice-bad">{formError}</p>}

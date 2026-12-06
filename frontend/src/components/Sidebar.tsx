@@ -58,17 +58,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   }, [pathname]);
   const toggle = () => setCollapsed(c => { try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ } return !c; });
 
-  const [liveChatEnabled, setLiveChatEnabled] = useState(false);
+  const [liveMeetVisible, setLiveMeetVisible] = useState(Boolean(user?.isAdmin));
   const [branding, setBranding] = useState<db.BrandingConfig>({ appName: 'Learning with AI', logoUrl: '', tagline: '' });
   useEffect(() => {
     let live = true;
     const load = () => {
-      db.getFeatures().then(f => { if (live) setLiveChatEnabled(Boolean(f.liveChat)); }).catch(() => undefined);
+      db.getFeatures()
+        .then(f => {
+          if (live) setLiveMeetVisible(Boolean(user?.isAdmin || f.liveMeet || f.liveChat));
+        })
+        .catch(() => {
+          if (live && user?.isAdmin) setLiveMeetVisible(true);
+        });
     };
     load();
     window.addEventListener('lwa:features-changed', load);
     return () => { live = false; window.removeEventListener('lwa:features-changed', load); };
-  }, []);
+  }, [user?.isAdmin, pathname]);
 
   useEffect(() => {
     let live = true;
@@ -91,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
   const communityItems: Item[] = [
     ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
-    ...(liveChatEnabled ? [['Live Meet', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
+    ...(liveMeetVisible ? [['Live Meet', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
   ];
   const groups: [title: string, items: Item[]][] = [
     ['Learn', [

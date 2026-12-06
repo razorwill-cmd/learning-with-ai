@@ -118,6 +118,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [meetings, setMeetings] = useState<db.LiveMeeting[]>([]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [viewTab, setViewTab] = useState<'meet' | 'chat'>('meet');
   const [activeCall, setActiveCall] = useState<db.LiveMeeting | null>(null);
   const [showCallChat, setShowCallChat] = useState(true);
   const [pendingFiles, setPendingFiles] = useState<PendingUpload[]>([]);
@@ -413,15 +414,65 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     );
   }
 
+  const liveCount = useMemo(() => meetings.filter(m => m.status === 'live').length, [meetings]);
+
   return (
     <div className="page-fixed">
       <div className="flex min-h-0 w-full flex-1 flex-col">
         {!activeCall && (
           <PageHeader
             title="Live Meet & Chat"
-            intro="Live video conference sessions, scheduled announcements, study channels, and direct messages."
+            intro="Private & public video conferences, scheduled announcements, study channels, and direct messages."
             onBack={onBack}
           >
+            {/* 2 Top Pills: Meet | Live Chat */}
+            <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs" role="tablist" aria-label="Live Meet views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewTab === 'meet'}
+                onClick={() => setViewTab('meet')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold transition ${
+                  viewTab === 'meet'
+                    ? 'bg-brand-gold text-brand-ink shadow-sm'
+                    : 'text-brand-text-muted hover:text-brand-text'
+                }`}
+              >
+                <span>Meet</span>
+                {liveCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      viewTab === 'meet' ? 'bg-brand-ink/20 text-brand-ink' : 'bg-brand-bad/15 text-brand-bad'
+                    }`}
+                  >
+                    {liveCount} live
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewTab === 'chat'}
+                onClick={() => setViewTab('chat')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold transition ${
+                  viewTab === 'chat'
+                    ? 'bg-brand-gold text-brand-ink shadow-sm'
+                    : 'text-brand-text-muted hover:text-brand-text'
+                }`}
+              >
+                <span>Live Chat</span>
+                {totalUnreadDms > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      viewTab === 'chat' ? 'bg-brand-ink/20 text-brand-ink' : 'bg-brand-gold/20 text-brand-gold-text'
+                    }`}
+                  >
+                    {totalUnreadDms}
+                  </span>
+                )}
+              </button>
+            </div>
+
             {user.isAdmin && (
               <button
                 type="button"
@@ -431,29 +482,34 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 + Schedule / Announce Meet
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(v => !v)}
-              className="btn-quiet px-3 py-1.5 text-xs lg:hidden"
-            >
-              {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
-            </button>
+            {viewTab === 'chat' && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(v => !v)}
+                className="btn-quiet px-3 py-1.5 text-xs lg:hidden"
+              >
+                {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
+              </button>
+            )}
           </PageHeader>
         )}
 
         <LiveMeetBar
           user={user}
+          members={members}
           meetings={meetings}
           activeCall={activeCall}
+          mode={!activeCall && viewTab === 'meet' ? 'hub' : 'modal-only'}
           onJoinCall={m => { setActiveCall(m); setShowCallChat(true); }}
           onEndCall={() => setActiveCall(null)}
           onRefresh={refreshMeetings}
           scheduleOpen={scheduleOpen}
+          onOpenSchedule={() => setScheduleOpen(true)}
           onCloseSchedule={() => setScheduleOpen(false)}
         />
 
-        {/* Compact 4-Stat Strip (hidden while in a live video call to maximize stage height) */}
-        {!activeCall && (
+        {/* Compact 4-Stat Strip (shown on Live Chat tab when not in a call) */}
+        {!activeCall && viewTab === 'chat' && (
           <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
             <div className="card px-4 py-3">
               <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Active room</p>
@@ -480,6 +536,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           </div>
         )}
 
+        {(activeCall || viewTab === 'chat') && (
         <div
           className={`relative grid min-h-0 flex-1 gap-4 ${
             activeCall
@@ -1152,6 +1209,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           </section>
           )}
         </div>
+        )}
       </div>
     </div>
   );

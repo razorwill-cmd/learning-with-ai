@@ -9,6 +9,7 @@ import { MyPlansModule } from './MyPlansModule';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { BookOpenIcon } from './icons/BookOpenIcon';
+import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { ClipboardCheckIcon } from './icons/ClipboardCheckIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { ChatBubbleLeftRightIcon } from './icons/ChatBubbleLeftRightIcon';
@@ -38,15 +39,34 @@ interface SidebarProps {
 
 // Remembered per browser: 'collapsed' shows only icons, 'open' (the default) shows names too.
 const KEY = 'sidebar';
+const GROUPS_KEY = 'lwa:sidebar-groups';
 const wasCollapsed = () => { try { return localStorage.getItem(KEY) === 'collapsed'; } catch { return false; } };
 
+type GroupId = 'study' | 'insights' | 'community';
 type Icon = React.FC<{ className?: string }>;
 type Item = [label: string, icon: Icon, to: string | undefined, active: boolean, count?: number];
+
+const loadOpenGroups = (): Record<GroupId, boolean> => {
+  const defaults: Record<GroupId, boolean> = { study: true, insights: false, community: true };
+  try {
+    const raw = JSON.parse(localStorage.getItem(GROUPS_KEY) || '{}');
+    if (raw && typeof raw === 'object') {
+      return {
+        study: typeof raw.study === 'boolean' ? raw.study : defaults.study,
+        insights: typeof raw.insights === 'boolean' ? raw.insights : defaults.insights,
+        community: typeof raw.community === 'boolean' ? raw.community : defaults.community,
+      };
+    }
+  } catch { /* ignore */ }
+  return defaults;
+};
 
 export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(wasCollapsed);
+  const [openGroups, setOpenGroups] = useState<Record<GroupId, boolean>>(loadOpenGroups);
+
   // Replies on the help desk you haven't read: fetched again on each page, and when a report is opened.
   const [helpUnread, setHelpUnread] = useState(0);
   useEffect(() => {
@@ -56,7 +76,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     window.addEventListener(HELP_READ, fetchCount);
     return () => { live = false; window.removeEventListener(HELP_READ, fetchCount); };
   }, [pathname]);
-  const toggle = () => setCollapsed(c => { try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ } return !c; });
+
+  const toggle = () => setCollapsed(c => {
+    try { localStorage.setItem(KEY, c ? 'open' : 'collapsed'); } catch { /* private window */ }
+    return !c;
+  });
+
+  const toggleGroup = (id: GroupId) => {
+    setOpenGroups(prev => {
+      const next = { ...prev, [id]: !prev[id] };
+      try { localStorage.setItem(GROUPS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   const [liveMeetVisible, setLiveMeetVisible] = useState(Boolean(user?.isAdmin));
   const [branding, setBranding] = useState<db.BrandingConfig>({ appName: 'Learning with AI', logoUrl: '', tagline: '' });
@@ -95,25 +127,54 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
 
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
-  const communityItems: Item[] = [
-    ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
-    ...(liveMeetVisible ? [['Live Meet', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
+
+  // Core always-visible items at the top
+  const primaryItems: Item[] = [
+    ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/') || pathname === '/start'],
+    ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
+    ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
   ];
-  const groups: [title: string, items: Item[]][] = [
-    ['Learn', [
-      ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
-      ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
-      ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
-      ['Projects', ClipboardCheckIcon, paths.projects, pathname === paths.projects],
-      ['Podcasts', SpeakerIcon, paths.podcasts, pathname === paths.podcasts],
-      ['Knowledge map', LightBulbIcon, paths.knowledgeMap, pathname === paths.knowledgeMap],
-      ['Analytics', TargetIcon, paths.analytics, pathname === paths.analytics],
-      ['Study planner', ClipboardCheckIcon, paths.planner, pathname === paths.planner],
-      ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
-      ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
-    ]],
-    ['Community', communityItems],
+
+  // Clean collapsible categories
+  const sections: { id: GroupId; title: string; items: Item[] }[] = [
+    {
+      id: 'study',
+      title: 'Study tools',
+      items: [
+        ['Study planner', ClipboardCheckIcon, paths.planner, pathname === paths.planner],
+        ['Notes', DocumentTextIcon, paths.notes, pathname === paths.notes],
+        ['Podcasts', SpeakerIcon, paths.podcasts, pathname === paths.podcasts],
+        ['Projects', ClipboardCheckIcon, paths.projects, pathname === paths.projects],
+      ],
+    },
+    {
+      id: 'insights',
+      title: 'Insights',
+      items: [
+        ['Analytics', TargetIcon, paths.analytics, pathname === paths.analytics],
+        ['Knowledge map', LightBulbIcon, paths.knowledgeMap, pathname === paths.knowledgeMap],
+        ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
+      ],
+    },
+    {
+      id: 'community',
+      title: 'Community',
+      items: [
+        ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
+        ...(liveMeetVisible ? [['Live Meet', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
+      ],
+    },
   ];
+
+  // Auto-expand any category containing the currently active route
+  useEffect(() => {
+    for (const sec of sections) {
+      if (sec.items.some(([, , , active]) => active) && !openGroups[sec.id]) {
+        setOpenGroups(prev => ({ ...prev, [sec.id]: true }));
+      }
+    }
+  }, [pathname]);
+
   const help: [label: string, icon: Icon, to: string][] = [
     ['Sample course', BookOpenIcon, paths.sample],
     ['Share a plan', ShareIcon, posts[0]],
@@ -122,66 +183,253 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ['Help desk', ChatBubbleOvalLeftEllipsisIcon, paths.helpDesk],
   ];
   const countOf = (to: string) => (to === paths.helpDesk ? helpUnread : 0);
-  const from = pathname.startsWith(paths.helpDesk) ? undefined : { from: pathname }; // the help desk attaches the page you came from
+  const from = pathname.startsWith(paths.helpDesk) ? undefined : { from: pathname };
 
-  const helpActive = help.some(([, , to]) => to === pathname) || pathname.startsWith(paths.helpDesk); // on a Help page: Help is the active item
-  const badge = (count: number, where: string) => <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-xs font-medium text-brand-bg ring-2 ring-brand-surface ${where}`}>{count > 99 ? '99+' : count}</span>;
-  // Mac sidebar: the selected item is filled with the accent; others show their icon in the accent's text shade.
-  const shape = (active: boolean) => `group relative flex h-9 items-center rounded-md text-sm transition ${collapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5'} ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`;
-  const iconTone = (active: boolean) => (active ? '' : 'text-brand-gold-text');
-  const tip = (label: string) => collapsed && <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-brand-text px-3 py-1.5 text-xs text-brand-bg group-hover:block group-focus-visible:block">{label}</span>;
-
-  // Desktop: names next to icons, or icons alone when collapsed. Every link keeps its name for screen readers.
-  const item = ([label, Icon, to, active, count = 0]: Item) => to ? (
-    <Link key={label} to={to} aria-label={count ? `${label}, ${count} ready` : label} aria-current={active ? 'page' : undefined} className={shape(active)}>
-      <Icon className={`h-5 w-5 flex-shrink-0 ${iconTone(active)}`} />
-      {!collapsed && <span className="truncate">{label}</span>}
-      {count > 0 && badge(count, collapsed ? 'absolute -right-1.5 -top-1.5' : 'ml-auto')}
-      {tip(label)}
-    </Link>
-  ) : (
-    <span key={label} role="link" aria-disabled="true" aria-label={`${label} (start a plan first)`} title="Start a plan first" className={`${shape(false)} cursor-default opacity-40 hover:bg-transparent`}><Icon className="h-5 w-5 flex-shrink-0" />{!collapsed && <span className="truncate">{label}</span>}</span>
+  const helpActive = help.some(([, , to]) => to === pathname) || pathname.startsWith(paths.helpDesk);
+  const badge = (count: number, where: string) => (
+    <span className={`grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-text px-1 text-[11px] font-semibold text-brand-bg ring-2 ring-brand-surface ${where}`}>
+      {count > 99 ? '99+' : count}
+    </span>
   );
 
-  // Phone and tablet drawer: always with names.
-  const row = ([label, Icon, to, active, count = 0]: Item) => to && (
-    <Link key={label} to={to} state={to === paths.helpDesk ? from : undefined} onClick={onClose} aria-current={active ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 ${active ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text hover:bg-brand-text/[.06]'}`}><Icon className={`h-5 w-5 ${iconTone(active)}`} />{label}{count > 0 && badge(count, 'ml-auto')}</Link>
-  );
-  const heading = (title: string) => <p className="px-3 pb-1 pt-4 text-xs font-medium text-brand-text-muted">{title}</p>;
+  const shape = (active: boolean) =>
+    `group relative flex h-9 items-center rounded-lg text-[13.5px] transition-all ${
+      collapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5'
+    } ${
+      active
+        ? 'bg-brand-gold font-semibold text-brand-ink shadow-sm'
+        : 'text-brand-text/90 hover:bg-brand-text/[.06] hover:text-brand-text'
+    }`;
+  const iconTone = (active: boolean) => (active ? '' : 'text-brand-gold-text/90 group-hover:text-brand-gold-text');
+  const tip = (label: string) =>
+    collapsed && (
+      <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-brand-text px-3 py-1.5 text-xs font-medium text-brand-bg shadow-lg group-hover:block group-focus-visible:block">
+        {label}
+      </span>
+    );
+
+  // Desktop item
+  const item = ([label, Icon, to, active, count = 0]: Item) =>
+    to ? (
+      <Link
+        key={label}
+        to={to}
+        aria-label={count ? `${label}, ${count} ready` : label}
+        aria-current={active ? 'page' : undefined}
+        className={shape(active)}
+      >
+        <Icon className={`h-[18px] w-[18px] flex-shrink-0 ${iconTone(active)}`} />
+        {!collapsed && <span className="truncate">{label}</span>}
+        {count > 0 && badge(count, collapsed ? 'absolute -right-1.5 -top-1.5' : 'ml-auto')}
+        {tip(label)}
+      </Link>
+    ) : (
+      <span
+        key={label}
+        role="link"
+        aria-disabled="true"
+        aria-label={`${label} (start a plan first)`}
+        title="Start a plan first"
+        className={`${shape(false)} cursor-default opacity-40 hover:bg-transparent`}
+      >
+        <Icon className="h-[18px] w-[18px] flex-shrink-0" />
+        {!collapsed && <span className="truncate">{label}</span>}
+      </span>
+    );
+
+  // Mobile drawer item
+  const row = ([label, Icon, to, active, count = 0]: Item) =>
+    to && (
+      <Link
+        key={label}
+        to={to}
+        state={to === paths.helpDesk ? from : undefined}
+        onClick={onClose}
+        aria-current={active ? 'page' : undefined}
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+          active ? 'bg-brand-gold font-semibold text-brand-ink shadow-sm' : 'text-brand-text hover:bg-brand-text/[.06]'
+        }`}
+      >
+        <Icon className={`h-5 w-5 ${iconTone(active)}`} />
+        <span>{label}</span>
+        {count > 0 && badge(count, 'ml-auto')}
+      </Link>
+    );
+
+  const sectionHeader = (id: GroupId, title: string, hasActive: boolean) => {
+    const open = openGroups[id];
+    return (
+      <button
+        type="button"
+        onClick={() => toggleGroup(id)}
+        aria-expanded={open}
+        className="mt-3 flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-brand-text-muted/80 transition hover:bg-brand-text/[.04] hover:text-brand-text"
+      >
+        <span className="flex items-center gap-1.5">
+          <span>{title}</span>
+          {!open && hasActive && <span className="h-1.5 w-1.5 rounded-full bg-brand-gold" aria-hidden="true" />}
+        </span>
+        <ChevronDownIcon className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
+      </button>
+    );
+  };
 
   return (
     <>
-      <aside data-shell="sidebar" className={`z-30 hidden h-full flex-shrink-0 flex-col border-r border-brand-border bg-brand-sidebar py-4 lg:flex ${collapsed ? 'w-[68px] items-center' : 'w-56 px-3'}`}>
-        <Link to={paths.home} aria-label={`${branding.appName || 'Learning with AI'}, home`} className={`flex items-center gap-3 font-medium ${collapsed ? '' : 'px-1'}`}>
-          {branding.logoUrl ? <img src={branding.logoUrl} alt="" className="h-9 w-9 flex-shrink-0 rounded-md object-contain" /> : <SiteLogoIcon className="h-9 w-9 flex-shrink-0 text-brand-gold" />}
-          {!collapsed && <span className="truncate">{branding.appName || 'Learning with AI'}</span>}
+      <aside
+        data-shell="sidebar"
+        className={`z-30 hidden h-full flex-shrink-0 flex-col border-r border-brand-border bg-brand-sidebar py-4 transition-[width] duration-200 lg:flex ${
+          collapsed ? 'w-[68px] items-center' : 'w-60 px-3'
+        }`}
+      >
+        {/* Brand Header */}
+        <Link
+          to={paths.home}
+          aria-label={`${branding.appName || 'Learning with AI'}, home`}
+          className={`flex items-center gap-2.5 font-semibold tracking-tight ${collapsed ? '' : 'px-1.5'}`}
+        >
+          {branding.logoUrl ? (
+            <img src={branding.logoUrl} alt="" className="h-8 w-8 flex-shrink-0 rounded-lg object-contain" />
+          ) : (
+            <SiteLogoIcon className="h-8 w-8 flex-shrink-0 text-brand-gold" />
+          )}
+          {!collapsed && <span className="truncate text-[15px]">{branding.appName || 'Learning with AI'}</span>}
         </Link>
-        <nav className={`mt-3 flex flex-1 flex-col gap-1 ${collapsed ? 'items-center' : ''}`} aria-label="Main">
-          {groups.map(([title, items]) => (
-            <React.Fragment key={title}>
-              {collapsed ? <span className="my-3 h-px w-8 bg-brand-border" aria-hidden="true" /> : heading(title)}
-              {items.map(item)}
-            </React.Fragment>
-          ))}
+
+        {/* Scrollable Organized Navigation */}
+        <nav
+          className={`mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-0.5 ${collapsed ? 'items-center' : ''}`}
+          aria-label="Main"
+        >
+          {/* Pinned Core Navigation */}
+          <div className={`flex flex-col gap-0.5 ${collapsed ? 'items-center' : ''}`}>
+            {primaryItems.map(item)}
+          </div>
+
+          {/* Collapsible Categories */}
+          {sections.map(sec => {
+            const hasActive = sec.items.some(([, , , active]) => active);
+            const open = collapsed || openGroups[sec.id];
+            return (
+              <div key={sec.id} className={`flex flex-col gap-0.5 ${collapsed ? 'items-center' : ''}`}>
+                {collapsed ? (
+                  <span className="my-2.5 h-px w-7 bg-brand-border/80" aria-hidden="true" />
+                ) : (
+                  sectionHeader(sec.id, sec.title, hasActive)
+                )}
+                {open && sec.items.map(item)}
+              </div>
+            );
+          })}
         </nav>
-        <div className={`flex flex-col gap-1 border-t border-brand-border/70 pt-3 ${collapsed ? 'items-center' : ''}`}>
-          <Menu place="above-start" ariaLabel="Help" buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`} label={<><QuestionMarkCircleIcon className={`h-5 w-5 flex-shrink-0 ${iconTone(false)}`} />{!collapsed && <span>Help</span>}{helpActive && <span className="sr-only"> (you are on a Help page)</span>}{helpUnread > 0 && <><span className={`h-2 w-2 rounded-full bg-brand-gold ${collapsed ? 'absolute right-1.5 top-1.5' : 'ml-auto'}`} aria-hidden="true" /><span className="sr-only">, a new reply on the help desk</span></>}{tip('Help')}</>}>
-            {help.map(([label, Icon, to]) => <Link key={label} to={to} state={from} className={menuItem}><Icon className="h-4 w-4" />{label}{countOf(to) > 0 && badge(countOf(to), 'ml-auto')}</Link>)}
+
+        {/* Bottom Utility Footer */}
+        <div className={`mt-2 flex flex-col gap-1 border-t border-brand-border/70 pt-3 ${collapsed ? 'items-center' : ''}`}>
+          <Menu
+            place="above-start"
+            ariaLabel="Help"
+            buttonClassName={`${shape(false)} ${helpActive ? 'bg-brand-text/[.08] font-medium' : ''}`}
+            label={
+              <>
+                <QuestionMarkCircleIcon className={`h-[18px] w-[18px] flex-shrink-0 ${iconTone(false)}`} />
+                {!collapsed && <span>Help &amp; resources</span>}
+                {helpActive && <span className="sr-only"> (you are on a Help page)</span>}
+                {helpUnread > 0 && (
+                  <>
+                    <span
+                      className={`h-2 w-2 rounded-full bg-brand-gold ${collapsed ? 'absolute right-1.5 top-1.5' : 'ml-auto'}`}
+                      aria-hidden="true"
+                    />
+                    <span className="sr-only">, a new reply on the help desk</span>
+                  </>
+                )}
+                {tip('Help & resources')}
+              </>
+            }
+          >
+            {help.map(([label, Icon, to]) => (
+              <Link key={label} to={to} state={from} className={menuItem}>
+                <Icon className="h-4 w-4" />
+                {label}
+                {countOf(to) > 0 && badge(countOf(to), 'ml-auto')}
+              </Link>
+            ))}
           </Menu>
-          <button type="button" onClick={toggle} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={shape(false)}>
-            {collapsed ? <><ArrowRightIcon className="h-5 w-5" />{tip('Expand menu')}</> : <><ArrowLeftIcon className="h-5 w-5 flex-shrink-0" /><span>Collapse</span></>}
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+            className={shape(false)}
+          >
+            {collapsed ? (
+              <>
+                <ArrowRightIcon className="h-[18px] w-[18px]" />
+                {tip('Expand menu')}
+              </>
+            ) : (
+              <>
+                <ArrowLeftIcon className="h-[18px] w-[18px] flex-shrink-0 text-brand-text-muted" />
+                <span className="text-brand-text-muted">Collapse</span>
+              </>
+            )}
           </button>
         </div>
       </aside>
 
-      <div className={`fixed inset-0 z-30 bg-black/60 transition-opacity lg:hidden ${isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={onClose} aria-hidden="true" />
-      <aside data-shell="drawer" className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
-        <div className="flex h-16 flex-shrink-0 items-center justify-between px-5"><span className="flex items-center gap-3 font-medium">{branding.logoUrl ? <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded-md object-contain" /> : <SiteLogoIcon className="h-8 w-8 text-brand-gold" />}{branding.appName || 'Learning with AI'}</span><button onClick={onClose} className="icon-btn" aria-label="Close menu"><XIcon className="h-5 w-5" /></button></div>
+      {/* Mobile & Tablet Drawer */}
+      <div
+        className={`fixed inset-0 z-30 bg-black/60 backdrop-blur-xs transition-opacity lg:hidden ${
+          isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside
+        data-shell="drawer"
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${
+          isOpen ? 'translate-x-0' : 'invisible -translate-x-full'
+        }`}
+      >
+        <div className="flex h-16 flex-shrink-0 items-center justify-between px-5">
+          <span className="flex items-center gap-2.5 font-semibold">
+            {branding.logoUrl ? (
+              <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded-lg object-contain" />
+            ) : (
+              <SiteLogoIcon className="h-8 w-8 text-brand-gold" />
+            )}
+            {branding.appName || 'Learning with AI'}
+          </span>
+          <button onClick={onClose} className="icon-btn" aria-label="Close menu">
+            <XIcon className="h-5 w-5" />
+          </button>
+        </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6" aria-label="Mobile">
-          {groups.map(([title, items]) => <React.Fragment key={title}>{heading(title)}{items.map(row)}</React.Fragment>)}
-          <div className="py-4"><MyPlansModule user={user} learningPlans={learningPlans} activePlan={activePlan} onSelectPlan={onSelectPlan} onStartNewPlan={() => navigate(paths.home)} onCloseSidebar={onClose} /></div>
-          {heading('Help')}
-          {help.map(([label, Icon, to]) => row([label, Icon, to, to === paths.helpDesk ? pathname.startsWith(to) : pathname === to, countOf(to)]))}
+          {primaryItems.map(row)}
+          {sections.map(sec => {
+            const hasActive = sec.items.some(([, , , active]) => active);
+            return (
+              <div key={sec.id}>
+                {sectionHeader(sec.id, sec.title, hasActive)}
+                {openGroups[sec.id] && <div className="mt-0.5 space-y-0.5">{sec.items.map(row)}</div>}
+              </div>
+            );
+          })}
+          <div className="py-4">
+            <MyPlansModule
+              user={user}
+              learningPlans={learningPlans}
+              activePlan={activePlan}
+              onSelectPlan={onSelectPlan}
+              onStartNewPlan={() => navigate(paths.home)}
+              onCloseSidebar={onClose}
+            />
+          </div>
+          <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-widest text-brand-text-muted/80">
+            Help &amp; resources
+          </p>
+          {help.map(([label, Icon, to]) =>
+            row([label, Icon, to, to === paths.helpDesk ? pathname.startsWith(to) : pathname === to, countOf(to)]),
+          )}
         </nav>
       </aside>
     </>

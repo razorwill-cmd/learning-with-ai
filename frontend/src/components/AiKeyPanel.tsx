@@ -42,7 +42,6 @@ const PRESETS: Preset[] = [
     needsKey: true,
     quickModels: [
       { label: '3.8 Flash (Best value)', main: 'gemini-3.8-flash', fast: 'gemini-3.5-flash-lite' },
-      { label: '3.5 Flash-Lite (Fast / Free)', main: 'gemini-3.5-flash-lite', fast: 'gemini-3.5-flash-lite' },
       { label: 'Gemma 4 31B (Open / Free)', main: 'gemma-4-31b-it', fast: 'gemma-4-26b-a4b-it' },
     ],
   },

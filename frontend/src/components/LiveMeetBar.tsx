@@ -46,7 +46,7 @@ const downloadIcs = (m: db.LiveMeeting) => {
     new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const start = fmt(m.scheduledAt);
   const end = fmt(m.scheduledAt + m.durationMin * 60_000);
-  const joinUrl = m.externalUrl || `https://meet.jit.si/${encodeURIComponent(m.roomSlug)}`;
+  const joinUrl = m.externalUrl || `${window.location.origin}/live-chat`;
   const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
   const ics = [
     'BEGIN:VCALENDAR',

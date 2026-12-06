@@ -11,6 +11,7 @@ import { renderMarkdown } from '../lib/markdown';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
 import { LiveMeetBar } from './LiveMeetBar';
+import { ConferenceRoom } from './ConferenceRoom';
 
 interface ParsedAttachment {
   id: string;
@@ -488,70 +489,29 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               : 'lg:grid-cols-[272px_minmax(0,1fr)]'
           }`}
         >
-          {/* Active Conference Theater Stage (Full-Height Left Column when in a call) */}
+          {/* Active Native Self-Hosted WebRTC Conference Room (Full-Height Left Column when in a call) */}
           {activeCall && (
-            <section className="card flex min-h-[420px] flex-col overflow-hidden border-brand-border bg-neutral-950">
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-neutral-900 px-4 py-2.5 text-xs text-white">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-400">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" aria-hidden="true" />
-                    Live
-                  </span>
-                  <span className="truncate font-semibold">{activeCall.title}</span>
-                  <span className="hidden text-white/55 sm:inline">· Host: {activeCall.createdByName}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowCallChat(v => !v)}
-                    className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/90 transition hover:bg-white/15"
-                  >
-                    {showCallChat ? 'Hide chat' : 'Show chat'}
-                  </button>
-                  <a
-                    href={`https://meet.jit.si/${encodeURIComponent(activeCall.roomSlug)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/90 transition hover:bg-white/15"
-                  >
-                    Pop out ↗
-                  </a>
-                  {user.isAdmin && activeCall.status !== 'ended' && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await db.updateLiveMeetingStatus(activeCall.id, 'ended');
-                          setActiveCall(null);
-                          await refreshMeetings();
-                          notify(`"${activeCall.title}" ended.`);
-                        } catch {
-                          notify('Could not end meeting.', 'error');
-                        }
-                      }}
-                      className="rounded-lg border border-red-400/30 bg-red-500/15 px-2.5 py-1 text-[11px] font-medium text-red-300 transition hover:bg-red-500/25"
-                    >
-                      End Meet
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setActiveCall(null)}
-                    className="rounded-lg bg-red-600 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-red-500"
-                  >
-                    Leave
-                  </button>
-                </div>
-              </header>
-              <div className="relative min-h-0 flex-1 bg-black">
-                <iframe
-                  title={`Conference room: ${activeCall.title}`}
-                  src={`https://meet.jit.si/${encodeURIComponent(activeCall.roomSlug)}#userInfo.displayName=${encodeURIComponent(JSON.stringify(myDisplayName))}&config.prejoinPageEnabled=false&config.startWithAudioMuted=true&interfaceConfig.SHOW_JITSI_WATERMARK=false&interfaceConfig.SHOW_WATERMARK_FOR_GUESTS=false`}
-                  allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
-                  className="absolute inset-0 h-full w-full border-0"
-                />
-              </div>
-            </section>
+            <ConferenceRoom
+              meeting={activeCall}
+              user={user}
+              showChat={showCallChat}
+              onToggleChat={() => setShowCallChat(v => !v)}
+              onLeave={() => setActiveCall(null)}
+              onEndMeeting={
+                user.isAdmin && activeCall.status !== 'ended'
+                  ? async () => {
+                      try {
+                        await db.updateLiveMeetingStatus(activeCall.id, 'ended');
+                        setActiveCall(null);
+                        await refreshMeetings();
+                        notify(`"${activeCall.title}" ended.`);
+                      } catch {
+                        notify('Could not end meeting.', 'error');
+                      }
+                    }
+                  : undefined
+              }
+            />
           )}
 
           {/* Left Sidebar Card: Channels + Direct Messages (hidden during active call) */}

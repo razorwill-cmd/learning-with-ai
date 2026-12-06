@@ -4,6 +4,7 @@ import * as mysql from '../services/mysqlService';
 import { pool } from '../services/database';
 import { isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
+import { joinRoomSse, handleRoomSignal } from '../services/webrtcSignaling';
 import * as help from '../services/helpdesk';
 import * as tts from '../services/tts';
 import { fetchImage } from '../services/media';
@@ -394,6 +395,37 @@ export const mountCommunityRoutes = (app: express.Express) => {
     } catch (error) {
       console.error('RSVP Meeting Error:', error);
       res.status(500).json({ message: 'Failed to update RSVP.' });
+    }
+  });
+
+  // --- Native Self-Hosted WebRTC Conference Signaling (SSE + POST) ---
+  app.get('/api/chat/meetings/:id/events', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      const [[existing]]: any[] = await pool.query('SELECT id FROM live_meetings WHERE id = ?', [req.params.id]);
+      if (!existing) return res.status(404).json({ message: 'Meeting not found.' });
+      const u = req.user!;
+      joinRoomSse(
+        req.params.id,
+        { id: u.id, name: u.username || u.name || 'Learner', avatar: (u.avatar || 'avatar01') as UserAvatar },
+        req,
+        res,
+      );
+    } catch (error) {
+      console.error('Meeting SSE Error:', error);
+      if (!res.headersSent) res.status(500).json({ message: 'Could not join conference room.' });
+    }
+  });
+
+  app.post('/api/chat/meetings/:id/signal', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      const result = handleRoomSignal(req.params.id, req.user!.id, req.body || {});
+      if (!result.ok) return res.status(result.status || 400).json({ message: result.message || 'Signal rejected.' });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Meeting Signal Error:', error);
+      res.status(500).json({ message: 'Could not relay WebRTC signal.' });
     }
   });
 

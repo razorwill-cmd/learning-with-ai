@@ -52,6 +52,8 @@ Learning with AI is free for personal, noncommercial use. Businesses and organiz
 
 I also take on paid customization projects for companies and schools, including branded deployments, onboarding workflows, and custom integrations. Custom work is quoted separately based on the scope of each project.
 
+**Private live evaluation (commercial inquiries only):** Because the public demo runs with pre-built courses and no live AI calls, I can spin up a temporary private tunnel to a live instance with a dedicated test account so your team can try full AI-powered features—such as generating real courses and lessons, interactive labs, and live AI tutoring. Since live evaluations incur real AI API costs, this is reserved for serious commercial licensing or custom development inquiries. Mention that you'd like a live trial when requesting a quote below.
+
 [Request a quote](https://github.com/razorwill-cmd/learning-with-ai/issues/new?title=Commercial+License+Inquiry) with a brief description of what you need and how many learners you expect. Please keep confidential details out of the public issue.
 
 ---

@@ -14,6 +14,8 @@ import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
 import { InviteDialog } from './InviteDialog';
 import { PlacementModal } from './PlacementModal';
+import { NextPathsPanel } from './NextPathsPanel';
+import { RoleplayModal } from './RoleplayModal';
 import { AudioOverviewModal } from './AudioOverviewModal';
 import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
@@ -101,6 +103,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const [inviteOpen, setInviteOpen] = useState(false);
     const closeInvite = useCallback(() => setInviteOpen(false), []);
     const [placementOpen, setPlacementOpen] = useState(false);
+    const [roleplayOpen, setRoleplayOpen] = useState(false);
     const [audioModule, setAudioModule] = useState<{ id?: string; title: string } | null>(null);
     const [share, setShare] = useState<db.CourseShare | null>(null);
     const [shareBusy, setShareBusy] = useState(false);
@@ -157,6 +160,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
         <>
             {inviteOpen && <InviteDialog planId={plan.id} onClose={closeInvite} />}
             {placementOpen && <PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} />}
+            {roleplayOpen && <RoleplayModal planId={plan.id} planTitle={plan.title} onClose={() => setRoleplayOpen(false)} />}
             {audioModule && <AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} />}
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2">
@@ -164,6 +168,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                     <div className="flex flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
                         {!finished && plan.modules.length > 0 && <button onClick={() => setPlacementOpen(true)} className="btn-quiet">Test out</button>}
+                        {plan.modules.length > 0 && <button onClick={() => setRoleplayOpen(true)} className="btn-quiet">Roleplay simulator</button>}
                         {plan.modules.length > 0 && <button onClick={() => setAudioModule({ title: plan.title })} className="btn-quiet">Course podcast</button>}
                         <Link to={paths.book(plan.id)} className="btn-quiet"><BookOpenIcon className="h-4 w-4" />Course book</Link>
                         <button onClick={async () => {
@@ -214,6 +219,9 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                                 ? <RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} />
                                 : <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} focusAt={focus?.id === m.id ? focus.at : 0} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} onOpenAudio={setAudioModule} />)}</ol></div>}
                         </div>
+                        {(finished || percent >= 60) && (
+                            <NextPathsPanel planId={plan.id} planTitle={plan.title} autoLoad={finished} />
+                        )}
                     </div>
                     <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none" aria-label="Progress">
                         <div className="flex items-center justify-between text-sm"><span className="text-brand-text-muted">Course progress</span><span className="font-medium tabular-nums">{percent}%</span></div>

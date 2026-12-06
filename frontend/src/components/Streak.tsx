@@ -3,31 +3,131 @@ import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { Menu, menuItem } from './Menu';
+import { notify } from './Toast';
 
 const weekday = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'narrow', timeZone: 'UTC' });
 
-// Dashboard: a small tag with the days in a row (never a big zero); it opens the last 7 days and the reminder setting.
+// Dashboard: a small tag with the days in a row (never a big zero); opens the last 7 days, Streak Freezes, and reminders.
 export const StreakTag: React.FC = () => {
   const [s, setS] = useState<db.Streak | null>(null);
-  useEffect(() => { db.getStreak().then(setS).catch(() => undefined); }, []);
+  const [freezing, setFreezing] = useState(false);
+
+  const load = () => { db.getStreak().then(setS).catch(() => undefined); };
+  useEffect(() => {
+    load();
+    window.addEventListener('lwa:streak-changed', load);
+    return () => window.removeEventListener('lwa:streak-changed', load);
+  }, []);
+
   if (!s) return null;
+
+  const applyFreeze = async (day: 'today' | 'yesterday') => {
+    if (freezing) return;
+    setFreezing(true);
+    try {
+      const next = await db.freezeStreakDay(day);
+      setS(next);
+      notify(day === 'yesterday' ? 'Yesterday rescued with a Streak Freeze!' : 'Rest day active — your streak is protected today.');
+    } catch (e: any) {
+      notify(e?.message || 'Could not apply Streak Freeze.');
+    } finally {
+      setFreezing(false);
+    }
+  };
+
   const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
   const label = s.current ? `${days(s.current)} in a row` : 'Start a streak today';
-  const line = s.today ? 'Done for today. Nice work.' : s.current ? 'Learn something today to keep it going.' : 'Finish a lesson or a review to start one.';
+  const line = s.today
+    ? 'Done for today. Nice work.'
+    : s.frozenToday
+      ? 'Rest day active — your streak is protected today.'
+      : s.canRescueYesterday
+        ? 'Missed yesterday? Use a Streak Freeze to keep your streak alive.'
+        : s.current
+          ? 'Learn something today to keep it going.'
+          : 'Finish a lesson or a review to start one.';
+
+  const freezesLeft = s.freezesLeft ?? 2;
+  const freezesMax = s.freezesMax ?? 2;
+
   return (
-    <Menu place="below-start" panelClassName="w-72" buttonClassName={`pill px-3.5 py-1.5 hover:text-brand-text ${s.today ? 'text-brand-text' : ''}`}
-      label={<><span className={`h-2 w-2 rounded-full ${s.today ? 'bg-brand-gold' : 'border border-brand-text-muted'}`} aria-hidden="true" />{label}</>}>
-      <div className="space-y-4 p-2">
+    <Menu
+      place="below-start"
+      panelClassName="w-80"
+      buttonClassName={`pill px-3.5 py-1.5 hover:text-brand-text ${s.today || s.frozenToday ? 'text-brand-text' : ''}`}
+      label={
+        <>
+          <span
+            className={`h-2 w-2 rounded-full ${
+              s.today ? 'bg-brand-gold' : s.frozenToday ? 'bg-sky-400' : s.canRescueYesterday ? 'bg-amber-400' : 'border border-brand-text-muted'
+            }`}
+            aria-hidden="true"
+          />
+          {label}
+          {s.frozenToday && <span className="ml-1 text-[10px] font-semibold uppercase text-sky-400">Rest</span>}
+        </>
+      }
+    >
+      <div className="space-y-3.5 p-2">
         <p className="text-sm">{line}{s.best > s.current ? ` Best: ${days(s.best)}.` : ''}</p>
         <ol className="flex justify-between" aria-label="The last 7 days">
           {s.week.map((d, i) => (
-            <li key={d.day} className="flex flex-col items-center gap-1" title={new Date(d.day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}>
-              <span className={`h-6 w-6 rounded-full border ${d.active ? 'border-brand-gold bg-brand-gold' : i === 6 ? 'border-dashed border-brand-gold/70' : 'border-brand-border'}`} aria-label={d.active ? 'learned' : 'no learning'} />
+            <li
+              key={d.day}
+              className="flex flex-col items-center gap-1"
+              title={`${new Date(d.day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}${d.frozen ? ' (Streak Freeze)' : ''}`}
+            >
+              <span
+                className={`grid h-6 w-6 place-items-center rounded-full border text-[10px] ${
+                  d.active
+                    ? 'border-brand-gold bg-brand-gold'
+                    : d.frozen
+                      ? 'border-sky-400 bg-sky-400/20 text-sky-400'
+                      : i === 6
+                        ? 'border-dashed border-brand-gold/70'
+                        : 'border-brand-border'
+                }`}
+                aria-label={d.active ? 'learned' : d.frozen ? 'streak freeze' : 'no learning'}
+              >
+                {d.frozen ? '❄' : ''}
+              </span>
               <span className="text-xs text-brand-text-muted">{weekday(d.day)}</span>
             </li>
           ))}
         </ol>
-        <Link to={paths.settings + '#reminders'} className={menuItem}>Reminders</Link>
+
+        {/* Weekly Streak Freezes / Grace Days */}
+        <div className="rounded-lg border border-brand-border bg-brand-text/[.03] p-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-brand-text">Streak Freezes</span>
+            <span className="tabular-nums text-sky-400 font-semibold">{freezesLeft} / {freezesMax} left this week</span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-brand-text-muted">
+            Life happens — take up to 2 rest days per week without losing your streak.
+          </p>
+          {s.canRescueYesterday && (
+            <button
+              type="button"
+              disabled={freezing}
+              onClick={() => applyFreeze('yesterday')}
+              className="btn-primary mt-2 w-full py-1.5 text-xs"
+            >
+              {freezing ? 'Applying…' : 'Rescue yesterday (use 1 freeze)'}
+            </button>
+          )}
+          {!s.today && !s.frozenToday && !s.canRescueYesterday && freezesLeft > 0 && s.current > 0 && (
+            <button
+              type="button"
+              disabled={freezing}
+              onClick={() => applyFreeze('today')}
+              className="btn-quiet mt-2 w-full py-1.5 text-xs"
+            >
+              {freezing ? 'Applying…' : 'Take a rest day (freeze today)'}
+            </button>
+          )}
+        </div>
+
+        <Link to={paths.settings + '#reminders'} className={menuItem}>Reminders &amp; alerts</Link>
       </div>
     </Menu>
   );

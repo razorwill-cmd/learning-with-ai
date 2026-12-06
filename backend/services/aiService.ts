@@ -814,6 +814,194 @@ export const generatePodcastReply = async (
   return { turns };
 };
 
+// Phase 3: "What's Next?" Post-Course Skill Path recommendations (cached 24h per course title).
+export interface NextPathItem {
+  kind: 'next_level' | 'specialization' | 'adjacent';
+  title: string;
+  topic: string;
+  pitch: string;
+  level: 'some' | 'experienced';
+  depth: 'overview' | 'standard' | 'deep';
+}
+
+const NEXT_PATHS_SCHEMA = {
+  type: 'object',
+  properties: {
+    paths: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['next_level', 'specialization', 'adjacent'] },
+          title: { type: 'string' },
+          topic: { type: 'string' },
+          pitch: { type: 'string' },
+          level: { type: 'string', enum: ['some', 'experienced'] },
+          depth: { type: 'string', enum: ['overview', 'standard', 'deep'] },
+        },
+        required: ['kind', 'title', 'topic', 'pitch', 'level', 'depth'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['paths'],
+  additionalProperties: false,
+};
+
+export const generateNextPaths = async (
+  planTitle: string,
+  topic: string,
+  moduleTitles: string[],
+): Promise<{ paths: NextPathItem[] }> => {
+  const key = `next-paths:${s(planTitle, 120).toLowerCase()}`;
+  return cached(key, DAY, async () => {
+    const r = await askJson(
+      'next_paths',
+      FAST,
+      'low',
+      NEXT_PATHS_SCHEMA,
+      'You are a curriculum advisor recommending what a learner should study next right after completing a course. Return exactly 3 distinct, concrete follow-up courses: (1) kind="next_level" — the direct advanced continuation; (2) kind="specialization" — a hands-on applied project/specialty track; (3) kind="adjacent" — a high-leverage complementary skill that pairs well with what they just mastered. Keep titles crisp (3–7 words) and pitches to 1–2 compelling sentences.',
+      `Completed course: "${s(planTitle, 200)}"\nOriginal topic: "${s(topic, 200)}"\nModules covered:\n${moduleTitles.slice(0, 12).map(m => `- ${s(m, 160)}`).join('\n')}\n\nRecommend 3 tailored next courses.`,
+      1200,
+    );
+    const items = Array.isArray(r?.paths) ? r.paths : [];
+    const normalized: NextPathItem[] = items.slice(0, 3).map((x: any, idx: number) => ({
+      kind: (['next_level', 'specialization', 'adjacent'].includes(x?.kind)
+        ? x.kind
+        : (['next_level', 'specialization', 'adjacent'][idx] as NextPathItem['kind'])),
+      title: s(x?.title, 120) || 'Next-Level Course',
+      topic: s(x?.topic, 200) || s(x?.title, 120) || planTitle,
+      pitch: s(x?.pitch, 320) || 'Build directly on what you just mastered.',
+      level: x?.level === 'experienced' ? 'experienced' : 'some',
+      depth: ['overview', 'standard', 'deep'].includes(x?.depth) ? x.depth : 'standard',
+    }));
+    return { paths: normalized };
+  });
+};
+
+// Phase 4: Real-World Scenario / Roleplay Simulator (live turn + rubric debrief).
+export interface RoleplayTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface RoleplayDebrief {
+  overallScore: number;
+  summary: string;
+  rubric: { dimension: string; score: number; note: string }[];
+  strengths: string[];
+  improvements: string[];
+  flashcardSuggestion?: { front: string; back: string };
+}
+
+const ROLEPLAY_REPLY_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    coachHint: { type: 'string' },
+  },
+  required: ['reply', 'coachHint'],
+  additionalProperties: false,
+};
+
+const ROLEPLAY_DEBRIEF_SCHEMA = {
+  type: 'object',
+  properties: {
+    overallScore: { type: 'integer' },
+    summary: { type: 'string' },
+    rubric: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          dimension: { type: 'string' },
+          score: { type: 'integer' },
+          note: { type: 'string' },
+        },
+        required: ['dimension', 'score', 'note'],
+        additionalProperties: false,
+      },
+    },
+    strengths: { type: 'array', items: { type: 'string' } },
+    improvements: { type: 'array', items: { type: 'string' } },
+    flashcardSuggestion: {
+      type: 'object',
+      properties: { front: { type: 'string' }, back: { type: 'string' } },
+      required: ['front', 'back'],
+      additionalProperties: false,
+    },
+  },
+  required: ['overallScore', 'summary', 'rubric', 'strengths', 'improvements', 'flashcardSuggestion'],
+  additionalProperties: false,
+};
+
+export const generateRoleplayReply = async (
+  planTitle: string,
+  scenarioTitle: string,
+  roleName: string,
+  goal: string,
+  turns: RoleplayTurn[],
+): Promise<{ reply: string; coachHint: string }> => {
+  const transcript = turns
+    .slice(-16)
+    .map(t => `${t.role === 'user' ? 'Learner' : roleName}: ${s(t.text, 800)}`)
+    .join('\n');
+  const prompt = turns.length === 0
+    ? `Course: "${s(planTitle, 200)}"\nScenario: "${s(scenarioTitle, 200)}"\nYour role: ${s(roleName, 100)}\nLearner's goal: ${s(goal, 300)}\n\nOpen the roleplay naturally in character with a realistic opening prompt or question (2–4 sentences), and provide a short 1-sentence coachHint for how the learner can respond strongly.`
+    : `Course: "${s(planTitle, 200)}"\nScenario: "${s(scenarioTitle, 200)}"\nYour role: ${s(roleName, 100)}\nLearner's goal: ${s(goal, 300)}\n\nConversation so far:\n${transcript}\n\nRespond naturally in character (2–4 concise sentences, probing or reacting realistically to what the learner just said), and provide a short 1-sentence coachHint for their next move.`;
+  const r = await askJson(
+    'roleplay_turn',
+    FAST,
+    'low',
+    ROLEPLAY_REPLY_SCHEMA,
+    `You are playing the role of "${s(roleName, 100)}" in a realistic, judgment-free skill simulation for a learner studying "${s(planTitle, 200)}". Stay fully in character in "reply" (no meta-commentary, concise spoken tone, 2–4 sentences). Put a brief, actionable 1-sentence tip in "coachHint" (shown only if the learner clicks Hint).`,
+    prompt,
+    1000,
+  );
+  return {
+    reply: s(r?.reply, 1200) || 'Let’s dive in — how would you approach this situation?',
+    coachHint: s(r?.coachHint, 300) || 'Ground your answer in a concrete principle from the course.',
+  };
+};
+
+export const gradeRoleplay = async (
+  planTitle: string,
+  scenarioTitle: string,
+  roleName: string,
+  goal: string,
+  turns: RoleplayTurn[],
+): Promise<RoleplayDebrief> => {
+  const transcript = turns
+    .slice(-24)
+    .map(t => `${t.role === 'user' ? 'Learner' : roleName}: ${s(t.text, 800)}`)
+    .join('\n');
+  const r = await askJson(
+    'roleplay_debrief',
+    MAIN,
+    'low',
+    ROLEPLAY_DEBRIEF_SCHEMA,
+    'You are an executive performance coach evaluating a learner\'s real-world roleplay simulation. Score honestly (0–100) across exactly 4 rubric dimensions: Clarity, Technical/Domain Accuracy, Practical Application, and Adaptability. Provide 2–3 concrete strengths, 2–3 actionable improvements, and 1 high-yield flashcardSuggestion targeting their biggest gap.',
+    `Course: "${s(planTitle, 200)}"\nScenario: "${s(scenarioTitle, 200)}" (Counterpart: ${s(roleName, 100)})\nGoal: ${s(goal, 300)}\n\nFull transcript:\n${transcript}\n\nEvaluate the learner's performance.`,
+    1600,
+  );
+  const clamp = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+  return {
+    overallScore: clamp(r?.overallScore),
+    summary: s(r?.summary, 500) || 'Solid practice session.',
+    rubric: (Array.isArray(r?.rubric) ? r.rubric : []).slice(0, 4).map((x: any) => ({
+      dimension: s(x?.dimension, 60) || 'Skill',
+      score: clamp(x?.score),
+      note: s(x?.note, 240),
+    })),
+    strengths: sl(r?.strengths, 4).map(x => s(x, 220)).filter(Boolean),
+    improvements: sl(r?.improvements, 4).map(x => s(x, 220)).filter(Boolean),
+    flashcardSuggestion:
+      r?.flashcardSuggestion?.front && r?.flashcardSuggestion?.back
+        ? { front: s(r.flashcardSuggestion.front, 300), back: s(r.flashcardSuggestion.back, 500) }
+        : undefined,
+  };
+};
+
 // Short requests a browser may make directly.
 export const TASKS: Record<string, (i: any) => Promise<any>> = {
   explain: i => askJson('explain', MAIN, 'low', SCHEMAS.explain, P.EXPLAIN_AGAIN_PROMPT,

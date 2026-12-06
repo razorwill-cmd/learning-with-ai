@@ -391,6 +391,19 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    // Weekly streak freeze / grace days so busy days don't trigger shame-based churn.
+    id: '032-streak-freezes',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS streak_freezes (
+        userId VARCHAR(255) NOT NULL,
+        day DATE NOT NULL,
+        createdAt BIGINT NOT NULL,
+        PRIMARY KEY (userId, day),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

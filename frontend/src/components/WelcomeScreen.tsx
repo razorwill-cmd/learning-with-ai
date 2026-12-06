@@ -8,6 +8,7 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { ContinueCard } from './ContinueCard';
 import { UpNext } from './UpNext';
 import { StreakTag } from './Streak';
+import { MicroSprintModal } from './MicroSprintModal';
 import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
 import { AppUser, LearningPlan, Lesson, Module, FurtherReadingResource, ForumComment } from '../types';
 import { getFurtherReading } from '../services/aiService';
@@ -41,6 +42,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
   const [isLoadingReading, setIsLoadingReading] = useState(false);
   const [planOfTheWeek, setPlanOfTheWeek] = useState<ForumComment | null>(null);
+  const [sprintOpen, setSprintOpen] = useState(false);
   const topicField = useRef<HTMLInputElement>(null);
 
   const suggestions = useMemo(() => {
@@ -168,10 +170,18 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   return (
     <div className="page space-y-8">
       {notice}
+      {sprintOpen && <MicroSprintModal plans={learningPlans} onClose={() => setSprintOpen(false)} />}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.username || user.name)}</h1>
           <StreakTag />
+          <button
+            type="button"
+            onClick={() => setSprintOpen(true)}
+            className="pill border border-brand-gold/40 bg-brand-gold/10 px-3.5 py-1.5 font-medium text-brand-gold-text transition hover:bg-brand-gold/20"
+          >
+            ⚡ 5-Min Sprint
+          </button>
         </div>
         {builder}
       </header>

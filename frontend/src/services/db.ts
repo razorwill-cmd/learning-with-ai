@@ -381,9 +381,23 @@ export const myTranscripts = (): Promise<TranscriptListItem[]> => apiFetch('/tra
 export const withdrawTranscript = (code: string): Promise<void> => apiFetch(`/transcripts/${encodeURIComponent(code)}`, { method: 'DELETE' });
 export const getTranscript = (code: string): Promise<Transcript> => apiFetch(`/transcripts/${encodeURIComponent(code)}`);
 
-// Learning streak and daily reminders.
-export interface Streak { current: number; best: number; today: boolean; total: number; week: { day: string; active: boolean }[] }
+// Learning streak, freezes, and daily reminders.
+export interface Streak {
+  current: number;
+  best: number;
+  today: boolean;
+  frozenToday?: boolean;
+  total: number;
+  freezesLeft?: number;
+  freezesMax?: number;
+  canRescueYesterday?: boolean;
+  week: { day: string; active: boolean; frozen?: boolean }[];
+}
 export const getStreak = (): Promise<Streak> => apiFetch('/streak');
+export const freezeStreakDay = (day: 'today' | 'yesterday' = 'today'): Promise<Streak> =>
+  apiFetch('/streak/freeze', { method: 'POST', body: JSON.stringify({ day }) });
+export const recordSprintActivity = (): Promise<Streak> =>
+  apiFetch('/streak/activity', { method: 'POST', body: '{}' });
 export const reminderKey = (): Promise<{ key: string }> => apiFetch('/reminders/key');
 export const reminderStatus = (endpoint: string): Promise<{ on: boolean; hour?: number }> => apiFetch('/reminders/status', { method: 'POST', body: JSON.stringify({ endpoint }) });
 export const saveReminder = (subscription: PushSubscriptionJSON, hour: number): Promise<void> => apiFetch('/reminders', { method: 'PUT', body: JSON.stringify({ subscription, hour, tz: new Date().getTimezoneOffset() }) });
@@ -935,3 +949,40 @@ export interface AppNotification {
     urgent?: boolean;
 }
 export const getNotifications = (): Promise<AppNotification[]> => apiFetch('/notifications');
+
+// Phase 3: "What's Next?" Post-Course Skill Path recommendations.
+export interface NextPathItem {
+    kind: 'next_level' | 'specialization' | 'adjacent';
+    title: string;
+    topic: string;
+    pitch: string;
+    level: 'some' | 'experienced';
+    depth: 'overview' | 'standard' | 'deep';
+}
+export const getNextPaths = (planId: string): Promise<{ paths: NextPathItem[] }> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/next-paths`, { method: 'POST', body: '{}' });
+
+// Phase 4: Real-World Scenario / Roleplay Simulator.
+export interface RoleplayTurn {
+    role: 'user' | 'assistant';
+    text: string;
+}
+export interface RoleplayDebrief {
+    overallScore: number;
+    summary: string;
+    rubric: { dimension: string; score: number; note: string }[];
+    strengths: string[];
+    improvements: string[];
+    flashcardSuggestion?: { front: string; back: string };
+}
+export const roleplayTurn = (
+    planId: string,
+    payload: { scenarioTitle: string; roleName: string; goal: string; turns: RoleplayTurn[] },
+): Promise<{ reply: string; coachHint: string }> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/roleplay/turn`, { method: 'POST', body: JSON.stringify(payload) });
+
+export const roleplayDebrief = (
+    planId: string,
+    payload: { scenarioTitle: string; roleName: string; goal: string; turns: RoleplayTurn[] },
+): Promise<RoleplayDebrief> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/roleplay/debrief`, { method: 'POST', body: JSON.stringify(payload) });

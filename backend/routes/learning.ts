@@ -13,8 +13,8 @@ import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { MaterialError, saveMaterial } from '../services/materials';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
-import { assertBudget, explainQuestion, generateAudioOverview, generateInteractiveLab, generatePodcastReply, generateRemediation, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
-import { getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
+import { assertBudget, explainQuestion, generateAudioOverview, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
+import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
 import { pool } from '../services/database';
 import { isDemoMode } from '../services/demo';
 import * as tts from '../services/tts';
@@ -301,6 +301,75 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   app.get('/api/streak', authMiddleware, async (req, res) => res.json(await getStreak(req.user!.id, tzOf(req.get('x-timezone-offset')))));
+  app.post('/api/streak/freeze', authMiddleware, async (req, res) => {
+    try {
+      const target = req.body?.day === 'yesterday' ? 'yesterday' : 'today';
+      res.json(await freezeStreakDay(req.user!.id, tzOf(req.get('x-timezone-offset')), target));
+    } catch (e: any) {
+      res.status(e?.status || 500).json({ message: e?.message || 'Could not apply streak freeze.' });
+    }
+  });
+  app.post('/api/streak/activity', authMiddleware, async (req, res) => {
+    const tz = tzOf(req.get('x-timezone-offset'));
+    await recordActivity(req.user!.id, tz);
+    res.json(await getStreak(req.user!.id, tz));
+  });
+
+  // Phase 3: "What's Next?" Post-Course Skill Path recommendations.
+  app.post('/api/plans/:planId/next-paths', authMiddleware, planMember, async (req, res) => {
+    try {
+      await assertBudget(req.user!.id);
+      const plan = await plans.getPlan(req.params.planId, req.user!.id);
+      if (!plan) return res.status(404).json({ message: 'Course not found.' });
+      const result = await runAs(req.user!.id, () =>
+        generateNextPaths(plan.title, plan.topic || plan.title, (plan.modules || []).map((m: any) => m.title)),
+      );
+      res.json(result);
+    } catch (error: any) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  // Phase 4: Real-World Scenario / Roleplay Simulator.
+  app.post('/api/plans/:planId/roleplay/turn', authMiddleware, planMember, async (req, res) => {
+    try {
+      await assertBudget(req.user!.id);
+      const plan = await plans.getPlan(req.params.planId, req.user!.id);
+      if (!plan) return res.status(404).json({ message: 'Course not found.' });
+      const scenarioTitle = text(req.body?.scenarioTitle, 200) || 'Real-World Application';
+      const roleName = text(req.body?.roleName, 100) || 'Interviewer';
+      const goal = text(req.body?.goal, 300) || 'Demonstrate mastery of the course concepts.';
+      const turns = Array.isArray(req.body?.turns) ? req.body.turns : [];
+      const result = await runAs(req.user!.id, () =>
+        generateRoleplayReply(plan.title, scenarioTitle, roleName, goal, turns),
+      );
+      res.json(result);
+    } catch (error: any) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  app.post('/api/plans/:planId/roleplay/debrief', authMiddleware, planMember, learned, async (req, res) => {
+    try {
+      await assertBudget(req.user!.id);
+      const plan = await plans.getPlan(req.params.planId, req.user!.id);
+      if (!plan) return res.status(404).json({ message: 'Course not found.' });
+      const scenarioTitle = text(req.body?.scenarioTitle, 200) || 'Real-World Application';
+      const roleName = text(req.body?.roleName, 100) || 'Interviewer';
+      const goal = text(req.body?.goal, 300) || 'Demonstrate mastery of the course concepts.';
+      const turns = Array.isArray(req.body?.turns) ? req.body.turns : [];
+      if (turns.length < 2) return res.status(400).json({ message: 'Send at least one response before requesting a debrief.' });
+      const result = await runAs(req.user!.id, () =>
+        gradeRoleplay(plan.title, scenarioTitle, roleName, goal, turns),
+      );
+      res.json(result);
+    } catch (error: any) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
   app.get('/api/activity/heatmap', authMiddleware, async (req, res) => res.json(await getHeatmap(req.user!.id, tzOf(req.get('x-timezone-offset')), 364)));
 
   const VALID_STYLES = new Set<PodcastStyle>(['deep_dive', 'debate', 'cram', 'eli5']);

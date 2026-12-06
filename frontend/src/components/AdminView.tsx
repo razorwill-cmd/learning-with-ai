@@ -144,7 +144,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       const res = await db.setLiveChatEnabled(!liveChat);
       setLiveChat(res.liveChat);
       window.dispatchEvent(new Event('lwa:features-changed'));
-      notify(res.liveChat ? 'Live chat enabled.' : 'Live chat disabled.');
+      notify(res.liveChat ? 'Live Meet & Chat enabled.' : 'Live Meet & Chat disabled.');
     } catch (error: any) {
       notify(error?.message || 'Could not update setting.');
     } finally {
@@ -571,7 +571,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           <Panel title="Community features">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-medium">Live chat &amp; direct messages</p>
+                <p className="font-medium">Live Meet, Chat &amp; direct messages</p>
                 <p className="text-sm text-brand-text-muted">
                   Off by default. Turn on to enable public study channels and private 1-on-1 DMs in the sidebar.
                 </p>

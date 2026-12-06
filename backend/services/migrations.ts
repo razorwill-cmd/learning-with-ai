@@ -404,6 +404,33 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '033-live-meetings',
+    up: async (c) => {
+      await c.query(`CREATE TABLE IF NOT EXISTS live_meetings (
+        id VARCHAR(64) PRIMARY KEY,
+        title VARCHAR(200) NOT NULL,
+        description TEXT,
+        scheduledAt BIGINT NOT NULL,
+        durationMin INT NOT NULL DEFAULT 60,
+        roomSlug VARCHAR(120) NOT NULL,
+        externalUrl VARCHAR(500) NULL,
+        status ENUM('scheduled', 'live', 'ended') NOT NULL DEFAULT 'scheduled',
+        createdBy VARCHAR(64) NOT NULL,
+        createdByName VARCHAR(120) NOT NULL,
+        createdAt BIGINT NOT NULL,
+        INDEX idx_live_meetings_sched (scheduledAt DESC)
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS live_meeting_rsvps (
+        meetingId VARCHAR(64) NOT NULL,
+        userId VARCHAR(64) NOT NULL,
+        createdAt BIGINT NOT NULL,
+        PRIMARY KEY (meetingId, userId),
+        FOREIGN KEY (meetingId) REFERENCES live_meetings(id) ON DELETE CASCADE,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

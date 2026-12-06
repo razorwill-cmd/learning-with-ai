@@ -1,5 +1,7 @@
 import express from 'express';
+import crypto from 'crypto';
 import * as mysql from '../services/mysqlService';
+import { pool } from '../services/database';
 import { isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
 import * as help from '../services/helpdesk';
@@ -239,6 +241,159 @@ export const mountCommunityRoutes = (app: express.Express) => {
     } catch (error) {
       console.error('Delete DM Error:', error);
       res.status(500).json({ message: 'Failed to delete message.' });
+    }
+  });
+
+  // --- Live Conference Meetings (Admin-scheduled, built-in Jitsi or external link) ---
+  app.get('/api/chat/meetings', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      const uid = req.user!.id;
+      const [rows]: any[] = await pool.query(
+        `SELECT m.*,
+                COUNT(r.userId) AS rsvpCount,
+                MAX(CASE WHEN r.userId = ? THEN 1 ELSE 0 END) AS rsvped
+         FROM live_meetings m
+         LEFT JOIN live_meeting_rsvps r ON r.meetingId = m.id
+         GROUP BY m.id
+         ORDER BY FIELD(m.status, 'live', 'scheduled', 'ended'), m.scheduledAt ASC
+         LIMIT 40`,
+        [uid],
+      );
+      res.json(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          title: String(r.title),
+          description: r.description ? String(r.description) : '',
+          scheduledAt: Number(r.scheduledAt),
+          durationMin: Number(r.durationMin) || 60,
+          roomSlug: String(r.roomSlug),
+          externalUrl: r.externalUrl ? String(r.externalUrl) : null,
+          status: String(r.status) as 'scheduled' | 'live' | 'ended',
+          createdBy: String(r.createdBy),
+          createdByName: String(r.createdByName),
+          createdAt: Number(r.createdAt),
+          rsvpCount: Number(r.rsvpCount) || 0,
+          rsvped: Boolean(r.rsvped),
+        })),
+      );
+    } catch (error) {
+      console.error('List Meetings Error:', error);
+      res.status(500).json({ message: 'Failed to load meetings.' });
+    }
+  });
+
+  app.post('/api/chat/meetings', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      const u = req.user!;
+      if (!u.isAdmin) return res.status(403).json({ message: 'Only admins can schedule or announce meetings.' });
+      const title = text(req.body?.title, 200);
+      if (!title) return res.status(400).json({ message: 'Meeting title is required.' });
+      const description = text(req.body?.description, 1000);
+      const scheduledAt = Number(req.body?.scheduledAt) || Date.now();
+      const durationMin = Math.min(480, Math.max(10, Number(req.body?.durationMin) || 60));
+      const startNow = Boolean(req.body?.startNow);
+      const announceInChat = req.body?.announceInChat !== false;
+      let externalUrl: string | null = null;
+      const rawUrl = text(req.body?.externalUrl, 500);
+      if (rawUrl) {
+        try {
+          const parsed = new URL(rawUrl);
+          if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('bad');
+          externalUrl = parsed.toString();
+        } catch {
+          return res.status(400).json({ message: 'External meeting link must be a valid https:// URL.' });
+        }
+      }
+      const id = `meet-${crypto.randomBytes(6).toString('hex')}`;
+      const roomSlug = `LearningWithAI-${crypto.randomBytes(6).toString('hex')}`;
+      const status = startNow ? 'live' : 'scheduled';
+      const now = Date.now();
+      const authorName = u.username || u.name || 'Admin';
+
+      await pool.query(
+        `INSERT INTO live_meetings (id, title, description, scheduledAt, durationMin, roomSlug, externalUrl, status, createdBy, createdByName, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, title, description || null, startNow ? now : scheduledAt, durationMin, roomSlug, externalUrl, status, u.id, authorName, now],
+      );
+
+      if (announceInChat) {
+        const whenStr = new Date(startNow ? now : scheduledAt).toLocaleString('en-US', {
+          weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+        });
+        const msg = startNow
+          ? `🔴 LIVE MEETING STARTED: "${title}" (${durationMin} min)${description ? ` — ${description}` : ''}. Click "Join Call" in the Live Meet banner above!`
+          : `📅 MEETING SCHEDULED: "${title}" — ${whenStr} (${durationMin} min)${description ? ` — ${description}` : ''}. RSVP or add it to your calendar above!`;
+        await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, msg.slice(0, 4000), 'general').catch(() => undefined);
+      }
+
+      res.status(201).json({
+        id, title, description, scheduledAt: startNow ? now : scheduledAt, durationMin, roomSlug, externalUrl, status,
+        createdBy: u.id, createdByName: authorName, createdAt: now, rsvpCount: 0, rsvped: false,
+      });
+    } catch (error) {
+      console.error('Create Meeting Error:', error);
+      res.status(500).json({ message: 'Failed to schedule meeting.' });
+    }
+  });
+
+  app.patch('/api/chat/meetings/:id', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      const u = req.user!;
+      if (!u.isAdmin) return res.status(403).json({ message: 'Only admins can update meetings.' });
+      const status = String(req.body?.status || '');
+      if (!['scheduled', 'live', 'ended'].includes(status)) return res.status(400).json({ message: 'Invalid status.' });
+      const [[existing]]: any[] = await pool.query('SELECT * FROM live_meetings WHERE id = ?', [req.params.id]);
+      if (!existing) return res.status(404).json({ message: 'Meeting not found.' });
+      await pool.query('UPDATE live_meetings SET status = ? WHERE id = ?', [status, req.params.id]);
+      if (status === 'live' && existing.status !== 'live') {
+        const authorName = u.username || u.name || 'Admin';
+        await mysql.addLiveChatMessage(
+          u.id, authorName, u.avatar as UserAvatar,
+          `🔴 LIVE NOW: "${existing.title}" has started! Click "Join Call" above to enter the conference room.`,
+          'general',
+        ).catch(() => undefined);
+      }
+      res.json({ ok: true, id: req.params.id, status });
+    } catch (error) {
+      console.error('Update Meeting Error:', error);
+      res.status(500).json({ message: 'Failed to update meeting.' });
+    }
+  });
+
+  app.delete('/api/chat/meetings/:id', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      if (!req.user!.isAdmin) return res.status(403).json({ message: 'Only admins can delete meetings.' });
+      const [result]: any = await pool.query('DELETE FROM live_meetings WHERE id = ?', [req.params.id]);
+      return result.affectedRows > 0 ? res.status(204).send() : res.status(404).json({ message: 'Meeting not found.' });
+    } catch (error) {
+      console.error('Delete Meeting Error:', error);
+      res.status(500).json({ message: 'Failed to delete meeting.' });
+    }
+  });
+
+  app.post('/api/chat/meetings/:id/rsvp', authMiddleware, async (req, res) => {
+    try {
+      if (!(await isLiveChatEnabled())) return res.status(403).json({ message: 'Live Meet is disabled on this server.' });
+      const uid = req.user!.id;
+      const [[existing]]: any[] = await pool.query('SELECT id FROM live_meetings WHERE id = ?', [req.params.id]);
+      if (!existing) return res.status(404).json({ message: 'Meeting not found.' });
+      const [[has]]: any[] = await pool.query('SELECT 1 AS ok FROM live_meeting_rsvps WHERE meetingId = ? AND userId = ?', [req.params.id, uid]);
+      let rsvped = false;
+      if (has) {
+        await pool.query('DELETE FROM live_meeting_rsvps WHERE meetingId = ? AND userId = ?', [req.params.id, uid]);
+      } else {
+        await pool.query('INSERT IGNORE INTO live_meeting_rsvps (meetingId, userId, createdAt) VALUES (?, ?, ?)', [req.params.id, uid, Date.now()]);
+        rsvped = true;
+      }
+      const [[cnt]]: any[] = await pool.query('SELECT COUNT(*) AS n FROM live_meeting_rsvps WHERE meetingId = ?', [req.params.id]);
+      res.json({ rsvped, rsvpCount: Number(cnt?.n) || 0 });
+    } catch (error) {
+      console.error('RSVP Meeting Error:', error);
+      res.status(500).json({ message: 'Failed to update RSVP.' });
     }
   });
 };

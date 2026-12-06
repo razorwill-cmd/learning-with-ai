@@ -288,6 +288,44 @@ export const sendLiveChatMessage = (content: string, channel: string = 'general'
     });
 };
 
+export interface LiveMeeting {
+    id: string;
+    title: string;
+    description: string;
+    scheduledAt: number;
+    durationMin: number;
+    roomSlug: string;
+    externalUrl: string | null;
+    status: 'scheduled' | 'live' | 'ended';
+    createdBy: string;
+    createdByName: string;
+    createdAt: number;
+    rsvpCount: number;
+    rsvped: boolean;
+}
+
+export const getLiveMeetings = (): Promise<LiveMeeting[]> => apiFetch('/chat/meetings');
+
+export const createLiveMeeting = (input: {
+    title: string;
+    description?: string;
+    scheduledAt?: number;
+    durationMin?: number;
+    externalUrl?: string;
+    startNow?: boolean;
+    announceInChat?: boolean;
+}): Promise<LiveMeeting> =>
+    apiFetch('/chat/meetings', { method: 'POST', body: JSON.stringify(input) });
+
+export const updateLiveMeetingStatus = (id: string, status: 'scheduled' | 'live' | 'ended'): Promise<{ ok: boolean; id: string; status: string }> =>
+    apiFetch(`/chat/meetings/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+
+export const deleteLiveMeeting = (id: string): Promise<void> =>
+    apiFetch(`/chat/meetings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const toggleMeetingRsvp = (id: string): Promise<{ rsvped: boolean; rsvpCount: number }> =>
+    apiFetch(`/chat/meetings/${encodeURIComponent(id)}/rsvp`, { method: 'POST' });
+
 export const deleteLiveChatMessage = (id: string): Promise<void> =>
     apiFetch(`/chat/live/${encodeURIComponent(id)}`, { method: 'DELETE' });
 

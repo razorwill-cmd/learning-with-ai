@@ -47,6 +47,36 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     }
   } catch { /* direct_messages table may not exist on older DBs */ }
 
+  // 1b. Live or upcoming conference meetings (within next 48 hours)
+  try {
+    const horizon = now + 48 * 3_600_000;
+    const [meetRows]: any[] = await pool.query(
+      `SELECT id, title, description, scheduledAt, status, createdByName
+       FROM live_meetings
+       WHERE status = 'live' OR (status = 'scheduled' AND scheduledAt >= ? AND scheduledAt <= ?)
+       ORDER BY FIELD(status, 'live', 'scheduled'), scheduledAt ASC
+       LIMIT 5`,
+      [now - 3_600_000, horizon],
+    );
+    for (const m of meetRows) {
+      const isLive = m.status === 'live';
+      const when = new Date(Number(m.scheduledAt)).toLocaleString('en-US', {
+        weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      });
+      items.push({
+        id: `meet:${m.id}:${m.status}`,
+        kind: 'dm',
+        title: isLive ? `Live Meet now: ${m.title}` : `Upcoming Meet: ${m.title}`,
+        body: isLive
+          ? `Hosted by ${m.createdByName}. Join the conference room now.`
+          : `${when} · Hosted by ${m.createdByName}${m.description ? ` — ${String(m.description).slice(0, 70)}` : ''}`,
+        to: '/live-chat',
+        createdAt: isLive ? now : Number(m.scheduledAt) || now,
+        urgent: isLive,
+      });
+    }
+  } catch { /* live_meetings table may not exist yet */ }
+
   // 2. Pending course collaboration invitations
   try {
     const [invRows]: any[] = await pool.query(

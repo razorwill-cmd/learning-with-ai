@@ -91,7 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
   const communityItems: Item[] = [
     ['Forum', UsersIcon, paths.forum, pathname.startsWith(paths.forum) && !posts.includes(pathname)],
-    ...(liveChatEnabled ? [['Live chat', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
+    ...(liveChatEnabled ? [['Live Meet', ChatBubbleLeftRightIcon, paths.liveChat, pathname === paths.liveChat] as Item] : []),
   ];
   const groups: [title: string, items: Item[]][] = [
     ['Learn', [

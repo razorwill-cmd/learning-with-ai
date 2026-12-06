@@ -9,6 +9,7 @@ import { VoiceInputButton } from './VoiceInputButton';
 import { renderMarkdown } from '../lib/markdown';
 import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
+import { LiveMeetBar } from './LiveMeetBar';
 
 interface LiveChatViewProps {
   user: AppUser;
@@ -59,6 +60,29 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const [msgQuery, setMsgQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [meetings, setMeetings] = useState<db.LiveMeeting[]>([]);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+
+  const refreshMeetings = async () => {
+    try {
+      const list = await db.getLiveMeetings();
+      setMeetings(list);
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const pollMeetings = async () => {
+      try {
+        const list = await db.getLiveMeetings();
+        if (alive) setMeetings(list);
+      } catch { /* ignore */ }
+      if (alive) timer = setTimeout(pollMeetings, 10_000);
+    };
+    pollMeetings();
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
 
   const latestTsRef = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -261,9 +285,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   if (disabled) {
     return (
       <div className="page">
-        <PageHeader title="Messenger" intro="Live chat is turned off on this server." onBack={onBack} />
+        <PageHeader title="Live Meet & Chat" intro="Live Meet & Chat is turned off on this server." onBack={onBack} />
         <div className="card p-6 text-sm text-brand-text-muted">
-          An administrator can turn Live chat on from <strong>Admin → Branding &amp; Features</strong>.
+          An administrator can turn Live Meet &amp; Chat on from <strong>Admin → Branding &amp; Features</strong>.
         </div>
       </div>
     );
@@ -273,10 +297,19 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     <div className="page-fixed">
       <div className="flex min-h-0 w-full flex-1 flex-col">
         <PageHeader
-          title="Live Chat & Messages"
-          intro="Public study channels and private 1-on-1 direct messages."
+          title="Live Meet & Chat"
+          intro="Live video conference sessions, scheduled announcements, study channels, and direct messages."
           onBack={onBack}
         >
+          {user.isAdmin && (
+            <button
+              type="button"
+              onClick={() => setScheduleOpen(true)}
+              className="btn-primary px-3.5 py-1.5 text-xs"
+            >
+              + Schedule / Announce Meet
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(v => !v)}
@@ -285,6 +318,15 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
           </button>
         </PageHeader>
+
+        <LiveMeetBar
+          user={user}
+          meetings={meetings}
+          onRefresh={refreshMeetings}
+          scheduleOpen={scheduleOpen}
+          onCloseSchedule={() => setScheduleOpen(false)}
+          onOpenSchedule={() => setScheduleOpen(true)}
+        />
 
         {/* Compact 4-Stat Strip matching Dashboard, Review, Projects, Podcasts & Planner */}
         <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">

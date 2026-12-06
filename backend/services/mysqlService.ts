@@ -439,11 +439,11 @@ export const normalizeChannel = (ch?: string): string => (ch && VALID_CHANNELS.h
 export const getLiveChatMessages = async (since: number = 0, channel: string = 'general'): Promise<LiveChatMessage[]> => {
     const ch = normalizeChannel(channel);
     const query = since > 0
-        ? `SELECT l.*, COALESCE(NULLIF(u.username, ''), l.userName) AS userName
+        ? `SELECT l.id, l.channel, l.userId, COALESCE(NULLIF(u.username, ''), l.userName) AS userName, l.userAvatar, l.content, l.createdAt
            FROM live_chat_messages l LEFT JOIN users u ON u.id = l.userId
            WHERE l.channel = ? AND l.createdAt > ? ORDER BY l.createdAt ASC LIMIT 200`
         : `SELECT * FROM (
-             SELECT l.*, COALESCE(NULLIF(u.username, ''), l.userName) AS userName
+             SELECT l.id, l.channel, l.userId, COALESCE(NULLIF(u.username, ''), l.userName) AS userName, l.userAvatar, l.content, l.createdAt
              FROM live_chat_messages l LEFT JOIN users u ON u.id = l.userId
              WHERE l.channel = ? ORDER BY l.createdAt DESC LIMIT 100
            ) AS sub ORDER BY createdAt ASC`;

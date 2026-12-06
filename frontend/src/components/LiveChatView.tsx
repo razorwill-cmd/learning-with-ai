@@ -562,7 +562,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           meetings={meetings}
           activeCall={activeCall}
           mode={!activeCall && viewTab === 'meet' ? 'hub' : 'modal-only'}
-          onJoinCall={m => { setActiveCall(m); setShowCallChat(true); }}
+          onJoinCall={m => { setRoom({ kind: 'channel', id: 'general' }); setActiveCall(m); setShowCallChat(true); }}
           onEndCall={() => setActiveCall(null)}
           onRefresh={refreshMeetings}
           scheduleOpen={scheduleOpen}

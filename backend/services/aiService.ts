@@ -50,7 +50,7 @@ export const loadApiKey = async (): Promise<void> => {
       const cfg = JSON.parse(rawProv);
       if (cfg?.provider === 'openai-compatible' && typeof cfg.baseUrl === 'string' && cfg.baseUrl) {
         activeProvider = 'openai-compatible';
-        OPENAI_BASE_URL = cfg.baseUrl.replace(/\/+$/, '');
+        OPENAI_BASE_URL = cfg.baseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
         OPENAI_API_KEY = typeof cfg.apiKey === 'string' ? cfg.apiKey : '';
         OPENAI_MAIN = typeof cfg.modelMain === 'string' && cfg.modelMain ? cfg.modelMain : ENV_OPENAI_MAIN;
         OPENAI_FAST = typeof cfg.modelFast === 'string' && cfg.modelFast ? cfg.modelFast : OPENAI_MAIN;
@@ -76,7 +76,7 @@ export const saveProviderConfig = async (input: { provider?: string; baseUrl?: s
     return aiStatus();
   }
   if (input.provider !== 'openai-compatible') throw new AiError(400, 'Choose either Anthropic (Claude) or OpenAI-compatible.');
-  const baseUrl = String(input.baseUrl || '').trim().replace(/\/+$/, '');
+  const baseUrl = String(input.baseUrl || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
   try {
     const u = new URL(baseUrl);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad');
@@ -274,6 +274,23 @@ const checkStop = (m: { stop_reason: string | null }) => {
 
 const textOf = (m: { content: any[] }) => m.content.filter(b => b.type === 'text').map(b => b.text).join('');
 
+const readOpenAiError = async (res: Response, model: string): Promise<string> => {
+  try {
+    const raw = (await res.text()).trim();
+    if (!raw) return `AI provider returned ${res.status}.`;
+    let detail = raw;
+    try {
+      const j = JSON.parse(raw);
+      detail = String(j?.error?.message || j?.message || (Array.isArray(j) ? j[0]?.error?.message : '') || raw);
+    } catch { /* plain text */ }
+    const clean = detail.replace(/\s+/g, ' ').slice(0, 180);
+    console.error(`[ai] provider error ${res.status} (${model}): ${clean}`);
+    return `AI provider returned ${res.status}: ${clean}`;
+  } catch {
+    return `AI provider returned ${res.status}.`;
+  }
+};
+
 const askOpenAiJson = async (task: string, model: string, schema: Schema, system: string | undefined, user: string, maxTokens: number): Promise<any> => {
   const sys = `${system ? `${system}\n\n` : ''}Respond with ONLY valid JSON matching this JSON Schema (no markdown fences, no commentary):\n${JSON.stringify(schema)}`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -286,7 +303,7 @@ const askOpenAiJson = async (task: string, model: string, schema: Schema, system
     }),
     signal: AbortSignal.timeout(180_000),
   }));
-  if (!res.ok) throw new AiError(res.status === 429 ? 429 : 502, `AI provider returned ${res.status}.`);
+  if (!res.ok) throw new AiError(res.status === 429 ? 429 : 502, await readOpenAiError(res, model));
   const data: any = await res.json();
   const u = data?.usage;
   logUsage(task, data?.model || model, { input_tokens: u?.prompt_tokens || 0, output_tokens: u?.completion_tokens || 0 });
@@ -1069,7 +1086,7 @@ export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tuto
         body: JSON.stringify({ model: MAIN, stream: true, messages: msgs }),
         signal: AbortSignal.any([ac.signal, AbortSignal.timeout(180_000)]),
       });
-      if (!res.ok || !res.body) throw new AiError(res.status === 429 ? 429 : 502, 'The AI service is unavailable.');
+      if (!res.ok || !res.body) throw new AiError(res.status === 429 ? 429 : 502, await readOpenAiError(res, MAIN));
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = '';

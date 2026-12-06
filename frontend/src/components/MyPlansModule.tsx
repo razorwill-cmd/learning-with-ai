@@ -51,6 +51,16 @@ export const MyPlansModule: React.FC<MyPlansModuleProps> = ({
                   {(plan.isCollaborative || plan.ownerId !== user.id) && <UserGroupIcon className="h-4 w-4 flex-shrink-0 text-brand-text-muted" />}
                   <span className="flex-1 truncate">{shortTitle(plan.title)}</span><span className="text-xs text-brand-text-muted">{percent}%</span>
                 </span>
+                {plan.cohort && (
+                  <span className="mt-1 flex items-center justify-between gap-1 text-[10px] text-brand-text-muted">
+                    <span className="truncate font-medium text-brand-gold-text">Cohort: {plan.cohort.name}</span>
+                    {plan.cohort.dueAt && (
+                      <span className="flex-shrink-0">
+                        Due {new Date(plan.cohort.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      </span>
+                    )}
+                  </span>
+                )}
                 <span className="mt-2 block h-1 overflow-hidden rounded-full bg-brand-border"><span className={`block h-full rounded-full bg-brand-gold`} style={{ width: `${percent}%` }} /></span>
               </button>
             );

@@ -262,6 +262,33 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
                       <span>{meta}</span>
                       {isSample(p) && <span className="ml-0.5 rounded bg-brand-text/[.07] px-1.5 py-px text-[11px] font-medium text-brand-text-muted">Sample</span>}
                     </span>
+                    {p.cohort && (() => {
+                      const done = planStatus(p) === 'done';
+                      const overdue = Boolean(!done && p.cohort.dueAt && Date.now() > p.cohort.dueAt);
+                      const dueShort = p.cohort.dueAt
+                        ? new Date(p.cohort.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                        : null;
+                      return (
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 font-semibold text-brand-gold-text">
+                            Cohort: {p.cohort.name}
+                          </span>
+                          {dueShort && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-medium ${
+                                overdue
+                                  ? 'bg-brand-bad/15 text-brand-bad'
+                                  : done
+                                    ? 'bg-brand-good/15 text-brand-good'
+                                    : 'bg-brand-well text-brand-text-muted'
+                              }`}
+                            >
+                              {overdue ? `Overdue (${dueShort})` : `Due ${dueShort}`}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
                   </span>
                 </button>
               </li>

@@ -70,6 +70,15 @@ export interface PlanPreferences {
   goal: string;
 }
 
+export interface PlanCohortInfo {
+  id: string;
+  name: string;
+  dueAt: number | null;
+  addedAt: number;
+  assignedByName: string;
+  memberCount: number;
+}
+
 export interface LearningPlan {
   id: string;
   material?: string; // name of the learner's own material the course is built from
@@ -83,6 +92,7 @@ export interface LearningPlan {
   autoWrite: boolean; // write one lesson ahead in the background
   isCollaborative: boolean;
   collaborators: string[]; // Array of user IDs
+  cohort?: PlanCohortInfo;
 }
 
 export interface Invitation {

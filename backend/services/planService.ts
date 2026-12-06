@@ -71,8 +71,39 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   }
   const [mats]: any[] = planRows.length ? await pool.query('SELECT planId, name FROM plan_materials WHERE planId IN (?)', [planRows.map(p => p.id)]) : [[]];
   const material = new Map<string, string>(mats.map((m: any) => [m.planId, m.name]));
+
+  // Attach cohort assignment info (name, due date, instructor, member count) when this learner belongs to a cohort for the plan
+  const cohortByPlan = new Map<string, { id: string; name: string; dueAt: number | null; addedAt: number; assignedByName: string; memberCount: number }>();
+  try {
+    const [cohRows]: any[] = await pool.query(
+      `SELECT c.id, c.name, c.planId, c.dueAt, cm.addedAt,
+              COALESCE(NULLIF(u.username, ''), u.name, 'Instructor') AS assignedByName,
+              (SELECT COUNT(*) FROM cohort_members cm2 WHERE cm2.cohortId = c.id) AS memberCount
+       FROM cohort_members cm
+       JOIN cohorts c ON c.id = cm.cohortId
+       LEFT JOIN users u ON u.id = c.createdBy
+       WHERE cm.userId = ? AND c.planId IN (?)
+       ORDER BY c.dueAt IS NULL ASC, c.dueAt ASC`,
+      [userId, planIds],
+    );
+    for (const r of cohRows) {
+      const pid = String(r.planId);
+      if (!cohortByPlan.has(pid)) {
+        cohortByPlan.set(pid, {
+          id: String(r.id),
+          name: String(r.name),
+          dueAt: r.dueAt ? Number(r.dueAt) : null,
+          addedAt: Number(r.addedAt) || Date.now(),
+          assignedByName: String(r.assignedByName || 'Instructor'),
+          memberCount: Number(r.memberCount) || 1,
+        });
+      }
+    }
+  } catch { /* cohorts table may not exist on older DBs */ }
+
   return planRows.map(p => ({
     ...(material.has(p.id) ? { material: material.get(p.id) } : {}),
+    ...(cohortByPlan.has(p.id) ? { cohort: cohortByPlan.get(p.id) } : {}),
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
     ...(cleanPreferences(parse(p.preferences, null)) ? { preferences: cleanPreferences(parse(p.preferences, null))! } : {}),
     useSources: Boolean(p.useSources), autoWrite: Boolean(p.autoWrite), modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),

@@ -165,6 +165,69 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2">
                     <h1 className="text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
+                    {plan.cohort && (() => {
+                        const c = plan.cohort;
+                        const now = Date.now();
+                        const dueDateStr = c.dueAt
+                            ? new Date(c.dueAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+                            : null;
+                        const daysLeft = c.dueAt ? Math.ceil((c.dueAt - now) / 86_400_000) : null;
+                        const overdue = Boolean(!finished && c.dueAt && now > c.dueAt);
+                        const dueSoon = Boolean(!finished && !overdue && daysLeft !== null && daysLeft <= 3);
+                        const assignedDateStr = new Date(c.addedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                        return (
+                            <div
+                                className={`card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs ${
+                                    overdue
+                                        ? 'border-brand-bad/45 bg-brand-bad/[0.04]'
+                                        : finished
+                                            ? 'border-brand-good/40 bg-brand-good/[0.04]'
+                                            : 'border-brand-gold/40 bg-brand-gold/[0.04]'
+                                }`}
+                            >
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-gold px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-ink">
+                                        <UserGroupIcon className="h-3 w-3" />
+                                        Cohort
+                                    </span>
+                                    <span className="text-sm font-semibold text-brand-text">{c.name}</span>
+                                    <span className="text-brand-text-muted">
+                                        Assigned by <strong className="font-medium text-brand-text">{c.assignedByName}</strong> · {assignedDateStr} · {c.memberCount} {c.memberCount === 1 ? 'learner' : 'learners'}
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {finished ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-good/15 px-2.5 py-1 font-semibold text-brand-good">
+                                            ✓ Completed{dueDateStr ? ` · Due ${dueDateStr}` : ''}
+                                        </span>
+                                    ) : overdue ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-bad/15 px-2.5 py-1 font-semibold text-brand-bad">
+                                            Overdue · Due {dueDateStr}
+                                        </span>
+                                    ) : dueDateStr ? (
+                                        <span
+                                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-semibold ${
+                                                dueSoon
+                                                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                                                    : 'border-brand-border bg-brand-surface text-brand-text'
+                                            }`}
+                                        >
+                                            Due {dueDateStr}
+                                            {daysLeft !== null && (
+                                                <span className="font-normal text-brand-text-muted">
+                                                    ({daysLeft <= 0 ? 'today' : daysLeft === 1 ? '1 day left' : `${daysLeft} days left`})
+                                                </span>
+                                            )}
+                                        </span>
+                                    ) : (
+                                        <span className="rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 font-medium text-brand-text-muted">
+                                            Self-paced · No due date
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })()}
                     <div className="flex flex-wrap gap-2">
                         {finished && <Link to={paths.myCertificate(plan.id)} className="btn-primary">Your certificate</Link>}
                         {!finished && plan.modules.length > 0 && <button onClick={() => setPlacementOpen(true)} className="btn-quiet">Test out</button>}

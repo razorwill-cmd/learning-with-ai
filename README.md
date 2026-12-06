@@ -128,8 +128,12 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 <td valign="top"><img src="docs/screenshots/highlight-note.webp" alt="Highlighted passage with a note"><br><b>Highlights, notes &amp; flashcards.</b> Highlight any passage, click any key concept to turn it into a flashcard, and find everything in Notes &amp; Review.</td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/screenshots/weak-spots.webp" alt="Weak spots practice list"><br><b>Weak spots.</b> Questions you keep missing stay here until you get them right twice in a row, with <i>Practice these</i> and <i>Explain it</i>.</td>
-<td valign="top"><img src="docs/screenshots/review.webp" alt="Spaced review of quiz questions"><br><b>Today's Review &amp; flashcards.</b> One keyboard-driven queue interleaves due quiz questions and flashcards right before you forget them, with streaks to keep momentum.</td>
+<td valign="top"><img src="docs/screenshots/weak-spots.webp" alt="Weak spots practice list"><br><b>Weak spots.</b> Questions you keep missing stay here until you get them right twice in a row, with Self-Test mode, <i>+ Flashcard</i>, and adaptive mini-lessons.</td>
+<td valign="top"><img src="docs/screenshots/review.webp" alt="Spaced review of quiz questions"><br><b>Today's Review &amp; 3D flashcards.</b> One keyboard-driven queue interleaves due quiz questions and 3D flip flashcards right before you forget them, with streaks &amp; Streak Freezes.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/screenshots/podcasts.webp" alt="Podcast Studio with on-demand episode producer and show formats"><br><b>2-Host Podcast Studio.</b> Produce episodes on demand for any course or module in Deep Dive, Debate, Rapid Cram, or ELI5 format — with live audio-reactive Studio Cams and voice call-in.</td>
+<td valign="top"><img src="docs/screenshots/planner.webp" alt="AI Study Planner with live pace preview and 7-day agenda"><br><b>AI Study Planner.</b> Set a target finish date and daily time budget — your 7-day roadmap auto-rebalances as you learn and exports straight to `.ics` calendar.</td>
 </tr>
 </table>
 

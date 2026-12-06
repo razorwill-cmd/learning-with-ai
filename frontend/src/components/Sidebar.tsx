@@ -298,11 +298,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
 
         {/* Scrollable Organized Navigation */}
         <nav
-          className={`mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-0.5 ${collapsed ? 'items-center' : ''}`}
+          className={`mt-5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto border-t border-brand-border/50 pr-0.5 pt-4 ${collapsed ? 'items-center' : ''}`}
           aria-label="Main"
         >
           {/* Pinned Core Navigation */}
           <div className={`flex flex-col gap-0.5 ${collapsed ? 'items-center' : ''}`}>
+            {!collapsed && (
+              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-widest text-brand-text-muted/80">
+                Learn
+              </p>
+            )}
             {primaryItems.map(item)}
           </div>
 

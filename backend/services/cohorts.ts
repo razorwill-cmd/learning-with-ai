@@ -1,6 +1,8 @@
 import { v4 as uuid } from 'uuid';
 import { pool } from './database';
 import { pushUserEvent } from './userEvents';
+import * as mysql from './mysqlService';
+import { UserAvatar } from '../types';
 
 export interface CohortMemberProgress {
   userId: string;
@@ -178,6 +180,151 @@ export const createCohort = async (
   }
 
   return { id };
+};
+
+export const updateCohort = async (
+  id: string,
+  input: { name?: unknown; dueAt?: unknown },
+): Promise<void> => {
+  const [[existing]]: any[] = await pool.query('SELECT id, name, planId, dueAt FROM cohorts WHERE id = ? LIMIT 1', [id]);
+  if (!existing) throw Object.assign(new Error('Cohort not found.'), { status: 404 });
+
+  const nextName =
+    typeof input.name === 'string' && input.name.trim().length > 0
+      ? input.name.trim().slice(0, 200)
+      : String(existing.name);
+  let nextDue: number | null = existing.dueAt ? Number(existing.dueAt) : null;
+  if (input.dueAt !== undefined) {
+    if (input.dueAt === null || input.dueAt === '') {
+      nextDue = null;
+    } else {
+      const n = Number(input.dueAt);
+      nextDue = Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+    }
+  }
+
+  await pool.query('UPDATE cohorts SET name = ?, dueAt = ? WHERE id = ?', [nextName, nextDue, id]);
+  const [rows]: any[] = await pool.query('SELECT userId FROM cohort_members WHERE cohortId = ?', [id]);
+  const memberIds = rows.map((r: any) => String(r.userId));
+  if (memberIds.length) {
+    pushUserEvent(memberIds, 'cohort', { cohortId: id, planId: existing.planId });
+  }
+};
+
+export const addCohortMembers = async (
+  id: string,
+  memberIdsRaw: unknown,
+  actorId: string,
+): Promise<{ added: number }> => {
+  const [[c]]: any[] = await pool.query(
+    `SELECT c.id, c.name, c.planId, lp.title AS planTitle, lp.ownerId, lp.collaborators
+     FROM cohorts c JOIN learning_plans lp ON lp.id = c.planId
+     WHERE c.id = ? LIMIT 1`,
+    [id],
+  );
+  if (!c) throw Object.assign(new Error('Cohort not found.'), { status: 404 });
+
+  const memberIds = Array.isArray(memberIdsRaw)
+    ? [...new Set(memberIdsRaw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0))].slice(0, 200)
+    : [];
+  if (!memberIds.length) return { added: 0 };
+
+  let collaborators: string[] = [];
+  if (c.collaborators) {
+    try {
+      const parsed = typeof c.collaborators === 'string' ? JSON.parse(c.collaborators) : c.collaborators;
+      if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
+    } catch { /* ignore */ }
+  }
+
+  const now = Date.now();
+  let added = 0;
+  let collabChanged = false;
+  const newlyAdded: string[] = [];
+
+  for (const uid of memberIds) {
+    const [res]: any = await pool.query(
+      'INSERT IGNORE INTO cohort_members (cohortId, userId, addedAt) VALUES (?, ?, ?)',
+      [id, uid, now],
+    );
+    if (res.affectedRows > 0) {
+      added += 1;
+      newlyAdded.push(uid);
+    }
+    if (uid !== String(c.ownerId) && !collaborators.includes(uid)) {
+      collaborators.push(uid);
+      collabChanged = true;
+    }
+  }
+
+  if (collabChanged) {
+    await pool.query('UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?', [
+      JSON.stringify(collaborators),
+      c.planId,
+    ]);
+  }
+
+  if (newlyAdded.length) {
+    pushUserEvent(
+      newlyAdded,
+      'cohort',
+      {
+        cohortId: id,
+        planId: c.planId,
+        toast: `📚 Added to cohort "${c.name}" — "${c.planTitle}" is now in your courses.`,
+      },
+      actorId,
+    );
+  }
+  return { added };
+};
+
+export const removeCohortMember = async (id: string, userId: string): Promise<void> => {
+  await pool.query('DELETE FROM cohort_members WHERE cohortId = ? AND userId = ?', [id, userId]);
+  pushUserEvent([userId], 'cohort', { cohortId: id });
+};
+
+export const nudgeCohortMembers = async (
+  id: string,
+  actor: { id: string; name: string; avatar: UserAvatar },
+  input: { userId?: unknown; message?: unknown },
+): Promise<{ sent: number }> => {
+  const all = await listCohorts();
+  const cohort = all.find(c => c.id === id);
+  if (!cohort) throw Object.assign(new Error('Cohort not found.'), { status: 404 });
+
+  const singleUid = typeof input.userId === 'string' && input.userId.trim() ? input.userId.trim() : null;
+  const targets = singleUid
+    ? cohort.members.filter(m => m.userId === singleUid)
+    : cohort.members.filter(m => m.status !== 'completed');
+
+  if (!targets.length) return { sent: 0 };
+
+  const customMsg = typeof input.message === 'string' ? input.message.trim().slice(0, 800) : '';
+  const dueStr = cohort.dueAt
+    ? new Date(cohort.dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : null;
+  const text =
+    customMsg ||
+    `Friendly reminder for cohort "${cohort.name}": please continue working on "${cohort.planTitle}"${dueStr ? ` (due ${dueStr})` : ''}.`;
+
+  for (const m of targets) {
+    if (m.userId === actor.id) continue;
+    await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, m.userId, text).catch(() => undefined);
+  }
+
+  pushUserEvent(
+    targets.map(m => m.userId),
+    'dm',
+    {
+      from: actor.name,
+      cohortId: id,
+      toast: `🔔 ${actor.name} (${cohort.name}): ${text.slice(0, 120)}`,
+    },
+    actor.id,
+  );
+
+  return { sent: targets.length };
 };
 
 export const deleteCohort = async (id: string) => {

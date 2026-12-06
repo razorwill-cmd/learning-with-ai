@@ -67,6 +67,42 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       throw e;
     }
   });
+  app.patch('/api/admin/cohorts/:id', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      await cohorts.updateCohort(req.params.id, req.body || {});
+      res.status(204).send();
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.post('/api/admin/cohorts/:id/members', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      res.json(await cohorts.addCohortMembers(req.params.id, req.body?.memberIds, req.user!.id));
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.delete('/api/admin/cohorts/:id/members/:userId', authMiddleware, adminMiddleware, async (req, res) => {
+    await cohorts.removeCohortMember(req.params.id, req.params.userId);
+    res.status(204).send();
+  });
+  app.post('/api/admin/cohorts/:id/nudge', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const u = req.user!;
+      res.json(
+        await cohorts.nudgeCohortMembers(
+          req.params.id,
+          { id: u.id, name: u.username || u.name || 'Instructor', avatar: (u.avatar || 'avatar01') as any },
+          req.body || {},
+        ),
+      );
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
   app.delete('/api/admin/cohorts/:id', authMiddleware, adminMiddleware, async (req, res) => {
     await cohorts.deleteCohort(req.params.id);
     res.status(204).send();

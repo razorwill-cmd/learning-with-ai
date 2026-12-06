@@ -890,6 +890,14 @@ export interface CohortSummary {
 export const getCohorts = (): Promise<CohortSummary[]> => apiFetch('/admin/cohorts');
 export const createCohort = (input: { name: string; planId: string; dueAt?: number | null; memberIds: string[] }): Promise<{ id: string }> =>
     apiFetch('/admin/cohorts', { method: 'POST', body: JSON.stringify(input) });
+export const updateCohort = (id: string, input: { name?: string; dueAt?: number | null }): Promise<void> =>
+    apiFetch(`/admin/cohorts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+export const addCohortMembers = (id: string, memberIds: string[]): Promise<{ added: number }> =>
+    apiFetch(`/admin/cohorts/${encodeURIComponent(id)}/members`, { method: 'POST', body: JSON.stringify({ memberIds }) });
+export const removeCohortMember = (id: string, userId: string): Promise<void> =>
+    apiFetch(`/admin/cohorts/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+export const nudgeCohort = (id: string, input?: { userId?: string; message?: string }): Promise<{ sent: number }> =>
+    apiFetch(`/admin/cohorts/${encodeURIComponent(id)}/nudge`, { method: 'POST', body: JSON.stringify(input || {}) });
 export const deleteCohort = (id: string): Promise<void> => apiFetch(`/admin/cohorts/${id}`, { method: 'DELETE' });
 
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {

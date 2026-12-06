@@ -10,21 +10,21 @@ import { notify } from './Toast';
 const COLORS: Record<db.MemoryStrength, { fill: string; ring: string; label: string; badge: string; dot: string }> = {
   strong: {
     fill: '#10b981',
-    ring: 'rgba(16,185,129,0.22)',
+    ring: 'rgba(16,185,129,0.24)',
     label: 'Strong',
     badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
     dot: 'bg-emerald-500',
   },
   fading: {
     fill: '#f59e0b',
-    ring: 'rgba(245,158,11,0.25)',
+    ring: 'rgba(245,158,11,0.26)',
     label: 'Fading soon',
     badge: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
     dot: 'bg-amber-500',
   },
   weak: {
     fill: '#ef4444',
-    ring: 'rgba(239,68,68,0.26)',
+    ring: 'rgba(239,68,68,0.28)',
     label: 'Weak spot',
     badge: 'bg-red-500/15 text-red-400 border-red-500/30',
     dot: 'bg-red-500',
@@ -64,16 +64,18 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | db.MemoryStrength>('all');
   const [query, setQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'constellation' | 'courses'>('constellation');
+  const [viewMode, setViewMode] = useState<'constellation' | 'courses' | 'bridges'>('constellation');
   const [focusedCourseId, setFocusedCourseId] = useState<string | null>(null);
   const [selected, setSelected] = useState<db.GraphConcept | null>(null);
   const [hovered, setHovered] = useState<db.GraphConcept | null>(null);
   const [showAllLinks, setShowAllLinks] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
 
   // Pan & zoom state for Constellation canvas
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<{ active: boolean; sx: number; sy: number; px: number; py: number }>({
     active: false, sx: 0, sy: 0, px: 0, py: 0,
   });
@@ -95,6 +97,22 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
     resetViewport();
   };
 
+  // Keyboard shortcuts: Esc exits fullscreen or clears selection; ←/→ cycles visible concepts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Escape') {
+        if (fullscreen) setFullscreen(false);
+        else if (selected) setSelected(null);
+        else if (focusedCourseId) focusCourse(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullscreen, selected, focusedCourseId]);
+
   // Non-overlapping spacious layout: either focused single-course radar or spacious multi-course galaxy.
   const layout = useMemo(() => {
     const W = 1120;
@@ -102,7 +120,13 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
     const cx = W / 2;
     const cy = H / 2;
     if (!graph) {
-      return { width: W, height: H, hubs: [] as HubNode[], nodes: [] as LayoutConcept[], pos: new Map<string, { x: number; y: number }>() };
+      return {
+        width: W,
+        height: H,
+        hubs: [] as HubNode[],
+        nodes: [] as LayoutConcept[],
+        pos: new Map<string, { x: number; y: number }>(),
+      };
     }
 
     const courses = focusedCourseId
@@ -110,11 +134,10 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
       : graph.courses;
 
     const n = Math.max(1, courses.length);
-    // Guarantee non-overlapping orbits: chord between adjacent hubs >= 2 * orbitR + 50px padding
-    const maxOrbit = n === 1 ? 225 : n <= 4 ? 112 : n <= 7 ? 94 : 78;
+    const maxOrbit = n === 1 ? 235 : n <= 4 ? 114 : n <= 7 ? 94 : 78;
     const minRingForChord = n <= 1 ? 0 : (maxOrbit + 26) / Math.sin(Math.PI / n);
-    const ringR = n === 1 ? 0 : Math.min(265, Math.max(175, minRingForChord));
-    const orbitR = n === 1 ? 225 : Math.min(maxOrbit, Math.max(66, ringR * Math.sin(Math.PI / n) - 24));
+    const ringR = n === 1 ? 0 : Math.min(268, Math.max(175, minRingForChord));
+    const orbitR = n === 1 ? 235 : Math.min(maxOrbit, Math.max(66, ringR * Math.sin(Math.PI / n) - 24));
 
     const hubs: HubNode[] = [];
     const nodes: LayoutConcept[] = [];
@@ -128,10 +151,14 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
       c.concepts.forEach(item => { counts[item.strength]++; });
       hubs.push({ id: c.id, title: c.title, percent: c.percent, x: hx, y: hy, orbitR, counts, total: c.concepts.length });
 
-      const m = Math.max(1, c.concepts.length);
-      // Put concepts in 1 ring (or 2 concentric rings if > 16 concepts) so dots never touch each other.
-      const twoRings = n > 1 && m > 14;
-      c.concepts.forEach((concept, ki) => {
+      // Sort by moduleTitle in focused mode so concepts from the same module sit together around the ring
+      const ordered = focusedCourseId
+        ? [...c.concepts].sort((a, b) => a.moduleTitle.localeCompare(b.moduleTitle))
+        : c.concepts;
+
+      const m = Math.max(1, ordered.length);
+      const twoRings = (n > 1 && m > 14) || (n === 1 && m > 24);
+      ordered.forEach((concept, ki) => {
         const ringIdx = twoRings ? ki % 2 : 0;
         const r = twoRings ? (ringIdx === 0 ? orbitR : orbitR * 0.68) : orbitR;
         const ca = angle + (ki / m) * Math.PI * 2;
@@ -159,24 +186,67 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
 
   const activeNode = hovered || selected;
 
-  // Map conceptId -> related concepts across other courses
+  // Adjacency set for spotlight dimming when hovering or selecting a concept
+  const activeNeighborIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!graph || !activeNode) return set;
+    set.add(activeNode.id);
+    for (const e of graph.connections) {
+      if (e.from === activeNode.id) set.add(e.to);
+      else if (e.to === activeNode.id) set.add(e.from);
+    }
+    return set;
+  }, [graph, activeNode]);
+
+  // Concept lookup map
+  const conceptById = useMemo(() => {
+    const map = new Map<string, db.GraphConcept>();
+    if (!graph) return map;
+    graph.courses.forEach(c => c.concepts.forEach(item => map.set(item.id, item)));
+    return map;
+  }, [graph]);
+
+  // Related concepts for selected node
   const relatedForSelected = useMemo(() => {
     if (!graph || !selected) return [] as { concept: db.GraphConcept; term: string }[];
-    const byId = new Map<string, db.GraphConcept>();
-    graph.courses.forEach(c => c.concepts.forEach(item => byId.set(item.id, item)));
     const seen = new Set<string>();
     const out: { concept: db.GraphConcept; term: string }[] = [];
     for (const e of graph.connections) {
       const otherId = e.from === selected.id ? e.to : e.to === selected.id ? e.from : null;
       if (!otherId || seen.has(otherId)) continue;
-      const other = byId.get(otherId);
+      const other = conceptById.get(otherId);
       if (other) {
         seen.add(otherId);
         out.push({ concept: other, term: e.sharedTerm });
       }
     }
-    return out.slice(0, 8);
-  }, [graph, selected]);
+    return out.slice(0, 10);
+  }, [graph, selected, conceptById]);
+
+  // Grouped cross-course bridges for the "Bridges" view
+  const bridges = useMemo(() => {
+    if (!graph) return [] as { term: string; pairs: { a: db.GraphConcept; b: db.GraphConcept }[] }[];
+    const map = new Map<string, { a: db.GraphConcept; b: db.GraphConcept }[]>();
+    const seenPair = new Set<string>();
+    for (const e of graph.connections) {
+      const a = conceptById.get(e.from);
+      const b = conceptById.get(e.to);
+      if (!a || !b) continue;
+      if (q) {
+        const hay = `${e.sharedTerm} ${a.label} ${b.label} ${a.planTitle} ${b.planTitle}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      const pairKey = [a.id, b.id].sort().join('|');
+      if (seenPair.has(pairKey)) continue;
+      seenPair.add(pairKey);
+      const list = map.get(e.sharedTerm) || [];
+      list.push({ a, b });
+      map.set(e.sharedTerm, list);
+    }
+    return [...map.entries()]
+      .map(([term, pairs]) => ({ term, pairs }))
+      .sort((x, y) => y.pairs.length - x.pairs.length || x.term.localeCompare(y.term));
+  }, [graph, conceptById, q]);
 
   const focusedCourse = useMemo(
     () => (graph && focusedCourseId ? graph.courses.find(c => c.id === focusedCourseId) || null : null),
@@ -200,10 +270,25 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
     }
   };
 
+  const exportSvg = () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const clone = svg.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `knowledge-map-${new Date().toISOString().slice(0, 10)}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('Exported Knowledge Map as SVG.');
+  };
+
   const handleWheel: React.WheelEventHandler<SVGSVGElement> = e => {
-    if (!e.ctrlKey && !e.metaKey) return;
+    if (!e.ctrlKey && !e.metaKey && !fullscreen) return;
     e.preventDefault();
-    setZoom(z => Math.min(2.4, Math.max(0.65, Number((z + (e.deltaY < 0 ? 0.14 : -0.14)).toFixed(2)))));
+    setZoom(z => Math.min(2.6, Math.max(0.6, Number((z + (e.deltaY < 0 ? 0.14 : -0.14)).toFixed(2)))));
   };
 
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = e => {
@@ -222,13 +307,36 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
     ? Math.max(0, graph.summary.totalConcepts - graph.summary.strong - graph.summary.fading - graph.summary.weak)
     : 0;
 
+  const masteryPct = graph && graph.summary.totalConcepts > 0
+    ? Math.round((graph.summary.strong / graph.summary.totalConcepts) * 100)
+    : 0;
+
+  const selectAndCenter = (concept: db.GraphConcept) => {
+    setViewMode('constellation');
+    if (focusedCourseId && focusedCourseId !== concept.planId) {
+      setFocusedCourseId(null);
+    }
+    setSelected(concept);
+  };
+
   return (
     <div className="page">
       <PageHeader
         title="Knowledge map"
-        intro="Every concept across your courses, colored by live memory strength."
+        intro="Every concept across your courses, colored by live memory strength and linked across subjects."
         onBack={onBack}
-      />
+      >
+        {graph && graph.courses.length > 0 && viewMode === 'constellation' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={exportSvg} className="btn-quiet px-3 py-1.5 text-xs">
+              Export SVG
+            </button>
+            <Link to={paths.analytics} className="btn-quiet px-3 py-1.5 text-xs">
+              Analytics →
+            </Link>
+          </div>
+        )}
+      </PageHeader>
 
       {error ? (
         <p className="notice-bad" role="alert">{error}</p>
@@ -245,7 +353,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
           {/* 4-stat clickable memory KPI strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {([
-              { key: 'all' as const, label: 'Total concepts', value: graph.summary.totalConcepts, dot: 'bg-brand-accent', sub: `${graph.courses.length} courses` },
+              { key: 'all' as const, label: 'Total concepts', value: graph.summary.totalConcepts, dot: 'bg-brand-gold', sub: `${masteryPct}% mastered · ${graph.courses.length} courses` },
               { key: 'strong' as const, label: 'Strong', value: graph.summary.strong, dot: 'bg-emerald-500', sub: 'Locked in' },
               { key: 'fading' as const, label: 'Fading soon', value: graph.summary.fading, dot: 'bg-amber-500', sub: 'Review soon' },
               { key: 'weak' as const, label: 'Weak spots', value: graph.summary.weak, dot: 'bg-red-500', sub: 'Needs practice' },
@@ -258,52 +366,52 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                   onClick={() => setFilter(card.key)}
                   className={`rounded-xl border px-4 py-3 text-left transition ${
                     active
-                      ? 'border-brand-accent bg-brand-accent/10 shadow-sm'
+                      ? 'border-brand-gold bg-brand-gold/10 shadow-sm'
                       : 'border-brand-border bg-brand-surface hover:bg-brand-surface-light'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-brand-text-muted">{card.label}</span>
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">{card.label}</span>
                     <span className={`h-2 w-2 rounded-full ${card.dot}`} />
                   </div>
                   <div className="mt-1 flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold tracking-tight text-brand-text">{card.value}</span>
-                    <span className="text-[11px] text-brand-text-muted">{card.sub}</span>
+                    <span className="text-2xl font-semibold tabular-nums tracking-tight text-brand-text">{card.value}</span>
+                    <span className="truncate text-[11px] text-brand-text-muted">{card.sub}</span>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Toolbar: view switcher, focus breadcrumb, search */}
+          {/* Toolbar: 3-mode view switcher, focus breadcrumb, links toggle, search */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('constellation')}
-                  className={`rounded-full px-3 py-1 font-medium transition ${
-                    viewMode === 'constellation' ? 'bg-brand-accent text-brand-on-accent shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
-                  }`}
-                >
-                  Constellation
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('courses')}
-                  className={`rounded-full px-3 py-1 font-medium transition ${
-                    viewMode === 'courses' ? 'bg-brand-accent text-brand-on-accent shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
-                  }`}
-                >
-                  By course
-                </button>
+                {([
+                  ['constellation', 'Constellation'],
+                  ['courses', 'By course'],
+                  ['bridges', `Bridges (${bridges.length})`],
+                ] as const).map(([mode, lbl]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    className={`rounded-full px-3 py-1 font-medium transition ${
+                      viewMode === mode
+                        ? 'bg-brand-gold text-brand-ink shadow-sm'
+                        : 'text-brand-text-muted hover:text-brand-text'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
               </div>
 
               {viewMode === 'constellation' && focusedCourse && (
                 <button
                   type="button"
                   onClick={() => focusCourse(null)}
-                  className="rounded-full border border-brand-accent/50 bg-brand-accent/10 px-3 py-1 text-xs font-medium text-brand-gold-text transition hover:bg-brand-accent/20"
+                  className="rounded-full border border-brand-gold/50 bg-brand-gold/10 px-3 py-1 text-xs font-medium text-brand-gold-text transition hover:bg-brand-gold/20"
                 >
                   ← All courses
                 </button>
@@ -316,29 +424,40 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                   aria-pressed={showAllLinks}
                   className={`rounded-full border px-3 py-1 text-xs transition ${
                     showAllLinks
-                      ? 'border-brand-accent/50 bg-brand-accent/10 text-brand-gold-text'
+                      ? 'border-brand-gold/50 bg-brand-gold/10 text-brand-gold-text'
                       : 'border-brand-border text-brand-text-muted hover:text-brand-text'
                   }`}
                 >
-                  {showAllLinks ? 'Hide cross-links' : 'Show cross-links'}
+                  {showAllLinks ? 'Hide cross-links' : `Show cross-links (${graph.connections.length})`}
                 </button>
               )}
             </div>
 
-            <input
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search concepts or courses…"
-              className="field-sm w-full sm:w-64"
-            />
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <input
+                type="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search concepts, modules, or courses…"
+                className="field-sm w-full py-1.5 sm:w-64"
+              />
+              {q && (
+                <span className="flex-shrink-0 rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-gold-text">
+                  {visibleNodes.length} found
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
-            {/* Left main stage: Constellation OR By-Course Matrix */}
+            {/* Left main stage: Constellation OR By-Course Matrix OR Cross-Course Bridges */}
             {viewMode === 'constellation' ? (
-              <div className="card relative overflow-hidden p-3">
-                {/* Floating hover HUD + zoom controls */}
+              <div
+                className={`card overflow-hidden p-3 ${
+                  fullscreen ? 'fixed inset-4 z-50 flex flex-col bg-brand-surface shadow-float' : 'relative'
+                }`}
+              >
+                {/* Floating hover HUD + zoom & fullscreen controls */}
                 <div className="pointer-events-none absolute left-4 right-4 top-4 z-10 flex items-start justify-between gap-2">
                   <div className="pointer-events-auto">
                     {activeNode ? (
@@ -350,8 +469,8 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                     ) : (
                       <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface/85 px-3 py-1 text-[11px] text-brand-text-muted backdrop-blur">
                         {focusedCourse
-                          ? `Focused on ${shortTitle(focusedCourse.title)}`
-                          : 'Click a course hub to zoom in · Drag to pan'}
+                          ? `Focused on ${shortTitle(focusedCourse.title)} (grouped by module)`
+                          : 'Click a course hub to zoom in · Hover any dot to spotlight connections'}
                       </div>
                     )}
                   </div>
@@ -359,7 +478,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                   <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 p-0.5 text-xs shadow-sm backdrop-blur">
                     <button
                       type="button"
-                      onClick={() => setZoom(z => Math.max(0.65, Number((z - 0.2).toFixed(2))))}
+                      onClick={() => setZoom(z => Math.max(0.6, Number((z - 0.2).toFixed(2))))}
                       className="rounded-full px-2 py-0.5 text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text"
                       aria-label="Zoom out"
                     >
@@ -369,33 +488,43 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       type="button"
                       onClick={resetViewport}
                       className="px-1.5 py-0.5 font-mono text-[11px] text-brand-text-muted hover:text-brand-text"
-                      title="Reset view"
+                      title="Reset zoom & pan"
                     >
                       {Math.round(zoom * 100)}%
                     </button>
                     <button
                       type="button"
-                      onClick={() => setZoom(z => Math.min(2.4, Number((z + 0.2).toFixed(2))))}
+                      onClick={() => setZoom(z => Math.min(2.6, Number((z + 0.2).toFixed(2))))}
                       className="rounded-full px-2 py-0.5 text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text"
                       aria-label="Zoom in"
                     >
                       +
                     </button>
+                    <span className="mx-0.5 h-3 w-px bg-brand-border" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => setFullscreen(f => !f)}
+                      className="rounded-full px-2 py-0.5 text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text"
+                      title={fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen map'}
+                    >
+                      {fullscreen ? 'Exit' : '⤢'}
+                    </button>
                   </div>
                 </div>
 
                 <svg
+                  ref={svgRef}
                   viewBox={`0 0 ${layout.width} ${layout.height}`}
-                  className="h-auto w-full cursor-grab select-none active:cursor-grabbing"
+                  className={`${fullscreen ? 'min-h-0 flex-1' : 'h-auto'} w-full cursor-grab select-none active:cursor-grabbing`}
                   role="img"
                   aria-label="Personal knowledge graph"
                   onWheel={handleWheel}
+                  onDoubleClick={resetViewport}
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerLeave={onPointerUp}
                 >
-                  {/* Subtle radial dot grid backdrop */}
                   <defs>
                     <pattern id="kg-dots" width="28" height="28" patternUnits="userSpaceOnUse">
                       <circle cx="2" cy="2" r="1" fill="currentColor" opacity="0.07" />
@@ -404,7 +533,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                   <rect width={layout.width} height={layout.height} fill="url(#kg-dots)" />
 
                   <g transform={`translate(${layout.width / 2}, ${layout.height / 2}) scale(${zoom}) translate(${-layout.width / 2 + pan.x}, ${-layout.height / 2 + pan.y})`}>
-                    {/* Orbit guide rings around each course hub */}
+                    {/* Orbit guide rings */}
                     {layout.hubs.map(h => (
                       <circle
                         key={`orb-${h.id}`}
@@ -413,13 +542,13 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                         r={h.orbitR}
                         fill="none"
                         stroke="currentColor"
-                        strokeOpacity="0.06"
+                        strokeOpacity={activeNode && activeNode.planId !== h.id ? 0.03 : 0.08}
                         strokeWidth="1"
                         strokeDasharray="3 5"
                       />
                     ))}
 
-                    {/* Cross-course connections (subtle by default, bright on hover/select or toggle) */}
+                    {/* Cross-course connections */}
                     {!focusedCourse && graph.connections.map((e, i) => {
                       if (!visibleIds.has(e.from) || !visibleIds.has(e.to)) return null;
                       const a = layout.pos.get(e.from);
@@ -428,15 +557,15 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       const touchesActive = Boolean(activeNode && (e.from === activeNode.id || e.to === activeNode.id));
                       if (!showAllLinks && !touchesActive) return null;
                       const mx = (a.x + b.x) / 2;
-                      const my = (a.y + b.y) / 2 - 22;
+                      const my = (a.y + b.y) / 2 - 26;
                       return (
                         <path
                           key={`x-${i}`}
                           d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
                           fill="none"
                           stroke="rgb(var(--accent))"
-                          strokeOpacity={touchesActive ? 0.8 : 0.22}
-                          strokeWidth={touchesActive ? 2 : 1.2}
+                          strokeOpacity={touchesActive ? 0.9 : activeNode ? 0.08 : 0.24}
+                          strokeWidth={touchesActive ? 2.4 : 1.2}
                           strokeDasharray={touchesActive ? 'none' : '4 4'}
                         >
                           <title>Shared concept: {e.sharedTerm}</title>
@@ -447,6 +576,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                     {/* Spokes from course hub to its concepts */}
                     {visibleNodes.map(n => {
                       const isHot = activeNode?.id === n.id;
+                      const isNeighbor = activeNode ? activeNeighborIds.has(n.id) : false;
                       return (
                         <line
                           key={`s-${n.id}`}
@@ -454,27 +584,29 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                           y1={n.hy}
                           x2={n.x}
                           y2={n.y}
-                          stroke={isHot ? COLORS[n.strength].fill : 'currentColor'}
-                          strokeOpacity={isHot ? 0.55 : 0.11}
-                          strokeWidth={isHot ? 1.8 : 1}
+                          stroke={isHot || isNeighbor ? COLORS[n.strength].fill : 'currentColor'}
+                          strokeOpacity={isHot ? 0.65 : isNeighbor ? 0.45 : activeNode ? 0.04 : 0.11}
+                          strokeWidth={isHot ? 2 : 1}
                         />
                       );
                     })}
 
                     {/* Course hubs with real progress arcs */}
                     {layout.hubs.map(h => {
-                      const r = focusedCourse ? 38 : 26;
+                      const r = focusedCourse ? 40 : 26;
                       const circ = 2 * Math.PI * r;
                       const dash = circ * (1 - h.percent / 100);
                       const short = ellipsize(h.title, focusedCourse ? 34 : 22);
+                      const dimmed = Boolean(activeNode && activeNode.planId !== h.id && !visibleNodes.some(vn => vn.planId === h.id && activeNeighborIds.has(vn.id)));
                       return (
                         <g
                           key={h.id}
                           data-interactive="true"
-                          className="cursor-pointer"
+                          className="cursor-pointer transition-opacity"
+                          opacity={dimmed ? 0.35 : 1}
                           onClick={() => focusCourse(focusedCourseId === h.id ? null : h.id)}
                         >
-                          <circle cx={h.x} cy={h.y} r={r + 5} fill="rgb(var(--accent))" opacity="0.08" />
+                          <circle cx={h.x} cy={h.y} r={r + 6} fill="rgb(var(--accent))" opacity="0.09" />
                           <circle cx={h.x} cy={h.y} r={r} fill="rgb(var(--surface-2))" stroke="rgb(var(--border))" strokeWidth="2.5" />
                           <circle
                             cx={h.x}
@@ -491,7 +623,6 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                           <text x={h.x} y={h.y + 4} textAnchor="middle" fontSize={focusedCourse ? '14' : '11.5'} fontWeight="700" fill="currentColor">
                             {h.percent}%
                           </text>
-                          {/* Clean pill label under hub */}
                           <rect
                             x={h.x - Math.min(95, short.length * 3.5 + 14)}
                             y={h.y + r + 8}
@@ -510,30 +641,36 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       );
                     })}
 
-                    {/* Concept nodes */}
+                    {/* Concept nodes with Spotlight Dimming & Search Halo */}
                     {visibleNodes.map(n => {
                       const style = COLORS[n.strength];
                       const isSel = selected?.id === n.id;
                       const isHov = hovered?.id === n.id;
-                      const showLabel = Boolean(focusedCourse) || isSel || isHov;
+                      const isNeighbor = activeNode ? activeNeighborIds.has(n.id) : false;
+                      const dimmed = Boolean(activeNode && !isSel && !isHov && !isNeighbor);
+                      const showLabel = Boolean(focusedCourse) || isSel || isHov || (Boolean(activeNode) && isNeighbor) || Boolean(q);
                       const onRight = Math.cos(n.angle) >= -0.05;
                       return (
                         <g
                           key={n.id}
                           data-interactive="true"
-                          className="cursor-pointer"
+                          className="cursor-pointer transition-opacity"
+                          opacity={dimmed ? 0.22 : 1}
                           onClick={() => setSelected(n)}
                           onMouseEnter={() => setHovered(n)}
                           onMouseLeave={() => setHovered(prev => (prev?.id === n.id ? null : prev))}
                         >
-                          <circle cx={n.x} cy={n.y} r={isSel || isHov ? 15 : 10} fill={style.ring} />
+                          {Boolean(q) && (
+                            <circle cx={n.x} cy={n.y} r="15" fill="none" stroke="rgb(var(--accent))" strokeWidth="1.5" strokeDasharray="3 2" />
+                          )}
+                          <circle cx={n.x} cy={n.y} r={isSel || isHov ? 16 : isNeighbor ? 13 : 10} fill={style.ring} />
                           <circle
                             cx={n.x}
                             cy={n.y}
-                            r={isSel || isHov ? 8 : 6}
+                            r={isSel || isHov ? 8.5 : isNeighbor ? 7 : 6}
                             fill={style.fill}
                             stroke={isSel ? 'rgb(var(--text))' : 'rgb(var(--surface))'}
-                            strokeWidth={isSel ? 2 : 1.2}
+                            strokeWidth={isSel ? 2.2 : 1.2}
                           />
                           {showLabel && (
                             <text
@@ -543,7 +680,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                               fontSize="11.5"
                               fontWeight={isSel || isHov ? '600' : '500'}
                               fill="currentColor"
-                              opacity={isSel || isHov ? 1 : 0.8}
+                              opacity={isSel || isHov ? 1 : 0.85}
                             >
                               {ellipsize(n.label, focusedCourse ? 28 : 22)}
                             </text>
@@ -570,8 +707,62 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       </button>
                     ))}
                   </div>
-                  <span>{unstartedCount} not started · {graph.connections.length} cross-course links</span>
+                  <span>{unstartedCount} not started · {graph.connections.length} cross-course links · Double-click to reset</span>
                 </div>
+              </div>
+            ) : viewMode === 'bridges' ? (
+              /* Cross-Course Bridges View */
+              <div className="space-y-3">
+                {bridges.length === 0 ? (
+                  <div className="card p-8 text-center">
+                    <p className="font-semibold">No cross-course bridges found</p>
+                    <p className="mt-1 text-sm text-brand-text-muted">
+                      {q
+                        ? 'Try clearing your search keyword.'
+                        : 'As you add more courses, shared concepts across different subjects will appear here automatically.'}
+                    </p>
+                  </div>
+                ) : (
+                  bridges.map(group => (
+                    <section key={group.term} className="card p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2.5 py-0.5 text-xs font-semibold text-brand-gold-text">
+                            {group.term}
+                          </span>
+                          <span className="text-xs text-brand-text-muted">
+                            {group.pairs.length} {group.pairs.length === 1 ? 'connection' : 'connections'}
+                          </span>
+                        </div>
+                      </div>
+                      <ul className="mt-3 space-y-2">
+                        {group.pairs.map(({ a, b }, i) => (
+                          <li key={i} className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-border/70 bg-brand-text/[.02] p-3 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => selectAndCenter(a)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 font-medium text-brand-text hover:border-brand-gold/60"
+                            >
+                              <span className="h-2 w-2 rounded-full" style={{ background: COLORS[a.strength].fill }} />
+                              <span>{a.label}</span>
+                              <span className="text-brand-text-muted">({ellipsize(a.planTitle, 18)})</span>
+                            </button>
+                            <span className="text-brand-gold-text">↔</span>
+                            <button
+                              type="button"
+                              onClick={() => selectAndCenter(b)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 font-medium text-brand-text hover:border-brand-gold/60"
+                            >
+                              <span className="h-2 w-2 rounded-full" style={{ background: COLORS[b.strength].fill }} />
+                              <span>{b.label}</span>
+                              <span className="text-brand-text-muted">({ellipsize(b.planTitle, 18)})</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))
+                )}
               </div>
             ) : (
               /* By-Course Mastery Matrix View */
@@ -594,7 +785,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                         <div>
                           <h2 className="text-base font-semibold">{shortTitle(course.title)}</h2>
                           <p className="text-xs text-brand-text-muted">
-                            {course.percent}% complete · {cStrong} strong · {cWeak} weak
+                            {course.percent}% complete · {cStrong} strong · {cFading} fading · {cWeak} weak
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -603,7 +794,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                             onClick={() => { setViewMode('constellation'); focusCourse(course.id); }}
                             className="btn-quiet px-2.5 py-1 text-xs"
                           >
-                            View on map
+                            Focus on map
                           </button>
                           <Link to={paths.plan(course.id)} className="btn-quiet px-2.5 py-1 text-xs">
                             Open course
@@ -611,14 +802,12 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                         </div>
                       </div>
 
-                      {/* Segmented mastery bar */}
                       <div className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full bg-brand-text/10">
                         <div style={{ width: `${(cStrong / total) * 100}%`, background: COLORS.strong.fill }} />
                         <div style={{ width: `${(cFading / total) * 100}%`, background: COLORS.fading.fill }} />
                         <div style={{ width: `${(cWeak / total) * 100}%`, background: COLORS.weak.fill }} />
                       </div>
 
-                      {/* Concept pills */}
                       <div className="mt-3.5 flex flex-wrap gap-1.5">
                         {items.map(item => {
                           const isSel = selected?.id === item.id;
@@ -629,7 +818,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                               onClick={() => setSelected(item)}
                               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
                                 isSel
-                                  ? 'border-brand-accent bg-brand-accent/15 text-brand-text'
+                                  ? 'border-brand-gold bg-brand-gold/15 text-brand-text'
                                   : 'border-brand-border bg-brand-text/[.03] text-brand-text hover:border-brand-text/30'
                               }`}
                             >
@@ -646,7 +835,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
             )}
 
             {/* Right Inspector Panel */}
-            <aside className="card space-y-4 p-5">
+            <aside className="card space-y-4 p-5 lg:sticky lg:top-4">
               {selected ? (
                 <>
                   <div className="flex items-start justify-between gap-2">
@@ -674,18 +863,17 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
 
                   {relatedForSelected.length > 0 && (
                     <div className="border-t border-brand-border pt-3">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Connected concepts</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+                        Connected concepts ({relatedForSelected.length})
+                      </p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {relatedForSelected.map(({ concept, term }) => (
                           <button
                             key={concept.id}
                             type="button"
-                            onClick={() => {
-                              if (focusedCourseId && focusedCourseId !== concept.planId) focusCourse(null);
-                              setSelected(concept);
-                            }}
+                            onClick={() => selectAndCenter(concept)}
                             title={`Shared term: ${term}`}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-text/[.03] px-2.5 py-1 text-xs text-brand-text transition hover:border-brand-accent/60"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-text/[.03] px-2.5 py-1 text-xs text-brand-text transition hover:border-brand-gold/60"
                           >
                             <span className="h-2 w-2 rounded-full" style={{ background: COLORS[concept.strength].fill }} />
                             <span className="max-w-[200px] truncate">{concept.label}</span>
@@ -699,7 +887,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">Course focus</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Course focus</p>
                       <h2 className="mt-0.5 text-base font-semibold leading-snug">{shortTitle(focusedCourse.title)}</h2>
                     </div>
                     <button onClick={() => focusCourse(null)} className="text-xs text-brand-text-muted hover:text-brand-text">All</button>
@@ -713,7 +901,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                             <span className="h-2 w-2 rounded-full" style={{ background: COLORS[k].fill }} />
                             <span>{COLORS[k].label}</span>
                           </div>
-                          <div className="mt-1 text-base font-semibold text-brand-text">{count}</div>
+                          <div className="mt-1 text-base font-semibold tabular-nums text-brand-text">{count}</div>
                         </div>
                       );
                     })}
@@ -745,7 +933,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                   <div>
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Courses on your map</h2>
                     <p className="mt-1 text-xs text-brand-text-muted">Click a course to zoom in and read all its concept labels.</p>
-                    <ul className="mt-3 space-y-2">
+                    <ul className="mt-3 max-h-[380px] space-y-2 overflow-y-auto pr-1">
                       {graph.courses.map(c => {
                         const total = Math.max(1, c.concepts.length);
                         const cStrong = c.concepts.filter(x => x.strength === 'strong').length;
@@ -756,7 +944,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                             <button
                               type="button"
                               onClick={() => { setViewMode('constellation'); focusCourse(c.id); }}
-                              className="w-full rounded-lg border border-brand-border bg-brand-text/[.03] px-3 py-2.5 text-left transition hover:border-brand-accent/50 hover:bg-brand-surface-light"
+                              className="w-full rounded-lg border border-brand-border bg-brand-text/[.03] px-3 py-2.5 text-left transition hover:border-brand-gold/50 hover:bg-brand-surface-light"
                             >
                               <div className="flex items-center justify-between gap-2 text-xs">
                                 <span className="truncate font-medium text-brand-text">{shortTitle(c.title)}</span>

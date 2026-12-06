@@ -20,13 +20,18 @@ const getBox = (lang: RunLanguage): Box => {
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.display = 'none';
-  const ready = new Promise<void>((resolve) => {
+  const ready = new Promise<void>((resolve, reject) => {
     const onReady = (e: MessageEvent) => {
       if (e.source === frame.contentWindow && e.data?.ready) {
+        clearTimeout(readyTimer);
         window.removeEventListener('message', onReady);
         resolve();
       }
     };
+    const readyTimer = setTimeout(() => {
+      window.removeEventListener('message', onReady);
+      reject(new Error('Code sandbox failed to initialize. Try refreshing the page.'));
+    }, 12_000);
     window.addEventListener('message', onReady);
   });
   frame.src = `/runner/sandbox.html?lang=${lang}`;
@@ -65,8 +70,13 @@ export const runCode = (lang: RunLanguage, code: string, onEvent: (e: RunEvent) 
   active[lang] = cancel;
   const timer = setTimeout(() => { reset(lang); finish({ err: `Stopped after ${LIMIT_MS / 1000} seconds. Does the code loop forever?\n`, done: true }); }, LIMIT_MS);
   window.addEventListener('message', listen);
-  box.ready.then(() => {
-    if (!finished) box.frame.contentWindow?.postMessage({ id, code }, '*');
-  });
+  box.ready
+    .then(() => {
+      if (!finished) box.frame.contentWindow?.postMessage({ id, code }, '*');
+    })
+    .catch((err: Error) => {
+      reset(lang);
+      finish({ err: (err?.message || 'Code runner could not start.') + '\n', done: true });
+    });
   return cancel;
 };

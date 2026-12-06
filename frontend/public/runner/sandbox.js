@@ -10,7 +10,10 @@ const show = (v) => {
   try { return JSON.stringify(v, null, 2) ?? String(v); } catch { return String(v); }
 };
 
-const PY_INDEX = 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/';
+const PY_INDEXES = [
+  'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/',
+  'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/',
+];
 const FIGURES = `
 import sys, io, base64
 _out = []
@@ -40,16 +43,20 @@ const loadScript = (src) => new Promise((resolve, reject) => {
 });
 
 const startPython = () => (pyReady ??= (async () => {
-  try {
-    if (typeof window.loadPyodide !== 'function') await loadScript(PY_INDEX + 'pyodide.js');
-    const py = await window.loadPyodide({ indexURL: PY_INDEX });
-    py.setStdin({ error: true });
-    await py.runPythonAsync("import os\nos.environ['MPLBACKEND'] = 'AGG'");
-    return py;
-  } catch (e) {
-    pyReady = null;
-    throw e;
+  let lastErr = null;
+  for (const idxUrl of PY_INDEXES) {
+    try {
+      if (typeof window.loadPyodide !== 'function') await loadScript(idxUrl + 'pyodide.js');
+      const py = await window.loadPyodide({ indexURL: idxUrl });
+      py.setStdin({ error: true });
+      await py.runPythonAsync("import os\nos.environ['MPLBACKEND'] = 'AGG'");
+      return py;
+    } catch (e) {
+      lastErr = e;
+    }
   }
+  pyReady = null;
+  throw lastErr || new Error('Could not download Python runtime.');
 })());
 
 window.addEventListener('message', async (event) => {

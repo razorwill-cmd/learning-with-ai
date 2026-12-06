@@ -1,6 +1,6 @@
 // Service Worker: daily reminder push notifications + offline reading cache for courses, lessons, flashcards & notes.
-const STATIC_CACHE = 'lwa-static-v2';
-const API_CACHE = 'lwa-api-v2';
+const STATIC_CACHE = 'lwa-static-v3';
+const API_CACHE = 'lwa-api-v3';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 self.addEventListener('activate', (event) => {
@@ -45,6 +45,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
+    // Never intercept sandboxed iframe navigations (/runner/* or /api/*/lab/frame) or overwrite '/' cache with them.
+    if (url.pathname.startsWith('/runner/') || url.pathname.startsWith('/api/')) return;
     event.respondWith(
       fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(STATIC_CACHE).then((c) => c.put('/', copy)).catch(() => undefined); }

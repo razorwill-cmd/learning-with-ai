@@ -22,6 +22,13 @@ interface ChatViewProps {
     activePlan: LearningPlan | null;
 }
 
+const QUICK_PROMPTS = [
+    { label: 'Explain simply', text: 'Explain the key idea here simply, using everyday language.' },
+    { label: 'Quiz me (3 Qs)', text: 'Quiz me with 3 short questions on this topic, one at a time.' },
+    { label: 'Real-world analogy', text: 'Give me a vivid real-world analogy for this concept.' },
+    { label: 'Common pitfalls', text: 'What are the 3 most common mistakes beginners make with this?' },
+];
+
 export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending, onSendMessage, onBack, activePlan }) => {
     const [input, setInput] = useState('');
     const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -29,6 +36,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
     const [voiceReplies, setVoiceReplies] = useState(false);
     const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
     const [tutorLang, setTutorLang] = useState<string>(() => db.getTutorLanguage());
+    const [savedMsgIdx, setSavedMsgIdx] = useState<Set<number>>(() => new Set());
     const lastSpokenIdx = useRef(-1);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -99,6 +107,39 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
 
     const getHeaderText = () => subject || activePlan?.title || 'Ask about anything you are studying';
 
+    const exportTranscript = () => {
+        if (!messages.length) return;
+        const lines = [
+            `# AI Tutor Session — ${getHeaderText()}`,
+            `Date: ${new Date().toLocaleDateString()}`,
+            '',
+            ...messages.map(m => `### ${m.role === 'user' ? 'You' : 'Tutor'}\n\n${m.content}\n`),
+        ];
+        const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `tutor-session-${new Date().toISOString().slice(0, 10)}.md`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notify('Exported tutor transcript (.md).');
+    };
+
+    const saveReplyToFlashcard = async (idx: number) => {
+        const reply = messages[idx];
+        if (!reply || reply.role !== 'model' || savedMsgIdx.has(idx)) return;
+        const prevUser = [...messages.slice(0, idx)].reverse().find(m => m.role === 'user');
+        const front = prevUser?.content?.trim().slice(0, 260) || `Key takeaway from ${getHeaderText()}`;
+        const back = reply.content.trim().slice(0, 800);
+        try {
+            await db.addFlashcard({ front, back, planId: activePlan?.id });
+            setSavedMsgIdx(prev => new Set(prev).add(idx));
+            notify('Saved tutor explanation to Flashcards.');
+        } catch {
+            notify('Could not save flashcard.');
+        }
+    };
+
     return (
         <div className="page-fixed">
             <div className="flex min-h-0 w-full flex-1 flex-col">
@@ -109,8 +150,8 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                 >
                     <div className="flex flex-wrap items-center gap-2">
                         <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
-                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
-                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
+                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
                         </div>
                         <select
                             aria-label="Tutor language"
@@ -120,6 +161,11 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                         >
                             {db.COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
+                        {messages.length > 0 && (
+                            <button type="button" onClick={exportTranscript} className="btn-quiet px-2.5 py-1 text-xs">
+                                Export .md
+                            </button>
+                        )}
                     </div>
                 </PageHeader>
 
@@ -129,12 +175,51 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                         <div className="space-y-6">
                             {messages.length === 0 && !isSending && <TutorIntro subject={subject} onAsk={onSendMessage} />}
                             {messages.map((msg, index) => (
-                                <Message key={index} message={msg} />
+                                <div key={index}>
+                                    <Message message={msg} />
+                                    {msg.role === 'model' && msg.content.trim() && !(isSending && index === messages.length - 1) && (
+                                        <div className="mt-1.5 flex items-center gap-2 pl-1 text-[11px]">
+                                            <button
+                                                type="button"
+                                                disabled={savedMsgIdx.has(index)}
+                                                onClick={() => saveReplyToFlashcard(index)}
+                                                className="rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-brand-text-muted transition hover:border-brand-gold/50 hover:text-brand-text disabled:text-emerald-400"
+                                            >
+                                                {savedMsgIdx.has(index) ? 'Saved to Flashcards ✓' : '+ Flashcard'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    navigator.clipboard.writeText(msg.content).then(() => notify('Copied reply.')).catch(() => undefined);
+                                                }}
+                                                className="rounded-md px-2 py-0.5 text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                                            >
+                                                Copy
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
                             ))}
                             {isSending && messages[messages.length - 1]?.role === 'user' && <Message message={{ role: 'model', content: '' }} />}
                         </div>
                         <div ref={messagesEndRef} />
                     </div>
+
+                    {/* Quick Prompt Chips */}
+                    {tutorMode === 'tutor' && !isSending && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                            {QUICK_PROMPTS.map(qp => (
+                                <button
+                                    key={qp.label}
+                                    type="button"
+                                    onClick={() => onSendMessage(qp.text)}
+                                    className="rounded-full border border-brand-border bg-brand-text/[.03] px-2.5 py-1 text-[11px] font-medium text-brand-text-muted transition hover:border-brand-gold/50 hover:text-brand-text"
+                                >
+                                    {qp.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
 
                     {/* Input Form at bottom */}
                     <footer className="flex-shrink-0 pt-4 mt-4 border-t border-brand-border">

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { UserAvatar } from '../types';
@@ -7,6 +7,8 @@ import { Avatar } from './Avatar';
 import { LoadingSpinner } from './LoadingSpinner';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { AppearanceButton } from './Appearance';
+import { PrinterIcon } from './icons/PrinterIcon';
+import { notify } from './Toast';
 
 const fmtDate = (ms: number) =>
   new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -14,6 +16,7 @@ const fmtDate = (ms: number) =>
 export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
   const [data, setData] = useState<db.PublicPortfolio | null>(null);
   const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -23,17 +26,46 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
     return () => { active = false; };
   }, [code]);
 
+  const avgQuiz = useMemo(() => {
+    if (!data) return null;
+    const scored = data.courses.filter(c => typeof c.avgScore === 'number');
+    if (!scored.length) return null;
+    return Math.round(scored.reduce((s, c) => s + (c.avgScore || 0), 0) / scored.length);
+  }, [data]);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      notify('Portfolio link copied.');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      notify('Could not copy link.');
+    }
+  };
+
   return (
     <div className="min-h-dvh bg-brand-bg text-brand-text">
-      <header className="sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur print:hidden">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-8">
           <Link to={paths.home} className="flex items-center gap-3">
             <SiteLogoIcon className="h-8 w-8 text-brand-gold" />
             <span className="font-display text-lg font-semibold">Learning with AI</span>
           </Link>
           <div className="flex items-center gap-2">
+            {data && (
+              <>
+                <button type="button" onClick={copyLink} className="btn-quiet px-3 py-1.5 text-xs">
+                  {copied ? 'Copied ✓' : 'Copy link'}
+                </button>
+                <button type="button" onClick={() => window.print()} className="btn-quiet px-3 py-1.5 text-xs">
+                  <PrinterIcon className="h-3.5 w-3.5" />
+                  Print / PDF
+                </button>
+              </>
+            )}
             <AppearanceButton variant="icon" />
-            <Link to={paths.home} className="btn-quiet">Open app</Link>
+            <Link to={paths.home} className="btn-primary px-3.5 py-1.5 text-xs">Open app</Link>
           </div>
         </div>
       </header>
@@ -49,27 +81,39 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
           <LoadingSpinner />
         ) : (
           <div className="space-y-8">
-            {/* Hero */}
-            <section className="card flex flex-col items-start gap-5 p-6 sm:flex-row sm:items-center sm:p-8">
-              <Avatar avatar={data.avatar as UserAvatar} className="h-20 w-20 flex-shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs uppercase tracking-wide text-brand-text-muted">Verified learner portfolio</p>
-                <h1 className="mt-1 text-3xl font-semibold tracking-tight">{data.name}</h1>
-                {data.headline && <p className="mt-1 text-base font-medium text-brand-gold-text">{data.headline}</p>}
-                {data.bio && <p className="mt-2 max-w-[65ch] whitespace-pre-wrap text-sm leading-relaxed text-brand-text-muted">{data.bio}</p>}
+            {/* Verified Learner Hero */}
+            <section className="card overflow-hidden border-brand-gold/35 bg-gradient-to-br from-brand-surface-light/70 via-brand-surface to-brand-surface p-6 sm:p-8">
+              <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+                <Avatar avatar={data.avatar as UserAvatar} className="h-20 w-20 flex-shrink-0 rounded-full ring-2 ring-brand-gold/40" />
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">
+                    ✓ Verified learner portfolio
+                  </span>
+                  <h1 className="mt-2 text-3xl font-semibold tracking-tight">{data.name}</h1>
+                  {data.headline && <p className="mt-1 text-base font-medium text-brand-gold-text">{data.headline}</p>}
+                  {data.bio && <p className="mt-2 max-w-[65ch] whitespace-pre-wrap text-sm leading-relaxed text-brand-text-muted">{data.bio}</p>}
+                </div>
               </div>
-              <dl className="grid grid-cols-3 gap-3 text-center sm:flex-shrink-0">
-                <div className="inset-card px-3 py-2.5">
-                  <dd className="text-lg font-semibold">{data.courses.length}</dd>
-                  <dt className="text-xs text-brand-text-muted">Courses</dt>
+
+              {/* 4-Stat Mastery Strip */}
+              <dl className="mt-6 grid grid-cols-2 gap-3 border-t border-brand-border/60 pt-5 sm:grid-cols-4">
+                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Courses</dt>
+                  <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{data.courses.length}</dd>
                 </div>
-                <div className="inset-card px-3 py-2.5">
-                  <dd className="text-lg font-semibold">{data.certificates.length}</dd>
-                  <dt className="text-xs text-brand-text-muted">Certs</dt>
+                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Certificates</dt>
+                  <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{data.certificates.length}</dd>
                 </div>
-                <div className="inset-card px-3 py-2.5">
-                  <dd className="text-lg font-semibold">{data.projects.length}</dd>
-                  <dt className="text-xs text-brand-text-muted">Projects</dt>
+                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Graded projects</dt>
+                  <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{data.projects.length}</dd>
+                </div>
+                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Quiz average</dt>
+                  <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-brand-gold-text">
+                    {avgQuiz !== null ? `${avgQuiz}%` : '—'}
+                  </dd>
                 </div>
               </dl>
             </section>
@@ -77,19 +121,29 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
             {/* Verified Certificates */}
             {data.certificates.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xl font-semibold">Verified certificates</h2>
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-xl font-semibold">Verified certificates</h2>
+                  <span className="text-xs text-brand-text-muted">{data.certificates.length} issued</span>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {data.certificates.map(c => (
                     <Link
                       key={c.code}
                       to={paths.certificate(c.code)}
-                      className="card flex flex-col justify-between gap-3 p-5 transition hover:border-brand-gold/60"
+                      className="card group flex flex-col justify-between gap-3 p-5 transition hover:-translate-y-0.5 hover:border-brand-gold/60 hover:shadow-md"
                     >
                       <div>
-                        <p className="font-semibold">{c.course}</p>
-                        <p className="mt-1 text-xs text-brand-text-muted">{c.modules} modules · {c.score}% average · Issued {fmtDate(c.issuedAt)}</p>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold group-hover:text-brand-gold-text">{c.course}</p>
+                          <span className="flex-shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-400">
+                            {c.score}%
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-brand-text-muted">
+                          {c.modules} modules · Issued {fmtDate(c.issuedAt)}
+                        </p>
                       </div>
-                      <span className="text-xs font-medium text-brand-gold-text">Verify certificate →</span>
+                      <span className="text-xs font-semibold text-brand-gold-text">Verify credential →</span>
                     </Link>
                   ))}
                 </div>
@@ -99,7 +153,10 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
             {/* Graded Projects */}
             {data.projects.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xl font-semibold">Graded projects</h2>
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-xl font-semibold">Graded projects</h2>
+                  <span className="text-xs text-brand-text-muted">{data.projects.length} showcased</span>
+                </div>
                 <div className="space-y-4">
                   {data.projects.map(p => (
                     <article key={p.id} className="card space-y-3 p-6">
@@ -108,11 +165,17 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                           <p className="text-xs text-brand-text-muted">{p.courseTitle} · {p.moduleTitle}</p>
                           <h3 className="mt-0.5 text-lg font-semibold">{p.projectTitle}</h3>
                         </div>
-                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase ${p.verdict === 'great' ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-500' : 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text'}`}>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                            p.verdict === 'great'
+                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400'
+                              : 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text'
+                          }`}
+                        >
                           {p.verdict}
                         </span>
                       </div>
-                      {p.summary && <p className="text-sm text-brand-text-muted">{p.summary}</p>}
+                      {p.summary && <p className="text-sm leading-relaxed text-brand-text-muted">{p.summary}</p>}
                       {p.strengths.length > 0 && (
                         <ul className="flex flex-wrap gap-1.5">
                           {p.strengths.map((s, i) => (
@@ -121,7 +184,7 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                         </ul>
                       )}
                       {p.workExcerpt && (
-                        <details className="rounded-lg border border-brand-border bg-brand-surface-light/40 p-3 text-sm">
+                        <details className="rounded-lg border border-brand-border bg-brand-well p-3 text-sm">
                           <summary className="cursor-pointer font-medium">View submission excerpt</summary>
                           <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-brand-text-muted">{p.workExcerpt}</pre>
                         </details>
@@ -132,19 +195,31 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
               </section>
             )}
 
-            {/* Course Progress */}
+            {/* Coursework Progress */}
             {data.courses.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xl font-semibold">Coursework</h2>
-                <div className="card divide-y divide-brand-border p-5">
-                  {data.courses.map(c => (
-                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0 text-sm">
-                      <span className="font-medium">{c.title}</span>
-                      <span className="text-brand-text-muted">
-                        {c.passedModules}/{c.totalModules} modules passed{c.avgScore !== null ? ` · ${c.avgScore}% avg` : ''}
-                      </span>
-                    </div>
-                  ))}
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-xl font-semibold">Coursework</h2>
+                  <span className="text-xs text-brand-text-muted">{data.courses.length} courses</span>
+                </div>
+                <div className="card divide-y divide-brand-border/70 p-5">
+                  {data.courses.map(c => {
+                    const pct = c.totalModules ? Math.round((c.passedModules / c.totalModules) * 100) : 0;
+                    return (
+                      <div key={c.id} className="py-3.5 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span className="font-medium">{c.title}</span>
+                          <span className="text-xs tabular-nums text-brand-text-muted">
+                            {c.passedModules}/{c.totalModules} modules passed
+                            {c.avgScore !== null ? ` · ${c.avgScore}% avg` : ''}
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-text/10">
+                          <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             )}

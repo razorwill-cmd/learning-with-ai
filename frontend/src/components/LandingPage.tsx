@@ -237,18 +237,18 @@ const Screenshot: React.FC<{ shot: Shot }> = ({ shot }) => (
 );
 
 const BENTO = [
-  ['2-Host Podcast Studio', 'Turn any module or full course into a conversation between Puck & Bella (or any 2 of 13 offline Kokoro voices) in Deep Dive, Debate, Rapid Cram, or ELI5 mode — with live Call-In questions and MP3/WAV export.'],
-  ['Textbook & Syllabus PDF Remixer', 'Upload PDFs up to 1,000 pages, Word docs, Markdown, web articles, or YouTube videos. Lessons chunk your material and cite exact page numbers like (p. 14).'],
-  ['Socratic Voice Tutor & Mock Exams', 'Switch the Tutor into “Grill me” mode for oral defense with a readiness score, take timed exam-mode module quizzes, and flag tricky questions for review.'],
-  ['Module Projects & Verified Proof', 'Build a real rubric-graded project per module, publish a public Proof-of-Work Portfolio, export printable PDF course books, and share verified Official Transcripts.'],
-  ['Memory Engine & Study Heatmap', 'Track momentum with a 12-week GitHub-style study heatmap, customizable daily goal ring, Personal Knowledge Map, unified Today’s Review, and Anki CSV export.'],
-  ['Teams, Classrooms & Self-Hosted', 'Run on Claude, OpenAI, Gemini, or 100% local Ollama in Docker (amd64/arm64). Includes Team Cohorts with Compliance CSV, White-Label Branding, OIDC/SSO, and offline PWA mode.'],
+  ['2-Host Podcast Studio', 'Produce any module or full course into a 2-host conversation with live audio-reactive Studio Cams, clickable scrubber, live voice Call-In, 4 show formats (Deep Dive, Debate, Rapid Cram, ELI5), and MP3/WAV export.'],
+  ['Real-World Roleplay & Socratic Tutor', 'Practice mock job interviews, live incident troubleshooting, client pitches, or custom scenarios with an executive 4-dimension rubric debrief — plus Socratic “Grill me” voice tutoring in 11 languages.'],
+  ['3D Flashcards, 5-Min Sprint & Streak Freezes', 'Flip 3D flashcards with Cram mode and Anki CSV import/export, launch a curated 5-Minute Study Sprint anytime, and protect momentum with 2 weekly Streak Freezes.'],
+  ['Projects, Portfolios & Printable Cheat Sheets', 'Ship rubric-graded module projects with interactive checklists, share a Verified Learner Portfolio, export Course Books or condensed Cheat Sheets (.md/PDF), and get AI Next Skill Paths when you finish.'],
+  ['Knowledge Map, Analytics & AI Study Planner', 'Explore your fullscreen Knowledge Map with spotlight dimming, cross-course Bridges, and SVG export; track retention forecasts on a 52-week heatmap; and auto-rebalance deadlines with .ics calendar export.'],
+  ['Teams, Classrooms & Self-Hosted', 'Run on Claude, OpenAI, Gemini, or 100% local Ollama in Docker (amd64/arm64). Includes Team Cohorts with Compliance CSV, White-Label Branding, Live Chat & DMs, OIDC/SSO, and offline PWA mode.'],
 ];
 
 const STEPS = [
   ['01', 'Bring any topic or source', 'Type a subject, drop a textbook PDF or syllabus, paste notes, or link a YouTube video. Take a 5-question Test Out to skip what you already know.'],
-  ['02', 'Learn actively, not passively', 'Read visual lessons with Mermaid diagrams and live Python/JS, listen to 2-host podcasts, call in mid-episode, or grill yourself with the voice tutor.'],
-  ['03', 'Prove & retain mastery', 'Ship rubric-graded module projects, lock in concepts via spaced review and Anki export, and share verified transcripts or one-click course links.'],
+  ['02', 'Learn actively, not passively', 'Run sandboxed Python/JS & Interactive Simulation Labs, listen to 2-host podcasts with live call-in, practice Real-World Roleplay scenarios, or run a 5-Minute Sprint.'],
+  ['03', 'Prove & retain mastery', 'Ship rubric-graded projects, lock in concepts via 3D Flashcards & spaced review, publish a Verified Portfolio, and unlock AI-curated Next Skill Paths.'],
 ];
 
 export const LandingPage: React.FC<Props> = ({ onNavigate }) => {

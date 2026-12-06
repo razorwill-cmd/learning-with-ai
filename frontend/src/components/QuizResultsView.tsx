@@ -6,6 +6,8 @@ import { XMarkIcon } from './icons/XMarkIcon';
 import { Module } from '../types';
 import { RepeatIcon } from './icons/RepeatIcon';
 import { RemediationCard } from './RemediationCard';
+import * as db from '../services/db';
+import { notify } from './Toast';
 
 interface QuizResultsViewProps {
   waitingFor: string; // why Continue has to wait, or empty
@@ -39,6 +41,45 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
   const score = quiz.length ? Math.round((correctAnswersCount / quiz.length) * 100) : 0;
 
   const [filter, setFilter] = useState<ReviewFilter>(incorrectQuestions.length > 0 ? 'missed' : 'all');
+  const [savedCards, setSavedCards] = useState<Set<number>>(() => new Set());
+  const [savingAll, setSavingAll] = useState(false);
+
+  const saveOneCard = async (q: (typeof items)[number]) => {
+    if (savedCards.has(q.index)) return;
+    try {
+      await db.addFlashcard({
+        front: q.question,
+        back: `${q.options[q.correctOptionIndex] || ''}${q.explanation ? `\n\n${q.explanation}` : ''}`.trim(),
+      });
+      setSavedCards(prev => new Set(prev).add(q.index));
+      notify('Added to your Flashcards deck.');
+    } catch {
+      notify('Could not add flashcard.');
+    }
+  };
+
+  const saveAllMissed = async () => {
+    if (savingAll) return;
+    const todo = incorrectQuestions.filter(q => !savedCards.has(q.index));
+    if (!todo.length) return;
+    setSavingAll(true);
+    try {
+      const added = new Set(savedCards);
+      for (const q of todo) {
+        await db.addFlashcard({
+          front: q.question,
+          back: `${q.options[q.correctOptionIndex] || ''}${q.explanation ? `\n\n${q.explanation}` : ''}`.trim(),
+        });
+        added.add(q.index);
+      }
+      setSavedCards(added);
+      notify(`Added ${todo.length} missed ${todo.length === 1 ? 'question' : 'questions'} to Flashcards.`);
+    } catch {
+      notify('Could not add all flashcards.');
+    } finally {
+      setSavingAll(false);
+    }
+  };
 
   const visible =
     filter === 'missed'
@@ -50,7 +91,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
   const tabClass = (active: boolean) =>
     `rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
       active
-        ? 'border-brand-accent bg-brand-accent/15 text-brand-text'
+        ? 'border-brand-gold bg-brand-gold text-brand-ink shadow-sm'
         : 'border-brand-border text-brand-text-muted hover:border-brand-text/40 hover:text-brand-text'
     }`;
 
@@ -65,9 +106,23 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
             {passed ? 'The next module is open.' : 'Review the graded answers, then try again. You need 70%.'}
           </p>
           {incorrectQuestions.length > 0 && (
-            <p className="mt-3 rounded-xl bg-brand-gold/10 px-3 py-2 text-sm">
-              Your next lessons will revisit {incorrectQuestions.length === 1 ? 'the question' : `the ${incorrectQuestions.length} questions`} you missed, and they come back in Review.
-            </p>
+            <div className="mt-3 space-y-2">
+              <p className="rounded-xl bg-brand-gold/10 px-3 py-2 text-xs text-brand-text">
+                Your next lessons will revisit {incorrectQuestions.length === 1 ? 'the question' : `the ${incorrectQuestions.length} questions`} you missed, and they come back in Review.
+              </p>
+              <button
+                type="button"
+                disabled={savingAll || incorrectQuestions.every(q => savedCards.has(q.index))}
+                onClick={saveAllMissed}
+                className="btn-quiet w-full py-2 text-xs"
+              >
+                {incorrectQuestions.every(q => savedCards.has(q.index))
+                  ? 'All missed saved to Flashcards ✓'
+                  : savingAll
+                    ? 'Saving to Flashcards…'
+                    : `+ Add all missed to Flashcards (${incorrectQuestions.length})`}
+              </button>
+            </div>
           )}
           <div className="mt-5 space-y-2">
             {passed ? (
@@ -153,6 +208,22 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                     </div>
                   )}
                   <p className="mt-4 max-w-[80ch] text-sm text-brand-text-muted">{q.explanation}</p>
+                  {!q.isCorrect && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savedCards.has(q.index)}
+                        onClick={() => saveOneCard(q)}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                          savedCards.has(q.index)
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                            : 'border-brand-border bg-brand-surface text-brand-text-muted hover:border-brand-gold/50 hover:text-brand-text'
+                        }`}
+                      >
+                        {savedCards.has(q.index) ? 'Saved to Flashcards ✓' : '+ Flashcard'}
+                      </button>
+                    </div>
+                  )}
                   {!q.isCorrect && (
                     <RemediationCard
                       planTitle={module.title}

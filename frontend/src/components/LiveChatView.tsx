@@ -442,7 +442,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           onRefresh={refreshMeetings}
           scheduleOpen={scheduleOpen}
           onCloseSchedule={() => setScheduleOpen(false)}
-          onOpenSchedule={() => setScheduleOpen(true)}
         />
 
         {/* Compact 4-Stat Strip matching Dashboard, Review, Projects, Podcasts & Planner */}

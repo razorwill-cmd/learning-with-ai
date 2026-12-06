@@ -9,7 +9,6 @@ interface LiveMeetBarProps {
   onRefresh: () => Promise<void>;
   scheduleOpen: boolean;
   onCloseSchedule: () => void;
-  onOpenSchedule: () => void;
 }
 
 const formatMeetingTime = (ts: number) =>
@@ -77,7 +76,6 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
   onRefresh,
   scheduleOpen,
   onCloseSchedule,
-  onOpenSchedule,
 }) => {
   const [activeCall, setActiveCall] = useState<db.LiveMeeting | null>(null);
   const [expandedStage, setExpandedStage] = useState(false);
@@ -417,14 +415,9 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
             <span className="inline-flex h-2 w-2 rounded-full bg-brand-text-muted/50" aria-hidden="true" />
             <span className="text-brand-text-muted">
               No live conference scheduled yet.{' '}
-              {user.isAdmin ? 'Schedule or start a Live Meet to notify learners and open a video room.' : 'Admins will post upcoming live meetings here.'}
+              {user.isAdmin ? 'Use "+ Schedule / Announce Meet" above to notify learners and open a video room.' : 'Admins will post upcoming live meetings here.'}
             </span>
           </div>
-          {user.isAdmin && (
-            <button type="button" onClick={onOpenSchedule} className="btn-primary px-3.5 py-1.5 text-xs">
-              + Schedule / Announce Meet
-            </button>
-          )}
         </section>
       )}
 

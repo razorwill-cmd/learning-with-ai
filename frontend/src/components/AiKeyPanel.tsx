@@ -110,6 +110,14 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
   const [modelFast, setModelFast] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setHelpOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [helpOpen]);
 
   useEffect(() => {
     db.getAiStatus().then(s => {
@@ -222,6 +230,14 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
           <span className="font-medium text-brand-text-muted">Active:</span>
           <span className="truncate font-semibold text-brand-text">{activeSummary}</span>
         </span>
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-text-muted transition hover:border-brand-gold/60 hover:text-brand-text"
+        >
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-brand-gold/20 text-[10px] font-bold text-brand-gold-text">?</span>
+          Setup guide
+        </button>
       </div>
 
       {/* 1-Click Provider Preset Grid */}
@@ -375,6 +391,173 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
         <p role="status" className={`mt-3 text-xs font-medium ${message.ok ? 'text-brand-good' : 'text-brand-bad'}`}>
           {message.text}
         </p>
+      )}
+
+      {helpOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ai-setup-guide-title"
+          onClick={() => setHelpOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
+              <div>
+                <h3 id="ai-setup-guide-title" className="text-base font-semibold text-brand-text">
+                  AI Provider Setup Guide
+                </h3>
+                <p className="mt-0.5 text-xs text-brand-text-muted">
+                  Where to get API keys, free tiers, and endpoint URLs for each provider.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                aria-label="Close setup guide"
+                className="rounded-lg border border-brand-border px-2.5 py-1 text-xs font-medium text-brand-text-muted transition hover:text-brand-text"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 overflow-y-auto px-5 py-4 text-xs">
+              {[
+                {
+                  id: 'gemini' as PresetId,
+                  name: 'Gemini (Google AI Studio)',
+                  badge: 'Free tier + Paid',
+                  badgeCls: 'bg-brand-good/15 text-brand-good border-brand-good/30',
+                  url: 'https://aistudio.google.com/apikey',
+                  linkLabel: 'aistudio.google.com/apikey',
+                  steps: 'Sign in with Google → click "Create API key" (no credit card needed for free tier). Use 3.8 Flash or Gemma 4 31B for free, or 4 Neon with a paid key.',
+                },
+                {
+                  id: 'anthropic' as PresetId,
+                  name: 'Claude (Anthropic)',
+                  badge: 'Paid · Best depth',
+                  badgeCls: 'bg-brand-gold/15 text-brand-gold-text border-brand-gold/30',
+                  url: 'https://console.anthropic.com/settings/keys',
+                  linkLabel: 'console.anthropic.com/settings/keys',
+                  steps: 'Open Anthropic Console → API Keys → Create Key (starts with sk-ant-). Add API billing credits under Plans & Billing.',
+                },
+                {
+                  id: 'openai' as PresetId,
+                  name: 'OpenAI (GPT)',
+                  badge: 'Paid',
+                  badgeCls: 'bg-brand-surface-light text-brand-text-muted border-brand-border',
+                  url: 'https://platform.openai.com/api-keys',
+                  linkLabel: 'platform.openai.com/api-keys',
+                  steps: 'Open OpenAI Platform → API keys → Create new secret key (starts with sk-). Requires API credits (separate from ChatGPT Plus).',
+                },
+                {
+                  id: 'ollama' as PresetId,
+                  name: 'Ollama (Local · Offline)',
+                  badge: '100% Free · Private',
+                  badgeCls: 'bg-brand-good/15 text-brand-good border-brand-good/30',
+                  url: 'https://ollama.com/download',
+                  linkLabel: 'ollama.com/download',
+                  steps: 'Install Ollama on your machine, then run "ollama pull qwen2.5:7b" (or qwen2.5:14b). No API key needed — endpoint is pre-filled.',
+                },
+              ].map(item => {
+                const isCurrent = selected === item.id;
+                const targetPreset = PRESETS.find(p => p.id === item.id)!;
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-3.5 transition ${
+                      isCurrent ? 'border-brand-gold/70 bg-brand-gold/5' : 'border-brand-border bg-brand-surface-light/30'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-brand-text">{item.name}</span>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${item.badgeCls}`}>
+                          {item.badge}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { void selectPreset(targetPreset); setHelpOpen(false); }}
+                        className="rounded-lg border border-brand-border bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-text transition hover:border-brand-gold/60"
+                      >
+                        Use {targetPreset.name}
+                      </button>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-brand-text-muted">{item.steps}</p>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] font-medium text-brand-gold-text underline-offset-2 hover:underline"
+                    >
+                      {item.linkLabel} ↗
+                    </a>
+                  </div>
+                );
+              })}
+
+              {/* Custom OpenAI-compatible card */}
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  selected === 'custom' ? 'border-brand-gold/70 bg-brand-gold/5' : 'border-brand-border bg-brand-surface-light/30'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-brand-text">Custom (OpenAI-compatible)</span>
+                    <span className="rounded-full border border-brand-border bg-brand-surface-light px-2 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                      Groq · OpenRouter · LM Studio
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { void selectPreset(PRESETS.find(p => p.id === 'custom')!); setHelpOpen(false); }}
+                    className="rounded-lg border border-brand-border bg-brand-surface px-2.5 py-1 text-[11px] font-medium text-brand-text transition hover:border-brand-gold/60"
+                  >
+                    Use Custom
+                  </button>
+                </div>
+                <p className="mt-1.5 text-brand-text-muted">
+                  Enter the provider&apos;s base URL (don&apos;t add <code className="font-mono text-brand-text">/chat/completions</code> — it&apos;s appended automatically):
+                </p>
+                <ul className="mt-2 space-y-1.5 text-[11px] text-brand-text-muted">
+                  <li>
+                    <strong className="text-brand-text">Groq</strong> (Free tier, no card):{' '}
+                    <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-brand-gold-text hover:underline">
+                      console.groq.com/keys ↗
+                    </a>{' '}
+                    · URL: <code className="font-mono text-brand-text">https://api.groq.com/openai/v1</code> · Model: <code className="font-mono text-brand-text">openai/gpt-oss-120b</code>
+                  </li>
+                  <li>
+                    <strong className="text-brand-text">OpenRouter</strong> (Multi-provider):{' '}
+                    <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="text-brand-gold-text hover:underline">
+                      openrouter.ai/keys ↗
+                    </a>{' '}
+                    · URL: <code className="font-mono text-brand-text">https://openrouter.ai/api/v1</code>
+                  </li>
+                  <li>
+                    <strong className="text-brand-text">LM Studio</strong> (Local · Free):{' '}
+                    <a href="https://lmstudio.ai" target="_blank" rel="noopener noreferrer" className="text-brand-gold-text hover:underline">
+                      lmstudio.ai ↗
+                    </a>{' '}
+                    · URL: <code className="font-mono text-brand-text">http://host.docker.internal:1234/v1</code>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-brand-border bg-brand-surface-light/30 px-5 py-3 text-[11px] text-brand-text-muted">
+              <span>All API keys are encrypted at rest on your own server.</span>
+              <button type="button" onClick={() => setHelpOpen(false)} className="btn-quiet px-3 py-1 text-xs">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </Panel>
   );

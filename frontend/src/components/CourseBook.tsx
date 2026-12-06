@@ -53,9 +53,6 @@ const PAPER_STYLES: Record<PaperTheme, { root: string; bar: string; card: string
       ['--border' as any]: '52 56 68',
       ['--text' as any]: '236 236 240',
       ['--muted' as any]: '154 157 168',
-      ['--accent' as any]: '96 165 250',
-      ['--accent-2' as any]: '125 182 252',
-      ['--accent-text' as any]: '125 182 252',
     },
   },
 };
@@ -297,6 +294,7 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
   return createPortal(
     <div
       ref={scrollRef}
+      data-paper={paperTheme}
       style={themeCfg.vars}
       className={`book paper fixed inset-0 z-50 overflow-auto transition-colors duration-200 ${themeCfg.root} print:!bg-white print:!text-neutral-900`}
     >

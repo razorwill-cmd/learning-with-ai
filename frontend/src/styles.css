@@ -113,15 +113,26 @@
 :root:not([data-theme='dark']) .hljs-number, :root:not([data-theme='dark']) .hljs-type, :root:not([data-theme='dark']) .hljs-variable, :root:not([data-theme='dark']) .hljs-template-variable, :root:not([data-theme='dark']) .hljs-built_in, .paper .hljs-number, .paper .hljs-type, .paper .hljs-variable, .paper .hljs-template-variable, .paper .hljs-built_in { color: #7a5c00; }
 :root:not([data-theme='dark']) .hljs-title, :root:not([data-theme='dark']) .hljs-attr, :root:not([data-theme='dark']) .hljs-meta, .paper .hljs-title, .paper .hljs-attr, .paper .hljs-meta { color: rgb(var(--amber)); }
 
-/* The course book: always light, like paper, whatever the app theme. */
+/* The course book & transcript paper: light paper surfaces, inheriting the user's chosen site accent color. */
 .paper {
   color-scheme: light;
-  --bg: 255 255 255; --well: 244 244 241; --surface: 255 255 255; --surface-2: 236 236 232; --border: 214 214 208;
-  --text: 24 24 22; --muted: 88 88 84; --accent: 76 92 0; --accent-2: 56 68 0; --ink: 255 255 255;
-  --good: 22 112 40; --bad: 180 35 35; --amber: 168 98 0; --accent-text: 76 92 0;
+  --bg: 255 255 255; --well: 245 244 241; --surface: 255 255 255; --surface-2: 237 235 230; --border: 214 212 206;
+  --text: 24 24 22; --muted: 88 88 84;
+  --good: 22 112 40; --bad: 180 35 35; --amber: 168 98 0;
   font-family: "Geist Variable", system-ui, sans-serif; /* documents keep their own font and paginate as before */
   color: rgb(var(--text));
 }
+/* When the app is in Dark mode, keep readable light-surface accent shades on light paper (White / Sepia), while Night paper keeps Dark mode accents. */
+:root[data-theme='dark'] .paper:not([data-paper='night']) { --accent: 0 113 237; --accent-2: 0 102 213; --ink: 255 255 255; --accent-text: 0 96 200; }
+:root[data-theme='dark'][data-accent='indigo'] .paper:not([data-paper='night']) { --accent: 88 86 214; --accent-2: 79 77 193; --ink: 255 255 255; --accent-text: 84 83 205; }
+:root[data-theme='dark'][data-accent='purple'] .paper:not([data-paper='night']) { --accent: 165 80 167; --accent-2: 148 72 150; --ink: 255 255 255; --accent-text: 132 64 134; }
+:root[data-theme='dark'][data-accent='pink'] .paper:not([data-paper='night']) { --accent: 203 65 130; --accent-2: 183 58 117; --ink: 255 255 255; --accent-text: 172 55 110; }
+:root[data-theme='dark'][data-accent='red'] .paper:not([data-paper='night']) { --accent: 215 40 40; --accent-2: 194 36 36; --ink: 255 255 255; --accent-text: 187 35 35; }
+:root[data-theme='dark'][data-accent='orange'] .paper:not([data-paper='night']) { --accent: 247 130 27; --accent-2: 222 117 24; --ink: 29 29 31; --accent-text: 160 85 18; }
+:root[data-theme='dark'][data-accent='yellow'] .paper:not([data-paper='night']) { --accent: 240 190 0; --accent-2: 216 171 0; --ink: 29 29 31; --accent-text: 134 106 0; }
+:root[data-theme='dark'][data-accent='green'] .paper:not([data-paper='night']) { --accent: 98 186 70; --accent-2: 88 167 63; --ink: 29 29 31; --accent-text: 64 120 46; }
+:root[data-theme='dark'][data-accent='teal'] .paper:not([data-paper='night']) { --accent: 0 128 145; --accent-2: 0 115 131; --ink: 255 255 255; --accent-text: 0 104 119; }
+:root[data-theme='dark'][data-accent='graphite'] .paper:not([data-paper='night']) { --accent: 118 118 118; --accent-2: 106 106 106; --ink: 255 255 255; --accent-text: 98 98 98; }
 .paper pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .paper :is(h1, h2, h3) { font-family: inherit; } /* the app's heading font must not reach the documents */
 .paper .text-sm { font-size: 0.875rem; line-height: 1.25rem; } /* the app's text-sm is 15px; documents keep 14px so they paginate as before */

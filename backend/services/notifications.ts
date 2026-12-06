@@ -35,15 +35,30 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     );
     for (const r of dmRows) {
       const cnt = Number(r.cnt) || 1;
-      items.push({
-        id: `dm:${r.senderId}:${r.lastAt}`,
-        kind: 'dm',
-        title: cnt === 1 ? `Private message from ${r.senderName}` : `${cnt} new messages from ${r.senderName}`,
-        body: String(r.preview || '').slice(0, 110),
-        to: '/live-chat',
-        createdAt: Number(r.lastAt) || now,
-        urgent: true,
-      });
+      const rawPreview = String(r.preview || '');
+      const cohortTag = rawPreview.match(/^\[\[cohort:([^\]]+)\]\]\s*/);
+      if (cohortTag) {
+        const cleanBody = rawPreview.slice(cohortTag[0].length);
+        items.push({
+          id: `dm:${r.senderId}:${r.lastAt}`,
+          kind: 'invitation',
+          title: `Cohort reminder from ${r.senderName}`,
+          body: cleanBody.slice(0, 120),
+          to: `/plans/${cohortTag[1]}`,
+          createdAt: Number(r.lastAt) || now,
+          urgent: true,
+        });
+      } else {
+        items.push({
+          id: `dm:${r.senderId}:${r.lastAt}`,
+          kind: 'dm',
+          title: cnt === 1 ? `Private message from ${r.senderName}` : `${cnt} new messages from ${r.senderName}`,
+          body: rawPreview.slice(0, 110),
+          to: '/live-chat',
+          createdAt: Number(r.lastAt) || now,
+          urgent: true,
+        });
+      }
     }
   } catch { /* direct_messages table may not exist on older DBs */ }
 

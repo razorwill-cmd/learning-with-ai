@@ -324,9 +324,10 @@ export const nudgeCohortMembers = async (
     customMsg ||
     `Friendly reminder for cohort "${cohort.name}": please continue working on "${cohort.planTitle}"${dueStr ? ` (due ${dueStr})` : ''}.`;
 
+  const storedText = `[[cohort:${cohort.planId}]] ${text}`;
   for (const m of targets) {
     if (m.userId === actor.id) continue;
-    await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, m.userId, text).catch(() => undefined);
+    await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, m.userId, storedText).catch(() => undefined);
   }
 
   pushUserEvent(

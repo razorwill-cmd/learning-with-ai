@@ -212,3 +212,18 @@ export const handleRoomSignal = (
 };
 
 export const getRoomParticipantCount = (roomId: string): number => rooms.get(roomId)?.size || 0;
+
+export const closeRoom = (roomId: string, reason = 'ended') => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  for (const peer of room.values()) {
+    sendEvent(peer.res, 'meeting-ended', { reason });
+    clearInterval(peer.heartbeat);
+    try {
+      peer.res.end();
+    } catch {
+      /* already closed */
+    }
+  }
+  rooms.delete(roomId);
+};

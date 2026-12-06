@@ -602,6 +602,13 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       }
     });
 
+    es.addEventListener('meeting-ended', () => {
+      if (!alive) return;
+      notify('The host ended this Live Meet.');
+      window.dispatchEvent(new Event('lwa:features-changed'));
+      onLeave();
+    });
+
     es.addEventListener('signal', async (ev: MessageEvent) => {
       if (!alive) return;
       const { fromPeerId, type, payload } = JSON.parse(ev.data);

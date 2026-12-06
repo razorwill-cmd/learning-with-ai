@@ -190,7 +190,20 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     try {
       const list = await db.getLiveMeetings();
       setMeetings(list);
-    } catch { /* ignore */ }
+      setActiveCall(cur => {
+        if (!cur) return null;
+        const stillLive = list.find(m => m.id === cur.id && m.status !== 'ended');
+        if (!stillLive) {
+          window.dispatchEvent(new Event('lwa:features-changed'));
+          return null;
+        }
+        return stillLive;
+      });
+    } catch {
+      setMeetings([]);
+      setActiveCall(null);
+      window.dispatchEvent(new Event('lwa:features-changed'));
+    }
   };
 
   useEffect(() => {
@@ -199,9 +212,26 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
     const pollMeetings = async () => {
       try {
         const list = await db.getLiveMeetings();
-        if (alive) setMeetings(list);
-      } catch { /* ignore */ }
-      if (alive) timer = setTimeout(pollMeetings, 10_000);
+        if (alive) {
+          setMeetings(list);
+          setActiveCall(cur => {
+            if (!cur) return null;
+            const stillLive = list.find(m => m.id === cur.id && m.status !== 'ended');
+            if (!stillLive) {
+              window.dispatchEvent(new Event('lwa:features-changed'));
+              return null;
+            }
+            return stillLive;
+          });
+        }
+      } catch {
+        if (alive) {
+          setMeetings([]);
+          setActiveCall(null);
+          window.dispatchEvent(new Event('lwa:features-changed'));
+        }
+      }
+      if (alive) timer = setTimeout(pollMeetings, 6_000);
     };
     pollMeetings();
     return () => { alive = false; clearTimeout(timer); };
@@ -602,7 +632,34 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           </div>
         )}
 
-        {(activeCall || viewTab === 'chat') && (
+        {/* Clean fallback card when a learner has no active/scheduled Meet (prevents blank screen after Admin ends Meet) */}
+        {!activeCall && !user.isAdmin && meetings.length === 0 && (viewTab === 'meet' || !liveChatOpen) && (
+          <div className="card mx-auto my-8 flex max-w-md flex-col items-center gap-3 px-6 py-10 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-well text-2xl">
+              📹
+            </span>
+            <h2 className="text-base font-semibold text-brand-text">
+              {liveChatOpen ? 'No active Live Meet right now' : 'Live Meet ended'}
+            </h2>
+            <p className="text-xs leading-relaxed text-brand-text-muted">
+              {liveChatOpen
+                ? 'No video meeting is currently running, but Live Chat is open.'
+                : 'The host ended this session. When an admin starts a new Live Meet or Live Chat, the link will appear in your sidebar.'}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              {liveChatOpen && (
+                <button type="button" onClick={() => setViewTab('chat')} className="btn-primary px-4 py-2 text-xs">
+                  Open Live Chat
+                </button>
+              )}
+              <button type="button" onClick={onBack} className={liveChatOpen ? 'btn-quiet px-4 py-2 text-xs' : 'btn-primary px-4 py-2 text-xs'}>
+                Return to Dashboard
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(activeCall || (viewTab === 'chat' && (user.isAdmin || liveChatOpen || meetings.length > 0))) && (
         <div
           className={`relative grid min-h-0 flex-1 gap-4 ${
             activeCall
@@ -619,7 +676,10 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               user={user}
               showChat={showCallChat}
               onToggleChat={() => setShowCallChat(v => !v)}
-              onLeave={() => setActiveCall(null)}
+              onLeave={() => {
+                setActiveCall(null);
+                void refreshMeetings();
+              }}
               onEndMeeting={
                 user.isAdmin && activeCall.status !== 'ended'
                   ? async () => {

@@ -4,7 +4,7 @@ import * as mysql from '../services/mysqlService';
 import { pool } from '../services/database';
 import { isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
-import { joinRoomSse, handleRoomSignal } from '../services/webrtcSignaling';
+import { joinRoomSse, handleRoomSignal, closeRoom } from '../services/webrtcSignaling';
 import * as help from '../services/helpdesk';
 import * as tts from '../services/tts';
 import { fetchImage } from '../services/media';
@@ -461,6 +461,9 @@ export const mountCommunityRoutes = (app: express.Express) => {
           await mysql.addLiveChatMessage(u.id, authorName, u.avatar as UserAvatar, liveMsg, 'general').catch(() => undefined);
         }
       }
+      if (status === 'ended') {
+        closeRoom(req.params.id, 'ended');
+      }
       res.json({ ok: true, id: req.params.id, status });
     } catch (error) {
       console.error('Update Meeting Error:', error);
@@ -471,6 +474,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.delete('/api/chat/meetings/:id', authMiddleware, async (req, res) => {
     try {
       if (!req.user!.isAdmin) return res.status(403).json({ message: 'Only admins can delete meetings.' });
+      closeRoom(req.params.id, 'deleted');
       const [result]: any = await pool.query('DELETE FROM live_meetings WHERE id = ?', [req.params.id]);
       return result.affectedRows > 0 ? res.status(204).send() : res.status(404).json({ message: 'Meeting not found.' });
     } catch (error) {

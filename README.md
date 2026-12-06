@@ -16,7 +16,7 @@ Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Olla
 [![Runs with Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square)](#quick-start)
 [![AI Providers](https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Gemini%20%7C%20Ollama-40c8e0?style=flat-square)](#ai-providers)
 
-**[Try the Live Demo](https://careful-robin-champagne-fixed.trycloudflare.com)** *(one-click, no sign-up)* · [Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
+**[Try the Live Demo](https://careful-robin-champagne-fixed.trycloudflare.com)** *(one-click, no sign-up)* · [Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Compare](#how-learning-with-ai-compares) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
 
 </div>
 
@@ -174,6 +174,29 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 | **2-Host Podcast Studio** — module &amp; full-course episodes in 4 styles (*Deep Dive*, *Debate*, *Rapid Cram*, *ELI5*), **live Interrupt &amp; Ask call-in**, custom Kokoro voices (**Puck &amp; Bella**), speed controls, lock-screen media controls, chime stingers &amp; **MP3/WAV download** | **52-Week Study Heatmap &amp; Daily Goal Ring** — GitHub-style activity tracker with customizable daily goals (`1/3/5`) + streaks &amp; push reminders | **Self-Hosted WebRTC Live Meet &amp; Chat** — Pre-Join Green Room, active speaker glow, pin/spotlight, screen sharing, host moderation, floating reactions, local recording, collapsible side chat (25 MB attachments), private invites &amp; **real-time SSE push notifications** |
 | **Visual learning &amp; live code** — web-checked sources, live Mermaid diagrams, Wikipedia figures, YouTube embeds &amp; **sandboxed Python/JS runner** | **Socratic Mock Interview ("Grill me")** + **Two-Way Voice Tutor**, **Exam-mode module tests**, and **Spoken Teach it back** | **Public Proof-of-Work Portfolio**, verifiable **Official Transcripts**, **Printable Course Books** (PDF) &amp; course export/import |
 | **Listen aloud** with 13 offline Kokoro voices (CPU or NVIDIA GPU) or device speech | **Unified Today's Review, Flashcards &amp; Anki CSV** — keyboard-driven queue + highlights &amp; notes | **OIDC / SSO Login** (Authentik, Authelia, Pocket ID, Google), **Installable PWA &amp; Offline Study Mode** (courses, flashcards &amp; notes), encrypted keys &amp; AI spend charts |
+
+---
+
+## How Learning with AI compares
+
+| Capability | **Learning with AI** | **Moodle** | **Canvas LMS** | **NotebookLM** | **Quizlet Plus** | **TalentLMS** | **Teachable** | **Khanmigo** |
+|---|---|---|---|---|---|---|---|---|
+| **Self-hosted &amp; full data ownership** | ✅ 1-command Docker (`amd64`/`arm64`) | ✅ Self-hosted (heavier PHP/DB) | ⚠️ Complex Ruby stack / mostly SaaS | ❌ Cloud only | ❌ Cloud only | ❌ Cloud SaaS | ❌ Cloud SaaS | ❌ Cloud only |
+| **Pricing model** | Free personal / commercial license | Free OSS (hosting + admin cost) | Free OSS / pricey SaaS | Free / Google One AI | ~$36/yr per user | $119–$579+/mo | $59–$249+/mo | $4/mo per learner |
+| **Choice of AI + Local Ollama** | ✅ Claude, OpenAI, Gemini, Ollama | ⚠️ Paid plugins only | ⚠️ Vendor add-on | ❌ Gemini only | ❌ Locked | ❌ Locked | ❌ Locked | ❌ OpenAI only |
+| **PDF / Doc / YouTube / URL → Full Course** | ✅ Up to 1,000-pg PDFs + citations | ❌ Manual authoring | ❌ Manual authoring | ⚠️ Study guides (not full courses) | ⚠️ Flashcards / outlines only | ⚠️ Basic AI draft | ⚠️ Basic outline | ❌ Fixed curriculum |
+| **Interactive In-Browser Code &amp; Sim Labs** | ✅ Sandboxed Python (Pyodide) + JS + Sim Labs | ⚠️ External plugin | ⚠️ External LTI tool | ❌ None | ❌ None | ❌ None | ❌ None | ⚠️ Limited JS/SQL |
+| **2-Host AI Podcast Studio (Offline TTS)** | ✅ Offline Kokoro-82M + live call-in + MP3 | ❌ None | ❌ None | ✅ Cloud Audio Overviews | ❌ None | ❌ None | ❌ None | ❌ None |
+| **Built-in Live Video Meetings (WebRTC)** | ✅ 100% native + optional Coturn TURN | ❌ Needs BigBlueButton / Zoom | ❌ Needs Zoom / Teams | ❌ None | ❌ None | ❌ Needs Zoom / Teams | ❌ Needs Zoom | ❌ None |
+| **Session-Gated Chat &amp; Private Admin DMs** | ✅ Built-in + slide-over Admin↔Student DMs | ⚠️ Basic forum/messaging | ✅ Inbox + discussions | ❌ None | ❌ None | ⚠️ Basic messaging | ⚠️ Comments only | ❌ None |
+| **Cohorts, Deadlines &amp; A–F Gradebook** | ✅ Due banners, nudges, CSV gradebook | ✅ Full enterprise gradebook | ✅ Full enterprise gradebook | ❌ None | ❌ None | ✅ Full corporate LMS | ⚠️ Basic completion | ⚠️ Teacher dashboard |
+| **AI Quiz Generator + Admin Cheat Sheets** | ✅ Grounded on installed courses + downloadable key | ⚠️ Manual / plugin | ⚠️ Manual / plugin | ⚠️ Practice Qs (no gradebook) | ✅ Practice tests (no cohorts) | ⚠️ Basic AI quiz | ⚠️ Basic quiz | ⚠️ Guided practice |
+| **3D Flashcards, Spaced Rep &amp; Weak Spots** | ✅ 3D flip + Kokoro TTS + Anki CSV + Weak Spots | ⚠️ Plugin | ❌ None | ⚠️ Basic cards | ✅ Best-in-class flashcards | ❌ None | ❌ None | ❌ None |
+| **Knowledge Map &amp; 52-Week Heatmap** | ✅ Interactive memory constellation + heatmap | ❌ None | ❌ None | ⚠️ Mind map (single notebook) | ❌ None | ⚠️ Reports only | ❌ None | ⚠️ Mastery bars |
+| **Real-World Roleplay &amp; Voice Tutor** | ✅ 4-dimension rubric + voice call-in | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ✅ Socratic text tutor |
+| **Verifiable Transcripts &amp; Course Books** | ✅ Public verification link + PDF Course Books | ⚠️ Badges / certificates | ⚠️ External credentials | ❌ None | ❌ None | ✅ Certificates | ✅ Certificates | ❌ None |
+| **Offline PWA &amp; White-Label Branding** | ✅ Installable PWA + live white-label + OIDC | ✅ Mobile app + themes | ✅ Mobile app + themes | ❌ Online only | ✅ Paid offline mode | ✅ Paid tiers | ⚠️ Higher tiers | ❌ Online only |
+| **SCORM / xAPI / Enterprise LTI** | ❌ Not yet | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
 
 ---
 

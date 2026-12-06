@@ -484,7 +484,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           className={`relative grid min-h-0 flex-1 gap-4 ${
             activeCall
               ? showCallChat
-                ? 'lg:grid-cols-[minmax(0,1fr)_360px]'
+                ? 'lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]'
                 : 'grid-cols-1'
               : 'lg:grid-cols-[272px_minmax(0,1fr)]'
           }`}
@@ -676,14 +676,21 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               </div>
             )}
             {/* Room Header */}
-            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/70 px-5 py-3">
+            <header className={`flex items-center justify-between gap-2 border-b border-brand-border/70 ${activeCall ? 'px-4 py-2.5' : 'flex-wrap px-5 py-3'}`}>
               {activeChannel ? (
                 <div className="min-w-0">
-                  <h2 className="flex items-center gap-1.5 text-base font-semibold text-brand-text">
-                    <span className="text-brand-gold-text">#</span>
-                    <span>{activeChannel.name}</span>
-                  </h2>
-                  <p className="truncate text-xs text-brand-text-muted">{activeChannel.desc}</p>
+                  <div className="flex items-center gap-2">
+                    <h2 className="flex items-center gap-1 text-sm font-semibold text-brand-text sm:text-base">
+                      <span className="text-brand-gold-text">#</span>
+                      <span className="truncate">{activeChannel.name}</span>
+                    </h2>
+                    {activeCall && (
+                      <span className="rounded-full border border-brand-border bg-brand-well px-2 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                        Meeting chat
+                      </span>
+                    )}
+                  </div>
+                  {!activeCall && <p className="truncate text-xs text-brand-text-muted">{activeChannel.desc}</p>}
                 </div>
               ) : activePeer ? (
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -695,7 +702,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         Private DM
                       </span>
                     </div>
-                    <p className="text-xs text-brand-text-muted">Only visible to you and {activePeer.displayName}</p>
+                    {!activeCall && <p className="text-xs text-brand-text-muted">Only visible to you and {activePeer.displayName}</p>}
                   </div>
                 </div>
               ) : (
@@ -706,8 +713,8 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 type="search"
                 value={msgQuery}
                 onChange={e => setMsgQuery(e.target.value)}
-                placeholder="Search messages…"
-                className="field-sm w-44 py-1.5 text-xs sm:w-52"
+                placeholder={activeCall ? 'Search…' : 'Search messages…'}
+                className={`field-sm py-1 text-xs ${activeCall ? 'w-32 sm:w-36' : 'w-44 sm:w-52'}`}
               />
             </header>
 
@@ -982,7 +989,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                   <div className="px-3.5 pt-2.5">
                     <textarea
                       ref={composerRef}
-                      rows={2}
+                      rows={activeCall ? 1 : 2}
                       value={input}
                       onChange={e => setInput(e.target.value)}
                       onPaste={e => {
@@ -999,17 +1006,21 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         }
                       }}
                       placeholder={
-                        activeChannel
-                          ? `Message #${activeChannel.name}… Drop or paste images, videos & files`
-                          : `Message ${activePeer?.displayName || 'learner'} privately…`
+                        activeCall
+                          ? `Message #${activeChannel?.name || 'chat'}…`
+                          : activeChannel
+                            ? `Message #${activeChannel.name}… Drop or paste images, videos & files`
+                            : `Message ${activePeer?.displayName || 'learner'} privately…`
                       }
-                      className="max-h-36 min-h-[40px] w-full resize-none bg-transparent text-sm leading-relaxed text-brand-text placeholder:text-brand-text-muted focus:outline-none"
+                      className={`max-h-36 w-full resize-none bg-transparent text-sm leading-relaxed text-brand-text placeholder:text-brand-text-muted focus:outline-none ${
+                        activeCall ? 'min-h-[28px]' : 'min-h-[40px]'
+                      }`}
                     />
                   </div>
 
-                  {/* Bottom Rich Action Toolbar */}
-                  <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/60 px-2.5 py-2">
-                    <div className="flex flex-wrap items-center gap-1">
+                  {/* Bottom Rich Action Toolbar (single crisp row — never wraps awkwardly) */}
+                  <div className="relative flex items-center justify-between gap-1.5 border-t border-brand-border/60 px-2 py-1.5">
+                    <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => imageInputRef.current?.click()}
@@ -1017,7 +1028,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         <span aria-hidden="true">🖼️</span>
-                        <span className="hidden sm:inline">Image</span>
+                        {!activeCall && <span className="hidden md:inline">Image</span>}
                       </button>
                       <button
                         type="button"
@@ -1026,7 +1037,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         <span aria-hidden="true">🎬</span>
-                        <span className="hidden sm:inline">Video</span>
+                        {!activeCall && <span className="hidden md:inline">Video</span>}
                       </button>
                       <button
                         type="button"
@@ -1035,14 +1046,14 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         <span aria-hidden="true">📎</span>
-                        <span className="hidden sm:inline">File</span>
+                        {!activeCall && <span className="hidden md:inline">File</span>}
                       </button>
-                      <span className="mx-0.5 h-4 w-px bg-brand-border/70" aria-hidden="true" />
+                      <span className="mx-0.5 h-3.5 w-px bg-brand-border/70" aria-hidden="true" />
                       <button
                         type="button"
                         onClick={insertCode}
                         title="Insert code block"
-                        className="rounded-lg px-2 py-1 font-mono text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                        className="rounded-lg px-1.5 py-1 font-mono text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         {'</>'}
                       </button>
@@ -1051,7 +1062,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                           type="button"
                           onClick={() => setEmojiOpen(v => !v)}
                           title="Insert emoji"
-                          className="rounded-lg px-2 py-1 text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+                          className="rounded-lg px-1.5 py-1 text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                         >
                           😊
                         </button>
@@ -1080,17 +1091,19 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       />
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <span className="hidden text-[11px] text-brand-text-muted md:inline">
-                        Enter to send · Shift+Enter new line
-                      </span>
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      {!activeCall && (
+                        <span className="hidden text-[11px] text-brand-text-muted xl:inline">
+                          Enter to send · Shift+Enter new line
+                        </span>
+                      )}
                       <button
                         type="submit"
                         disabled={isSending || (!input.trim() && pendingFiles.length === 0)}
-                        className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs"
+                        className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs"
                         aria-label="Send message"
                       >
-                        <span>{isSending ? 'Sending…' : 'Send'}</span>
+                        <span>{isSending ? '…' : 'Send'}</span>
                         <PaperPlaneIcon className="h-3.5 w-3.5" />
                       </button>
                     </div>

@@ -214,7 +214,25 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const latestMessage = String(commitJson?.commit?.message || '').split('\n')[0].slice(0, 140);
       const latestDate = String(commitJson?.commit?.committer?.date || commitJson?.commit?.author?.date || '');
       const latestRelease = releaseJson?.tag_name ? String(releaseJson.tag_name) : null;
-      const updateAvailable = currentCommit !== 'unknown' && latestCommit !== 'unknown' && currentCommit !== latestCommit;
+      let updateAvailable = currentCommit !== 'unknown' && latestCommit !== 'unknown' && currentCommit !== latestCommit;
+
+      // Ignore docs-only changes (README, screenshots, licenses, etc.) so non-runtime edits don't trigger false update alerts
+      if (updateAvailable) {
+        const DOCS_ONLY_RE = /^(docs\/|\.github\/|[^/]+\.md$|LICENSE)/i;
+        const compareRes = await fetch(
+          `https://api.github.com/repos/${GITHUB_REPO}/compare/${currentCommit}...${latestCommit}`,
+          { headers, signal: AbortSignal.timeout(8000) }
+        ).catch(() => null);
+        if (compareRes && compareRes.ok) {
+          const cmp: any = await compareRes.json().catch(() => null);
+          if (cmp?.status === 'identical' || cmp?.status === 'behind') {
+            updateAvailable = false;
+          } else if (Array.isArray(cmp?.files) && cmp.files.length > 0) {
+            const hasAppChanges = cmp.files.some((f: any) => !DOCS_ONLY_RE.test(String(f?.filename || '')));
+            if (!hasAppChanges) updateAvailable = false;
+          }
+        }
+      }
 
       const data = {
         repo: GITHUB_REPO,

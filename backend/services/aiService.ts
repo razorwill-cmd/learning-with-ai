@@ -628,6 +628,56 @@ export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'qu
     .filter((e: any) => e?.exerciseType !== 'multiple-choice' || (Array.isArray(e.options) && e.options.length >= 2)))()),
 };
 
+export const generateCustomQuiz = async (input: {
+  topic: string;
+  questionCount?: number;
+  difficulty?: string;
+  notes?: string;
+}): Promise<{ title: string; summary: string; questions: { question: string; options: string[]; correctOptionIndex: number; explanation: string }[] }> => {
+  const topic = s(input.topic, 400).trim();
+  if (!topic) throw new AiError(400, 'Enter what the quiz is about.');
+  const count = Math.min(25, Math.max(3, Math.round(Number(input.questionCount) || 10)));
+  const difficulty = ['beginner', 'intermediate', 'advanced'].includes(String(input.difficulty || '').toLowerCase())
+    ? String(input.difficulty).toLowerCase()
+    : 'intermediate';
+  const notes = s(input.notes, 2000).trim();
+
+  const schema = obj({
+    title: str('A crisp, clear quiz title.'),
+    summary: str('One sentence describing what the quiz assesses.'),
+    questions: list(
+      obj({
+        question: str(),
+        options: list(str(), 'Exactly 4 distinct multiple-choice options.'),
+        correctOptionIndex: { type: 'integer', description: '0-based index of the correct option (0-3).' },
+        explanation: str('Concise instructor cheat-sheet explanation of why the correct option is right.'),
+      }),
+      `Exactly ${count} questions.`,
+    ),
+  });
+
+  const prompt = `Create a ${difficulty}-level multiple-choice assessment quiz about: "${topic}".
+Number of questions: exactly ${count}.
+${notes ? `Additional instructor notes / focus areas:\n${notes}\n` : ''}
+Requirements:
+- Each question must have 4 plausible, clearly written options and exactly 1 unambiguously correct answer.
+- Include a clear, concise explanation for every question so the instructor has a complete answer key / cheat sheet.
+- Avoid trick wording; test real understanding.`;
+
+  const res = await askJson('quiz', MAIN, 'medium', schema, P.QUIZ_GENERATION_PROMPT, prompt);
+  const questions = (Array.isArray(res?.questions) ? res.questions : [])
+    .filter(validQuestion)
+    .slice(0, count)
+    .map(shuffleOptions);
+  if (!questions.length) throw new AiError(502, 'The AI did not return valid quiz questions. Please try again.');
+
+  return {
+    title: typeof res?.title === 'string' && res.title.trim() ? res.title.trim().slice(0, 200) : `${topic} Quiz`,
+    summary: typeof res?.summary === 'string' && res.summary.trim() ? res.summary.trim().slice(0, 500) : `${count}-question ${difficulty} assessment on ${topic}.`,
+    questions,
+  };
+};
+
 const WAYS: Record<string, string> = {
   simpler: 'More simply: short sentences, everyday words, no jargon, as if to a curious 12-year-old.',
   example: 'Through one concrete example, worked through step by step.',

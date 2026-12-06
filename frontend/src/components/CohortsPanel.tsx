@@ -32,6 +32,60 @@ const toDateInput = (ts: number | null): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+const gradeLetter = (score: number | null, given?: string | null): string | null => {
+  if (given) return given;
+  if (score === null || !Number.isFinite(score)) return null;
+  if (score >= 90) return 'A';
+  if (score >= 80) return 'B';
+  if (score >= 70) return 'C';
+  if (score >= 60) return 'D';
+  return 'F';
+};
+
+const gradeBadgeClass = (grade: string): string => {
+  if (grade === 'A' || grade === 'B') return 'bg-brand-good/15 text-brand-good';
+  if (grade === 'C') return 'bg-brand-gold/20 text-brand-gold-text';
+  return 'bg-brand-bad/15 text-brand-bad';
+};
+
+const downloadCheatSheet = (
+  title: string,
+  subtitle: string,
+  questions: db.GeneratedQuizQuestion[],
+) => {
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const lines: string[] = [
+    `# ADMIN CHEAT SHEET / ANSWER KEY`,
+    `## ${title}`,
+    subtitle ? `${subtitle}` : '',
+    `Generated: ${new Date().toLocaleString()}`,
+    `Total Questions: ${questions.length}`,
+    '',
+    '---',
+    '',
+  ];
+  questions.forEach((q, idx) => {
+    const ansLetter = letters[q.correctOptionIndex] || String(q.correctOptionIndex + 1);
+    const ansText = q.options[q.correctOptionIndex] || '';
+    lines.push(`### Q${idx + 1}. ${q.question}`);
+    q.options.forEach((opt, oi) => {
+      const mark = oi === q.correctOptionIndex ? ' ✅ [CORRECT]' : '';
+      lines.push(`- **${letters[oi] || oi + 1}.** ${opt}${mark}`);
+    });
+    lines.push(`**Answer:** ${ansLetter} — ${ansText}`);
+    if (q.explanation) lines.push(`**Explanation:** ${q.explanation}`);
+    lines.push('');
+  });
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'quiz';
+  a.download = `${slug}-answer-key.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
 export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -56,6 +110,23 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const [clSelectedIds, setClSelectedIds] = useState<string[]>([]);
   const [clQuiz, setClQuiz] = useState<{ question: string; options: string[]; correctAnswer: number; explanation: string }[]>([]);
   const [clCreating, setClCreating] = useState(false);
+
+  // AI Quiz Cohort + Admin Cheat Sheet state
+  const [showQuizForm, setShowQuizForm] = useState(false);
+  const [qzTopic, setQzTopic] = useState('');
+  const [qzCount, setQzCount] = useState(10);
+  const [qzDifficulty, setQzDifficulty] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
+  const [qzNotes, setQzNotes] = useState('');
+  const [qzGenerating, setQzGenerating] = useState(false);
+  const [qzGenerated, setQzGenerated] = useState<db.GeneratedCohortQuiz | null>(null);
+  const [qzCohortName, setQzCohortName] = useState('');
+  const [qzDueDate, setQzDueDate] = useState('');
+  const [qzSelectedIds, setQzSelectedIds] = useState<string[]>([]);
+  const [qzSending, setQzSending] = useState(false);
+
+  // Saved Cheat Sheet Modal (re-open anytime from any cohort card)
+  const [cheatSheetModal, setCheatSheetModal] = useState<db.CohortAnswerKey | null>(null);
+  const [loadingCheatId, setLoadingCheatId] = useState<string | null>(null);
 
   // Per-cohort inline drawer states
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -169,6 +240,79 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
       notify(err?.message || 'Could not create custom lesson cohort.', 'error');
     } finally {
       setClCreating(false);
+    }
+  };
+
+  const handleGenerateAiQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qzTopic.trim()) {
+      notify('Enter what the quiz is about.');
+      return;
+    }
+    setQzGenerating(true);
+    try {
+      const res = await db.generateCohortQuiz({
+        topic: qzTopic.trim(),
+        questionCount: qzCount,
+        difficulty: qzDifficulty,
+        notes: qzNotes.trim() || undefined,
+      });
+      setQzGenerated(res);
+      if (!qzCohortName.trim()) setQzCohortName(res.title);
+      notify(`Generated ${res.questions.length}-question quiz & admin cheat sheet!`);
+    } catch (err: any) {
+      notify(err?.message || 'Could not generate quiz.', 'error');
+    } finally {
+      setQzGenerating(false);
+    }
+  };
+
+  const handleSendQuizCohort = async () => {
+    if (!qzGenerated) return;
+    if (!qzCohortName.trim() || qzSelectedIds.length === 0) {
+      notify('Enter a cohort name and select at least one learner.');
+      return;
+    }
+    setQzSending(true);
+    try {
+      const dueAt = qzDueDate ? new Date(`${qzDueDate}T23:59:59`).getTime() : null;
+      await db.createQuizCohort({
+        cohortName: qzCohortName.trim(),
+        quizTitle: qzGenerated.title,
+        quizSummary: qzGenerated.summary,
+        dueAt,
+        memberIds: qzSelectedIds,
+        questions: qzGenerated.questions,
+      });
+      setQzTopic('');
+      setQzNotes('');
+      setQzGenerated(null);
+      setQzCohortName('');
+      setQzDueDate('');
+      setQzSelectedIds([]);
+      setShowQuizForm(false);
+      notify('Cohort quiz sent to learners!');
+      await load();
+    } catch (err: any) {
+      notify(err?.message || 'Could not send quiz cohort.', 'error');
+    } finally {
+      setQzSending(false);
+    }
+  };
+
+  const openCheatSheet = async (c: db.CohortSummary) => {
+    setLoadingCheatId(c.id);
+    try {
+      const key = await db.getCohortAnswerKey(c.id);
+      if (!key.modules.length) {
+        notify('This cohort course does not have any quiz questions yet.');
+      } else {
+        setCheatSheetModal(key);
+      }
+    } catch (err: any) {
+      notify(err?.message || 'Could not load answer key.', 'error');
+    } finally {
+      setLoadingCheatId(null);
     }
   };
 
@@ -333,7 +477,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   };
 
   const exportCsv = (c: db.CohortSummary) => {
-    const header = ['Cohort', 'Course', 'Due Date', 'Learner', 'Email', 'Lessons Done', 'Lessons Total', 'Completion %', 'Quizzes Passed', 'Modules Total', 'Avg Quiz Score', 'Status'];
+    const header = ['Cohort', 'Course', 'Due Date', 'Learner', 'Email', 'Lessons Done', 'Lessons Total', 'Completion %', 'Quizzes Passed', 'Modules Total', 'Avg Quiz Score', 'Grade', 'Status'];
     const dueStr = c.dueAt ? new Date(c.dueAt).toISOString().slice(0, 10) : '';
     const rows = c.members.map(m => [
       c.name,
@@ -347,6 +491,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
       m.quizzesPassed,
       m.modulesTotal,
       m.avgScore !== null ? `${m.avgScore}%` : '',
+      gradeLetter(m.avgScore, m.grade) || '',
       STATUS_BADGE[m.status].label,
     ]);
     const csv = [header, ...rows].map(r => r.map(csvEscape).join(',')).join('\n');
@@ -394,20 +539,244 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => { setShowCustomForm(s => !s); setShowForm(false); }}
-              className={showCustomForm ? 'btn-quiet text-xs' : 'btn-quiet text-xs border-brand-gold/50 text-brand-gold-text'}
+              onClick={() => { setShowQuizForm(s => !s); setShowCustomForm(false); setShowForm(false); }}
+              className={showQuizForm ? 'btn-quiet text-xs' : 'btn-quiet border-brand-gold/50 text-xs text-brand-gold-text'}
+            >
+              {showQuizForm ? 'Cancel' : '✨ AI Quiz Cohort'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowCustomForm(s => !s); setShowQuizForm(false); setShowForm(false); }}
+              className="btn-quiet text-xs"
             >
               {showCustomForm ? 'Cancel' : '+ Custom lesson'}
             </button>
             <button
               type="button"
-              onClick={() => { setShowForm(s => !s); setShowCustomForm(false); }}
+              onClick={() => { setShowForm(s => !s); setShowCustomForm(false); setShowQuizForm(false); }}
               className="btn-primary text-xs"
             >
               {showForm ? 'Cancel' : '+ New cohort'}
             </button>
           </div>
         </div>
+
+        {/* AI Quiz Generator + Admin Cheat Sheet + Send to Cohort */}
+        {showQuizForm && (
+          <div className="mb-5 space-y-4 rounded-xl border border-brand-gold/45 bg-brand-well/60 p-4">
+            <div>
+              <h4 className="text-sm font-semibold text-brand-text">✨ Generate AI Quiz, Admin Cheat Sheet &amp; Send to Cohort</h4>
+              <p className="mt-0.5 text-xs text-brand-text-muted">
+                Tell the AI what the quiz is about and how many questions you want. Review the instant Admin Cheat Sheet / Answer Key, then send it to learners and track their grades.
+              </p>
+            </div>
+
+            <form onSubmit={handleGenerateAiQuiz} className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-brand-text-muted">What is the quiz about?</label>
+                  <input
+                    type="text"
+                    value={qzTopic}
+                    onChange={e => setQzTopic(e.target.value)}
+                    placeholder="e.g. Phishing Awareness & Password Security"
+                    className="field"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-brand-text-muted">Number of questions (3–25)</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={3}
+                      max={25}
+                      value={qzCount}
+                      onChange={e => setQzCount(Math.min(25, Math.max(3, Number(e.target.value) || 5)))}
+                      className="field w-20"
+                    />
+                    <div className="flex gap-1">
+                      {[5, 10, 15].map(n => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setQzCount(n)}
+                          className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                            qzCount === n
+                              ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                              : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-brand-text-muted">Difficulty</label>
+                  <select
+                    value={qzDifficulty}
+                    onChange={e => setQzDifficulty(e.target.value as 'beginner' | 'intermediate' | 'advanced')}
+                    className="field"
+                  >
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="advanced">Advanced</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Focus areas / extra instructions (optional)</label>
+                <input
+                  type="text"
+                  value={qzNotes}
+                  onChange={e => setQzNotes(e.target.value)}
+                  placeholder="e.g. Focus on real-world scenarios, chapter 3 concepts, or common mistakes"
+                  className="field"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button type="submit" disabled={qzGenerating} className="btn-primary text-xs">
+                  {qzGenerating ? 'Generating quiz & cheat sheet…' : qzGenerated ? 'Regenerate quiz' : '✨ Generate Quiz & Cheat Sheet'}
+                </button>
+              </div>
+            </form>
+
+            {qzGenerated && (
+              <div className="space-y-4 border-t border-brand-border pt-4">
+                {/* Admin Cheat Sheet Preview */}
+                <div className="rounded-xl border border-brand-good/35 bg-brand-surface p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="inline-flex items-center rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
+                        Admin Cheat Sheet / Answer Key
+                      </span>
+                      <h5 className="mt-1 text-sm font-semibold text-brand-text">{qzGenerated.title}</h5>
+                      <p className="text-xs text-brand-text-muted">{qzGenerated.summary}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadCheatSheet(qzGenerated.title, qzGenerated.summary, qzGenerated.questions)}
+                      className="btn-quiet px-3 py-1.5 text-xs"
+                    >
+                      ⬇ Download Cheat Sheet
+                    </button>
+                  </div>
+
+                  <ol className="max-h-72 space-y-2.5 overflow-y-auto pr-1 text-xs">
+                    {qzGenerated.questions.map((q, idx) => {
+                      const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+                      return (
+                        <li key={idx} className="rounded-lg border border-brand-border/70 bg-brand-well/40 p-3">
+                          <p className="font-semibold text-brand-text">
+                            {idx + 1}. {q.question}
+                          </p>
+                          <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                            {q.options.map((opt, oi) => {
+                              const right = oi === q.correctOptionIndex;
+                              return (
+                                <li
+                                  key={oi}
+                                  className={`rounded-md px-2 py-1 ${
+                                    right
+                                      ? 'border border-brand-good/40 bg-brand-good/15 font-semibold text-brand-good'
+                                      : 'text-brand-text-muted'
+                                  }`}
+                                >
+                                  <span className="mr-1 font-bold">{letters[oi]}.</span>
+                                  {opt}
+                                  {right && ' ✓'}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {q.explanation && (
+                            <p className="mt-1.5 text-[11px] text-brand-text-muted">
+                              <strong className="text-brand-text">Key note:</strong> {q.explanation}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+
+                {/* Assign Generated Quiz to Cohort */}
+                <div className="space-y-3 rounded-xl border border-brand-border bg-brand-surface p-4">
+                  <p className="text-xs font-semibold text-brand-text">Send this quiz out to a cohort</p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-brand-text-muted">Cohort name</label>
+                      <input
+                        type="text"
+                        value={qzCohortName}
+                        onChange={e => setQzCohortName(e.target.value)}
+                        placeholder="e.g. Week 2 Quiz — Readers Club"
+                        className="field"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</label>
+                      <input type="date" value={qzDueDate} onChange={e => setQzDueDate(e.target.value)} className="field" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-xs font-medium text-brand-text-muted">Select learners ({qzSelectedIds.length} selected)</span>
+                      <button
+                        type="button"
+                        onClick={() => setQzSelectedIds(qzSelectedIds.length === users.length ? [] : users.map(u => u.id))}
+                        className="text-xs font-medium text-brand-gold-text hover:underline"
+                      >
+                        {qzSelectedIds.length === users.length ? 'Clear all' : 'Select all'}
+                      </button>
+                    </div>
+                    <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-brand-border bg-brand-well/40 p-2">
+                      {users.map(u => {
+                        const checked = qzSelectedIds.includes(u.id);
+                        return (
+                          <label
+                            key={u.id}
+                            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
+                              checked
+                                ? 'border-brand-gold bg-brand-gold/15 font-medium text-brand-text'
+                                : 'border-brand-border text-brand-text-muted hover:text-brand-text'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setQzSelectedIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))
+                              }
+                              className="sr-only"
+                            />
+                            <span>{u.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={qzSending}
+                      onClick={() => void handleSendQuizCohort()}
+                      className="btn-primary text-xs"
+                    >
+                      {qzSending ? 'Sending quiz…' : 'Send Quiz to Cohort'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {showCustomForm && (
           <form onSubmit={handleCreateCustomLesson} className="mb-5 space-y-4 rounded-xl border border-brand-gold/40 bg-brand-well/60 p-4">
@@ -744,6 +1113,15 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         >
                           Edit
                         </button>
+                        <button
+                          type="button"
+                          disabled={loadingCheatId === c.id}
+                          onClick={() => void openCheatSheet(c)}
+                          className="btn-quiet px-2.5 py-1.5 text-xs"
+                          title="View or download the Admin Answer Key / Cheat Sheet"
+                        >
+                          {loadingCheatId === c.id ? 'Loading…' : '📋 Cheat sheet'}
+                        </button>
                         <button type="button" onClick={() => exportCsv(c)} className="btn-quiet px-2.5 py-1.5 text-xs">
                           CSV
                         </button>
@@ -929,7 +1307,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                           <th className="py-2 pr-3 font-medium">Learner</th>
                           <th className="py-2 pr-3 font-medium">Progress</th>
                           <th className="py-2 pr-3 font-medium">Quizzes</th>
-                          <th className="py-2 pr-3 font-medium">Avg score</th>
+                          <th className="py-2 pr-3 font-medium">Grade</th>
                           <th className="py-2 pr-3 font-medium">Status</th>
                           <th className="py-2 text-right font-medium">Actions</th>
                         </tr>
@@ -960,7 +1338,18 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                                 {m.quizzesPassed}/{m.modulesTotal}
                               </td>
                               <td className="py-2.5 pr-3 tabular-nums">
-                                {m.avgScore !== null ? `${m.avgScore}%` : '—'}
+                                {(() => {
+                                  const letter = gradeLetter(m.avgScore, m.grade);
+                                  if (m.avgScore === null || !letter) return <span className="text-brand-text-muted">—</span>;
+                                  return (
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <span className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold ${gradeBadgeClass(letter)}`}>
+                                        {letter}
+                                      </span>
+                                      <span className="font-medium text-brand-text">{m.avgScore}%</span>
+                                    </span>
+                                  );
+                                })()}
                               </td>
                               <td className="py-2.5 pr-3">
                                 <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
@@ -1002,6 +1391,101 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
           </div>
         )}
       </Panel>
+
+      {/* Admin Answer Key / Cheat Sheet Modal */}
+      {cheatSheetModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setCheatSheetModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
+              <div>
+                <span className="inline-flex rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
+                  Admin Cheat Sheet / Answer Key
+                </span>
+                <h3 className="mt-1 text-base font-semibold text-brand-text">{cheatSheetModal.cohortName}</h3>
+                <p className="text-xs text-brand-text-muted">{cheatSheetModal.planTitle}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCheatSheet(
+                      cheatSheetModal.cohortName,
+                      cheatSheetModal.planTitle,
+                      cheatSheetModal.modules.flatMap(m => m.questions),
+                    )
+                  }
+                  className="btn-primary px-3 py-1.5 text-xs"
+                >
+                  ⬇ Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCheatSheetModal(null)}
+                  className="btn-quiet px-2.5 py-1.5 text-xs"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
+              {cheatSheetModal.modules.map((mod, mi) => {
+                const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+                return (
+                  <div key={mi} className="space-y-2.5">
+                    {cheatSheetModal.modules.length > 1 && (
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
+                        {mod.moduleTitle}
+                      </h4>
+                    )}
+                    <ol className="space-y-2.5">
+                      {mod.questions.map((q, qi) => (
+                        <li key={qi} className="rounded-xl border border-brand-border bg-brand-well/40 p-3.5">
+                          <p className="font-semibold text-brand-text">
+                            {qi + 1}. {q.question}
+                          </p>
+                          <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                            {q.options.map((opt, oi) => {
+                              const right = oi === q.correctOptionIndex;
+                              return (
+                                <li
+                                  key={oi}
+                                  className={`rounded-md px-2.5 py-1.5 ${
+                                    right
+                                      ? 'border border-brand-good/40 bg-brand-good/15 font-semibold text-brand-good'
+                                      : 'text-brand-text-muted'
+                                  }`}
+                                >
+                                  <span className="mr-1 font-bold">{letters[oi]}.</span>
+                                  {opt}
+                                  {right && ' ✓'}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {q.explanation && (
+                            <p className="mt-2 text-[11px] leading-relaxed text-brand-text-muted">
+                              <strong className="text-brand-text">Explanation:</strong> {q.explanation}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

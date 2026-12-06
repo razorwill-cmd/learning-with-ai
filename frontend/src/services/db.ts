@@ -876,6 +876,7 @@ export interface CohortMemberProgress {
     quizzesPassed: number;
     modulesTotal: number;
     avgScore: number | null;
+    grade?: string | null;
     status: 'completed' | 'in_progress' | 'overdue' | 'not_started';
 }
 export interface CohortSummary {
@@ -900,6 +901,47 @@ export const createCustomLessonCohort = (input: {
     quizQuestions?: { question: string; options: string[]; correctAnswer: number; explanation?: string }[];
 }): Promise<{ id: string; planId: string }> =>
     apiFetch('/admin/cohorts/custom-lesson', { method: 'POST', body: JSON.stringify(input) });
+export interface GeneratedQuizQuestion {
+    question: string;
+    options: string[];
+    correctOptionIndex: number;
+    explanation: string;
+}
+
+export interface GeneratedCohortQuiz {
+    title: string;
+    summary: string;
+    questions: GeneratedQuizQuestion[];
+}
+
+export interface CohortAnswerKey {
+    cohortId: string;
+    cohortName: string;
+    planTitle: string;
+    modules: { moduleTitle: string; questions: GeneratedQuizQuestion[] }[];
+}
+
+export const generateCohortQuiz = (input: {
+    topic: string;
+    questionCount: number;
+    difficulty: 'beginner' | 'intermediate' | 'advanced';
+    notes?: string;
+}): Promise<GeneratedCohortQuiz> =>
+    apiFetch('/admin/cohorts/generate-quiz', { method: 'POST', body: JSON.stringify(input) });
+
+export const createQuizCohort = (input: {
+    cohortName: string;
+    quizTitle: string;
+    quizSummary?: string;
+    dueAt?: number | null;
+    memberIds: string[];
+    questions: GeneratedQuizQuestion[];
+}): Promise<{ id: string; planId: string }> =>
+    apiFetch('/admin/cohorts/quiz-cohort', { method: 'POST', body: JSON.stringify(input) });
+
+export const getCohortAnswerKey = (cohortId: string): Promise<CohortAnswerKey> =>
+    apiFetch(`/admin/cohorts/${encodeURIComponent(cohortId)}/answer-key`);
+
 export const updateCohort = (id: string, input: { name?: string; dueAt?: number | null }): Promise<void> =>
     apiFetch(`/admin/cohorts/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
 export const addCohortMembers = (id: string, memberIds: string[]): Promise<{ added: number }> =>

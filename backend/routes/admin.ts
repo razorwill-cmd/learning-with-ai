@@ -8,7 +8,7 @@ import { isDemoMode } from '../services/demo';
 import { getBranding, isLiveChatEnabled, setBranding, setLiveChatEnabled } from '../services/settings';
 import { pushUserEvent } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
-import { TASKS, aiStatus, assertBudget, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
+import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
 import { forgetTopicFailures, newTopic, storedTopic } from '../services/dailyTopic';
 import { localDay, tzOf } from '../services/activity';
 import { pool } from '../services/database';
@@ -69,6 +69,35 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
   app.post('/api/admin/cohorts/custom-lesson', authMiddleware, adminMiddleware, async (req, res) => {
     try { res.status(201).json(await cohorts.createCustomLessonCohort(req.user!.id, req.body || {})); } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.post('/api/admin/cohorts/generate-quiz', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      await assertBudget(req.user!.id);
+      const quiz = await runAs(req.user!.id, () =>
+        generateCustomQuiz({
+          topic: String(req.body?.topic || ''),
+          questionCount: Number(req.body?.questionCount) || 10,
+          difficulty: String(req.body?.difficulty || 'intermediate'),
+          notes: String(req.body?.notes || ''),
+        }),
+      );
+      res.json(quiz);
+    } catch (e: any) {
+      const err = toAiError(e);
+      res.status(err.status).json({ message: err.message });
+    }
+  });
+  app.post('/api/admin/cohorts/quiz-cohort', authMiddleware, adminMiddleware, async (req, res) => {
+    try { res.status(201).json(await cohorts.createQuizCohort(req.user!.id, req.body || {})); } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.get('/api/admin/cohorts/:id/answer-key', authMiddleware, adminMiddleware, async (req, res) => {
+    try { res.json(await cohorts.getCohortAnswerKey(req.params.id)); } catch (e: any) {
       if (e?.status) return res.status(e.status).json({ message: e.message });
       throw e;
     }

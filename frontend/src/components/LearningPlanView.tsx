@@ -63,7 +63,30 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                     {unlocked && <ChevronDownIcon className={`mt-1 h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
                 </button>
                 {open && unlocked && (lessons.length === 0 ? (
-                    <div className="card mt-4 p-5"><p className="text-brand-text-muted">This module is open, but its lessons haven't been written yet.</p><button className="btn-primary mt-4" onClick={() => onGenerateLessons(module)}>Write the lessons</button></div>
+                    module.quiz && module.quiz.length > 0 ? (
+                        <div className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
+                            <div>
+                                <p className="font-semibold text-brand-text">
+                                    {module.quizPassed
+                                        ? `Assessment passed with ${module.quizScore}%`
+                                        : `Cohort Quiz · ${module.quiz.length} questions`}
+                                </p>
+                                <p className="mt-0.5 text-sm text-brand-text-muted">
+                                    {module.quizPassed
+                                        ? 'You can retake the quiz anytime to improve your score.'
+                                        : 'Pass with 70% or higher to complete this assessment.'}
+                                </p>
+                            </div>
+                            <button
+                                className={module.quizPassed ? 'btn-quiet' : 'btn-primary'}
+                                onClick={() => onStartModuleQuiz(module)}
+                            >
+                                {module.quizPassed ? 'Retake quiz' : 'Take the quiz'}
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="card mt-4 p-5"><p className="text-brand-text-muted">This module is open, but its lessons haven't been written yet.</p><button className="btn-primary mt-4" onClick={() => onGenerateLessons(module)}>Write the lessons</button></div>
+                    )
                 ) : (
                     <div className="card mt-4 overflow-hidden !shadow-none">
                         <ol className="divide-y divide-brand-border">

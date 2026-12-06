@@ -15,8 +15,18 @@ export interface CohortMemberProgress {
   quizzesPassed: number;
   modulesTotal: number;
   avgScore: number | null;
+  grade: string | null;
   status: 'completed' | 'in_progress' | 'overdue' | 'not_started';
 }
+
+const scoreToGrade = (score: number | null): string | null => {
+  if (score === null || !Number.isFinite(score)) return null;
+  if (score >= 90) return 'A';
+  if (score >= 80) return 'B';
+  if (score >= 70) return 'C';
+  if (score >= 60) return 'D';
+  return 'F';
+};
 
 export interface CohortSummary {
   id: string;
@@ -82,13 +92,17 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
 
       const lessonsTotal = lesIds.length;
       const modulesTotal = modIds.length;
-      const percent = lessonsTotal ? Math.round((lessonsDone / lessonsTotal) * 100) : 0;
+      const percent = lessonsTotal
+        ? Math.round((lessonsDone / lessonsTotal) * 100)
+        : modulesTotal
+          ? Math.round((quizzesPassed / modulesTotal) * 100)
+          : 0;
       const completed = modulesTotal > 0 ? quizzesPassed >= modulesTotal : lessonsTotal > 0 && lessonsDone >= lessonsTotal;
       const dueAt = c.dueAt ? Number(c.dueAt) : null;
       let status: CohortMemberProgress['status'] = 'not_started';
       if (completed) status = 'completed';
       else if (dueAt && now > dueAt) status = 'overdue';
-      else if (lessonsDone > 0 || quizzesPassed > 0) status = 'in_progress';
+      else if (lessonsDone > 0 || quizzesPassed > 0 || avgScore !== null) status = 'in_progress';
 
       progress.push({
         userId: m.userId,
@@ -100,6 +114,7 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
         quizzesPassed,
         modulesTotal,
         avgScore,
+        grade: scoreToGrade(avgScore),
         status,
       });
     }
@@ -406,6 +421,118 @@ export const createCustomLessonCohort = async (
   });
 
   return { id, planId: createdPlan.id };
+};
+
+export const createQuizCohort = async (
+  createdBy: string,
+  input: {
+    cohortName?: unknown;
+    quizTitle?: unknown;
+    quizSummary?: unknown;
+    dueAt?: unknown;
+    memberIds?: unknown;
+    questions?: unknown;
+  },
+): Promise<{ id: string; planId: string }> => {
+  const cohortName = typeof input.cohortName === 'string' ? input.cohortName.trim().slice(0, 200) : '';
+  const quizTitle = typeof input.quizTitle === 'string' ? input.quizTitle.trim().slice(0, 240) : '';
+  const quizSummary = typeof input.quizSummary === 'string' ? input.quizSummary.trim().slice(0, 1000) : '';
+  if (!cohortName) throw Object.assign(new Error('Cohort name is required.'), { status: 400 });
+  if (!quizTitle) throw Object.assign(new Error('Quiz title is required.'), { status: 400 });
+
+  const memberIds = Array.isArray(input.memberIds)
+    ? [...new Set(input.memberIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0))].slice(0, 200)
+    : [];
+  if (!memberIds.length) throw Object.assign(new Error('Select at least one learner to assign.'), { status: 400 });
+
+  const quiz = Array.isArray(input.questions)
+    ? input.questions
+        .slice(0, 30)
+        .map((q: any) => {
+          const question = typeof q?.question === 'string' ? q.question.trim().slice(0, 600) : '';
+          const options = Array.isArray(q?.options)
+            ? q.options.map((o: unknown) => (typeof o === 'string' ? o.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 6)
+            : [];
+          if (!question || options.length < 2) return null;
+          const rawIdx = q?.correctOptionIndex ?? q?.correctAnswer ?? 0;
+          const idx = Math.max(0, Math.min(options.length - 1, Number(rawIdx) || 0));
+          const explanation = typeof q?.explanation === 'string' ? q.explanation.trim().slice(0, 800) : '';
+          return { question, options, correctOptionIndex: idx, explanation };
+        })
+        .filter(Boolean)
+    : [];
+  if (!quiz.length) throw Object.assign(new Error('At least one valid quiz question is required.'), { status: 400 });
+
+  const createdPlan = await createPlan(createdBy, {
+    title: quizTitle,
+    topic: quizTitle,
+    useSources: false,
+    autoWrite: false,
+    modules: [
+      {
+        title: quizTitle,
+        description: quizSummary || `${quiz.length}-question cohort assessment quiz.`,
+        quiz,
+        lessons: [],
+      },
+    ],
+  });
+
+  const { id } = await createCohort(createdBy, {
+    name: cohortName,
+    planId: createdPlan.id,
+    dueAt: input.dueAt,
+    memberIds,
+  });
+
+  return { id, planId: createdPlan.id };
+};
+
+export const getCohortAnswerKey = async (
+  cohortId: string,
+): Promise<{
+  cohortId: string;
+  cohortName: string;
+  planTitle: string;
+  modules: {
+    moduleTitle: string;
+    questions: { question: string; options: string[]; correctOptionIndex: number; explanation: string }[];
+  }[];
+}> => {
+  const [[c]]: any[] = await pool.query(
+    `SELECT c.id, c.name, c.planId, lp.title AS planTitle
+     FROM cohorts c JOIN learning_plans lp ON lp.id = c.planId
+     WHERE c.id = ? LIMIT 1`,
+    [cohortId],
+  );
+  if (!c) throw Object.assign(new Error('Cohort not found.'), { status: 404 });
+
+  const [mods]: any[] = await pool.query(
+    'SELECT title, quiz FROM plan_modules WHERE planId = ? ORDER BY position ASC',
+    [c.planId],
+  );
+  const modules = mods
+    .map((m: any) => {
+      let parsed: any[] = [];
+      if (m.quiz) {
+        try {
+          const raw = typeof m.quiz === 'string' ? JSON.parse(m.quiz) : m.quiz;
+          if (Array.isArray(raw)) parsed = raw;
+        } catch { /* ignore */ }
+      }
+      const questions = parsed
+        .filter(q => q && typeof q.question === 'string' && Array.isArray(q.options))
+        .map(q => ({
+          question: String(q.question),
+          options: q.options.map((o: unknown) => String(o)),
+          correctOptionIndex: Number(q.correctOptionIndex ?? q.correctAnswer ?? 0),
+          explanation: String(q.explanation || ''),
+        }));
+      return { moduleTitle: String(m.title), questions };
+    })
+    .filter((m: any) => m.questions.length > 0);
+
+  return { cohortId: String(c.id), cohortName: String(c.name), planTitle: String(c.planTitle), modules };
 };
 
 export const deleteCohort = async (id: string) => {

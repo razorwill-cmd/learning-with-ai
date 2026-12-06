@@ -1,5 +1,7 @@
 import express from 'express';
 import * as plans from '../services/planService';
+import { recordXapiEvent } from '../services/xapi';
+import { buildScorm12Package } from '../services/scormExport';
 import * as courseShares from '../services/courseShares';
 import * as placement from '../services/placement';
 import * as knowledgeGraph from '../services/knowledgeGraph';
@@ -73,7 +75,37 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // --- Lessons, Quizzes & Teach-back ---
-  app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, learned, async (req, res) => res.json(await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers)));
+  app.post('/api/plans/:planId/modules/:moduleId/quiz/result', authMiddleware, planMember, moduleOk, learned, async (req, res) => {
+    const out = await plans.gradeQuiz(req.user!.id, req.params.moduleId, req.body.answers);
+    void (async () => {
+      try {
+        const [[meta]]: any[] = await pool.query(
+          'SELECT m.title AS modTitle, p.title AS planTitle FROM plan_modules m JOIN learning_plans p ON p.id = m.planId WHERE m.id = ? LIMIT 1',
+          [req.params.moduleId],
+        );
+        await recordXapiEvent({
+          userId: req.user!.id,
+          verb: out.passed ? 'passed' : 'failed',
+          objectType: 'quiz',
+          objectId: req.params.moduleId,
+          objectName: meta?.modTitle ? `Quiz: ${meta.modTitle}` : 'Module Quiz',
+          courseName: meta?.planTitle ? String(meta.planTitle) : undefined,
+          scoreRaw: out.score,
+          success: out.passed,
+          completion: true,
+        });
+      } catch { /* ignore */ }
+    })();
+    res.json(out);
+  });
+  app.get('/api/plans/:planId/export/scorm12', authMiddleware, planMember, async (req, res) => {
+    const plan = await plans.getPlan(req.params.planId, req.user!.id);
+    if (!plan) return res.status(404).json({ message: 'Course not found.' });
+    const { filename, buffer } = buildScorm12Package(plan);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  });
   app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req, res) => {
     if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
     await plans.restoreContent(req.params.lessonId);
@@ -81,6 +113,23 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
   app.post('/api/plans/:planId/lessons/:lessonId/complete', authMiddleware, planMember, lessonOk, learned, saved(async req => {
     await plans.completeLesson(req.user!.id, req.params.lessonId);
+    void (async () => {
+      try {
+        const [[meta]]: any[] = await pool.query(
+          'SELECT l.title AS lessonTitle, p.title AS planTitle FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId JOIN learning_plans p ON p.id = m.planId WHERE l.id = ? LIMIT 1',
+          [req.params.lessonId],
+        );
+        await recordXapiEvent({
+          userId: req.user!.id,
+          verb: 'completed',
+          objectType: 'lesson',
+          objectId: req.params.lessonId,
+          objectName: meta?.lessonTitle ? String(meta.lessonTitle) : 'Lesson',
+          courseName: meta?.planTitle ? String(meta.planTitle) : undefined,
+          completion: true,
+        });
+      } catch { /* ignore */ }
+    })();
     await prepareAfterFinishing(req.user!.id, req.params.planId, req.params.lessonId);
   }));
   app.post('/api/plans/:planId/lessons/:lessonId/teach-back', authMiddleware, planMember, lessonOk, async (req, res) => {

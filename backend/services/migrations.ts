@@ -464,6 +464,38 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '036-enterprise-gradebook-xapi',
+    up: async (c) => {
+      await c.query(`CREATE TABLE IF NOT EXISTS gradebook_overrides (
+        planId VARCHAR(255) NOT NULL,
+        userId VARCHAR(255) NOT NULL,
+        overrideScore INT NULL,
+        feedback TEXT NULL,
+        updatedBy VARCHAR(255) NULL,
+        updatedAt BIGINT NOT NULL,
+        PRIMARY KEY (planId, userId),
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS xapi_statements (
+        id VARCHAR(64) PRIMARY KEY,
+        userId VARCHAR(255) NOT NULL,
+        verb VARCHAR(64) NOT NULL,
+        objectId VARCHAR(512) NOT NULL,
+        objectName VARCHAR(300) NOT NULL,
+        scoreRaw INT NULL,
+        scoreScaled DOUBLE NULL,
+        success TINYINT(1) NULL,
+        completion TINYINT(1) NULL,
+        statementJson LONGTEXT NOT NULL,
+        forwarded TINYINT(1) NOT NULL DEFAULT 0,
+        createdAt BIGINT NOT NULL,
+        INDEX idx_xapi_created (createdAt),
+        INDEX idx_xapi_user (userId)
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

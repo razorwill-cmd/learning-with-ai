@@ -269,6 +269,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                                 URL.revokeObjectURL(url);
                             } catch { /* ignore */ }
                         }} className="btn-quiet">Export course</button>
+                        <a href={db.scorm12PlanUrl(plan.id)} download className="btn-quiet">Export SCORM 1.2</a>
                         {owner && (
                             <Menu label={share ? 'Shared link' : 'Share link'} panelClassName="w-80">
                                 <div className="space-y-3 p-2 text-sm">

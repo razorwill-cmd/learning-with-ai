@@ -952,6 +952,102 @@ export const nudgeCohort = (id: string, input?: { userId?: string; message?: str
     apiFetch(`/admin/cohorts/${encodeURIComponent(id)}/nudge`, { method: 'POST', body: JSON.stringify(input || {}) });
 export const deleteCohort = (id: string): Promise<void> => apiFetch(`/admin/cohorts/${id}`, { method: 'DELETE' });
 
+// --- Enterprise Gradebook, xAPI & SCORM 1.2 ---
+export interface GradebookWeights {
+    quizWeight: number;
+    lessonWeight: number;
+    passThreshold: number;
+}
+
+export interface GradebookEntry {
+    planId: string;
+    planTitle: string;
+    userId: string;
+    userName: string;
+    userEmail: string;
+    cohortName: string | null;
+    lessonsDone: number;
+    lessonsTotal: number;
+    lessonPercent: number;
+    quizzesPassed: number;
+    modulesTotal: number;
+    avgQuizScore: number | null;
+    autoScore: number;
+    overrideScore: number | null;
+    finalScore: number;
+    letterGrade: string;
+    status: 'passed' | 'in_progress' | 'failing' | 'not_started';
+    feedback: string;
+    updatedAt: number | null;
+}
+
+export interface GradebookSummary {
+    weights: GradebookWeights;
+    entries: GradebookEntry[];
+    stats: {
+        totalRecords: number;
+        passedCount: number;
+        avgFinalScore: number;
+        overrideCount: number;
+    };
+}
+
+export interface XapiConfig {
+    enabled: boolean;
+    endpoint: string;
+    key: string;
+    hasSecret: boolean;
+}
+
+export interface XapiStatementRow {
+    id: string;
+    userId: string;
+    userName: string;
+    verb: string;
+    objectId: string;
+    objectName: string;
+    scoreRaw: number | null;
+    scoreScaled: number | null;
+    success: boolean | null;
+    completion: boolean | null;
+    forwarded: boolean;
+    createdAt: number;
+    statement: Record<string, unknown>;
+}
+
+export const getGradebook = (planId?: string): Promise<GradebookSummary> =>
+    apiFetch(planId ? `/admin/gradebook?planId=${encodeURIComponent(planId)}` : '/admin/gradebook');
+
+export const saveGradebookWeights = (input: { quizWeight: number; passThreshold: number }): Promise<GradebookWeights> =>
+    apiFetch('/admin/gradebook/weights', { method: 'PUT', body: JSON.stringify(input) });
+
+export const setGradeOverride = (input: {
+    planId: string;
+    userId: string;
+    overrideScore: number | null;
+    feedback: string;
+}): Promise<void> =>
+    apiFetch('/admin/gradebook/override', { method: 'PUT', body: JSON.stringify(input) });
+
+export const getXapiConfig = (): Promise<XapiConfig> => apiFetch('/admin/xapi/config');
+
+export const saveXapiConfig = (input: {
+    enabled: boolean;
+    endpoint: string;
+    key: string;
+    secret?: string;
+}): Promise<XapiConfig> =>
+    apiFetch('/admin/xapi/config', { method: 'PUT', body: JSON.stringify(input) });
+
+export const testXapiConnection = (): Promise<{ ok: boolean; status?: number; message: string }> =>
+    apiFetch('/admin/xapi/test', { method: 'POST' });
+
+export const getXapiStatements = (limit = 100): Promise<XapiStatementRow[]> =>
+    apiFetch(`/admin/xapi/statements?limit=${limit}`);
+
+export const scorm12PlanUrl = (planId: string) => `${API_BASE_URL}/plans/${encodeURIComponent(planId)}/export/scorm12`;
+export const adminScorm12Url = (planId: string) => `${API_BASE_URL}/admin/plans/${encodeURIComponent(planId)}/scorm12`;
+
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };

@@ -4,6 +4,9 @@ import * as plans from '../services/planService';
 import * as help from '../services/helpdesk';
 import * as passwordResets from '../services/passwordResets';
 import * as cohorts from '../services/cohorts';
+import * as gradebook from '../services/gradebook';
+import * as xapi from '../services/xapi';
+import { buildScorm12Package } from '../services/scormExport';
 import { isDemoMode } from '../services/demo';
 import { getBranding, isLiveChatEnabled, setBranding, setLiveChatEnabled } from '../services/settings';
 import { pushUserEvent } from '../services/userEvents';
@@ -183,6 +186,51 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.delete('/api/admin/cohorts/:id', authMiddleware, adminMiddleware, async (req, res) => {
     await cohorts.deleteCohort(req.params.id);
     res.status(204).send();
+  });
+
+  // --- Enterprise Gradebook, xAPI (Tin Can) & SCORM 1.2 Export ---
+  app.get('/api/admin/gradebook', authMiddleware, adminMiddleware, async (req, res) => {
+    const planId = typeof req.query.planId === 'string' && req.query.planId.trim() ? req.query.planId.trim() : undefined;
+    res.json(await gradebook.getGradebook({ planId }));
+  });
+  app.put('/api/admin/gradebook/weights', authMiddleware, adminMiddleware, async (req, res) => {
+    res.json(await gradebook.saveGradebookWeights(req.body || {}));
+  });
+  app.put('/api/admin/gradebook/override', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const planId = String(req.body?.planId || '').trim();
+      const userId = String(req.body?.userId || '').trim();
+      if (!planId || !userId) return res.status(400).json({ message: 'planId and userId are required.' });
+      await gradebook.setGradeOverride(planId, userId, req.body || {}, req.user!.id);
+      res.status(204).send();
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.get('/api/admin/plans/:planId/scorm12', authMiddleware, adminMiddleware, async (req, res) => {
+    const plan = await plans.getPlan(req.params.planId, req.user!.id);
+    if (!plan) return res.status(404).json({ message: 'Course not found.' });
+    const { filename, buffer } = buildScorm12Package(plan);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  });
+  app.get('/api/admin/xapi/config', authMiddleware, adminMiddleware, async (_req, res) => {
+    res.json(await xapi.getXapiConfig());
+  });
+  app.put('/api/admin/xapi/config', authMiddleware, adminMiddleware, async (req, res) => {
+    try { res.json(await xapi.saveXapiConfig(req.body || {})); } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.post('/api/admin/xapi/test', authMiddleware, adminMiddleware, async (_req, res) => {
+    res.json(await xapi.testXapiConnection());
+  });
+  app.get('/api/admin/xapi/statements', authMiddleware, adminMiddleware, async (req, res) => {
+    const limit = Number(req.query.limit) || 100;
+    res.json(await xapi.listXapiStatements(limit));
   });
 
   app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (_req, res) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));

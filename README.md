@@ -189,14 +189,14 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 | **2-Host AI Podcast Studio (Offline TTS)** | ✅ Offline Kokoro-82M + live call-in + MP3 | ❌ None | ❌ None | ✅ Cloud Audio Overviews | ❌ None | ❌ None | ❌ None | ❌ None |
 | **Built-in Live Video Meetings (WebRTC)** | ✅ 100% native + optional Coturn TURN | ❌ Needs BigBlueButton / Zoom | ❌ Needs Zoom / Teams | ❌ None | ❌ None | ❌ Needs Zoom / Teams | ❌ Needs Zoom | ❌ None |
 | **Session-Gated Chat &amp; Private Admin DMs** | ✅ Built-in + slide-over Admin↔Student DMs | ⚠️ Basic forum/messaging | ✅ Inbox + discussions | ❌ None | ❌ None | ⚠️ Basic messaging | ⚠️ Comments only | ❌ None |
-| **Cohorts, Deadlines &amp; A–F Gradebook** | ✅ Due banners, nudges, CSV gradebook | ✅ Full enterprise gradebook | ✅ Full enterprise gradebook | ❌ None | ❌ None | ✅ Full corporate LMS | ⚠️ Basic completion | ⚠️ Teacher dashboard |
+| **Cohorts, Deadlines &amp; Enterprise Gradebook** | ✅ Weighted grading, manual overrides, nudges, CSV | ✅ Full enterprise gradebook | ✅ Full enterprise gradebook | ❌ None | ❌ None | ✅ Full corporate LMS | ⚠️ Basic completion | ⚠️ Teacher dashboard |
 | **AI Quiz Generator + Admin Cheat Sheets** | ✅ Grounded on installed courses + downloadable key | ⚠️ Manual / plugin | ⚠️ Manual / plugin | ⚠️ Practice Qs (no gradebook) | ✅ Practice tests (no cohorts) | ⚠️ Basic AI quiz | ⚠️ Basic quiz | ⚠️ Guided practice |
 | **3D Flashcards, Spaced Rep &amp; Weak Spots** | ✅ 3D flip + Kokoro TTS + Anki CSV + Weak Spots | ⚠️ Plugin | ❌ None | ⚠️ Basic cards | ✅ Best-in-class flashcards | ❌ None | ❌ None | ❌ None |
 | **Knowledge Map &amp; 52-Week Heatmap** | ✅ Interactive memory constellation + heatmap | ❌ None | ❌ None | ⚠️ Mind map (single notebook) | ❌ None | ⚠️ Reports only | ❌ None | ⚠️ Mastery bars |
 | **Real-World Roleplay &amp; Voice Tutor** | ✅ 4-dimension rubric + voice call-in | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ✅ Socratic text tutor |
 | **Verifiable Transcripts &amp; Course Books** | ✅ Public verification link + PDF Course Books | ⚠️ Badges / certificates | ⚠️ External credentials | ❌ None | ❌ None | ✅ Certificates | ✅ Certificates | ❌ None |
 | **Offline PWA &amp; White-Label Branding** | ✅ Installable PWA + live white-label + OIDC | ✅ Mobile app + themes | ✅ Mobile app + themes | ❌ Online only | ✅ Paid offline mode | ✅ Paid tiers | ⚠️ Higher tiers | ❌ Online only |
-| **SCORM / xAPI / Enterprise LTI** | ❌ Not yet | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
+| **SCORM / xAPI / Enterprise LTI** | ✅ SCORM 1.2 Export + xAPI 1.0.3 LRS (LTI planned) | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
 
 ---
 

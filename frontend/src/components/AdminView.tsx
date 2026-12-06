@@ -13,6 +13,7 @@ import { useConfirm } from './Confirm';
 import { InvitesPanel } from './InvitesPanel';
 import { HelpDeskPanel } from './HelpDesk';
 import { CohortsPanel } from './CohortsPanel';
+import { GradebookPanel } from './GradebookPanel';
 import { BrandingPanel } from './BrandingPanel';
 import { UpdatesPanel } from './UpdatesPanel';
 import { notify } from './Toast';
@@ -25,7 +26,7 @@ interface AdminViewProps {
   onKeyChange?: (status: db.AiStatus) => void;
 }
 
-type AdminTab = 'ai' | 'users' | 'cohorts' | 'branding' | 'content';
+type AdminTab = 'ai' | 'users' | 'cohorts' | 'gradebook' | 'branding' | 'content';
 
 const csvCell = (val: string | number | boolean | undefined) => {
   const s = String(val ?? '');
@@ -323,6 +324,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           ['ai', `AI & System${kpis.runningJobs > 0 ? ` (${kpis.runningJobs})` : ''}`],
           ['users', `Users & Invites (${users.length})`],
           ['cohorts', 'Cohorts'],
+          ['gradebook', 'Gradebook & LMS'],
           ['branding', 'Branding & Features'],
           ['content', `Content & Help Desk${kpis.openReports > 0 ? ` (${kpis.openReports})` : ''}`],
         ] as const).map(([id, label]) => (
@@ -562,6 +564,11 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       {/* Tab 3: Cohorts */}
       {tab === 'cohorts' && (
         <CohortsPanel users={users} plans={plans} />
+      )}
+
+      {/* Tab 3b: Enterprise Gradebook, SCORM 1.2 & xAPI */}
+      {tab === 'gradebook' && (
+        <GradebookPanel plans={plans} />
       )}
 
       {/* Tab 4: Branding & Features */}

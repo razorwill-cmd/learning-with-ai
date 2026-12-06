@@ -101,6 +101,34 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     }
   } catch { /* ignore */ }
 
+  // 2b. Recent cohort course assignments (last 14 days)
+  try {
+    const [cohRows]: any[] = await pool.query(
+      `SELECT c.id, c.name, c.planId, c.dueAt, cm.addedAt, lp.title AS planTitle
+       FROM cohort_members cm
+       JOIN cohorts c ON c.id = cm.cohortId
+       JOIN learning_plans lp ON lp.id = c.planId
+       WHERE cm.userId = ? AND cm.addedAt >= ?
+       ORDER BY cm.addedAt DESC
+       LIMIT 8`,
+      [userId, fourteenDaysAgo],
+    );
+    for (const r of cohRows) {
+      const dueStr = r.dueAt
+        ? ` · Due ${new Date(Number(r.dueAt)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+        : '';
+      items.push({
+        id: `cohort:${r.id}:${r.addedAt}`,
+        kind: 'invitation',
+        title: `Cohort assigned: ${r.name}`,
+        body: `Course "${r.planTitle}" is ready on your Dashboard${dueStr}.`,
+        to: `/plans/${r.planId}`,
+        createdAt: Number(r.addedAt) || now,
+        urgent: true,
+      });
+    }
+  } catch { /* ignore */ }
+
   // 3. Recent forum replies on posts authored by this user
   try {
     const [replyRows]: any[] = await pool.query(

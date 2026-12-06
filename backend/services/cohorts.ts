@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { pool } from './database';
+import { pushUserEvent } from './userEvents';
 
 export interface CohortMemberProgress {
   userId: string;
@@ -122,8 +123,9 @@ export const createCohort = async (
   if (!name) throw Object.assign(new Error('Cohort name is required.'), { status: 400 });
   if (!planId) throw Object.assign(new Error('Select a course to assign.'), { status: 400 });
 
-  const [planCheck]: any[] = await pool.query('SELECT id FROM learning_plans WHERE id = ? LIMIT 1', [planId]);
+  const [planCheck]: any[] = await pool.query('SELECT id, title, ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1', [planId]);
   if (!planCheck.length) throw Object.assign(new Error('Selected course was not found.'), { status: 404 });
+  const planRow = planCheck[0];
 
   const dueAt = input.dueAt ? Number(input.dueAt) : null;
   const cleanDue = dueAt && Number.isFinite(dueAt) && dueAt > 0 ? Math.round(dueAt) : null;
@@ -135,13 +137,44 @@ export const createCohort = async (
   const now = Date.now();
   await pool.query('INSERT INTO cohorts SET ?', [{ id, name, planId, dueAt: cleanDue, createdBy, createdAt: now }]);
 
+  // Parse existing collaborators JSON array on learning_plans so cohort members immediately receive the course
+  let collaborators: string[] = [];
+  if (planRow.collaborators) {
+    try {
+      const parsed = typeof planRow.collaborators === 'string' ? JSON.parse(planRow.collaborators) : planRow.collaborators;
+      if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
+    } catch {
+      /* ignore malformed JSON */
+    }
+  }
+  let collabChanged = false;
+
   for (const uid of memberIds) {
     await pool.query('INSERT IGNORE INTO cohort_members SET ?', [{ cohortId: id, userId: uid, addedAt: now }]).catch(() => undefined);
-    // Share the assigned course with each member via plan_collaborators if not already owner/member
+    if (uid !== String(planRow.ownerId) && !collaborators.includes(uid)) {
+      collaborators.push(uid);
+      collabChanged = true;
+    }
+  }
+
+  if (collabChanged) {
     await pool.query(
-      'INSERT IGNORE INTO plan_collaborators (planId, userId) SELECT ?, ? FROM learning_plans WHERE id = ? AND ownerId <> ?',
-      [planId, uid, planId, uid],
-    ).catch(() => undefined);
+      'UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?',
+      [JSON.stringify(collaborators), planId],
+    );
+  }
+
+  if (memberIds.length > 0) {
+    pushUserEvent(
+      memberIds,
+      'cohort',
+      {
+        cohortId: id,
+        planId,
+        toast: `📚 Added to cohort "${name}" — "${planRow.title}" is now in your courses.`,
+      },
+      createdBy,
+    );
   }
 
   return { id };

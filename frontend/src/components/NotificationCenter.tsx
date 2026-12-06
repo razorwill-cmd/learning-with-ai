@@ -96,6 +96,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       es.addEventListener('meeting', handlePush);
       es.addEventListener('features', handlePush);
       es.addEventListener('dm', handlePush);
+      es.addEventListener('cohort', handlePush);
     } catch {
       /* fallback to polling */
     }

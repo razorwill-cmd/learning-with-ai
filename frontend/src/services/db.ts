@@ -73,7 +73,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
     if (contentType && contentType.indexOf("application/json") !== -1) {
         return response.json();
     }
-    if (contentType?.startsWith('audio/')) return response.blob(); // a paragraph read aloud
+    if (contentType?.startsWith('audio/') || contentType?.startsWith('video/')) return response.blob(); // a paragraph read aloud, an explainer video
     return;
 };
 

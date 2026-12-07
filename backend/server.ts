@@ -32,7 +32,7 @@ if (!JWT_SECRET || JWT_SECRET.length < 16) {
 }
 
 // Express 4 does not catch rejected promises from async handlers. Wrap them so errors reach the error handler.
-for (const method of ['get', 'post', 'put', 'delete'] as const) {
+for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
   const orig = (app as any)[method].bind(app);
   (app as any)[method] = (path: any, ...handlers: any[]) =>
     orig(path, ...handlers.map(h => (req: any, res: any, next: any) =>

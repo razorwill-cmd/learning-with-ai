@@ -77,7 +77,7 @@ export const selfOnly: Mw = (req, res, next) =>
 const planAccess = (ownerOnly: boolean): Mw => async (req, res, next) => {
   const plan = await plans.getPlanMeta(req.params.planId);
   const me = req.user!;
-  const allowed = plan && (plan.ownerId === me.id || (!ownerOnly && plan.collaborators.includes(me.id)) || (ownerOnly && me.isAdmin));
+  const allowed = plan && (plan.ownerId === me.id || me.isAdmin || (!ownerOnly && plan.collaborators.includes(me.id)));
   if (!plan || !allowed) return res.status(404).json({ message: 'Plan not found.' });
   return next();
 };

@@ -336,7 +336,11 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
     }
   });
   app.get('/api/admin/plans', authMiddleware, adminMiddleware, async (_req, res) => res.json(await plans.getAllPlans()));
-  app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req, res) => { await mysql.deleteUserAndData(req.params.userIdToDelete); res.status(204).send(); });
+  app.delete('/api/admin/users/:userIdToDelete', authMiddleware, adminMiddleware, async (req, res) => {
+    if (req.params.userIdToDelete === req.user!.id) return res.status(400).json({ message: 'You cannot delete your own admin account.' });
+    await mysql.deleteUserAndData(req.params.userIdToDelete);
+    res.status(204).send();
+  });
   app.delete('/api/admin/posts/:postId', authMiddleware, adminMiddleware, async (req, res) => { await mysql.deletePostAndComments(req.params.postId); res.status(204).send(); });
   app.delete('/api/admin/database', authMiddleware, adminMiddleware, async (_req, res) => { await mysql.clearEntireDatabase(); await clearSignupMode(); await mysql.seedStaticPosts(); res.status(204).send(); });
   app.post('/api/admin/plan-of-the-week', authMiddleware, adminMiddleware, async (req, res) => {

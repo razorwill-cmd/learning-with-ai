@@ -16,7 +16,7 @@ Your server. Your data. Your choice of AI (Claude, OpenAI, Gemini, or local Olla
 [![Runs with Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square)](#quick-start)
 [![AI Providers](https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Gemini%20%7C%20Ollama-40c8e0?style=flat-square)](#ai-providers)
 
-**[Try the Live Demo](https://careful-robin-champagne-fixed.trycloudflare.com)** *(one-click, no sign-up)* · [Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Compare](#how-learning-with-ai-compares) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
+**[Try the Live Demo](https://careful-robin-champagne-fixed.trycloudflare.com)** *(one-click, no sign-up)* · **[Complete Manual](docs/MANUAL.md)** · [Why it's different](#why-learning-with-ai) · [Quick start](#quick-start) · [Visual tour](#a-quick-tour) · [Features](#features) · [Compare](#how-learning-with-ai-compares) · [Natural voices](#natural-voices-optional) · [Updating](#updating--backups) · [Options](#options)
 
 </div>
 

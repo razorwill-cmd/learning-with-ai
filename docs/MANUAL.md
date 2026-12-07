@@ -1,0 +1,594 @@
+# Learning with AI — Complete User & Administrator Manual
+
+> **The authoritative, step-by-step reference to every screen, button, setting, enterprise LMS tool, and end-to-end workflow in Learning with AI.**
+
+---
+
+## Table of Contents
+
+1. [Getting Started & App Navigation](#1-getting-started--app-navigation)
+   - [First-Run Admin Setup & Authentication](#11-first-run-admin-setup--authentication)
+   - [Navigation Anatomy (Sidebar & Top Bar)](#12-navigation-anatomy-sidebar--top-bar)
+   - [Global Search (`Ctrl+K` / `⌘K`) & Appearance](#13-global-search-ctrlk--k--appearance)
+2. [Dashboard & Daily Learning Hub](#2-dashboard--daily-learning-hub)
+   - [Streaks & Streak Freezes](#21-streaks--streak-freezes)
+   - [5-Minute Study Sprint](#22-5-minute-study-sprint)
+   - [Continue Learning, Up Next, Review & Weak Spots](#23-continue-learning-up-next-review--weak-spots)
+   - [52-Week Study Heatmap & Daily Goal Ring](#24-52-week-study-heatmap--daily-goal-ring)
+   - [Your Plans, SCORM Courses & Discover](#25-your-plans-scorm-courses--discover)
+3. [Creating & Managing Courses](#3-creating--managing-courses)
+   - [4-Step Course Creation Wizard (`/start`)](#31-4-step-course-creation-wizard-start)
+   - [Course Overview, Outline & Interactive Route Map](#32-course-overview-outline--interactive-route-map)
+   - [Test Out Placement Diagnostic](#33-test-out-placement-diagnostic)
+   - [Real-World Roleplay & Scenario Simulator](#34-real-world-roleplay--scenario-simulator)
+   - [Printable Course Book & Cheat Sheet Mode](#35-printable-course-book--cheat-sheet-mode)
+   - [Sharing, Cloning, Inviting & Exporting Courses](#36-sharing-cloning-inviting--exporting-courses)
+4. [Interactive Lessons, Code Labs & AI Tutor](#4-interactive-lessons-code-labs--ai-tutor)
+   - [Lesson Reading Toolbar, Reading Comfort & Listen Aloud](#41-lesson-reading-toolbar-reading-comfort--listen-aloud)
+   - [Explain Differently, Diagrams & Sandboxed Code Runner](#42-explain-differently-diagrams--sandboxed-code-runner)
+   - [Interactive Sim Labs, Knowledge Checks & Teach It Back](#43-interactive-sim-labs-knowledge-checks--teach-it-back)
+   - [Highlights, Notes & Web Fact-Checking](#44-highlights-notes--web-fact-checking)
+   - [Ask the Tutor & Socratic Mock Interview ("Grill me")](#45-ask-the-tutor--socratic-mock-interview-grill-me)
+5. [Quizzes, Projects, Certificates & Credentials](#5-quizzes-projects-certificates--credentials)
+   - [Exam-Mode Module Quizzes & Adaptive Remediation](#51-exam-mode-module-quizzes--adaptive-remediation)
+   - [Hands-On Module Projects](#52-hands-on-module-projects)
+   - [Course Certificates, Official Transcripts & Public Portfolio](#53-course-certificates-official-transcripts--public-portfolio)
+6. [Study Tools & Learning Insights](#6-study-tools--learning-insights)
+   - [Today's Review & 3D Flashcards (`/review`)](#61-todays-review--3d-flashcards-review)
+   - [Notes & Highlights Library (`/notes`)](#62-notes--highlights-library-notes)
+   - [Weak Spots Drill Center (`/weak-spots`)](#63-weak-spots-drill-center-weak-spots)
+   - [2-Host Podcast Studio (`/podcasts`)](#64-2-host-podcast-studio-podcasts)
+   - [AI Study Planner (`/planner`)](#65-ai-study-planner-planner)
+   - [Personal Knowledge Map (`/knowledge-map`)](#66-personal-knowledge-map-knowledge-map)
+   - [Learning Analytics (`/analytics`)](#67-learning-analytics-analytics)
+   - [SCORM 1.2 / 2004 Course Player](#68-scorm-12--2004-course-player)
+7. [Community, Live Meet & Private Messaging](#7-community-live-meet--private-messaging)
+   - [WebRTC Live Meet Studio (Green Room & Live Stage)](#71-webrtc-live-meet-studio-green-room--live-stage)
+   - [Session-Gated Live Chat & 25 MB Attachments](#72-session-gated-live-chat--25-mb-attachments)
+   - [Private Admin ↔ Learner Direct Messages (`Messages` Drawer)](#73-private-admin--learner-direct-messages-messages-drawer)
+   - [Community Forum, FAQ & Plan of the Week (`/forum`)](#74-community-forum-faq--plan-of-the-week-forum)
+   - [Real-Time Notifications & Course Invitations](#75-real-time-notifications--course-invitations)
+8. [Profile, Settings, Offline PWA & Help Desk](#8-profile-settings-offline-pwa--help-desk)
+   - [Profile, 8 Milestone Badges & Public Portfolio Editor](#81-profile-8-milestone-badges--public-portfolio-editor)
+   - [Settings — All 4 Tabs Explained](#82-settings--all-4-tabs-explained)
+   - [Installable PWA & Offline Study Mode](#83-installable-pwa--offline-study-mode)
+   - [Help Desk & Support Tickets (`/help-desk`)](#84-help-desk--support-tickets-help-desk)
+9. [Admin Console & Enterprise LMS Guide](#9-admin-console--enterprise-lms-guide)
+   - [Executive Summary Strip & User CSV Export](#91-executive-summary-strip--user-csv-export)
+   - [Tab 1: AI & System (Providers, Spending, Jobs, Updates)](#92-tab-1-ai--system-providers-spending-jobs-updates)
+   - [Tab 2: Users & Invites](#93-tab-2-users--invites)
+   - [Tab 3: Team & Classroom Cohorts + AI Quizzes](#94-tab-3-team--classroom-cohorts--ai-quizzes)
+   - [Tab 4: Gradebook & LMS (Enterprise Gradebook, SCORM, xAPI)](#95-tab-4-gradebook--lms-enterprise-gradebook-scorm-xapi)
+   - [Tab 5: Branding & Features](#96-tab-5-branding--features)
+   - [Tab 6: Content & Help Desk](#97-tab-6-content--help-desk)
+10. [End-to-End Workflows (Visual Playbooks)](#10-end-to-end-workflows-visual-playbooks)
+11. [Keyboard Shortcuts & Troubleshooting Reference](#11-keyboard-shortcuts--troubleshooting-reference)
+
+---
+
+## 1. Getting Started & App Navigation
+
+### 1.1 First-Run Admin Setup & Authentication
+
+| Screen | URL | Purpose & Options |
+|---|---|---|
+| **Sign In** | `/login` | Sign in with **Email + Password**, click **Continue with \<Provider\>** (when OIDC/SSO is configured), or click **Try live demo →** (when `DEMO_MODE=on`). |
+| **Create Account** | `/register` | First run: enter the one-time **Setup code** printed by the backend (`docker compose logs backend \| grep "Setup code" \| tail -n 1`) to claim the Admin account. On invite-only instances, learners open an admin-generated `/register?invite=<code>` link. Fields: *Username* (optional), *Full name*, *Email*, *Password* (8+ chars), *Confirm password*. |
+| **Reset Password** | `/reset/:code` | Validates a 24-hour admin-generated reset link and saves a new password (8–72 chars). |
+| **Guided AI Setup** | `/setup` | Shown automatically to new admins until an AI provider is configured. Paste an Anthropic `sk-ant-...` key or click **Do this later** to configure OpenAI, Gemini, or local Ollama in **Admin → AI & System**. |
+
+### 1.2 Navigation Anatomy (Sidebar & Top Bar)
+
+#### Collapsible Left Sidebar
+The sidebar remembers your collapse state and expanded groups in `localStorage`, and automatically expands whichever section contains your current page.
+
+- **Brand Header**: Displays your custom white-label logo & app name; clicks back to **Home** (`/`).
+- **Learn** *(always pinned)*:
+  - **Home** (`/`) — Daily learning dashboard.
+  - **Current plan** (`/plans/:planId`) — Jumps straight to your active course.
+  - **Review** (`/review`) — Unified spaced-repetition queue with a live due-count badge.
+- **Study tools** *(collapsible, open by default)*:
+  - **Study planner** (`/planner`) — Deadlines, daily budgets, and `.ics` calendar export.
+  - **Notes** (`/notes`) — Markdown notebook & lesson highlights library.
+  - **Podcasts** (`/podcasts`) — 2-Host AI Podcast Studio & episode library.
+  - **Projects** (`/projects`) — Hands-on capstone projects across all courses.
+- **Insights** *(collapsible, collapsed by default)*:
+  - **Analytics** (`/analytics`) — Retention, 8-week velocity, forgetting-curve forecast.
+  - **Knowledge map** (`/knowledge-map`) — Interactive memory constellation & cross-course bridges.
+  - **Weak spots** (`/weak-spots`) — Missed quiz questions & adaptive mini-lessons.
+- **Community** *(collapsible, open by default)*:
+  - **Forum** (`/forum`) — Discussions, Q&A, FAQ, Feature Requests, and Plan of the Week.
+  - **Live Meet** (`/live-chat`) — WebRTC video rooms & live chat *(always visible to Admins; visible to Learners whenever a Live Meet or Live Chat session is open)*.
+- **Footer**:
+  - **Help & resources** menu: *Sample course*, *Share a plan*, *Request a feature*, *Questions and answers*, and *Help desk* (with unread ticket badge).
+  - **Collapse / Expand** sidebar button.
+
+#### Persistent Top Bar
+- **Left**: Mobile menu toggle, current lesson dropdown (on small screens), live Breadcrumb trail, and an active **Background AI Job** progress pill whenever a course/lesson is generating.
+- **Right**:
+  - **Offline mode** badge *(appears automatically when disconnected from the network)*.
+  - **Install app** button *(appears when your browser supports PWA installation)*.
+  - **Search (`Ctrl+K` / `⌘K`)** — Instant global search across Courses, Lessons, and Notes.
+  - **Messages** — Opens the slide-over **Direct Message Drawer** (Admin ↔ Learner private 1-on-1 chat with unread badge; works even when Live Meet/Chat are turned off).
+  - **Ask the tutor** — Toggles the draggable AI Tutor widget anywhere in the app.
+  - **Notification Bell** — Real-time SSE notification center (invites, DMs, cohort nudges, due reviews, planner deadlines).
+  - **Appearance** — Quick popover for Light / Dark / Mixed themes & 10 accent colors.
+  - **Account Menu** — *Profile*, *Settings*, *Admin* (admins only), and *Sign out*.
+
+### 1.3 Global Search (`Ctrl+K` / `⌘K`) & Appearance
+- **Global Search**: Press `Ctrl+K` (or `⌘K` on macOS) from anywhere. Use `↑`/`↓` to navigate results, `Enter` to open, and `Esc` to close. Searches titles, lesson content, and personal notes with highlighted match snippets.
+- **Appearance**: Pick **Light**, **Dark**, or **Mixed** (dark chrome + crisp light reading pages) and any of **10 accent colors** (*Blue, Indigo, Purple, Pink, Red, Orange, Yellow, Green, Teal, Graphite*). Choices sync to your account so they follow you across devices.
+
+---
+
+## 2. Dashboard & Daily Learning Hub
+
+The Dashboard (`/`) adapts automatically: brand-new users see a welcoming course-builder hero, 3 randomized topic chips, **Topic of the day**, and any assigned **SCORM courses**. Once you have at least one course, it becomes your daily command center.
+
+### 2.1 Streaks & Streak Freezes
+- Click the **Streak pill** (`N days in a row` or `Start a streak today`) next to your greeting to open the Streak popover:
+  - Displays your **current streak**, **best streak**, and a **7-day dot calendar** (gold = studied, sky-blue snowflake = frozen, dashed = today).
+  - **Streak Freezes** (up to 2 per week):
+    - **Rescue yesterday (use 1 freeze)** — saves a streak if you missed yesterday.
+    - **Take a rest day (freeze today)** — protects today without breaking momentum.
+  - **Reminders & alerts** — jumps directly to **Settings → Audio & Alerts → Daily study reminders**.
+
+### 2.2 5-Minute Study Sprint
+Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-session:
+1. Automatically curates up to **5 high-value items**: due flashcards, most-missed weak spots, due spaced-review quiz questions, and concept recalls.
+2. Live **5:00 countdown timer** (click to Pause/Resume; turns red in the final 30 seconds).
+3. Keyboard-driven controls: `Space` to flip/reveal, `1` (*Need review / Still tricky*) or `2` (*Got it / Nailed it*), `Enter` to advance, `Esc` to exit.
+4. Completing a sprint credits your daily study streak and shows your accuracy & elapsed time.
+
+### 2.3 Continue Learning, Up Next, Review & Weak Spots
+- **Continue Card**: Automatically tracks your most recently opened unfinished course (`lwa:last-activity`), displays a progress bar and module/lesson breadcrumb, and offers a 1-click primary CTA (*Write the lessons*, *Start first lesson*, *Continue learning*, or *Go to the quiz*) plus **View full plan**.
+- **Up Next**: Lists your previous, current, and upcoming steps with estimated reading minutes or quiz question counts.
+- **Review Card**: Shows due item count, estimated minutes, and **Start review** (`/review`).
+- **Weak Spots Card**: Shows missed questions awaiting mastery and links to `/weak-spots`.
+
+### 2.4 52-Week Study Heatmap & Daily Goal Ring
+- **Circular Daily Goal Ring**: Tracks today's completed activities against your daily target.
+- **Quick Goal Switcher**: Toggle `1/day`, `3/day`, or `5/day` right on the card (or set any custom goal `1–10/day` in **Settings → General & Reading**).
+- **52-Week Grid**: GitHub-style Sunday–Saturday calendar with hover tooltips per day, weekly total, active days, and all-time total.
+
+### 2.5 Your Plans, SCORM Courses & Discover
+- **Your Plans**:
+  - **Status Filter** (`All`, `In progress`, `New`, `Finished`) + **Import course** (`.json` course file upload).
+  - **4-KPI Strip**: *Plans*, *Lessons finished*, *Modules passed*, and *Quiz average*.
+  - **Course Cards**: Progress ring, `Current` badge, lesson/module counts, `Sample` badge, and **Cohort badge + Due/Overdue countdown** when assigned by an admin.
+  - **+ Start a new course** card scrolls to and focuses the course builder.
+- **SCORM Courses** *(shown automatically when an admin has uploaded SCORM 1.2 / 2004 packages)*:
+  - Displays each package's SCORM version (`1.2` or `2004`), your live status (`not attempted`, `incomplete`, `completed`, `passed`, `failed`), your percentage score, and **▶ Launch / ▶ Resume / ▶ Review**.
+- **Discover**:
+  - **Topic of the Day**: Daily micro-explainer with an interactive 4-option teaser question, **New topic** button, and **Build this plan**.
+  - **Further Reading**: On-demand web search (**Find articles / Refresh**) tailored to your current lesson.
+  - **Best Quiz Score for Each Module**: Bar chart (appears once you pass ≥3 modules).
+  - **Plan of the Week**: Community-featured course from the Forum with 1-click **Build this plan**.
+
+---
+
+## 3. Creating & Managing Courses
+
+### 3.1 4-Step Course Creation Wizard (`/start`)
+Open via **Set up course** or **Or start from a PDF, notes, or URL →** on the Dashboard. Your preferred level, depth, lesson length, and language are remembered automatically.
+
+| Step | Options & What They Do |
+|---|---|
+| **1. Topic & Source** | Enter **What do you want to learn?** (max 300 chars). Optionally attach your own source material via 3 tabs:<br>• **Upload a file**: Drag-and-drop `.pdf` (up to 1,000 pages with inline page citations `(p. 14)`), `.docx`, `.txt`, `.md`, `.markdown` (max 7 MB).<br>• **Paste text**: Paste notes/syllabus (min 200 chars) → **Use this text**.<br>• **From a URL**: Paste any web article, docs URL, or YouTube video (with captions) → **Fetch content**. |
+| **2. Your Level** | Pick **New to it**, **I know some basics**, or **Experienced**; select **Course language**; optionally describe **What do you want to be able to do?** (your practical goal). |
+| **3. Course Length** | Pick **Quick overview** (3–4 modules), **Full course** (6–8 modules), or **In depth** (9–12 modules), and lesson length (**10**, **20**, or **40 minutes**). |
+| **4. Review & Create** | Toggle **Check lessons against the web** (verifies facts & adds citations), review your summary (with inline **Edit** jump links), and click **Create my course**. |
+
+After submitting, `/new/:id` shows live background generation progress — you can safely navigate away and watch the **Job pill** in the Top Bar.
+
+### 3.2 Course Overview, Outline & Interactive Route Map
+Opening any course (`/plans/:planId`) shows:
+- **Cohort Assignment Banner** *(if part of a cohort)*: Cohort name, assigner, learner count, and Due / Overdue / Completed badge.
+- **View Switcher (`Outline` / `Map`)**:
+  - **Outline**: Expandable module cards. Locked modules display unlock requirements; open modules let you click **Write the lessons**, open individual lessons (**Start** / **Review**), or launch the module's **Podcast**, **Project**, or **Quiz**.
+  - **Map**: Interactive SVG town-plan route showing every module stop (completed, active, locked). Clicking any stop switches to Outline and scrolls straight to that module.
+- **Progress Sidebar**: Completion %, modules passed, lessons finished, quiz average, and course setup chips.
+- **What's Next (`NextPathsPanel`)**: Once a course reaches ≥60% completion (or finishes), generates 3 tailored follow-up course paths (*Next Level*, *Hands-On Specialty*, *Adjacent Skill*) with 1-click **Start course →**.
+
+### 3.3 Test Out Placement Diagnostic
+Click **Test out** in the Course Overview toolbar on any unfinished course:
+1. AI generates a focused diagnostic quiz spanning remaining modules.
+2. Answer with mouse or keyboard (`A`–`D` / `1`–`4`), then click **Finish & place me**.
+3. Modules you already know are automatically marked **Tested out**, unlocking later modules immediately.
+
+### 3.4 Real-World Roleplay & Scenario Simulator
+Click **Roleplay simulator** in the Course Overview toolbar to practice applying course knowledge under pressure:
+1. **Pick a Scenario**: Choose from 4 built-in presets (*Mock Job Interview*, *Live Troubleshooting & Crisis Call*, *Stakeholder Pitch & Objection Handling*, *Real-World Practical Consultation*) **or** check **Or design a custom scenario** to define any custom situation and counterpart role.
+2. **Live Simulation**: Chat via text or **Voice Dictation**. Toggle **Need a hint?** for a live AI coach suggestion without breaking character.
+3. **End & Get Debrief**: Receive an **Overall Score (`/100`)**, a **4-dimension rubric breakdown**, *What you nailed* vs. *Where to sharpen*, and a 1-click **+ Add Flashcard** button to capture your biggest gap.
+
+### 3.5 Printable Course Book & Cheat Sheet Mode
+Click **Course book** (`/plans/:planId/book`) to open a full-screen distraction-free reader:
+- **Full Book vs. Cheat Sheet**: Switch between the complete illustrated textbook and a condensed exam-prep cheat sheet.
+- **Search book…**: Instant full-text filter across all lessons (`Esc` clears search; pressing `Esc` again exits the book).
+- **Paper & Typography**: Choose **White**, **Sepia**, or **Night** paper; scale text (`A−`, `A`, `A+`); toggle **Sans / Serif**.
+- **Export**: Download clean **Markdown (`.md`)** or click **Print / PDF** for a print-formatted book with Table of Contents, sources, and Practice Q&A appendix.
+
+### 3.6 Sharing, Cloning, Inviting & Exporting Courses
+In the Course Overview toolbar:
+- **Share link** *(owner)*: Generates a public read-only link (`/shared/:token`). Anyone opening it can preview the curriculum and click **Clone to my library** at **zero AI cost**. Click **Revoke** anytime to disable the link.
+- **Invite someone** *(owner)*: Share the course directly with another user on your server.
+- **Export course**: Downloads a portable `.course.json` backup file (re-importable on the Dashboard).
+- **Export SCORM 1.2**: Downloads a self-contained **SCORM 1.2 `.zip`** package ready for Moodle, Canvas, Cornerstone, Workday, or TalentLMS.
+- **Plan settings** *(owner)*:
+  - **Check new lessons against the web** (`useSources`)
+  - **Write one step ahead** (`autoWrite` — pre-generates the next module automatically)
+
+---
+
+## 4. Interactive Lessons, Code Labs & AI Tutor
+
+### 4.1 Lesson Reading Toolbar, Reading Comfort & Listen Aloud
+Every lesson (`/plans/:planId/lessons/:lessonId`) includes a top toolbar:
+- **Lessons · X of Y**: Opens the slide-over module drawer to jump between lessons.
+- **Export**: Save the current lesson as a multi-page **PDF** or **Markdown (`.md`)**.
+- **Listen**: Opens the bottom **Listen Aloud** player:
+  - Reads paragraph-by-paragraph with live highlighting and auto-scroll.
+  - Supports **13 offline Kokoro neural voices** (with automatic pre-fetching) or your device's built-in speech engine.
+  - Controls: *Previous*, *Play/Pause*, *Next*, *Voice selector*, *Speed* (`0.75×`–`1.5×`).
+- **✦ Interactive Lab**: Opens the AI-generated sandboxed simulation modal (see §4.3).
+- **Reading (`Aa`)**: Live **Reading Comfort** menu — Text size (`S/M/L/XL`), Line width (`Narrow/Default/Wide`), **Dyslexia-friendly spacing**, **High-contrast mode**, and **Reset**.
+- **Key Concept Chips**: Click any concept tag under the lesson title to save it as a **Flashcard** in one click.
+
+### 4.2 Explain Differently, Diagrams & Sandboxed Code Runner
+- **Explain Differently**: On any major explanation block, click **Explain differently** to get an instant alternative view:
+  - *Simpler* · *With an example* · *Another analogy* · *Visually (diagram)* (renders an interactive Mermaid diagram).
+- **In-Browser Code Runner**: Every Python (`python`/`py`) and JavaScript (`js`/`node`) block includes:
+  - **Edit** (or double-click code; `Tab` indents 4 spaces; `Ctrl/Cmd+Enter` runs).
+  - **Run / Stop** — executes safely inside an opaque-origin sandboxed browser iframe (Python runs via Pyodide with NumPy, pandas, Matplotlib, and scikit-learn; renders stdout, stderr, and Matplotlib charts inline).
+  - **Reset** & **Copy**.
+- **Rich Media**: Lessons also render Mermaid diagrams, verified Wikipedia figures, and embedded YouTube references.
+
+### 4.3 Interactive Sim Labs, Knowledge Checks & Teach It Back
+- **✦ Interactive Sim Labs**: Generates a custom interactive HTML/JS simulation tailored to the lesson (e.g., physics sliders, sorting visualizers, financial calculators) inside a sandboxed iframe, complete with instructions, **Regenerate**, and **Expand / Compact** fullscreen mode.
+- **Knowledge Check Exercises**: Click **Generate Knowledge Check** (if not yet created) for interactive multiple-choice and free-text practice questions with instant AI-graded feedback and **Try again**.
+- **Teach It Back**: Explain the lesson's core idea in your own words (type or click **Speak explanation** for voice dictation). AI evaluates your explanation with a verdict (*Spot on*, *Mostly there*, or *Not yet*), *What you got right*, *What's missing or off*, and a concrete tip.
+
+### 4.4 Highlights, Notes & Web Fact-Checking
+- **Highlights & Inline Notes**: Select any passage in a lesson to pop up **Highlight** or **Add note**. Click any existing highlight to edit its note or remove it. All highlights appear in **Notes → Highlights** with deep links (`?highlight=ID`) that scroll straight back to the passage.
+- **Sources & Fact-Checking**: At the bottom of each lesson, review cited web sources. Course owners can click **Check against the web / Check again** to rewrite & verify the lesson against live web sources, and **Switch to the other version** to compare or restore the previous version.
+- **Pinned Bottom Bar**: Shows lesson progress (`X of Y`) and advances you with **Finish and continue** or **Finish and take the quiz**.
+
+### 4.5 Ask the Tutor & Socratic Mock Interview ("Grill me")
+Click **Ask the tutor** in the Top Bar (or expand to full-page `/tutor`):
+- **Two Modes**:
+  - **Tutor**: Patient, context-aware Q&A grounded in your current lesson/course.
+  - **Grill me (Mock interview)**: Socratic mode where the AI challenges you with probing questions and critiques your answers.
+- **Controls**: Course language selector, **Image attachment** (paperclip), **Voice dictation**, and **Read tutor replies aloud** speaker toggle.
+- **Full-Page `/tutor` Extras**: 4 Quick Prompt chips (*Explain simply*, *Quiz me (3 Qs)*, *Real-world analogy*, *Common pitfalls*), **Export .md**, and per-reply **+ Flashcard** & **Copy** buttons.
+
+---
+
+## 5. Quizzes, Projects, Certificates & Credentials
+
+### 5.1 Exam-Mode Module Quizzes & Adaptive Remediation
+Open a module's quiz once all lessons in that module are complete (70% required to pass):
+- **Exam Interface**: Live elapsed timer (`MM:SS`), **Flag for review (`F`)**, 2-column options (`A`–`D` or `1`–`4`), **← Previous / Next →**, and a desktop **Test navigator** grid showing answered and flagged questions.
+- **Unanswered Guard**: Clicking **Finish quiz** with unanswered or flagged questions shows an inline banner (**Review remaining** or **Submit anyway**).
+- **Results Screen**:
+  - Visual `ScoreGauge`, pass/fail summary, and **+ Add all missed to Flashcards (N)**.
+  - Filter answers by **All**, **Missed**, or **Correct** with full explanations.
+  - **Teach me what I missed**: Generates an adaptive mini-lesson targeting the exact misconception behind any missed question.
+
+### 5.2 Hands-On Module Projects
+Click **Project** on any module (or browse all projects in **Study tools → Projects**):
+- Generates a practical capstone brief tailored to the module.
+- Draft your submission (auto-saved locally), attach files/code, and submit for structured AI rubric grading with strengths, gaps, and revision guidance.
+
+### 5.3 Course Certificates, Official Transcripts & Public Portfolio
+- **Course Certificate** (`/plans/:planId/certificate`): Unlocked when all module quizzes in a course are passed. Click **Get my certificate** to issue a verifiable credential (`/certificates/:code`) with **Copy link**, **Print or save as PDF**, and **Remove it**.
+- **Official Transcript** (`/transcripts/new` via **Profile** or **Settings → Account & Privacy**):
+  - Select which courses to include (*Select all*, *Completed only*, or custom checklist). Email is kept private.
+  - Generates a tamper-evident verification code (`TR-XXXX-XXXX-XXXX`) at `/transcripts/:code` with an Official Seal, 5-stat academic summary, module score tables, **Copy verify link**, **Export JSON**, **Withdraw**, and **Print / Save PDF**.
+- **Public Proof-of-Work Portfolio** (`/portfolio/:code`):
+  - Configured under **Profile → Public Portfolio** (headline, bio, toggles for *Show verified certificates* and *Show graded module projects*).
+  - Shareable public showcase page with **Copy link** and **Print / PDF**.
+
+---
+
+## 6. Study Tools & Learning Insights
+
+### 6.1 Today's Review & 3D Flashcards (`/review`)
+- **Mode Tabs**:
+  - **Today's review**: Interleaves due quiz questions and 3D flip flashcards in one keyboard-driven spaced-repetition queue.
+  - **Quiz questions**: Focuses exclusively on due quiz items (with **Read aloud**, `1`–`4` keys, **Skip**, and inline adaptive mini-lessons on wrong answers; missed items requeue at the end).
+  - **Flashcards**: Full 3D flip-card deck manager:
+    - **4-KPI Strip**: *Due now*, *Mastered (stage ≥3)*, *Learning (stage 1–2)*, *Session streak & accuracy*.
+    - **Toolbar**: **Due queue / Cram all** toggle, **Shuffle**, **Swap sides (Back → Front)**, **Import CSV** (up to 100 `front,back` rows), **Export Anki CSV**, and **+ New card** (with voice dictation).
+    - **Deck Library**: Filter by `All`, `Due`, `Mastered`, `Learning`, `New`, search, read aloud, or delete cards.
+
+### 6.2 Notes & Highlights Library (`/notes`)
+- **Notes Tab**:
+  - **3-KPI Strip**: *Notes*, *Words written*, *Pinned*.
+  - **+ New note** + **4 Templates**: *Blank note*, *Lesson summary*, *Cornell notes*, *Code snippet*.
+  - **Sidebar**: Search, Sort (*Newest*, *Title A–Z*, *Longest*), and Pin (`★`).
+  - **Editor**: Auto-save (550 ms debounce; `Ctrl/Cmd+S` immediate), **Write / Split / Preview** modes, Markdown toolbar (`B`, `I`, `H2`, List, Task, Quote, Code), voice dictation, **Copy**, **Export .md**, **+ Flashcard**, and **Delete**.
+- **Highlights Tab**:
+  - **3-KPI Strip**: *Highlights*, *With notes*, *Courses marked*.
+  - Filter by search, **With notes only**, or course pills; **Export .md**; click **Open in lesson →** to jump straight to the highlighted passage.
+
+### 6.3 Weak Spots Drill Center (`/weak-spots`)
+Questions you miss on quizzes stay here until you answer them correctly **twice in a row**.
+- **4-KPI Strip**: *Weak spots*, *High priority (missed 3+)*, *Total misses*, *Top hotspot module*.
+- **Controls**: **Self-Test: Hide answers** toggle, **Practice weak spots →** (`/review?weak=1`), severity pills (*All*, *High priority*, *Repeated*, *Once*), course filter, sort (*Group by course* / *Most missed first*), and search.
+- **Per-Item Tools**: **Reveal answer**, **Explain why**, **+ Flashcard**, **Open course →**, and **Teach me differently** (adaptive mini-lesson).
+
+### 6.4 2-Host Podcast Studio (`/podcasts`)
+Turn any module or entire course into an engaging 2-host audio episode:
+- **Produce Episode**: Choose Course, Scope (*Full-Course Master Recap* or specific Module), and **4 Show Formats** (*Deep Dive*, *Debate*, *Rapid Cram*, *ELI5 Story*) → **Record & open studio →**.
+- **Studio Controls**:
+  - Switch between **Studio cams** (audio-reactive visual hosts) and **Transcript** (clickable turns).
+  - Choose **Host A** & **Host B** Kokoro voices, playback speed (`0.75×`–`2×`), and **Music** (WebAudio intro/outro stingers).
+  - **Live Interrupt & Ask Call-In**: Type or speak a question mid-episode and click **Ask hosts** — the hosts pause and answer your question live in character!
+  - **Download audio** (`.mp3`/`.wav`), **Save .txt** transcript, and full **MediaSession** lock-screen controls.
+
+### 6.5 AI Study Planner (`/planner`)
+- **4-KPI Strip**: *Today's queue*, *Active schedules*, *Lessons remaining*, *Next deadline*.
+- **Goal Builder**: Pick a course, choose a **Target finish date** (or quick presets: `7d`, `14d`, `30d`, `60d`), and drag the **Daily time budget** slider (`15–120 min/day`).
+- **Live Pace Preview**: Shows whether your goal is *Comfortable* or *Tight for budget* — with a 1-click **Match my Xm budget →** button that auto-adjusts the finish date.
+- **Views & Export**: Switch between **By course** and unified **7-day agenda**, or click **Export .ics** to import your 14-day study schedule into Google Calendar, Apple Calendar, or Outlook.
+
+### 6.6 Personal Knowledge Map (`/knowledge-map`)
+- **Memory KPI Strip**: Clickable counts for *Total concepts*, *Strong* (green), *Fading soon* (amber), and *Weak spots* (red).
+- **3 Views**:
+  - **Constellation**: Interactive pan/zoom/fullscreen SVG map. Click any course hub to focus it, toggle **Show/Hide cross-links**, filter by memory strength, or **Export SVG**.
+  - **By course**: Mastery progress bars + clickable concept chips.
+  - **Bridges**: Shared concepts linking multiple courses together.
+- **Right Inspector**: Click any concept node to **Open lesson**, **+ Add to flashcards**, **Practice weak spots / Review now**, or jump to connected concepts.
+
+### 6.7 Learning Analytics (`/analytics`)
+- **4-KPI Strip**: *Estimated retention*, *Measured quiz average*, *Active days (30d)*, *At-risk concepts*.
+- **8-Week Learning Velocity Chart**: Stacked bars of lessons & quizzes + recent module quiz results.
+- **Forgetting-Curve Forecast**: Up to 8 concepts predicted to fade within 7 days with 1-click **Rescue now** (`/review`).
+- **Course Mastery Breakdown**: Per-course progress, quiz average, and 3-color memory balance bar + **Export Report (.md)**.
+
+### 6.8 SCORM 1.2 / 2004 Course Player
+- Launches uploaded SCORM 1.2 (`window.API`) and SCORM 2004 (`window.API_1484_11`) packages in a full-viewport player modal.
+- Top bar displays SCORM version badge, course title, live status pill (`incomplete`, `completed`, `passed`, `failed`), live score %, **Save progress**, and **Exit & Save**.
+- Automatically persists CMI state (`cmi.core.lesson_status`, `cmi.core.score.raw`, `cmi.suspend_data`, `cmi.core.lesson_location`, `cmi.core.total_time`, and SCORM 2004 equivalents) to MySQL and emits **xAPI 1.0.3** statements upon completion/pass/fail.
+
+---
+
+## 7. Community, Live Meet & Private Messaging
+
+### 7.1 WebRTC Live Meet Studio (Green Room & Live Stage)
+Accessible via **Community → Live Meet** (`/live-chat`).
+
+#### Session Gating & Scheduling
+- **Admins** always have access to **Live Meet** and can click **+ Schedule / Announce Meet** to configure:
+  - *Meeting title*
+  - *Who can join*: **Everyone** or **🔒 Selected people** (private invite-only room with search & multi-select)
+  - **Start live right now** checkbox (or pick *Date & time* + *Duration* `30m`–`2h`)
+  - *Agenda / announcement note*
+  - Optional *External Zoom / Google Meet link* (leave blank to use the built-in WebRTC Studio)
+  - *Announce in `#general`* (or *Send private DM invite to each selected person*)
+- **Meet Hub**: Displays **Live Now**, **Upcoming** (with **RSVP / Attending ✓** and **+ Calendar `.ics`**), and **Past Sessions**. Admins can **Go Live**, **End Meet**, or **Remove**.
+
+#### Phase 1 — Pre-Join Green Room
+Before entering a live call, participants check their setup in a dedicated Green Room:
+- Mirrored camera preview + **Mic on/Muted**, **Cam on/Cam off**, and **✨ Blur** toggles.
+- Live Web Audio **Microphone level meter** (`Speak to test` / `Sound detected`).
+- **Microphone** & **Camera** device selectors.
+- Click **Join Live Meet** to connect (uses configured STUN + optional self-hosted Coturn TURN servers via `/api/chat/meetings/ice-config`).
+
+#### Phase 2 — Live WebRTC Stage
+- **Top Bar**: Pulsing `Live` badge, elapsed call timer, participant count, `REC` indicator (when recording), Admin **🔇 Mute all**, **Collapse/Expand chat**, and Admin **End Meet** (instantly ends the room for everyone).
+- **Stage Features**:
+  - **Active Speaker Glow**: Automatic green ring + animated 3-bar equalizer on whoever is speaking.
+  - **Pin / Spotlight Layout**: Automatically activates on screen share or when clicking **📌 Pin** on any participant tile.
+  - **Raised Hands Queue**: Banner listing raised hands; Admins can lower individual hands or **Lower all**.
+  - **Host Moderation** *(Admin hover on remote tiles)*: **🔇 Mute**, **Lower ✋**, and **Remove** (kicks peer).
+  - **Floating Reactions**: Animated emoji bursts (`👏 🔥 ❤️ 👍 🎉 😂`).
+- **Bottom Control Dock**: `Mute`, `Video`, `Share Screen`, `Raise Hand`, `React`, `Blur`, Admin `⏺ Record` (local `.webm` recording), and `Leave`.
+
+### 7.2 Session-Gated Live Chat & 25 MB Attachments
+- Admins control standalone chat with the **Start Live Chat / End Live Chat** toggle bar (off by default; opens automatically during an active Live Meet).
+- **4 Channels**: `#general`, `#study-help`, `#showcase`, `#off-topic`, plus a **Direct Messages** list.
+- **25 MB Attachments** (up to 4 per message): Drag-and-drop, paste (`Ctrl+V`), or pick **🖼️ Image** (with full-screen lightbox), **🎬 Video** (inline player), or **📎 File**.
+- **Message Actions**: Search messages, **Quote**, **DM**, **Delete**, `</>` code blocks, 10-emoji picker, voice dictation, and Admin **Clear** channel.
+
+### 7.3 Private Admin ↔ Learner Direct Messages (`Messages` Drawer)
+- Click **Messages** in the Top Bar (or click any DM notification) to open the slide-over 1-on-1 chat drawer — **always available even when Live Meet and Live Chat are turned off**.
+- **Admins** see a searchable list of all learners with unread badges and previews; **Learners** open directly into their private thread with their admin.
+- Delivered in real time over SSE (`lwa:dm-received`) with instant toast alerts.
+
+### 7.4 Community Forum, FAQ & Plan of the Week (`/forum`)
+- **3 Pinned Resources**: *Request a feature*, *Questions and answers* (searchable, categorized FAQ accordion), and *Share a plan*.
+- **Discussions**: Filter by category (*Discussion*, *Question*, *Showcase*, *Study Tip*, *Feature Idea*), sort (*Newest*, *Top voted*, *Most discussed*, *Unanswered*), search, upvote/downvote, quote replies, and write in Markdown with live preview & voice dictation.
+- **Share a Plan & Plan of the Week**: Share any of your courses with a recommendation note; others can click **Build this plan**. Admins can click **Feature** on any shared plan to pin it as **★ Plan of the week** on every learner's Dashboard.
+
+### 7.5 Real-Time Notifications & Course Invitations
+- Connected via live Server-Sent Events (`/api/notifications/stream`) for instant push notifications on **Meetings**, **Feature changes**, **Direct Messages**, and **Cohort updates/nudges**.
+- **Notification Center Bell**: Filter by `All`, `Unread`, `Messages`, or `Study`; **Mark all read**; quick footer links to **Invitations** (`/invitations`, Accept/Decline course invites), **Messages** (opens DM drawer), and **Preferences** (`/settings`).
+
+---
+
+## 8. Profile, Settings, Offline PWA & Help Desk
+
+### 8.1 Profile, 8 Milestone Badges & Public Portfolio Editor
+Open via **Account Menu → Profile** (`/profile`):
+- **Hero Card**: Avatar, display name, Admin badge, streak pill, and 5-stat Mastery Strip.
+- **Tab 1 — Overview & Badges (`X/8`)**: Tracks 8 unlockable badges (*First Steps*, *Deep Learner*, *Scholar*, *Quiz Ace*, *Week Warrior*, *Course Finisher*, *Project Builder*, *Podcast Listener*), plus **Credentials & transcripts** and **Active courses**.
+- **Tab 2 — Public Portfolio**: Set *Headline*, *Short bio*, toggle *Verified certificates* & *Graded module projects*, then **Publish / Update / Copy link / Open / Unpublish**.
+- **Tab 3 — Account & Avatar**: Choose from built-in avatars, update *Username*, *Full name*, or change your password.
+
+### 8.2 Settings — All 4 Tabs Explained
+Open via **Account Menu → Settings** (`/settings`):
+
+| Tab | Sections & Every Option |
+|---|---|
+| **1. General & Reading** | • **Appearance**: Open Theme (Light/Dark/Mixed) & 10-Accent popover.<br>• **Accessibility & Reading Comfort**: Dyslexia-friendly font, High-contrast borders, Lesson text size (`S/M/L/XL`), Reading width (`Narrow/Default/Wide`), Reset defaults.<br>• **Default Course & Study Goal**: Default language, starting level, course depth, lesson length (`10/20/40m`), and **Daily study goal** slider (`1–10` activities/day, synced live with the Dashboard heatmap ring).<br>• **AI Models**: Displays active main/fast model and provider. |
+| **2. Audio & Alerts** | • **Read-Aloud & Podcast Voices**: Playback speed (`0.75×`–`2×`), Lesson & Flashcard voice, Podcast Host A & Host B voices.<br>• **Daily Study Reminders (`#reminders`)**: Toggle **Daily reminder in this browser** (Web Push via VAPID), pick reminder hour (24h), click **Send a test**.<br>• **Notification Center Alerts**: Individual checkboxes for *Private Direct Messages*, *Course Invitations*, *Forum Replies*, *Spaced-Repetition Reviews*, *Weak Spots*, *Study Planner Deadlines*, plus **Enable all categories**. |
+| **3. Account & Privacy** | • **Account Overview**: Quick links to *Edit profile & avatar* and *View public portfolio →* (when published).<br>• **Keyboard Shortcuts**: Built-in reference card.<br>• **Privacy**: Auto-saving selectors for *Who can find you by name*, *Who can find you by email*, *Who can invite you to a course*, and *Show/Hide partial email in search*.<br>• **Official Transcript**: View, copy link, withdraw, or issue new verified transcripts. |
+| **4. Courses & Data** | • **Your Courses**: Individual delete or **Delete all courses**.<br>• **Backup & Restore**: **Export backup** (downloads full `.json` of courses & progress) and **Import backup**.<br>• **Local Browser Caches**: **Clear local drafts & read markers**.<br>• **Danger Zone (Admin only)**: **Reset server** (`/admin/reset`) — wipes database and re-seeds defaults. |
+
+### 8.3 Installable PWA & Offline Study Mode
+- Click **Install app** in the Top Bar (or your mobile browser's *Add to Home Screen*) to run Learning with AI like a native app.
+- The Service Worker (`/sw.js`) automatically caches opened courses, lessons, flashcards, notes, and podcasts so you can continue studying offline (indicated by the **Offline mode** pill in the Top Bar).
+
+### 8.4 Help Desk & Support Tickets (`/help-desk`)
+- Open via **Sidebar → Help & resources → Help desk**.
+- **Quick Report Composer**: Choose *Something's broken* (Bug), *Something's confusing* (Question), or *An idea* (Idea), describe the issue, and click **Send report**. Automatically attaches the current page URL, browser user agent, and viewport dimensions.
+- **Inbox & Threads**: Filter by `All`, `Open`, `Done`; reply in-thread (replying to a `Done` ticket automatically reopens it).
+
+---
+
+## 9. Admin Console & Enterprise LMS Guide
+
+Open via **Account Menu → Admin** (`/admin`).
+
+### 9.1 Executive Summary Strip & User CSV Export
+- **Header Controls**: `Back`, `Refresh` (reloads all live telemetry), and **`Export users CSV`** (`Name, Username, Email, Role, Courses`).
+- **4-Stat Executive Strip**: *Users* (admins vs learners), *Courses* (total lessons & avg progress), *Community & Help* (posts, replies, open tickets), and *System status* (`Operational` / `Needs AI key`, Chat status, neural TTS voice count).
+
+### 9.2 Tab 1: AI & System (Providers, Spending, Jobs, Updates)
+1. **System Health**: Shows active AI provider, main/fast models, neural TTS voice readiness, and a 1-click **Live Chat & DMs** toggle.
+2. **Background AI Jobs**: Monitor up to 8 active/recent generation jobs (`plan`, `lessons`, `content`, `exercises`, `quiz`, `refresh`) and dismiss finished/failed entries.
+3. **App Updates**: Auto-checks GitHub releases & commits (ignoring docs-only commits). Includes **Changelog ↗**, **Check for updates**, **Update now** (when `UPDATE_WEBHOOK_URL` is set), and a copyable zero-downtime CLI command (`git pull && ./scripts/update.sh --yes` — automatically backs up MySQL, rehearses migrations, and supports instant rollback).
+4. **AI Provider Configuration** *(keys encrypted at rest)*:
+   - Click **`? Setup guide`** for step-by-step setup links & 1-click presets.
+   - **5 Presets**:
+     - **Claude (Anthropic)**: Paste `sk-ant-…` key → **Save key** (validated live) or **Remove**.
+     - **Gemini (Google AI)**: Pre-fills Gemini OpenAI-compatible endpoint + Quick Model pills.
+     - **OpenAI (GPT)**: Pre-fills `api.openai.com/v1` + `GPT-4o` / `GPT-4.1` quick pills.
+     - **Ollama (Local · Free)**: Pre-fills `http://host.docker.internal:11434/v1` (no key needed) + VRAM-matched model pills (`qwen2.5:7b`, `qwen2.5:14b`, `gemma3:12b`).
+     - **Custom**: Any OpenAI-compatible server (OpenRouter, Groq, vLLM, LM Studio) with *Endpoint URL*, *API key*, *Main model*, and *Fast model*.
+5. **AI Spending**: Today's spend vs. daily budget, 30-day total & call counts, 14-day spend bar chart, and per-user spend breakdown *(limits configured in `.env` via `AI_DAILY_LIMIT_PER_USER_USD` and `AI_DAILY_LIMIT_TOTAL_USD`)*.
+
+### 9.3 Tab 2: Users & Invites
+- **Who can sign up**: Toggle **Invite only** vs. **Anyone**.
+- **Create Invite Link**: Add a note (*Who it is for*), pick expiry (`1`, `7`, or `30 days`), click **Make invite link** (auto-copies `/register?invite=<code>`), and revoke unused invites anytime.
+- **Users Table**: Filter by `All`, `Admins`, `Learners`; search by name/username/email. Per-user actions:
+  - **Make admin / Remove admin**
+  - **Reset password** (generates & copies a 24-hour `/reset-password/<code>` link)
+  - **Delete user** (permanently removes user & data; protected against deleting your own admin account)
+
+### 9.4 Tab 3: Team & Classroom Cohorts + AI Quizzes
+- **4-Stat Overview**: *Active cohorts*, *Enrolled seats*, *Avg completion %*, *Overdue*.
+- **Header Actions**: **`? How it works`** (4-step visual guide), **`+ Create course`**, **`✨ AI Quiz Cohort`**, and **`+ New cohort`**.
+- **Creating a Cohort**: Name the cohort, assign any installed course, set an optional **Due date**, select learners (`Select all / Clear all`), and click **Create cohort**.
+- **✨ AI Quiz Cohort & Admin Cheat Sheet**:
+  1. Select an installed course, choose **Number of questions** (`3–25`, quick pills `5/10/15`), **Difficulty** (*Beginner / Intermediate / Advanced*), and optional focus areas.
+  2. Click **✨ Generate Quiz & Cheat Sheet** (strictly grounded in the selected course's lessons).
+  3. Inspect the **Admin Cheat Sheet / Answer Key** and click **⬇ Download Cheat Sheet** (`.md`).
+  4. Name the cohort, set a due date, select learners, and click **Send Quiz to Cohort**.
+- **Per-Cohort Management Card**:
+  - **📹 Live Meet** — 1-click starts a private WebRTC Live Meet for all cohort members.
+  - **🔔 Nudge** — sends a default or custom reminder DM + real-time SSE toast to all incomplete learners (or click per-row **Nudge**).
+  - **+ Add learners** / **Remove** — manage roster membership live.
+  - **Edit** — update cohort name or due date (or clear date for self-paced).
+  - **📋 Cheat sheet** — re-open & download the saved answer key anytime.
+  - **CSV** — export `<cohort>-compliance.csv` with lesson progress, quiz scores, A–F grades, and status.
+  - **Roster Filters**: `All`, `Completed`, `In progress`, `Overdue`, `Not started`.
+
+### 9.5 Tab 4: Gradebook & LMS (Enterprise Gradebook, SCORM, xAPI)
+
+#### Sub-Tab A — Enterprise Gradebook
+- **4-Stat KPI Strip**: *Enrollments*, *Passed*, *Avg weighted grade %*, *Manual overrides*.
+- **Grading Policy & Weights**: Drag the **Quizzes weight** slider (`0–100%`, Lessons weight auto-balances to `100%`) and set **Passing threshold (%)** (`50–100%`) → **Save grading policy**.
+- **Gradebook Matrix**: Filter by Course, Status (*Passed*, *In progress*, *Below pass*, *Not started*), or search; **Export Gradebook CSV**; download **📦 SCORM 1.2** when a specific course is selected.
+- **Manual Grade Override**: Click **Override** on any row to enter a manual final score (`0–100`), add **Instructor feedback**, **Save override**, or **Reset to auto**.
+
+#### Sub-Tab B — SCORM 1.2 / 2004 Player, Analytics & Export
+1. **Uploaded SCORM 1.2 / 2004 Courses**:
+   - Click **`+ Upload SCORM .zip`** (up to 25 MB). Auto-parses `imsmanifest.xml`, detects SCORM 1.2 vs 2004, and stores files securely in MySQL (included automatically in backups).
+   - Per-package actions: **`📊 Results`**, **`▶ Launch Player`**, and **Delete**.
+2. **SCORM Results & Compliance Analytics** *(click **`📊 Results`**)*:
+   - **5-Stat KPI Strip**: *Completion Rate*, *Average Score & Pass Rate*, *Completed / Passed*, *In Progress*, *Not Started / Failed*.
+   - **Controls**: Status filter pills (`All`, `Completed`, `In Progress`, `Failed`, `Not Started`), learner search, **`🔔 Nudge Incomplete`** (instant DM + SSE push reminder), and **`⬇ Export CSV`** (compliance spreadsheet with time spent, bookmarks, and scores).
+   - **Per-Learner Table**: Status, slide bookmark, visual score bar, parsed time spent, last activity, plus:
+     - **`CMI (N)`** — expandable raw SCORM CMI key/value inspector.
+     - **`Nudge`** — single-learner reminder.
+     - **`Reset`** — clears a learner's attempt for compliance retakes/recertification.
+3. **Export Installed Courses as SCORM 1.2**: Download any Learning with AI course as a standards-compliant SCORM 1.2 `.zip` package.
+
+#### Sub-Tab C — xAPI 1.0.3 (Tin Can) LRS
+- **External LRS Connector**: Toggle **Forward xAPI statements live to external LRS**, enter *LRS Endpoint URL*, *Basic Auth Key*, and *Basic Auth Secret*, click **Test LRS connection**, and **Save xAPI settings**.
+- **Built-in Statement Log**: Live audit table of Actor, Verb (`passed`, `failed`, `completed`), Activity, Score, LRS delivery status (`Forwarded ✓` / `Local`), and timestamp + **Refresh** and **⬇ Export xAPI JSON**.
+
+### 9.6 Tab 5: Branding & Features
+- **White-Label Branding**: Customize **App name**, **Logo URL** (with live preview), and **Login tagline** → **Save branding** (updates live across all clients).
+- **Community Features**: Toggle **Standalone Live Chat session** On/Off.
+
+### 9.7 Tab 6: Content & Help Desk
+- **Help Desk Triage**: View all user tickets with reporter metadata, originating page URL, and browser info; change ticket **Status** (`New`, `In progress`, `Done`) and reply directly.
+- **Courses Table**: Search all courses across all owners, click any course title to inspect it as an Admin, or delete it permanently.
+- **Forum Posts Table**: Search, view, or delete any forum discussion and its replies.
+
+---
+
+## 10. End-to-End Workflows (Visual Playbooks)
+
+### Workflow 1 — Zero-to-Certified Learner Journey
+```mermaid
+flowchart LR
+  A["1. Dashboard /start"] --> B["2. Upload PDF, URL, YouTube or Topic"]
+  B --> C["3. Study Lessons (Code Labs, Listen, Notes)"]
+  C --> D["4. Module Quiz + Adaptive Remediation"]
+  D --> E["5. Spaced Review, 3D Flashcards & 5-Min Sprint"]
+  E --> F["6. Certificate + Official Transcript + Public Portfolio"]
+```
+
+### Workflow 2 — Corporate Compliance Training (SCORM + xAPI)
+```mermaid
+flowchart LR
+  A["1. Admin Uploads SCORM 1.2/2004 .zip"] --> B["2. Learners Launch from Dashboard"]
+  B --> C["3. Live CMI Progress + xAPI Emission"]
+  C --> D["4. Admin Opens SCORM Results & CMI Inspector"]
+  D --> E["5. Nudge Incomplete / Reset Retakes"]
+  E --> F["6. Export Compliance CSV & Forward to LRS"]
+```
+
+### Workflow 3 — Classroom Cohort + AI Quiz + Live Meet
+```mermaid
+flowchart LR
+  A["1. Create Course (or PDF Remix)"] --> B["2. Admin Creates Cohort + Due Date"]
+  B --> C["3. Generate AI Quiz + Download Cheat Sheet"]
+  C --> D["4. Launch 1-Click Cohort Live Meet"]
+  D --> E["5. Nudge Overdue Learners + Override Grades"]
+  E --> F["6. Export Cohort & Gradebook CSV"]
+```
+
+### Workflow 4 — Zero-Cost Local AI & Self-Hosted Maintenance
+```mermaid
+flowchart LR
+  A["1. Run Ollama Locally (qwen2.5:7b)"] --> B["2. Select Ollama Preset in Admin -> AI"]
+  B --> C["3. Enable Offline Kokoro TTS Voices"]
+  C --> D["4. Check In-App GitHub Updater"]
+  D --> E["5. Run ./scripts/update.sh --yes (Auto Backup + Migration Rehearsal)"]
+```
+
+---
+
+## 11. Keyboard Shortcuts & Troubleshooting Reference
+
+### Keyboard Shortcuts
+
+| Context | Shortcut | Action |
+|---|---|---|
+| **Global** | `Ctrl+K` / `⌘K` | Open Global Search |
+| **Modals / Drawers** | `Esc` | Close active modal, drawer, lightbox, or clear Course Book search |
+| **Module Quiz** | `A`–`D` or `1`–`4` | Select answer option |
+| **Module Quiz** | `F` | Flag / unflag question for review |
+| **Module Quiz** | `←` / `→` | Previous / next question |
+| **Review / Flashcards / Sprint** | `Space` | Flip card / reveal answer / advance |
+| **Review / Flashcards / Sprint** | `1` / `2` | Rate *Still learning* / *Got it* |
+| **Code Runner (Edit mode)** | `Ctrl+Enter` / `⌘Enter` | Run code block |
+| **Notes Editor** | `Ctrl+S` / `⌘S` | Save note immediately |
+| **Podcast Studio** | `Space`, `←`/`→`, `T` | Play/Pause, Skip turn, Toggle transcript |
+
+### Quick Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| **Camera / Mic blocked in Live Meet on LAN** | WebRTC requires HTTPS on non-`localhost` addresses. Access via your HTTPS reverse proxy or LAN TLS port (e.g., `:8443`). |
+| **WebRTC Live Meet fails across strict corporate firewalls** | Enable the optional Coturn TURN profile in `compose.yaml` (`--profile turn`) and configure `TURN_URLS` in `.env`. |
+| **AI says "Not configured yet"** | Open **Admin → AI & System → AI Provider** and save a Claude, OpenAI, Gemini, or local Ollama configuration. |
+| **SCORM course shows old cached version** | Refresh the page (`Ctrl+R`); HTML files are served with `no-store` and a fresh launch cache-buster. |
+| **Learner can't see "Live Meet" in Sidebar** | Live Meet is session-gated by design: it appears automatically for learners when an Admin starts/schedules a Meet or turns on Standalone Live Chat. Private Admin↔Learner DMs remain available anytime via **Top Bar → Messages**. |
+| **Need to roll back an update** | Run `./scripts/rollback.sh` on the server to restore the `:previous` Docker images and pre-update database backup. |

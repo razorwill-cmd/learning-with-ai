@@ -111,10 +111,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateUser,
 }) => {
   const confirm = useConfirm();
-  const [tab, setTab] = useState<SettingsTab>('general');
+  const [tab, setTab] = useState<SettingsTab>(() => (window.location.hash === '#reminders' ? 'audio' : 'general'));
+  const [portfolioCode, setPortfolioCode] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (window.location.hash === '#reminders') {
+      setTab('audio');
+      setTimeout(() => document.getElementById('reminders')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    }
+    db.getMyPortfolio().then(p => { if (p?.portfolio?.code) setPortfolioCode(p.portfolio.code); }).catch(() => {});
+  }, []);
 
   // Reading Comfort / Accessibility
   const [comfort, setComfort] = useState<ReadingComfortPrefs>(() => loadReadingComfort());
@@ -654,8 +663,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <Link to={paths.profile} className="btn-quiet px-3.5 py-1.5 text-xs">
                   Edit profile &amp; avatar
                 </Link>
-                {user.username && (
-                  <Link to={paths.portfolio(user.username)} className="btn-quiet px-3.5 py-1.5 text-xs">
+                {portfolioCode && (
+                  <Link to={paths.portfolio(portfolioCode)} className="btn-quiet px-3.5 py-1.5 text-xs">
                     View public portfolio →
                   </Link>
                 )}

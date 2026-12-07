@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
-import { paths } from '../lib/paths';
 import { BellIcon } from './icons/BellIcon';
 import { notify } from './Toast';
 import { loadNotificationPrefs, NOTIF_PREFS_EVENT, NotificationPrefs } from '../lib/notificationPrefs';
@@ -294,7 +293,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => { setOpen(false); navigate(paths.liveChat); }}
+                onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('lwa:open-dm')); }}
                 className="text-brand-text-muted hover:text-brand-text hover:underline"
               >
                 Messages

@@ -155,7 +155,14 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
     const before = document.title;
     document.title = mode === 'cheatsheet' ? `${plan.title} — Cheat Sheet` : plan.title;
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onBack();
+      if (e.key !== 'Escape') return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+        setSearch('');
+        el.blur();
+        return;
+      }
+      onBack();
     };
     window.addEventListener('keydown', esc);
     return () => {

@@ -658,9 +658,9 @@ export const mountLearningRoutes = (app: express.Express) => {
     }
   };
 
-  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, (req, res) =>
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, planMember, (req, res) =>
     handleAudioDownload(req, res, req.params.moduleId));
-  app.post('/api/plans/:planId/audio-overview/download', authMiddleware, (req, res) =>
+  app.post('/api/plans/:planId/audio-overview/download', authMiddleware, planMember, (req, res) =>
     handleAudioDownload(req, res));
 
   app.get('/api/projects', authMiddleware, async (req, res) => {

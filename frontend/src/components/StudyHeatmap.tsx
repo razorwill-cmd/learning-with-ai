@@ -22,7 +22,7 @@ export const StudyHeatmap: React.FC = () => {
   const [goal, setGoal] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem(GOAL_KEY));
-      return GOALS.includes(saved as any) ? saved : 3;
+      return Number.isFinite(saved) && saved >= 1 && saved <= 10 ? Math.round(saved) : 3;
     } catch {
       return 3;
     }

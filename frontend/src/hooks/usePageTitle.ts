@@ -4,13 +4,18 @@ import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 
 const NAMES: Record<string, string> = {
-  [paths.home]: 'Dashboard', '/start': 'New course', [paths.review]: 'Review', [paths.notes]: 'Notes', [paths.forum]: 'Forum', [paths.liveChat]: 'Live Meet', [paths.tutor]: 'Tutor',
-  [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin', [paths.issueTranscript]: 'Transcript', [paths.setup]: 'Add your Claude key', [paths.sample]: 'Sample course', [paths.helpDesk]: 'Help desk',
+  [paths.home]: 'Dashboard', '/start': 'New course', [paths.review]: 'Review', [paths.notes]: 'Notes', [paths.planner]: 'Study planner',
+  [paths.podcasts]: 'Podcasts', [paths.projects]: 'Projects', [paths.analytics]: 'Analytics', [paths.knowledgeMap]: 'Knowledge map',
+  [paths.weakSpots]: 'Weak spots', [paths.forum]: 'Forum', [paths.liveChat]: 'Live Meet', [paths.tutor]: 'Tutor',
+  [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin',
+  [paths.issueTranscript]: 'Transcript', [paths.setup]: 'Add your Claude key', [paths.sample]: 'Sample course', [paths.helpDesk]: 'Help desk',
 };
 
 // A module's own pages (quiz, results, project), named after the module: "Quiz: Ownership and Borrowing".
 const MODULE_PAGES: Record<string, string> = { quiz: 'Quiz', results: 'Quiz results', project: 'Project' };
 export const modulePageName = (pathname: string, plan: LearningPlan | null): string | undefined => {
+  if (/^\/plans\/[^/]+\/book$/.test(pathname)) return 'Course book';
+  if (/^\/plans\/[^/]+\/certificate$/.test(pathname)) return 'Certificate';
   const m = pathname.match(/^\/plans\/[^/]+\/modules\/([^/]+)\/(quiz|results|project)$/);
   const module = m && plan?.modules.find(x => x.id === m[1]);
   return module ? `${MODULE_PAGES[m![2]]}: ${module.title}` : undefined;

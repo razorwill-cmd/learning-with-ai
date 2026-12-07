@@ -70,12 +70,20 @@ Install and start everything in one command:
 curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh
 ```
 
-The installer checks Git and Docker, asks where to put the app (default `~/learning-with-ai`) and whether to enable [Kokoro natural voices](#natural-voices-optional), generates `.env` with fresh secrets (`chmod 600`), starts the stack, and prints your one-time admin setup code.
+The installer checks Git and Docker, asks where to put the app (default `~/learning-with-ai`), offers the optional extras, generates `.env` with fresh secrets (`chmod 600`), starts the stack, and prints your one-time admin setup code.
 
-Want an unattended install with defaults (add `--tts` for natural voices)?
+The optional extras all run on your own computer and need no GPU. The installer offers them together (press Enter to turn them all on) or one by one:
+
+| Extra | What it adds | Download |
+|---|---|---|
+| Natural voices | [Kokoro voices](#natural-voices-optional) for Listen and the explainer narration | ~2.8 GB |
+| 3D Depth Explorer | Tilt lesson pictures in 3D (Depth Anything V2 Small) | ~200 MB |
+| Explainer videos | ▶ Explainer: short narrated animations for each lesson | ~750 MB |
+
+Want an unattended install? `--yes` takes the defaults with every extra off; add `--all` for all of them, or name the ones you want (`--tts`, `--depth`, `--explainer`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh -s -- --yes
+curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh -s -- --yes --all
 ```
 
 <details>

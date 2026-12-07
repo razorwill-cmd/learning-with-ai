@@ -4,9 +4,12 @@
 #
 # Options (pass after "sh -s --" when piping from curl):
 #   --dir PATH    Install folder (default: ~/learning-with-ai)
-#   --tts         Turn on Kokoro natural voices (~2.8 GB local speech image)
-#   --no-tts      Skip Kokoro natural voices (default)
-#   --yes, -y     Accept defaults without asking
+#   --all         Turn on every optional extra below
+#   --tts         Turn on Kokoro natural voices for Listen (~2.8 GB local speech image)
+#   --depth       Turn on the 3D Depth Explorer for lesson pictures (~200 MB)
+#   --explainer   Turn on narrated explainer videos (~750 MB)
+#   --no-tts, --no-depth, --no-explainer   Leave that extra off
+#   --yes, -y     Accept defaults without asking (extras stay off unless named)
 #   --no-start    Clone and create .env, but don't build or start Docker yet
 #   --repo URL    Git repository to clone
 #   --ref REF     Branch or tag to clone
@@ -27,9 +30,12 @@ Usage:
 
 Options:
   --dir PATH    Install folder (default: ~/learning-with-ai)
-  --tts         Turn on Kokoro natural voices (~2.8 GB local speech image)
-  --no-tts      Skip Kokoro natural voices (default)
-  --yes, -y     Accept defaults without asking
+  --all         Turn on every optional extra below
+  --tts         Turn on Kokoro natural voices for Listen (~2.8 GB local speech image)
+  --depth       Turn on the 3D Depth Explorer for lesson pictures (~200 MB)
+  --explainer   Turn on narrated explainer videos (~750 MB)
+  --no-tts, --no-depth, --no-explainer   Leave that extra off
+  --yes, -y     Accept defaults without asking (extras stay off unless named)
   --no-start    Clone and create .env, but don't build or start Docker yet
   --repo URL    Git repository to clone
   --ref REF     Branch or tag to clone
@@ -44,6 +50,12 @@ expand_tilde() {
     "~/"*) printf '%s/%s' "$HOME" "${1#~/}" ;;
     *) printf '%s' "$1" ;;
   esac
+}
+
+ask_yes() { # question; succeeds on yes (default no)
+  printf '%s [y/N]: ' "$1" > /dev/tty
+  IFS= read -r reply < /dev/tty || reply=""
+  case "$reply" in [Yy]|[Yy][Ee][Ss]) return 0 ;; *) return 1 ;; esac
 }
 
 random_hex_64() {
@@ -77,24 +89,43 @@ check_prereqs() {
   fi
 }
 
+# Optional extras: each is a compose profile plus the URL the backend uses to reach it.
+EXTRAS="tts depth explainer"
+extra_url() {
+  case "$1" in
+    tts) printf 'TTS_URL=http://tts:8880' ;;
+    depth) printf 'DEPTH_URL=http://depth:8881' ;;
+    explainer) printf 'EXPLAINER_URL=http://explainer:8882' ;;
+  esac
+}
+
 write_env() {
   env_src=$1
   env_dst=$2
   db_pass=$3
   jwt_sec=$4
-  enable_tts=$5
+  profiles=$5 # comma-separated, e.g. "tts,depth"; empty for none
+
+  urls=""
+  for extra in $EXTRAS; do
+    case ",$profiles," in
+      *",$extra,"*) urls="$urls $(extra_url "$extra")" ;;
+    esac
+  done
 
   (
     umask 077
     awk \
       -v db="$db_pass" \
       -v jwt="$jwt_sec" \
-      -v tts="$enable_tts" \
+      -v profiles="$profiles" \
+      -v urls="$urls" \
       '
+      BEGIN { n = split(urls, want, " "); for (i = 1; i <= n; i++) on[want[i]] = 1 }
       /^DB_PASSWORD=/ { print "DB_PASSWORD=" db; next }
       /^JWT_SECRET=/  { print "JWT_SECRET=" jwt; next }
-      tts == "1" && /^# *COMPOSE_PROFILES=tts/ { print "COMPOSE_PROFILES=tts"; next }
-      tts == "1" && /^# *TTS_URL=http:\/\/tts:8880/ { print "TTS_URL=http://tts:8880"; next }
+      profiles != "" && /^# *COMPOSE_PROFILES=/ && !done { print "COMPOSE_PROFILES=" profiles; done = 1; next }
+      /^# *[A-Z_]+_URL=http:\/\/[a-z]+:[0-9]+$/ { line = $0; sub(/^# */, "", line); if (line in on) { print line; next } }
       { print }
       ' "$env_src" > "$env_dst"
   )
@@ -125,8 +156,13 @@ main() {
   DIR_SET=""
   TTS=""
   TTS_SET=""
+  DEPTH=""
+  DEPTH_SET=""
+  EXPLAINER=""
+  EXPLAINER_SET=""
   YES=""
   NO_START=""
+  ALL=""
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -141,9 +177,37 @@ main() {
         DIR_SET=1
         shift
         ;;
+      --all)
+        # Only extras not already chosen with a --no-... option.
+        [ -n "$TTS_SET" ] || TTS=1
+        [ -n "$DEPTH_SET" ] || DEPTH=1
+        [ -n "$EXPLAINER_SET" ] || EXPLAINER=1
+        ALL=1
+        shift
+        ;;
       --tts)
         TTS=1
         TTS_SET=1
+        shift
+        ;;
+      --depth)
+        DEPTH=1
+        DEPTH_SET=1
+        shift
+        ;;
+      --no-depth)
+        DEPTH=""
+        DEPTH_SET=1
+        shift
+        ;;
+      --explainer)
+        EXPLAINER=1
+        EXPLAINER_SET=1
+        shift
+        ;;
+      --no-explainer)
+        EXPLAINER=""
+        EXPLAINER_SET=1
         shift
         ;;
       --no-tts)
@@ -200,12 +264,26 @@ main() {
       fi
     fi
 
-    if [ -z "$TTS_SET" ]; then
-      printf 'Turn on Kokoro natural voices for Listen? (~2.8 GB local image, no GPU needed) [y/N]: ' > /dev/tty
+    # Extras not settled by an option: offer them all at once, then one by one if declined.
+    if [ -z "$ALL" ] && { [ -z "$TTS_SET" ] || [ -z "$DEPTH_SET" ] || [ -z "$EXPLAINER_SET" ]; }; then
+      say "" > /dev/tty
+      say "Optional extras (all run on this computer, no GPU needed):" > /dev/tty
+      [ -n "$TTS_SET" ] || say "  - Natural voices for Listen (Kokoro, ~2.8 GB)" > /dev/tty
+      [ -n "$DEPTH_SET" ] || say "  - 3D Depth Explorer for lesson pictures (~200 MB)" > /dev/tty
+      [ -n "$EXPLAINER_SET" ] || say "  - Narrated explainer videos (~750 MB)" > /dev/tty
+      printf 'Turn on all of these? [Y/n]: ' > /dev/tty
       IFS= read -r answer < /dev/tty || answer=""
       case "$answer" in
-        [Yy]|[Yy][Ee][Ss]) TTS=1 ;;
-        *) TTS="" ;;
+        [Nn]|[Nn][Oo])
+          [ -n "$TTS_SET" ] || { ask_yes 'Natural voices for Listen? (~2.8 GB)' && TTS=1 || TTS=""; }
+          [ -n "$DEPTH_SET" ] || { ask_yes '3D Depth Explorer for lesson pictures? (~200 MB)' && DEPTH=1 || DEPTH=""; }
+          [ -n "$EXPLAINER_SET" ] || { ask_yes 'Narrated explainer videos? (~750 MB)' && EXPLAINER=1 || EXPLAINER=""; }
+          ;;
+        *)
+          [ -n "$TTS_SET" ] || TTS=1
+          [ -n "$DEPTH_SET" ] || DEPTH=1
+          [ -n "$EXPLAINER_SET" ] || EXPLAINER=1
+          ;;
       esac
     fi
   fi
@@ -237,11 +315,16 @@ Or pick another folder with --dir."
   [ ${#DB_PASSWORD} -eq 64 ] || die "failed to generate DB_PASSWORD"
   [ ${#JWT_SECRET} -eq 64 ] || die "failed to generate JWT_SECRET"
 
-  write_env "$INSTALL_DIR/.env.example" "$INSTALL_DIR/.env" "$DB_PASSWORD" "$JWT_SECRET" "${TTS:-0}"
+  PROFILES=""
+  [ -z "$TTS" ] || PROFILES="${PROFILES:+$PROFILES,}tts"
+  [ -z "$DEPTH" ] || PROFILES="${PROFILES:+$PROFILES,}depth"
+  [ -z "$EXPLAINER" ] || PROFILES="${PROFILES:+$PROFILES,}explainer"
+  write_env "$INSTALL_DIR/.env.example" "$INSTALL_DIR/.env" "$DB_PASSWORD" "$JWT_SECRET" "$PROFILES"
   say "Wrote $INSTALL_DIR/.env (permissions 600)."
-  if [ -n "$TTS" ]; then
-    say "Kokoro natural voices enabled."
-  fi
+  [ -z "$TTS" ] || say "Natural voices for Listen: on"
+  [ -z "$DEPTH" ] || say "3D Depth Explorer: on"
+  [ -z "$EXPLAINER" ] || say "Narrated explainer videos: on"
+  [ -n "$PROFILES" ] || say "Optional extras: off (turn them on later in .env; see the README)."
 
   if [ -n "$NO_START" ]; then
     step "Ready to start"

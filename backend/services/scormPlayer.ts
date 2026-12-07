@@ -4,7 +4,6 @@ import path from 'path';
 import { pool } from './database';
 import { recordXapiEvent } from './xapi';
 import * as inbox from './inbox';
-import { pushUserEvent } from './userEvents';
 import { UserAvatar } from '../types';
 
 export interface ScormPackageSummary {

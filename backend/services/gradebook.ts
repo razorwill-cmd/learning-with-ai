@@ -235,7 +235,7 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
       const ov = ovMap.get(key);
 
       // Compute weighted score (if quiz-only course with 0 lessons, quiz carries 100%)
-      let autoScore = 0;
+      let autoScore: number;
       if (lessonsTotal === 0 && modulesTotal > 0) {
         autoScore = qp.avg ?? 0;
       } else if (modulesTotal === 0) {
@@ -248,7 +248,7 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
       const finalScore = ov && ov.score !== null ? ov.score : autoScore;
       const hasActivity = lessonsDone > 0 || qp.passed > 0 || qp.avg !== null || (ov && ov.score !== null);
 
-      let status: GradebookEntry['status'] = 'not_started';
+      let status: GradebookEntry['status'];
       if (ov && ov.score !== null) {
         status = finalScore >= weights.passThreshold ? 'passed' : 'failing';
       } else if (!hasActivity) {

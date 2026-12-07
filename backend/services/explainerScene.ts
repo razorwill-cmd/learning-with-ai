@@ -16,6 +16,10 @@ const KIND_NUMBERS: Record<string, string[]> = {
   graph: [],
 };
 
+// Control characters (line breaks, tabs) become single spaces: the renderer draws one line.
+const oneLine = (text: string) =>
+  Array.from(text, ch => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').replace(/ {2,}/g, ' ').trim();
+
 export const fromAi = (raw: unknown): SceneStep[] => {
   if (!Array.isArray(raw)) return [];
   const out: SceneStep[] = [];
@@ -38,7 +42,7 @@ export const fromAi = (raw: unknown): SceneStep[] => {
         if (k === 'size' && v <= 0) continue; // 0 means "use the default size"
         step[k] = v;
       }
-      if (kind === 'text') step.text = t('text').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80);
+      if (kind === 'text') step.text = oneLine(t('text')).slice(0, 80);
       if (kind === 'graph') Object.assign(step, { on: t('on'), expr: t('expr') });
       if ((kind === 'circle' || kind === 'rect') && r.fill === true) step.fill = true;
       if (color && color !== 'default') step.color = color;

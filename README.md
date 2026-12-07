@@ -309,7 +309,7 @@ git pull
 scripts/update.sh
 ```
 
-`scripts/update.sh` backs up your database, counts rows, builds the new images while the app stays online, rehearses any new database migrations on a throwaway copy of your data, keeps the previous version as `:previous`, and automatically rolls back if the new version fails health checks.
+`scripts/update.sh` backs up your database, counts rows, builds the new images while the app stays online, rehearses any new database migrations on a throwaway copy of your data, keeps the previous version as `:previous`, and automatically rolls back if the new version fails health checks. The optional extras you run (natural voices, 3D Depth Explorer, explainer videos) are rebuilt with it when their code changed, and voices built for an NVIDIA card stay built for it.
 
 - `--yes` skips the confirmation prompt; `--app-dir /path` updates an app running from a different directory.
 - `scripts/rollback.sh` switches back to `:previous` at any time.

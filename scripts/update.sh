@@ -2,7 +2,8 @@
 # Updates the running app to the version checked out here, safely:
 #   backup -> row counts -> build (the app keeps running) -> rehearse database changes on a throwaway copy ->
 #   switch (the running version is kept as :previous) -> verify -> switches back on its own if the new version
-#   isn't healthy.
+#   isn't healthy. The optional extras the app runs (voices, depth, explainer) are rebuilt too, unless their folder
+#   is unchanged; voices built for an NVIDIA card stay built for it.
 #
 #   git pull && scripts/update.sh            the usual way, in the folder you installed from GitHub
 #   scripts/update.sh --app-dir DIR          the app runs from another folder (its compose.yaml and .env)
@@ -28,6 +29,7 @@ cleanup() { # the rehearsal is removed with its own compose files, never whateve
 trap cleanup EXIT
 
 step "1. Checking the app in $APP_DIR"
+add_extras running
 read_images running || stop "the app is not running there. Start it first: docker compose --project-directory $APP_DIR up -d"
 URL=$(app_url) || stop "can't find the app's address (is the frontend's port published?)"
 wait_for_app "$URL" 10 || stop "the app doesn't answer at $URL"
@@ -59,11 +61,20 @@ SRC=$TMP/src
 mkdir "$SRC"
 
 git -C "$REPO" archive "$SHA" | tar -x -C "$SRC" || stop "could not export $REF"
+BUILT=() UNCHANGED=()
 for s in "${SERVICES[@]}"; do
-  docker build --build-arg "APP_COMMIT=$SHA" --label "org.learning-with-ai.commit=$SHA" -t "${BASE_[$s]}:next" "$SRC/$s" > "$TMP/build-$s.log" 2>&1 \
+  # An optional extra whose folder didn't change since the version it runs is left as it is.
+  c=$(docker image inspect -f '{{index .Config.Labels "org.learning-with-ai.commit"}}' "${ID_[$s]}" 2>/dev/null)
+  if is_extra "$s" && [ -n "$c" ] && git -C "$REPO" cat-file -e "$c^{commit}" 2>/dev/null && git -C "$REPO" diff --quiet "$c" "$SHA" -- "$s"; then
+    UNCHANGED+=("$s"); say "Kept $s as it is (unchanged since ${c:0:7})"; continue
+  fi
+  mapfile -t args < <(kept_args "${ID_[$s]}")
+  docker build ${args[@]+"${args[@]/#/--build-arg=}"} --build-arg "APP_COMMIT=$SHA" --label "org.learning-with-ai.commit=$SHA" \
+    -t "${BASE_[$s]}:next" "$SRC/$s" > "$TMP/build-$s.log" 2>&1 \
     || { tail -20 "$TMP/build-$s.log"; stop "the new $s did not build"; }
-  say "Built ${BASE_[$s]}:next"
+  BUILT+=("$s"); say "Built ${BASE_[$s]}:next${args[0]:+ (kept: ${args[*]})}"
 done
+SERVICES=("${BUILT[@]}") # from here on: the services that switch
 
 # Settings the app folder doesn't get from this script: say so when they changed.
 if [ -n "$OLD" ] && git -C "$REPO" cat-file -e "$OLD^{commit}" 2>/dev/null && ! git -C "$REPO" diff --quiet "$OLD" "$SHA" -- compose.yaml .env.example; then
@@ -120,6 +131,7 @@ confirm "Switch the app to ${SHA:0:7} now?"
 # From here on an interrupt (Ctrl+C, a dropped SSH session) must not stop half way: this script ignores it, and
 # docker compose runs in its own session so the terminal's signals don't reach it.
 trap '' INT HUP TERM
+shield_docker
 say "Switching now. Please don't interrupt: running AI jobs get up to about 2 minutes to finish, then the new"
 say "version is checked (up to ${UPDATE_WAIT:-180} seconds)."
 # Counted again now, just before the switch: people kept using the app during the build, and a note deleted
@@ -136,7 +148,7 @@ for s in "${SERVICES[@]}"; do
     && docker tag "${BASE_[$s]}:next" "${REF_[$s]}" || WHY="the new $s could not be tagged"
 done
 # Only the app's own services: a database setting changed in compose.yaml is never applied as a side effect.
-[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it"; }
+[ -z "$WHY" ] && { detached docker compose --project-directory "$APP_DIR" up -d --no-deps "${SERVICES[@]}" > "$TMP/up.log" 2>&1 || WHY="docker compose could not start it"; }
 
 step "7. Checking the new version"
 verify() {
@@ -150,6 +162,11 @@ verify() {
   cid=$(container_of backend)
   r1=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null); sleep 8; r2=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null)
   [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] && [ "$r1" = "$r2" ] || { WHY="its backend keeps restarting"; return 1; }
+  for s in "${SERVICES[@]}"; do
+    is_extra "$s" || continue
+    cid=$(container_of "$s")
+    [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] || { WHY="the new $s stopped"; return 1; }
+  done
   local t b a after; after=$(count_rows)
   [[ $BASELINE =~ =[0-9] ]] || { WHY="no table could be counted"; return 1; } # a database that can't be read is not 'nothing lost'
   for t in "${TABLES[@]}"; do
@@ -165,6 +182,8 @@ if verify; then
     # Rollback tags from earlier updates: keep the newest 3.
     docker images --format '{{.Tag}}' "${BASE_[$s]}" | grep '^before-' | sort -r | tail -n +4 | while read -r t; do docker rmi "${BASE_[$s]}:$t" > /dev/null 2>&1; done
   done
+  # An extra this update left alone has nothing to go back to: rollback.sh must not change it.
+  for s in ${UNCHANGED[@]+"${UNCHANGED[@]}"}; do docker rmi "${BASE_[$s]}:previous" > /dev/null 2>&1; done
   ran=$(dca logs --no-log-prefix --since "$SINCE" backend 2>/dev/null | sed -n 's/.*Database migration \(.*\) applied.*/\1/p' | paste -sd, - | sed 's/,/, /g')
   say "Database changes applied: ${ran:-none}."
   say "Row counts: $(count_rows)"
@@ -183,7 +202,7 @@ for s in "${SERVICES[@]}"; do
   docker tag "${ID_[$s]}" "${REF_[$s]}"
   if [ -n "${PREV_[$s]}" ]; then docker tag "${PREV_[$s]}" "${BASE_[$s]}:previous"; else docker rmi "${BASE_[$s]}:previous" > /dev/null 2>&1; fi
 done
-detached docker compose --project-directory "$APP_DIR" up -d --no-deps backend frontend > "$TMP/back.log" 2>&1
+detached docker compose --project-directory "$APP_DIR" up -d --no-deps "${SERVICES[@]}" > "$TMP/back.log" 2>&1
 if wait_for_app "$URL" 180; then
   say ""
   say "The update failed ($WHY), so it switched back to the version that was running${OLD:+ (${OLD:0:7})}. The app"

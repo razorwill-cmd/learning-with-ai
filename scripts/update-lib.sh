@@ -10,6 +10,9 @@ APP_DIR=$REPO
 REF=HEAD
 YES=
 SERVICES=(backend frontend)
+EXTRAS=(tts depth explainer) # optional services: updated too when the app runs them
+# Build choices kept from the running image: voices built for an NVIDIA card stay built for it.
+KEEP_ARGS=(TORCH_INDEX)
 TABLES=(users learning_plans plan_lessons lesson_progress quiz_progress notes transcripts)
 declare -A REF_ ID_ BASE_
 
@@ -49,6 +52,10 @@ release_lock() { [ -n "$LOCK_DIR" ] && rmdir "$LOCK_DIR" 2> /dev/null; LOCK_DIR=
 
 # Runs a command in its own session, so a terminal's Ctrl+C or hang-up doesn't reach it.
 detached() { if command -v setsid > /dev/null; then setsid -w "$@"; else "$@"; fi; }
+# From here on every docker command runs in its own session too: the docker client stops on Ctrl+C even when this
+# script ignores it, and a tag cut off half way through a switch would leave the app between versions.
+# shellcheck disable=SC2329 # docker() is called by the scripts after shield_docker
+shield_docker() { command -v setsid > /dev/null && docker() { setsid -w docker "$@"; }; return 0; }
 
 # The service's own container (any state), never a one-off from 'docker compose run'.
 container_of() {
@@ -73,6 +80,28 @@ read_images() {
     REF_[$s]=$r; BASE_[$s]=${r%:*}
     ID_[$s]=$(docker inspect -f '{{.Image}}' "$cid")
   done
+}
+
+# Adds each optional extra the app has a container for to SERVICES (with "running": only those that are up).
+add_extras() {
+  local e cid
+  for e in "${EXTRAS[@]}"; do
+    cid=$(container_of "$e") || continue
+    if [ "${1:-}" = running ] && [ "$(docker inspect -f '{{.State.Running}}' "$cid")" != true ]; then continue; fi
+    SERVICES+=("$e")
+  done
+}
+is_extra() { local e; for e in "${EXTRAS[@]}"; do [ "$e" = "$1" ] && return 0; done; return 1; }
+
+# The KEEP_ARGS an image was built with, as NAME=value lines (read from its build history).
+kept_args() {
+  local a v
+  for a in "${KEEP_ARGS[@]}"; do
+    v=$(docker history --no-trunc --format '{{.CreatedBy}}' "$1" 2>/dev/null | grep -E '^(RUN )?\|[0-9]+ ' \
+      | grep -oE "(^| )$a=[^ ]+" | head -1 | sed 's/^ //')
+    [ -n "$v" ] && printf '%s\n' "$v"
+  done
+  return 0
 }
 
 app_url() {

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests scripts/update.sh and scripts/rollback.sh on a throwaway copy of the app: compose name lwa-uptest,
 # port 8094, images lwa-uptest-*. Never the real app. It builds an "old" version from $OLD (before database
-# migration 016), updates it to this checkout's HEAD, tries a broken release, then rolls back.
+# migration 016), updates it to this checkout's HEAD, tries a broken release, then rolls back. The app also runs
+# the optional explainer, built by hand without a version label (as the live app's extras were).
 cd "$(dirname "$0")/../.." || exit 1
 REPO=$PWD
 OLD=${OLD:-68b6513}
@@ -29,13 +30,25 @@ counts() { dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -
 # A throwaway app folder like a self-hoster's running copy, but with its own name, port and images.
 mkdir -p "$APP" "$BACKUP_DIR"
 sed -e 's/^name: learning-with-ai$/name: lwa-uptest/' -e 's#build: ./backend#image: lwa-uptest-backend:latest#' \
-    -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' compose.yaml > "$APP/compose.yaml"
+    -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#build: ./explainer#image: lwa-uptest-explainer:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' compose.yaml > "$APP/compose.yaml"
 sed -i 's#image: lwa-uptest-backend:latest#image: lwa-uptest-backend#' "$APP/compose.yaml" # untagged, as compose names images it builds
 cp -r db "$APP/db"
-printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nSIGNUP=open\n' "$PASSWORD" "$SECRET" > "$APP/.env"
+printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nSIGNUP=open\nCOMPOSE_PROFILES=explainer\n' "$PASSWORD" "$SECRET" > "$APP/.env"
 mkdir "$T/old" && git archive "$OLD" | tar -x -C "$T/old"
 if ! docker build -q -t lwa-uptest-backend:latest "$T/old/backend" >/dev/null || ! docker build -q -t lwa-uptest-frontend:latest "$T/old/frontend" >/dev/null; then echo "could not build the old version"; exit 1; fi
 OLD_ID=$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:latest)
+docker build -q -t lwa-uptest-explainer:latest explainer >/dev/null || { echo "could not build the explainer"; exit 1; }
+OLD_EX=$(docker image inspect -f '{{.Id}}' lwa-uptest-explainer:latest)
+
+echo '--- (0) build choices are read back from an image'
+# shellcheck disable=SC2016 # expanded by the image build
+mkdir "$T/argimg" && printf 'FROM debian:bookworm-slim\nARG TORCH_INDEX=https://example.invalid/cpu\nARG OTHER=x\nRUN echo "$TORCH_INDEX $OTHER" > /choice\n' > "$T/argimg/Dockerfile"
+docker build -q --build-arg TORCH_INDEX=https://example.invalid/cu126 --build-arg OTHER=y -t lwa-uptest-args:latest "$T/argimg" >/dev/null
+kept=$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-args:latest')
+ck 'TORCH_INDEX is kept from the build' [ "$kept" = TORCH_INDEX=https://example.invalid/cu126 ]
+docker build -q -t lwa-uptest-args:latest "$T/argimg" >/dev/null
+ck 'a default build keeps the default' [ "$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-args:latest')" = TORCH_INDEX=https://example.invalid/cpu ]
+ck 'an image without it keeps nothing' [ -z "$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-explainer:latest')" ]
 
 echo '--- (a) the app is not running'
 out=$(scripts/update.sh --app-dir "$APP" --yes 2>&1); code=$?
@@ -109,6 +122,11 @@ NEW_ID=$(running_id backend)
 differs() { [ -n "$1" ] && [ "$1" != "$2" ]; }
 ck 'the new backend runs' differs "$NEW_ID" "$OLD_ID"
 ck 'it is labelled with this commit' [ "$(docker image inspect -f '{{index .Config.Labels "org.learning-with-ai.commit"}}' "$NEW_ID")" = "$(git rev-parse HEAD)" ]
+NEW_EX=$(running_id explainer)
+ck 'the explainer was rebuilt too' differs "$NEW_EX" "$OLD_EX"
+ck 'and labelled with this commit' [ "$(docker image inspect -f '{{index .Config.Labels "org.learning-with-ai.commit"}}' "$NEW_EX")" = "$(git rev-parse HEAD)" ]
+ck 'its :previous is the hand-built one' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-explainer:previous)" = "$OLD_EX" ]
+ck 'it runs' [ "$(docker inspect -f '{{.State.Running}}' "$(dca ps -q explainer)")" = true ]
 ck ':previous is the old version' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'no rows lost' [ "$(counts)" = "$BEFORE" ]
 ck 'the app answers' answers
@@ -132,6 +150,8 @@ ck 'says it switched back' has "$out" 'switched back'
 ck "shows the failed version's own log" has "$out" 'broken on purpose'
 ck 'warns that compose.yaml changed' has "$out" 'compose.yaml changed'
 ck 'the working version runs again' [ "$(running_id backend)" = "$NEW_ID" ]
+ck 'the unchanged explainer was not rebuilt' has "$out" 'Kept explainer as it is'
+ck 'and still runs the same image' [ "$(running_id explainer)" = "$NEW_EX" ]
 ck ':previous still means the version before it' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'the app answers after the rollback' answers
 ck 'no rows lost after the rollback' [ "$(counts)" = "$BEFORE" ]
@@ -142,8 +162,25 @@ out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show
 ck 'rollback succeeds' [ "$code" = 0 ]
 ck 'it says what it goes back to' has "$out" 'Going back to'
 ck 'the old version runs' [ "$(running_id backend)" = "$OLD_ID" ]
+ck 'the explainer goes back too' [ "$(running_id explainer)" = "$OLD_EX" ]
 ck 'the app answers on the old version' answers
 ck 'it says the database was not changed' has "$out" 'database was not changed'
+
+echo '--- (d2) forward again, then a release that leaves the explainer alone'
+dca up -d --wait db >/dev/null 2>&1
+out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
+ck 'rollback again goes forward' [ "$(running_id backend)" = "$NEW_ID" ]
+ck 'with the explainer' [ "$(running_id explainer)" = "$NEW_EX" ]
+git clone -q "$REPO" "$T/good" && cp scripts/update.sh scripts/update-lib.sh scripts/rollback.sh "$T/good/scripts/" \
+  && echo '// a harmless change' >> "$T/good/backend/server.ts" && git -C "$T/good" add -A \
+  && git -C "$T/good" -c user.name=t -c user.email=t@example.invalid commit -qm 'harmless change'
+out=$("$T/good/scripts/update.sh" --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
+ck 'the release updates' [ "$code" = 0 ]
+ck 'the explainer is kept as it is' [ "$(running_id explainer)" = "$NEW_EX" ]
+ck 'and has no :previous left to go back to' [ -z "$(docker images -q lwa-uptest-explainer:previous)" ]
+out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
+ck 'rollback goes back one release' [ "$(running_id backend)" = "$NEW_ID" ]
+ck 'and leaves the explainer alone' [ "$(running_id explainer)" = "$NEW_EX" ]
 
 echo '--- (e) secrets'
 ck 'no secret is printed' bash -c "! grep -qF -e '$PASSWORD' -e '$SECRET' <<<\"\$0\"" "$all"

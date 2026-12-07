@@ -278,7 +278,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     <>
       <aside
         data-shell="sidebar"
-        className={`z-30 hidden h-full flex-shrink-0 flex-col border-r border-brand-border bg-brand-sidebar py-4 transition-[width] duration-200 lg:flex ${
+        className={`sheen z-30 hidden h-full flex-shrink-0 flex-col border-r border-brand-border bg-brand-sidebar py-4 transition-[width] duration-200 lg:flex ${
           collapsed ? 'w-[68px] items-center' : 'w-60 px-3'
         }`}
       >

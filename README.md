@@ -179,24 +179,28 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 
 ## How Learning with AI compares
 
+<p align="center">
+  <img src="docs/screenshots/comparison-chart.png" alt="Feature Comparison Matrix: Learning with AI vs Moodle, Canvas LMS, NotebookLM, Quizlet Plus, TalentLMS, Teachable, and Khanmigo">
+</p>
+
 | Capability | **Learning with AI** | **Moodle** | **Canvas LMS** | **NotebookLM** | **Quizlet Plus** | **TalentLMS** | **Teachable** | **Khanmigo** |
 |---|---|---|---|---|---|---|---|---|
-| **Self-hosted &amp; full data ownership** | ✅ 1-command Docker (`amd64`/`arm64`) | ✅ Self-hosted (heavier PHP/DB) | ⚠️ Complex Ruby stack / mostly SaaS | ❌ Cloud only | ❌ Cloud only | ❌ Cloud SaaS | ❌ Cloud SaaS | ❌ Cloud only |
-| **Pricing model** | Free personal / commercial license | Free OSS (hosting + admin cost) | Free OSS / pricey SaaS | Free / Google One AI | ~$36/yr per user | $119–$579+/mo | $59–$249+/mo | $4/mo per learner |
-| **Choice of AI + Local Ollama** | ✅ Claude, OpenAI, Gemini, Ollama | ⚠️ Paid plugins only | ⚠️ Vendor add-on | ❌ Gemini only | ❌ Locked | ❌ Locked | ❌ Locked | ❌ OpenAI only |
-| **PDF / Doc / YouTube / URL → Full Course** | ✅ Up to 1,000-pg PDFs + citations | ❌ Manual authoring | ❌ Manual authoring | ⚠️ Study guides (not full courses) | ⚠️ Flashcards / outlines only | ⚠️ Basic AI draft | ⚠️ Basic outline | ❌ Fixed curriculum |
-| **Interactive In-Browser Code &amp; Sim Labs** | ✅ Sandboxed Python (Pyodide) + JS + Sim Labs | ⚠️ External plugin | ⚠️ External LTI tool | ❌ None | ❌ None | ❌ None | ❌ None | ⚠️ Limited JS/SQL |
-| **2-Host AI Podcast Studio (Offline TTS)** | ✅ Offline Kokoro-82M + live call-in + MP3 | ❌ None | ❌ None | ✅ Cloud Audio Overviews | ❌ None | ❌ None | ❌ None | ❌ None |
-| **Built-in Live Video Meetings (WebRTC)** | ✅ 100% native + optional Coturn TURN | ❌ Needs BigBlueButton / Zoom | ❌ Needs Zoom / Teams | ❌ None | ❌ None | ❌ Needs Zoom / Teams | ❌ Needs Zoom | ❌ None |
-| **Session-Gated Chat &amp; Private Admin DMs** | ✅ Built-in + slide-over Admin↔Student DMs | ⚠️ Basic forum/messaging | ✅ Inbox + discussions | ❌ None | ❌ None | ⚠️ Basic messaging | ⚠️ Comments only | ❌ None |
-| **Cohorts, Deadlines &amp; Enterprise Gradebook** | ✅ Weighted grading, manual overrides, nudges, CSV | ✅ Full enterprise gradebook | ✅ Full enterprise gradebook | ❌ None | ❌ None | ✅ Full corporate LMS | ⚠️ Basic completion | ⚠️ Teacher dashboard |
-| **AI Quiz Generator + Admin Cheat Sheets** | ✅ Grounded on installed courses + downloadable key | ⚠️ Manual / plugin | ⚠️ Manual / plugin | ⚠️ Practice Qs (no gradebook) | ✅ Practice tests (no cohorts) | ⚠️ Basic AI quiz | ⚠️ Basic quiz | ⚠️ Guided practice |
-| **3D Flashcards, Spaced Rep &amp; Weak Spots** | ✅ 3D flip + Kokoro TTS + Anki CSV + Weak Spots | ⚠️ Plugin | ❌ None | ⚠️ Basic cards | ✅ Best-in-class flashcards | ❌ None | ❌ None | ❌ None |
-| **Knowledge Map &amp; 52-Week Heatmap** | ✅ Interactive memory constellation + heatmap | ❌ None | ❌ None | ⚠️ Mind map (single notebook) | ❌ None | ⚠️ Reports only | ❌ None | ⚠️ Mastery bars |
-| **Real-World Roleplay &amp; Voice Tutor** | ✅ 4-dimension rubric + voice call-in | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ✅ Socratic text tutor |
-| **Verifiable Transcripts &amp; Course Books** | ✅ Public verification link + PDF Course Books | ⚠️ Badges / certificates | ⚠️ External credentials | ❌ None | ❌ None | ✅ Certificates | ✅ Certificates | ❌ None |
-| **Offline PWA &amp; White-Label Branding** | ✅ Installable PWA + live white-label + OIDC | ✅ Mobile app + themes | ✅ Mobile app + themes | ❌ Online only | ✅ Paid offline mode | ✅ Paid tiers | ⚠️ Higher tiers | ❌ Online only |
-| **SCORM / xAPI / Enterprise LTI** | ✅ SCORM 1.2/2004 Player &amp; Export + xAPI 1.0.3 LRS (LTI planned) | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
+| **Self-hosted &amp; data ownership** | ✅ 1-command Docker (amd64/arm64) | ✅ Self-hosted (heavier) | ⚠️ Mostly SaaS / complex self-host | ❌ Cloud only | ❌ Cloud only | ❌ Cloud SaaS | ❌ Cloud SaaS | ❌ Cloud only |
+| **Pricing** | Free personal / commercial license | Free OSS (+ hosting cost) | Free OSS / expensive SaaS | Free / Google One AI | ~$36/yr | $119–$579+/mo | $59–$249+/mo | $4/mo per learner |
+| **AI models + Local Ollama** | ✅ Claude, OpenAI, Gemini, Ollama | ⚠️ Paid plugins | ⚠️ Vendor add-on | ❌ Gemini only | ❌ Locked | ❌ Locked | ❌ Locked | ❌ OpenAI only |
+| **PDF / Doc / YouTube / URL → Full Course** | ✅ Up to 1,000-page PDFs + citations | ❌ Manual authoring | ❌ Manual authoring | ⚠️ Study guides only | ⚠️ Flashcards / outlines | ⚠️ Basic AI draft | ⚠️ Basic outline | ❌ Fixed curriculum |
+| **In-browser Code &amp; Sim Labs** | ✅ Sandboxed Python + JS + Sim Labs | ⚠️ External plugins | ⚠️ External LTI | ❌ None | ❌ None | ❌ None | ❌ None | ⚠️ Limited |
+| **2-Host AI Podcast Studio** | ✅ Offline Kokoro TTS + live call-in + MP3 | ❌ None | ❌ None | ✅ Cloud Audio Overviews | ❌ None | ❌ None | ❌ None | ❌ None |
+| **Native Live Video Meetings** | ✅ Built-in WebRTC (optional TURN) | ❌ Needs BBB / Zoom | ❌ Needs Zoom / Teams | ❌ None | ❌ None | ❌ Needs Zoom / Teams | ❌ Needs Zoom | ❌ None |
+| **Chat + Private Admin DMs** | ✅ Session-gated chat + Admin↔Learner DMs | ⚠️ Basic forum | ✅ Inbox + discussions | ❌ None | ❌ None | ⚠️ Basic messaging | ⚠️ Comments | ❌ None |
+| **Cohorts, Deadlines &amp; Gradebook** | ✅ Weighted grading, nudges, CSV | ✅ Full enterprise | ✅ Full enterprise | ❌ None | ❌ None | ✅ Full corporate LMS | ⚠️ Basic completion | ⚠️ Teacher dashboard |
+| **AI Quiz Generator + Cheat Sheets** | ✅ Grounded on course + downloadable keys | ⚠️ Manual / plugins | ⚠️ Manual / plugins | ⚠️ Practice Qs only | ✅ Practice tests | ⚠️ Basic AI quiz | ⚠️ Basic quiz | ⚠️ Guided practice |
+| **3D Flashcards + Spaced Rep + Weak Spots** | ✅ 3D + TTS + Anki CSV + Weak Spots | ⚠️ Plugin | ❌ None | ⚠️ Basic cards | ✅ Best-in-class flashcards | ❌ None | ❌ None | ❌ None |
+| **Knowledge Map &amp; Study Heatmap** | ✅ Interactive memory map + 52-week heatmap | ❌ None | ❌ None | ⚠️ Single-notebook map | ❌ None | ⚠️ Reports | ❌ None | ⚠️ Mastery bars |
+| **Roleplay &amp; Voice Tutor** | ✅ Rubric-scored roleplay + voice | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ✅ Socratic text tutor |
+| **Verifiable Transcripts &amp; Course Books** | ✅ Public verification + PDF Course Books | ⚠️ Certificates / badges | ⚠️ External credentials | ❌ None | ❌ None | ✅ Certificates | ✅ Certificates | ❌ None |
+| **Offline PWA + White-label + OIDC** | ✅ Installable PWA + live branding + OIDC | ✅ Mobile app + themes | ✅ Mobile app + themes | ❌ Online only | ✅ Paid offline | ✅ Higher tiers | ⚠️ Higher tiers | ❌ Online only |
+| **SCORM / xAPI** | ✅ SCORM 1.2/2004 + xAPI LRS (LTI planned) | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
 
 ---
 

@@ -93,7 +93,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header data-shell="bar" className="z-20 flex flex-shrink-0 items-center justify-between gap-3 border-b border-brand-border bg-brand-bar px-3 py-2.5 sm:px-6 lg:px-5">
+    <header data-shell="bar" className="sheen z-20 flex flex-shrink-0 items-center justify-between gap-3 border-b border-brand-border bg-brand-bar px-3 py-2.5 sm:px-6 lg:px-5">
       <div className="flex min-w-0 items-center gap-3">
         <button onClick={onOpenSidebar} className="icon-btn lg:hidden" aria-label="Open menu"><MenuIcon className="h-5 w-5" /></button>
         {picker && <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}

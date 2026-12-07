@@ -3,3 +3,4 @@ pub mod phonemes;
 pub mod voices;
 pub mod mp3;
 pub mod speech;
+pub mod cache;

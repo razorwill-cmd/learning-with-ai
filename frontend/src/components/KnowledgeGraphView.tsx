@@ -918,15 +918,27 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       <p className="font-medium text-brand-text">
                         {graph.summary.weak + graph.summary.fading} concepts need a refresh
                       </p>
-                      <p className="mt-0.5 text-xs text-brand-text-muted">
-                        Turn red &amp; amber dots green with a quick spaced-repetition session.
-                      </p>
-                      <div className="mt-2.5 flex flex-wrap gap-2">
-                        <Link to={paths.review} className="btn-primary px-3 py-1.5 text-xs">Start review</Link>
-                        {graph.summary.weak > 0 && (
-                          <Link to={paths.practiceWeak} className="btn-quiet px-3 py-1.5 text-xs">Weak spots</Link>
-                        )}
-                      </div>
+                      {(() => {
+                        const due = graph.summary.dueQuestions ?? 1; // older servers: assume something is due
+                        const weakQ = graph.summary.weakQuestions ?? 0;
+                        return (
+                          <>
+                            <p className="mt-0.5 text-xs text-brand-text-muted">
+                              {due > 0
+                                ? `${due === 1 ? '1 question is' : `${due} questions are`} due. Answer them in Review to turn red & amber dots green.`
+                                : `Nothing is due yet. ${weakQ === 1 ? 'The question you missed comes' : `The ${weakQ} questions you missed come`} back in Review over the next few days; answer each right twice and its dots turn green.`}
+                            </p>
+                            <div className="mt-2.5 flex flex-wrap gap-2">
+                              {due > 0 && <Link to={paths.review} className="btn-primary px-3 py-1.5 text-xs">Start review</Link>}
+                              {weakQ > 0 && (
+                                <Link to={paths.practiceWeak} className={`${due > 0 ? 'btn-quiet' : 'btn-primary'} px-3 py-1.5 text-xs`}>
+                                  Practice {weakQ === 1 ? '1 weak spot' : `${weakQ} weak spots`}
+                                </Link>
+                              )}
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
 

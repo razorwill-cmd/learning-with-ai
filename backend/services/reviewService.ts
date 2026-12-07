@@ -63,7 +63,7 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   let streak = 0;
   for (let d = days[0] === today ? today : today - 1; days.includes(d); d--) streak++;
   return {
-    due: weakOnly ? Number(sum.weak) : Number(sum.due), total: Number(sum.total), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
+    due: weakOnly ? Number(sum.weak) : Number(sum.due), total: Number(sum.total), weak: Number(sum.weak), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
     // The right answer stays on the server until the question is answered.
     cards: rows.map((r: any) => {
       const q = parse(r.quiz)[r.position];

@@ -1,7 +1,8 @@
 import { pool } from './database';
 import * as plans from './planService';
+import { lessonStrength, MemoryStrength, ModuleReview } from './memoryStrength';
 
-export type MemoryStrength = 'strong' | 'fading' | 'weak' | 'unstarted';
+export type { MemoryStrength } from './memoryStrength';
 
 export interface GraphConcept {
   id: string;
@@ -40,16 +41,18 @@ export const getKnowledgeGraph = async (userId: string) => {
   const completedMap = new Map<string, number>();
   for (const r of lpRows) completedMap.set(r.lessonId, Number(r.completedAt));
 
-  const modReview = new Map<string, { due: number; overdue3d: number; lapses: number; maxStage: number; total: number }>();
+  const modReview = new Map<string, ModuleReview>();
   const now = Date.now();
+  let dueQuestions = 0, weakQuestions = 0;
   for (const r of rcRows) {
-    const s = modReview.get(r.moduleId) ?? { due: 0, overdue3d: 0, lapses: 0, maxStage: 0, total: 0 };
+    const s = modReview.get(r.moduleId) ?? { due: 0, overdue3d: 0, weak: 0, maxStage: 0, total: 0 };
     s.total++;
     const dueAt = Number(r.dueAt);
-    if (dueAt <= now) s.due++;
+    const stage = Number(r.stage) || 0;
+    if (dueAt <= now) { s.due++; dueQuestions++; }
     if (dueAt <= now - 3 * DAY_MS) s.overdue3d++;
-    s.lapses += Number(r.lapses) || 0;
-    s.maxStage = Math.max(s.maxStage, Number(r.stage) || 0);
+    if ((Number(r.lapses) || 0) > 0 && stage <= 1) { s.weak++; weakQuestions++; } // same rule as Review's weak spots
+    s.maxStage = Math.max(s.maxStage, stage);
     modReview.set(r.moduleId, s);
   }
 
@@ -68,14 +71,7 @@ export const getKnowledgeGraph = async (userId: string) => {
       const mr = modReview.get(m.id);
       for (const l of m.lessons) {
         const compAt = completedMap.get(l.id) ?? null;
-        let strength: MemoryStrength = 'unstarted';
-        if (mr && (mr.lapses > 0 || mr.overdue3d > 0)) {
-          strength = 'weak';
-        } else if ((mr && mr.due > 0) || (compAt && now - compAt > 14 * DAY_MS && (!mr || mr.maxStage < 2))) {
-          strength = 'fading';
-        } else if (compAt || m.quizPassed) {
-          strength = 'strong';
-        }
+        const strength: MemoryStrength = lessonStrength(mr, compAt, Boolean(m.quizPassed), now);
 
         const list = Array.isArray(l.concepts) && l.concepts.length ? l.concepts : [l.title];
         for (const rawLabel of list.slice(0, 4)) {
@@ -140,7 +136,7 @@ export const getKnowledgeGraph = async (userId: string) => {
   }
 
   return {
-    summary: { totalConcepts: allConcepts.length, strong, fading, weak, courses: courses.length },
+    summary: { totalConcepts: allConcepts.length, strong, fading, weak, courses: courses.length, dueQuestions, weakQuestions },
     courses,
     connections,
   };

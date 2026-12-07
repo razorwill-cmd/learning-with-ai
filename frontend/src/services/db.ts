@@ -544,7 +544,7 @@ export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`,
 
 // --- Review ---
 export interface ReviewCard { moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
-export interface Review { due: number; total: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
+export interface Review { due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
 export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }
 
 export const getReview = (weakOnly = false): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}`);
@@ -649,7 +649,7 @@ export interface GraphConcept {
   strength: MemoryStrength; completedAt: number | null;
 }
 export interface KnowledgeGraph {
-  summary: { totalConcepts: number; strong: number; fading: number; weak: number; courses: number };
+  summary: { totalConcepts: number; strong: number; fading: number; weak: number; courses: number; dueQuestions?: number; weakQuestions?: number };
   courses: { id: string; title: string; percent: number; concepts: GraphConcept[] }[];
   connections: { from: string; to: string; sharedTerm: string }[];
 }

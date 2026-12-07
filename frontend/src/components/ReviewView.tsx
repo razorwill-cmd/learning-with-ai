@@ -396,7 +396,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
             {done
               ? `You cleared ${plural(done, 'item')} (${first} right on the first try).${weak ? ' Practice doesn’t change when Review brings these back.' : missed.size ? ` ${plural(missed.size, 'question')} you missed will return tomorrow.` : ''}`
               : hasAnything
-                ? `${plural(session.total, 'quiz question')} and ${plural(totalFlashcards, 'flashcard')} are tracked in your review bank.${session.nextAt ? ` Next quiz question due ${when(session.nextAt)}.` : ''}`
+                ? `${plural(session.total, 'quiz question')} and ${plural(totalFlashcards, 'flashcard')} are tracked in your review bank.${session.nextAt ? ` Next quiz question due ${when(session.nextAt)}.` : ''}${!weak && session.weak ? ` ${plural(session.weak, 'question')} you missed ${session.weak === 1 ? 'is' : 'are'} still a weak spot until answered right twice when ${session.weak === 1 ? 'it comes' : 'they come'} back.` : ''}`
                 : 'Take a module quiz or save a flashcard from a lesson and it will come back here automatically.'}
           </p>
 
@@ -422,6 +422,11 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
               <button className="btn-primary px-5 py-2.5 text-sm" onClick={load}>
                 Keep going ({session.due - session.cards.length} left)
               </button>
+            )}
+            {!weak && !done && (session.weak ?? 0) > 0 && (
+              <Link to={paths.practiceWeak} className="btn-quiet px-4 py-2 text-sm">
+                Practice {plural(session.weak ?? 0, 'weak spot')}
+              </Link>
             )}
             {totalFlashcards > 0 && !weak && (
               <button className="btn-quiet px-4 py-2 text-sm" onClick={() => setMode('flashcards')}>

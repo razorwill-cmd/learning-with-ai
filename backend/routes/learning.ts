@@ -2,6 +2,7 @@ import express from 'express';
 import * as plans from '../services/planService';
 import { recordXapiEvent } from '../services/xapi';
 import { buildScorm12Package } from '../services/scormExport';
+import * as scormPlayer from '../services/scormPlayer';
 import * as courseShares from '../services/courseShares';
 import * as placement from '../services/placement';
 import * as knowledgeGraph from '../services/knowledgeGraph';
@@ -105,6 +106,32 @@ export const mountLearningRoutes = (app: express.Express) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(buffer);
+  });
+
+  // --- SCORM 1.2 / 2004 Player Runtime & Asset Serving ---
+  app.get('/api/scorm', authMiddleware, async (req, res) => {
+    res.json(await scormPlayer.listScormPackages(req.user!.id, Boolean(req.user!.isAdmin)));
+  });
+  app.get('/api/scorm/:id/cmi', authMiddleware, async (req, res) => {
+    res.json(await scormPlayer.getScormCmi(req.params.id, req.user!.id));
+  });
+  app.put('/api/scorm/:id/cmi', authMiddleware, async (req, res) => {
+    try {
+      res.json(await scormPlayer.saveScormCmi(req.params.id, req.user!.id, req.body?.cmi || {}));
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      res.status(500).json({ message: 'Failed to save SCORM progress.' });
+    }
+  });
+  app.get('/api/scorm/:id/content/*', authMiddleware, async (req, res) => {
+    const relPath = String((req.params as any)[0] || '');
+    const file = await scormPlayer.getScormFile(req.params.id, relPath);
+    if (!file) return res.status(404).send('Not found');
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(file.data);
   });
   app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req, res) => {
     if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });

@@ -196,7 +196,7 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 | **Real-World Roleplay &amp; Voice Tutor** | ✅ 4-dimension rubric + voice call-in | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ✅ Socratic text tutor |
 | **Verifiable Transcripts &amp; Course Books** | ✅ Public verification link + PDF Course Books | ⚠️ Badges / certificates | ⚠️ External credentials | ❌ None | ❌ None | ✅ Certificates | ✅ Certificates | ❌ None |
 | **Offline PWA &amp; White-Label Branding** | ✅ Installable PWA + live white-label + OIDC | ✅ Mobile app + themes | ✅ Mobile app + themes | ❌ Online only | ✅ Paid offline mode | ✅ Paid tiers | ⚠️ Higher tiers | ❌ Online only |
-| **SCORM / xAPI / Enterprise LTI** | ✅ SCORM 1.2 Export + xAPI 1.0.3 LRS (LTI planned) | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
+| **SCORM / xAPI / Enterprise LTI** | ✅ SCORM 1.2/2004 Player &amp; Export + xAPI 1.0.3 LRS (LTI planned) | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
 
 ---
 

@@ -1048,6 +1048,51 @@ export const getXapiStatements = (limit = 100): Promise<XapiStatementRow[]> =>
 export const scorm12PlanUrl = (planId: string) => `${API_BASE_URL}/plans/${encodeURIComponent(planId)}/export/scorm12`;
 export const adminScorm12Url = (planId: string) => `${API_BASE_URL}/admin/plans/${encodeURIComponent(planId)}/scorm12`;
 
+export interface ScormPackageSummary {
+    id: string;
+    title: string;
+    version: '1.2' | '2004';
+    launchFile: string;
+    fileCount: number;
+    sizeBytes: number;
+    createdAt: number;
+    myStatus: string;
+    myScore: number | null;
+    completedLearners?: number;
+    startedLearners?: number;
+}
+
+export const getScormPackages = (): Promise<ScormPackageSummary[]> => apiFetch('/scorm');
+
+export const uploadScormPackage = async (file: File): Promise<{ id: string; title: string; version: '1.2' | '2004'; launchFile: string; fileCount: number }> => {
+    const res = await fetch(`${API_BASE_URL}/admin/scorm/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+            'Content-Type': 'application/zip',
+            'X-File-Name': encodeURIComponent(file.name),
+        },
+        body: file,
+    });
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Upload failed (${res.status}).`);
+    }
+    return res.json();
+};
+
+export const deleteScormPackage = (id: string): Promise<void> =>
+    apiFetch(`/admin/scorm/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const getScormCmi = (id: string): Promise<{ status: string; scoreRaw: number | null; cmi: Record<string, string> }> =>
+    apiFetch(`/scorm/${encodeURIComponent(id)}/cmi`);
+
+export const saveScormCmi = (id: string, cmi: Record<string, string>): Promise<{ status: string; scoreRaw: number | null }> =>
+    apiFetch(`/scorm/${encodeURIComponent(id)}/cmi`, { method: 'PUT', body: JSON.stringify({ cmi }) });
+
+export const scormContentUrl = (id: string, launchFile: string) =>
+    `${API_BASE_URL}/scorm/${encodeURIComponent(id)}/content/${launchFile.split('/').map(encodeURIComponent).join('/')}`;
+
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };

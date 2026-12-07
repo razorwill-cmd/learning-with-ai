@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LearningPlan } from '../types';
 import { Panel } from './Page';
+import { TrashIcon } from './icons/TrashIcon';
+import { useConfirm } from './Confirm';
+import { ScormPlayerModal } from './ScormPlayerModal';
 import { notify } from './Toast';
 import * as db from '../services/db';
 
@@ -30,7 +33,15 @@ const csvEscape = (v: unknown) => {
 };
 
 export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
+  const confirm = useConfirm();
   const [subTab, setSubTab] = useState<SubTab>('gradebook');
+
+  // SCORM 1.2 / 2004 Player packages state
+  const [scormPkgs, setScormPkgs] = useState<db.ScormPackageSummary[]>([]);
+  const [loadingScorm, setLoadingScorm] = useState(false);
+  const [uploadingScorm, setUploadingScorm] = useState(false);
+  const [activeScorm, setActiveScorm] = useState<db.ScormPackageSummary | null>(null);
+  const scormInputRef = useRef<HTMLInputElement>(null);
 
   // Gradebook state
   const [gb, setGb] = useState<db.GradebookSummary | null>(null);
@@ -83,13 +94,62 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
     }
   }, []);
 
+  const loadScorm = useCallback(async () => {
+    setLoadingScorm(true);
+    try {
+      setScormPkgs(await db.getScormPackages());
+    } catch {
+      /* ignore */
+    } finally {
+      setLoadingScorm(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadGradebook();
   }, [loadGradebook]);
 
   useEffect(() => {
     if (subTab === 'xapi') void loadXapi();
-  }, [subTab, loadXapi]);
+    if (subTab === 'scorm') void loadScorm();
+  }, [subTab, loadXapi, loadScorm]);
+
+  const handleUploadScorm = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+      notify('Please select a SCORM .zip package.', 'error');
+      return;
+    }
+    setUploadingScorm(true);
+    try {
+      const created = await db.uploadScormPackage(file);
+      notify(`Uploaded SCORM ${created.version} package "${created.title}" (${created.fileCount} files).`);
+      await loadScorm();
+    } catch (err: any) {
+      notify(err?.message || 'Could not upload SCORM package.', 'error');
+    } finally {
+      setUploadingScorm(false);
+      if (scormInputRef.current) scormInputRef.current.value = '';
+    }
+  };
+
+  const handleDeleteScorm = async (pkg: db.ScormPackageSummary) => {
+    if (
+      await confirm({
+        title: `Delete SCORM package “${pkg.title}”?`,
+        body: 'Removes this uploaded SCORM package and its saved learner progress.',
+        action: 'Delete package',
+        danger: true,
+      })
+    ) {
+      try {
+        await db.deleteScormPackage(pkg.id);
+        notify('SCORM package deleted.');
+        await loadScorm();
+      } catch (err: any) {
+        notify(err?.message || 'Could not delete SCORM package.', 'error');
+      }
+    }
+  };
 
   const filteredEntries = useMemo(() => {
     if (!gb) return [];
@@ -213,7 +273,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
         {(
           [
             ['gradebook', 'Enterprise Gradebook'],
-            ['scorm', 'SCORM 1.2 Export'],
+            ['scorm', 'SCORM 1.2 / 2004'],
             ['xapi', 'xAPI (Tin Can) LRS'],
           ] as [SubTab, string][]
         ).map(([id, label]) => (
@@ -414,32 +474,105 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
         </div>
       )}
 
-      {/* ==================== TAB 2: SCORM 1.2 EXPORT ==================== */}
+      {/* ==================== TAB 2: SCORM 1.2 / 2004 PLAYER & EXPORT ==================== */}
       {subTab === 'scorm' && (
-        <Panel title={`SCORM 1.2 Course Packages (${plans.length})`}>
-          <p className="mb-4 text-sm text-brand-text-muted">
-            Export any installed course as a standards-compliant <strong>SCORM 1.2 (.zip)</strong> package containing <code>imsmanifest.xml</code>, a self-contained HTML/JS player, interactive quizzes, and <code>LMSInitialize / LMSSetValue</code> score reporting — ready to upload into Moodle, Canvas, Cornerstone, Workday, or TalentLMS.
-          </p>
-          <div className="divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
-            {plans.map(p => (
-              <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-brand-text">{p.title}</p>
-                  <p className="text-xs text-brand-text-muted">
-                    SCORM 1.2 SCO · Self-contained interactive player + quiz scoring
-                  </p>
-                </div>
-                <a
-                  href={db.adminScorm12Url(p.id)}
-                  download
-                  className="btn-primary px-3.5 py-1.5 text-xs"
+        <div className="space-y-4">
+          <Panel title={`Uploaded SCORM 1.2 / 2004 Courses (${scormPkgs.length})`}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="max-w-xl text-sm text-brand-text-muted">
+                Upload any external <strong>SCORM 1.2 or SCORM 2004 (.zip)</strong> package (up to 25 MB). Learners can launch it right from their Dashboard, and scores/completion save automatically and emit xAPI statements.
+              </p>
+              <div>
+                <input
+                  ref={scormInputRef}
+                  type="file"
+                  accept=".zip,application/zip"
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleUploadScorm(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingScorm}
+                  onClick={() => scormInputRef.current?.click()}
+                  className="btn-primary px-3.5 py-2 text-xs"
                 >
-                  📦 Download SCORM 1.2 (.zip)
-                </a>
+                  {uploadingScorm ? 'Uploading & extracting…' : '+ Upload SCORM .zip'}
+                </button>
               </div>
-            ))}
-          </div>
-        </Panel>
+            </div>
+
+            {loadingScorm ? (
+              <p className="text-sm text-brand-text-muted">Loading SCORM packages…</p>
+            ) : scormPkgs.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-brand-border bg-brand-well/40 px-6 py-8 text-center text-xs text-brand-text-muted">
+                No external SCORM packages uploaded yet. Click <strong>+ Upload SCORM .zip</strong> above (or test by exporting one of your courses below and uploading it right back!).
+              </div>
+            ) : (
+              <div className="divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
+                {scormPkgs.map(pkg => (
+                  <div key={pkg.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-brand-text">{pkg.title}</p>
+                        <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-bold text-brand-gold-text">
+                          SCORM {pkg.version}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-brand-text-muted">
+                        {pkg.fileCount} files · {(pkg.sizeBytes / 1024).toFixed(0)} KB · {pkg.completedLearners || 0}/{pkg.startedLearners || 0} completed
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveScorm(pkg)}
+                        className="btn-primary px-3 py-1.5 text-xs"
+                      >
+                        ▶ Launch Player
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteScorm(pkg)}
+                        className="icon-btn hover:text-brand-bad"
+                        aria-label={`Delete ${pkg.title}`}
+                      >
+                        <TrashIcon className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+
+          <Panel title={`Export Installed Courses as SCORM 1.2 (${plans.length})`}>
+            <p className="mb-4 text-sm text-brand-text-muted">
+              Export any Learning with AI course as a standards-compliant <strong>SCORM 1.2 (.zip)</strong> package containing <code>imsmanifest.xml</code>, a self-contained HTML/JS player, interactive quizzes, and <code>LMSInitialize / LMSSetValue</code> score reporting — ready for Moodle, Canvas, Cornerstone, Workday, or TalentLMS.
+            </p>
+            <div className="divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
+              {plans.map(p => (
+                <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-brand-text">{p.title}</p>
+                    <p className="text-xs text-brand-text-muted">
+                      SCORM 1.2 SCO · Self-contained interactive player + quiz scoring
+                    </p>
+                  </div>
+                  <a
+                    href={db.adminScorm12Url(p.id)}
+                    download
+                    className="btn-quiet px-3.5 py-1.5 text-xs"
+                  >
+                    📦 Download SCORM 1.2 (.zip)
+                  </a>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
       )}
 
       {/* ==================== TAB 3: xAPI (TIN CAN) LRS ==================== */}
@@ -631,6 +764,13 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
             </div>
           </div>
         </div>
+      )}
+      {activeScorm && (
+        <ScormPlayerModal
+          pkg={activeScorm}
+          onClose={() => setActiveScorm(null)}
+          onProgressUpdated={() => void loadScorm()}
+        />
       )}
     </div>
   );

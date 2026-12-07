@@ -7,6 +7,7 @@ import * as cohorts from '../services/cohorts';
 import * as gradebook from '../services/gradebook';
 import * as xapi from '../services/xapi';
 import { buildScorm12Package } from '../services/scormExport';
+import * as scormPlayer from '../services/scormPlayer';
 import { isDemoMode } from '../services/demo';
 import { getBranding, isLiveChatEnabled, setBranding, setLiveChatEnabled } from '../services/settings';
 import { pushUserEvent } from '../services/userEvents';
@@ -231,6 +232,33 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.get('/api/admin/xapi/statements', authMiddleware, adminMiddleware, async (req, res) => {
     const limit = Number(req.query.limit) || 100;
     res.json(await xapi.listXapiStatements(limit));
+  });
+
+  // --- SCORM 1.2 / 2004 Package Upload & Management ---
+  app.post(
+    '/api/admin/scorm/upload',
+    authMiddleware,
+    adminMiddleware,
+    express.raw({ type: '*/*', limit: '26mb' }),
+    async (req, res) => {
+      try {
+        const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        if (!buf.length) return res.status(400).json({ message: 'Empty SCORM zip upload.' });
+        if (buf.length > 25 * 1024 * 1024) return res.status(413).json({ message: 'SCORM package exceeds 25 MB limit.' });
+        let filename = String(req.headers['x-file-name'] || 'scorm-course.zip');
+        try { filename = decodeURIComponent(filename); } catch { /* keep raw */ }
+        const created = await scormPlayer.uploadScormPackage(buf, filename, req.user!.id);
+        res.status(201).json(created);
+      } catch (e: any) {
+        if (e?.status) return res.status(e.status).json({ message: e.message });
+        console.error('SCORM Upload Error:', e);
+        res.status(500).json({ message: 'Failed to import SCORM package.' });
+      }
+    },
+  );
+  app.delete('/api/admin/scorm/:id', authMiddleware, adminMiddleware, async (req, res) => {
+    await scormPlayer.deleteScormPackage(req.params.id);
+    res.status(204).send();
   });
 
   app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (_req, res) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));

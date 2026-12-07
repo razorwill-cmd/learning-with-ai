@@ -9,6 +9,7 @@ import { ContinueCard } from './ContinueCard';
 import { UpNext } from './UpNext';
 import { StreakTag } from './Streak';
 import { MicroSprintModal } from './MicroSprintModal';
+import { ScormPlayerModal } from './ScormPlayerModal';
 import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
 import { AppUser, LearningPlan, Lesson, Module, FurtherReadingResource, ForumComment } from '../types';
 import { getFurtherReading } from '../services/aiService';
@@ -43,7 +44,17 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   const [isLoadingReading, setIsLoadingReading] = useState(false);
   const [planOfTheWeek, setPlanOfTheWeek] = useState<ForumComment | null>(null);
   const [sprintOpen, setSprintOpen] = useState(false);
+  const [scormPkgs, setScormPkgs] = useState<db.ScormPackageSummary[]>([]);
+  const [activeScorm, setActiveScorm] = useState<db.ScormPackageSummary | null>(null);
   const topicField = useRef<HTMLInputElement>(null);
+
+  const loadScorm = () => {
+    db.getScormPackages().then(setScormPkgs).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadScorm();
+  }, [user.id]);
 
   const suggestions = useMemo(() => {
     const allTopics = [
@@ -149,9 +160,78 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
 
   const topicCard = <TopicCard userId={user.id} onBuild={onCreatePlan} />;
 
+  const scormSection = scormPkgs.length > 0 ? (
+    <section aria-label="SCORM courses">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-semibold">SCORM courses</h2>
+          <span className="rounded-full bg-brand-well px-2 py-0.5 text-[11px] font-medium text-brand-text-muted">
+            {scormPkgs.length}
+          </span>
+        </div>
+        <span className="text-xs text-brand-text-muted">Interactive SCORM 1.2 &amp; 2004 modules assigned by your admin</span>
+      </div>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {scormPkgs.map(pkg => {
+          const st = pkg.myStatus || 'not attempted';
+          const isDone = st === 'passed' || st === 'completed';
+          const isFail = st === 'failed';
+          return (
+            <li key={pkg.id}>
+              <button
+                type="button"
+                onClick={() => setActiveScorm(pkg)}
+                className="card flex h-full w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-brand-surface-light"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="line-clamp-2 font-medium leading-snug text-brand-text">{pkg.title}</span>
+                  </span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-brand-text-muted">
+                    <span className="rounded bg-brand-well px-1.5 py-0.5 font-mono text-[10px]">
+                      SCORM {pkg.version}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                        isDone
+                          ? 'bg-brand-good/15 text-brand-good'
+                          : isFail
+                            ? 'bg-brand-bad/15 text-brand-bad'
+                            : 'bg-brand-well text-brand-text-muted'
+                      }`}
+                    >
+                      {st}
+                    </span>
+                    {pkg.myScore !== null && (
+                      <span className="font-semibold text-brand-text">{Math.round(pkg.myScore)}%</span>
+                    )}
+                  </span>
+                </span>
+                <span className="btn-quiet flex-shrink-0 px-3 py-1.5 text-xs">
+                  {st === 'not attempted' ? '▶ Launch' : isDone ? '▶ Review' : '▶ Resume'}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ) : null;
+
+  const scormModal = activeScorm ? (
+    <ScormPlayerModal
+      pkg={activeScorm}
+      onClose={() => {
+        setActiveScorm(null);
+        loadScorm();
+      }}
+    />
+  ) : null;
+
   if (!focus) {
     return (
-      <div className="page">
+      <div className="page space-y-8">
+        {scormModal}
         {notice && <div className="mx-auto max-w-5xl">{notice}</div>}
         <div className={`mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1.6fr_1fr] ${notice ? 'pt-5' : 'pt-[6vh]'}`}>
           <section className="card p-8 sm:p-10">
@@ -162,6 +242,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           </section>
           {topicCard}
         </div>
+        {scormSection && <div className="mx-auto max-w-5xl">{scormSection}</div>}
       </div>
     );
   }
@@ -171,6 +252,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     <div className="page space-y-8">
       {notice}
       {sprintOpen && <MicroSprintModal plans={learningPlans} onClose={() => setSprintOpen(false)} />}
+      {scormModal}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.username || user.name)}</h1>
@@ -308,6 +390,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           )}
         </ul>
       </section>
+
+      {scormSection}
 
       {/* Discover */}
       <section aria-label="Discover">

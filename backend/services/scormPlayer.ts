@@ -1,0 +1,343 @@
+import crypto from 'crypto';
+import zlib from 'zlib';
+import path from 'path';
+import { pool } from './database';
+import { recordXapiEvent } from './xapi';
+
+export interface ScormPackageSummary {
+  id: string;
+  title: string;
+  version: '1.2' | '2004';
+  launchFile: string;
+  fileCount: number;
+  sizeBytes: number;
+  createdAt: number;
+  myStatus: string;
+  myScore: number | null;
+  completedLearners?: number;
+  startedLearners?: number;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const mimeFor = (filePath: string): string => {
+  const ext = path.extname(filePath).toLowerCase();
+  return MIME_BY_EXT[ext] || 'application/octet-stream';
+};
+
+const normalizeZipPath = (raw: string): string | null => {
+  const clean = raw.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+  if (!clean || clean.endsWith('/')) return null;
+  const parts = clean.split('/').filter(Boolean);
+  if (parts.some(p => p === '..' || p === '.' || p.includes('\0'))) return null;
+  const joined = parts.join('/');
+  if (joined.startsWith('__MACOSX/') || joined.endsWith('.DS_Store')) return null;
+  return joined.slice(0, 500);
+};
+
+// --- Minimal zero-dependency ZIP extractor (supports Stored 0 & Deflate 8) ---
+const extractZip = (buf: Buffer): { filePath: string; data: Buffer }[] => {
+  // Locate End of Central Directory (EOCD) signature 0x06054b50
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, buf.length - 65557);
+  for (let i = buf.length - 22; i >= minOffset; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) throw Object.assign(new Error('Invalid ZIP file (missing directory header).'), { status: 400 });
+
+  const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+  if (totalEntries === 0) throw Object.assign(new Error('ZIP archive is empty.'), { status: 400 });
+  if (totalEntries > 500) throw Object.assign(new Error('SCORM package exceeds 500 file limit.'), { status: 400 });
+
+  const files: { filePath: string; data: Buffer }[] = [];
+  let ptr = cdOffset;
+  let totalUncompressed = 0;
+
+  for (let i = 0; i < totalEntries; i++) {
+    if (ptr + 46 > buf.length || buf.readUInt32LE(ptr) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(ptr + 10);
+    const compSize = buf.readUInt32LE(ptr + 20);
+    const uncompSize = buf.readUInt32LE(ptr + 24);
+    const nameLen = buf.readUInt16LE(ptr + 28);
+    const extraLen = buf.readUInt16LE(ptr + 30);
+    const commentLen = buf.readUInt16LE(ptr + 32);
+    const localOffset = buf.readUInt32LE(ptr + 42);
+    const rawName = buf.subarray(ptr + 46, ptr + 46 + nameLen).toString('utf8');
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    const filePath = normalizeZipPath(rawName);
+    if (!filePath) continue;
+
+    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) continue;
+    const localNameLen = buf.readUInt16LE(localOffset + 26);
+    const localExtraLen = buf.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const compSlice = buf.subarray(dataStart, dataStart + compSize);
+
+    let data: Buffer;
+    if (method === 0) {
+      data = Buffer.from(compSlice);
+    } else if (method === 8) {
+      data = zlib.inflateRawSync(compSlice);
+    } else {
+      continue;
+    }
+
+    totalUncompressed += data.length || uncompSize;
+    if (totalUncompressed > 60 * 1024 * 1024) {
+      throw Object.assign(new Error('Extracted SCORM package exceeds 60 MB limit.'), { status: 413 });
+    }
+    files.push({ filePath, data });
+  }
+
+  return files;
+};
+
+const parseManifest = (xml: string): { title: string; version: '1.2' | '2004'; launchFile: string | null } => {
+  const version: '1.2' | '2004' = /2004|CAM\s*1\.3|adlcp_v1p3/i.test(xml) ? '2004' : '1.2';
+  const titleMatch = xml.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch
+    ? titleMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').trim().slice(0, 240)
+    : '';
+  // Look for resource href (prefer adlcp:scormtype="sco" or first resource with href)
+  const scoMatch = xml.match(/<resource\b[^>]*scormtype=["']sco["'][^>]*\bhref=["']([^"']+)["']/i)
+    || xml.match(/<resource\b[^>]*\bhref=["']([^"']+)["'][^>]*scormtype=["']sco["']/i)
+    || xml.match(/<resource\b[^>]*\bhref=["']([^"']+)["']/i);
+  const launchFile = scoMatch ? scoMatch[1].split('?')[0].replace(/^\/+/, '').trim() : null;
+  return { title, version, launchFile };
+};
+
+export const uploadScormPackage = async (
+  buf: Buffer,
+  filename: string,
+  createdBy: string,
+): Promise<{ id: string; title: string; version: '1.2' | '2004'; launchFile: string; fileCount: number }> => {
+  const files = extractZip(buf);
+  if (!files.length) throw Object.assign(new Error('No readable files found in ZIP.'), { status: 400 });
+
+  // Handle single top-level wrapper folder if imsmanifest.xml is nested one level down
+  let manifestFile = files.find(f => f.filePath.toLowerCase() === 'imsmanifest.xml');
+  let prefix = '';
+  if (!manifestFile) {
+    const nested = files.find(f => f.filePath.toLowerCase().endsWith('/imsmanifest.xml'));
+    if (nested) {
+      manifestFile = nested;
+      prefix = nested.filePath.slice(0, nested.filePath.length - 'imsmanifest.xml'.length);
+    }
+  }
+
+  const normalizedFiles = prefix
+    ? files
+        .filter(f => f.filePath.startsWith(prefix))
+        .map(f => ({ filePath: f.filePath.slice(prefix.length), data: f.data }))
+        .filter(f => Boolean(f.filePath))
+    : files;
+
+  let title = filename.replace(/\.zip$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 240) || 'SCORM Course';
+  let version: '1.2' | '2004' = '1.2';
+  let launchFile: string | null = null;
+
+  if (manifestFile) {
+    const parsed = parseManifest(manifestFile.data.toString('utf8'));
+    if (parsed.title) title = parsed.title;
+    version = parsed.version;
+    launchFile = parsed.launchFile;
+  }
+
+  const fileSet = new Set(normalizedFiles.map(f => f.filePath));
+  if (!launchFile || !fileSet.has(launchFile)) {
+    const htmlCandidate =
+      normalizedFiles.find(f => /^index\.html?$/i.test(f.filePath)) ||
+      normalizedFiles.find(f => /\.html?$/i.test(f.filePath));
+    if (!htmlCandidate) {
+      throw Object.assign(new Error('SCORM package does not contain an HTML launch file.'), { status: 400 });
+    }
+    launchFile = htmlCandidate.filePath;
+  }
+
+  const id = `scorm-${crypto.randomBytes(6).toString('hex')}`;
+  const now = Date.now();
+  const c = await pool.getConnection();
+  try {
+    await c.beginTransaction();
+    await c.query(
+      `INSERT INTO scorm_packages (id, title, version, launchFile, fileCount, sizeBytes, createdBy, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, title, version, launchFile, normalizedFiles.length, buf.length, createdBy, now],
+    );
+    for (const f of normalizedFiles) {
+      await c.query(
+        'INSERT INTO scorm_files (packageId, filePath, mimeType, data) VALUES (?, ?, ?, ?)',
+        [id, f.filePath, mimeFor(f.filePath), f.data],
+      );
+    }
+    await c.commit();
+  } catch (err) {
+    await c.rollback();
+    throw err;
+  } finally {
+    c.release();
+  }
+
+  return { id, title, version, launchFile, fileCount: normalizedFiles.length };
+};
+
+export const listScormPackages = async (userId: string, isAdmin: boolean): Promise<ScormPackageSummary[]> => {
+  const [rows]: any[] = await pool.query('SELECT * FROM scorm_packages ORDER BY createdAt DESC');
+  if (!rows.length) return [];
+
+  const [myProg]: any[] = await pool.query('SELECT packageId, status, scoreRaw FROM scorm_progress WHERE userId = ?', [userId]);
+  const myMap = new Map<string, { status: string; score: number | null }>(
+    myProg.map((r: any) => [
+      String(r.packageId),
+      { status: String(r.status || 'not attempted'), score: r.scoreRaw !== null && r.scoreRaw !== undefined ? Number(r.scoreRaw) : null },
+    ]),
+  );
+
+  const statsMap = new Map<string, { completed: number; started: number }>();
+  if (isAdmin) {
+    const [agg]: any[] = await pool.query(
+      `SELECT packageId,
+              COUNT(*) AS started,
+              SUM(CASE WHEN status IN ('passed', 'completed') THEN 1 ELSE 0 END) AS completed
+       FROM scorm_progress GROUP BY packageId`,
+    );
+    for (const r of agg) {
+      statsMap.set(String(r.packageId), { completed: Number(r.completed) || 0, started: Number(r.started) || 0 });
+    }
+  }
+
+  return rows.map((r: any) => {
+    const id = String(r.id);
+    const mine = myMap.get(id);
+    const st = statsMap.get(id);
+    return {
+      id,
+      title: String(r.title),
+      version: r.version === '2004' ? '2004' : '1.2',
+      launchFile: String(r.launchFile),
+      fileCount: Number(r.fileCount) || 0,
+      sizeBytes: Number(r.sizeBytes) || 0,
+      createdAt: Number(r.createdAt),
+      myStatus: mine?.status || 'not attempted',
+      myScore: mine?.score ?? null,
+      ...(isAdmin ? { completedLearners: st?.completed || 0, startedLearners: st?.started || 0 } : {}),
+    };
+  });
+};
+
+export const getScormFile = async (packageId: string, filePath: string): Promise<{ mimeType: string; data: Buffer } | null> => {
+  const clean = normalizeZipPath(filePath);
+  if (!clean) return null;
+  const [[row]]: any[] = await pool.query(
+    'SELECT mimeType, data FROM scorm_files WHERE packageId = ? AND filePath = ? LIMIT 1',
+    [packageId, clean],
+  );
+  if (!row) return null;
+  return { mimeType: String(row.mimeType), data: Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data) };
+};
+
+export const getScormCmi = async (packageId: string, userId: string): Promise<{ status: string; scoreRaw: number | null; cmi: Record<string, string> }> => {
+  const [[row]]: any[] = await pool.query(
+    'SELECT status, scoreRaw, cmiData FROM scorm_progress WHERE packageId = ? AND userId = ? LIMIT 1',
+    [packageId, userId],
+  );
+  let cmi: Record<string, string> = {};
+  if (row?.cmiData) {
+    try { cmi = JSON.parse(String(row.cmiData)); } catch { /* ignore */ }
+  }
+  return {
+    status: row?.status ? String(row.status) : 'not attempted',
+    scoreRaw: row?.scoreRaw !== null && row?.scoreRaw !== undefined ? Number(row.scoreRaw) : null,
+    cmi,
+  };
+};
+
+export const saveScormCmi = async (
+  packageId: string,
+  userId: string,
+  cmiInput: Record<string, unknown>,
+): Promise<{ status: string; scoreRaw: number | null }> => {
+  const [[pkg]]: any[] = await pool.query('SELECT id, title FROM scorm_packages WHERE id = ? LIMIT 1', [packageId]);
+  if (!pkg) throw Object.assign(new Error('SCORM package not found.'), { status: 404 });
+
+  const prev = await getScormCmi(packageId, userId);
+  const cmi: Record<string, string> = { ...prev.cmi };
+  for (const [k, v] of Object.entries(cmiInput || {})) {
+    if (typeof k === 'string' && k.length <= 120) {
+      cmi[k] = String(v ?? '').slice(0, 8000);
+    }
+  }
+
+  // Extract normalized status & score across both SCORM 1.2 and SCORM 2004 keys
+  const rawStatus = (
+    cmi['cmi.success_status'] === 'passed' || cmi['cmi.success_status'] === 'failed'
+      ? cmi['cmi.success_status']
+      : cmi['cmi.core.lesson_status'] || cmi['cmi.completion_status'] || prev.status || 'incomplete'
+  ).toLowerCase();
+  const status = ['passed', 'failed', 'completed', 'incomplete', 'browsed', 'not attempted'].includes(rawStatus)
+    ? rawStatus
+    : 'incomplete';
+
+  const rawScoreStr = cmi['cmi.core.score.raw'] ?? cmi['cmi.score.raw'];
+  const parsedScore = rawScoreStr !== undefined && rawScoreStr !== '' ? Math.round(Number(rawScoreStr)) : prev.scoreRaw;
+  const scoreRaw = parsedScore !== null && Number.isFinite(parsedScore) ? Math.min(100, Math.max(0, parsedScore)) : null;
+
+  await pool.query(
+    `INSERT INTO scorm_progress (packageId, userId, status, scoreRaw, cmiData, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE status = VALUES(status), scoreRaw = VALUES(scoreRaw), cmiData = VALUES(cmiData), updatedAt = VALUES(updatedAt)`,
+    [packageId, userId, status, scoreRaw, JSON.stringify(cmi), Date.now()],
+  );
+
+  // Emit xAPI statement when transitioning to passed / failed / completed
+  if (
+    (status === 'passed' || status === 'failed' || status === 'completed') &&
+    (prev.status !== status || prev.scoreRaw !== scoreRaw)
+  ) {
+    void recordXapiEvent({
+      userId,
+      verb: status === 'passed' ? 'passed' : status === 'failed' ? 'failed' : 'completed',
+      objectType: 'course',
+      objectId: packageId,
+      objectName: String(pkg.title),
+      scoreRaw: scoreRaw ?? undefined,
+      success: status === 'passed' ? true : status === 'failed' ? false : undefined,
+      completion: true,
+    });
+  }
+
+  return { status, scoreRaw };
+};
+
+export const deleteScormPackage = async (packageId: string): Promise<void> => {
+  await pool.query('DELETE FROM scorm_packages WHERE id = ?', [packageId]);
+};

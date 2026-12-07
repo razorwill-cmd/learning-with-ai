@@ -496,6 +496,40 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '037-scorm-packages',
+    up: async (c) => {
+      await c.query(`CREATE TABLE IF NOT EXISTS scorm_packages (
+        id VARCHAR(64) PRIMARY KEY,
+        title VARCHAR(300) NOT NULL,
+        version VARCHAR(16) NOT NULL DEFAULT '1.2',
+        launchFile VARCHAR(512) NOT NULL,
+        fileCount INT NOT NULL DEFAULT 0,
+        sizeBytes INT NOT NULL DEFAULT 0,
+        createdBy VARCHAR(255) NULL,
+        createdAt BIGINT NOT NULL
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS scorm_files (
+        packageId VARCHAR(64) NOT NULL,
+        filePath VARCHAR(512) NOT NULL,
+        mimeType VARCHAR(128) NOT NULL,
+        data LONGBLOB NOT NULL,
+        PRIMARY KEY (packageId, filePath),
+        FOREIGN KEY (packageId) REFERENCES scorm_packages(id) ON DELETE CASCADE
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS scorm_progress (
+        packageId VARCHAR(64) NOT NULL,
+        userId VARCHAR(255) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'not attempted',
+        scoreRaw INT NULL,
+        cmiData LONGTEXT NULL,
+        updatedAt BIGINT NOT NULL,
+        PRIMARY KEY (packageId, userId),
+        FOREIGN KEY (packageId) REFERENCES scorm_packages(id) ON DELETE CASCADE,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

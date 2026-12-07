@@ -12,7 +12,7 @@ YES=
 SERVICES=(backend frontend)
 EXTRAS=(tts depth explainer) # optional services: updated too when the app runs them
 # Build choices kept from the running image: voices built for an NVIDIA card stay built for it.
-KEEP_ARGS=(TORCH_INDEX)
+KEEP_ARGS=(TORCH_INDEX DEVICE)
 TABLES=(users learning_plans plan_lessons lesson_progress quiz_progress notes transcripts)
 declare -A REF_ ID_ BASE_
 
@@ -93,14 +93,17 @@ add_extras() {
 }
 is_extra() { local e; for e in "${EXTRAS[@]}"; do [ "$e" = "$1" ] && return 0; done; return 1; }
 
-# The KEEP_ARGS an image was built with, as NAME=value lines (read from its build history).
+# The KEEP_ARGS an image was built with, as NAME=value lines (read from its build history). An old voices image's
+# TORCH_INDEX becomes DEVICE=cuda when it was for the card, and nothing otherwise.
 kept_args() {
   local a v
   for a in "${KEEP_ARGS[@]}"; do
     v=$(docker history --no-trunc --format '{{.CreatedBy}}' "$1" 2>/dev/null | grep -E '^(RUN )?\|[0-9]+ ' \
       | grep -oE "(^| )$a=[^ ]+" | head -1 | sed 's/^ //')
+    # The Python voices service chose the card with a CUDA wheel index; the Rust one is DEVICE=cuda.
+    case $v in TORCH_INDEX=*/cu*) v=DEVICE=cuda ;; TORCH_INDEX=*) v= ;; esac
     [ -n "$v" ] && printf '%s\n' "$v"
-  done
+  done | sort -u
   return 0
 }
 

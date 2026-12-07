@@ -117,7 +117,7 @@ impl Engine {
     /// 24 kHz samples of `text` in `voice`; a fifth of a second of silence when there is nothing to say.
     pub fn speak(&self, text: &str, voice: &str) -> Result<Vec<f32>, String> {
         let table = self.voices.get(voice).ok_or_else(|| format!("unknown voice {voice}"))?;
-        let ids = self.vocab.ids(&self.phonemizer.phonemes(text, is_british(voice)));
+        let ids = self.vocab.ids(&self.phonemizer.phonemes(text, is_british(voice))?);
         let mut out = Vec::new();
         for piece in chunks(&ids, &self.vocab, MAX_IDS) {
             if piece.iter().all(|&id| self.vocab.is_punctuation(id)) {

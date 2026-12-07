@@ -19,7 +19,15 @@ jobs:
       - run: npm ci --prefix backend
       - run: npm ci --prefix frontend
       - run: npm run check
-      - run: python3 -m py_compile tts/server.py tts/fetch.py tts/voices.py
+
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q cmake clang libclang-dev lame
+      - run: rustup update stable && rustup default stable
+      # Unit and pronunciation tests (the real-speech tests skip without the downloaded model).
+      - run: cargo test --release --locked --manifest-path tts/Cargo.toml
 
   docker:
     runs-on: ubuntu-latest

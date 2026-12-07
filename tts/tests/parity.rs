@@ -9,7 +9,7 @@ fn parity(expected: &str, british: bool, min_share: f64) {
     let (mut same, mut total) = (0, 0);
     for (text, want) in corpus.zip(want) {
         total += 1;
-        let got = p.phonemes(text, british);
+        let got = p.phonemes(text, british).expect("phonemes");
         if got == want { same += 1 } else { println!("differs: {text}\n  python: {want}\n  rust:   {got}") }
     }
     let share = same as f64 / total as f64;

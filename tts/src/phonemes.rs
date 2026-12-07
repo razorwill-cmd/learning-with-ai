@@ -22,9 +22,10 @@ impl Phonemizer {
     }
 
     /// The phoneme string for this text, as misaki writes it; empty if it can't be read.
-    pub fn phonemes(&self, text: &str, british: bool) -> String {
+    /// An error (rather than nothing) when the rules fail, e.g. espeak-ng can't find its data: silence would hide it.
+    pub fn phonemes(&self, text: &str, british: bool) -> Result<String, String> {
         let g = if british { &self.gb } else { &self.us };
-        g.g2p(text).map(|r| r.0).unwrap_or_default()
+        g.g2p(text).map(|r| r.0).map_err(|e| format!("phonemes: {e}"))
     }
 }
 
@@ -122,7 +123,7 @@ mod tests {
     #[test]
     fn empty_text_does_not_panic() {
         let p = Phonemizer::new();
-        let ps = p.phonemes("… !? —", false);
+        let ps = p.phonemes("… !? —", false).expect("phonemes");
         assert!(ps.chars().all(|c| !c.is_alphabetic()), "{ps}");
         let _ = p.phonemes("🙂", false); // read out by espeak ("slightly smiling face"), and no panic
     }

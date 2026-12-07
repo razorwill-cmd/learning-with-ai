@@ -45,9 +45,13 @@ echo '--- (0) build choices are read back from an image'
 mkdir "$T/argimg" && printf 'FROM debian:bookworm-slim\nARG TORCH_INDEX=https://example.invalid/cpu\nARG OTHER=x\nRUN echo "$TORCH_INDEX $OTHER" > /choice\n' > "$T/argimg/Dockerfile"
 docker build -q --build-arg TORCH_INDEX=https://example.invalid/cu126 --build-arg OTHER=y -t lwa-uptest-args:latest "$T/argimg" >/dev/null
 kept=$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-args:latest')
-ck 'TORCH_INDEX is kept from the build' [ "$kept" = TORCH_INDEX=https://example.invalid/cu126 ]
+ck 'a Python voices build for the card becomes DEVICE=cuda' [ "$kept" = DEVICE=cuda ]
 docker build -q -t lwa-uptest-args:latest "$T/argimg" >/dev/null
-ck 'a default build keeps the default' [ "$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-args:latest')" = TORCH_INDEX=https://example.invalid/cpu ]
+ck 'a Python voices build for the processor keeps nothing' [ -z "$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-args:latest')" ]
+# shellcheck disable=SC2016 # expanded by the image build
+mkdir "$T/devimg" && printf 'FROM debian:bookworm-slim\nARG DEVICE=cpu\nRUN echo "$DEVICE" > /choice\n' > "$T/devimg/Dockerfile"
+docker build -q --build-arg DEVICE=cuda -t lwa-uptest-args:latest "$T/devimg" >/dev/null
+ck 'DEVICE is kept from the build' [ "$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-args:latest')" = DEVICE=cuda ]
 ck 'an image without it keeps nothing' [ -z "$(bash -c '. scripts/update-lib.sh; kept_args lwa-uptest-explainer:latest')" ]
 
 echo '--- (a) the app is not running'

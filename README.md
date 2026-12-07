@@ -76,7 +76,7 @@ The optional extras all run on your own computer and need no GPU. The installer 
 
 | Extra | What it adds | Download |
 |---|---|---|
-| Natural voices | [Kokoro voices](#natural-voices-optional) for Listen and the explainer narration | ~2.8 GB |
+| Natural voices | [Kokoro voices](#natural-voices-optional) for Listen and the explainer narration | ~850 MB |
 | 3D Depth Explorer | Tilt lesson pictures in 3D (Depth Anything V2 Small) | ~200 MB |
 | Explainer videos | ▶ Explainer: short narrated animations for each lesson | ~750 MB |
 
@@ -283,16 +283,16 @@ TTS_URL=http://tts:8880
 docker compose up -d --build
 ```
 
-- **Image size:** ~2.8 GB (CPU PyTorch + model + voices, isolated on an internal-only Docker network).
+- **Image size:** ~850 MB (a small Rust service with ONNX Runtime, the model and the voices, isolated on an internal-only Docker network).
 - **Cache:** Read passages are cached on disk (`TTS_CACHE_MB`, default 1 GB) and play instantly for everyone afterwards.
-- **NVIDIA GPU acceleration (optional):** With the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`), add a `compose.override.yaml` to build CUDA PyTorch (~16× real-time on a GTX 1650 Super):
+- **NVIDIA GPU acceleration (optional):** With the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`), add a `compose.override.yaml` to build for the card (~6 GB image, ~14× real-time on a GTX 1650 Super; needs NVIDIA driver 580 or newer):
 
 ```yaml
 services:
   tts:
     build:
       args:
-        TORCH_INDEX: https://download.pytorch.org/whl/cu126
+        DEVICE: cuda
     devices: ["nvidia.com/gpu=all"]
 ```
 
@@ -362,7 +362,7 @@ See [`.env.example`](.env.example) for full details.
 | **Backend** | Node.js 22, Express, TypeScript (modular `routes/`, `services/`, `lib/validate.ts`) |
 | **Database** | MySQL 8.4 with automatic idempotent startup migrations (`backend/services/migrations.ts`) |
 | **Code runner** | Pyodide + JS inside an opaque-origin `<iframe sandbox="allow-scripts">` |
-| **Speech (optional)** | Kokoro-82M Python service (`tts/`) on an offline internal Docker network |
+| **Speech (optional)** | Kokoro-82M Rust service (`tts/`: misaki phonemes + ONNX Runtime) on an offline internal Docker network |
 
 ### Checks and tests
 

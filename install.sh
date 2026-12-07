@@ -5,7 +5,7 @@
 # Options (pass after "sh -s --" when piping from curl):
 #   --dir PATH    Install folder (default: ~/learning-with-ai)
 #   --all         Turn on every optional extra below
-#   --tts         Turn on Kokoro natural voices for Listen (~2.8 GB local speech image)
+#   --tts         Turn on Kokoro natural voices for Listen (~850 MB local speech image)
 #   --depth       Turn on the 3D Depth Explorer for lesson pictures (~200 MB)
 #   --explainer   Turn on narrated explainer videos (~750 MB)
 #   --no-tts, --no-depth, --no-explainer   Leave that extra off
@@ -31,7 +31,7 @@ Usage:
 Options:
   --dir PATH    Install folder (default: ~/learning-with-ai)
   --all         Turn on every optional extra below
-  --tts         Turn on Kokoro natural voices for Listen (~2.8 GB local speech image)
+  --tts         Turn on Kokoro natural voices for Listen (~850 MB local speech image)
   --depth       Turn on the 3D Depth Explorer for lesson pictures (~200 MB)
   --explainer   Turn on narrated explainer videos (~750 MB)
   --no-tts, --no-depth, --no-explainer   Leave that extra off
@@ -268,14 +268,14 @@ main() {
     if [ -z "$ALL" ] && { [ -z "$TTS_SET" ] || [ -z "$DEPTH_SET" ] || [ -z "$EXPLAINER_SET" ]; }; then
       say "" > /dev/tty
       say "Optional extras (all run on this computer, no GPU needed):" > /dev/tty
-      [ -n "$TTS_SET" ] || say "  - Natural voices for Listen (Kokoro, ~2.8 GB)" > /dev/tty
+      [ -n "$TTS_SET" ] || say "  - Natural voices for Listen (Kokoro, ~850 MB)" > /dev/tty
       [ -n "$DEPTH_SET" ] || say "  - 3D Depth Explorer for lesson pictures (~200 MB)" > /dev/tty
       [ -n "$EXPLAINER_SET" ] || say "  - Narrated explainer videos (~750 MB)" > /dev/tty
       printf 'Turn on all of these? [Y/n]: ' > /dev/tty
       IFS= read -r answer < /dev/tty || answer=""
       case "$answer" in
         [Nn]|[Nn][Oo])
-          [ -n "$TTS_SET" ] || { ask_yes 'Natural voices for Listen? (~2.8 GB)' && TTS=1 || TTS=""; }
+          [ -n "$TTS_SET" ] || { ask_yes 'Natural voices for Listen? (~850 MB)' && TTS=1 || TTS=""; }
           [ -n "$DEPTH_SET" ] || { ask_yes '3D Depth Explorer for lesson pictures? (~200 MB)' && DEPTH=1 || DEPTH=""; }
           [ -n "$EXPLAINER_SET" ] || { ask_yes 'Narrated explainer videos? (~750 MB)' && EXPLAINER=1 || EXPLAINER=""; }
           ;;

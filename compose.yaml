@@ -69,7 +69,7 @@ services:
     depends_on:
       - backend
   # Natural voices for "Listen" (Kokoro-82M, Apache-2.0), optional: docker compose --profile tts up -d --build
-  # The image is about 2.8 GB and needs no GPU. Without it, Listen uses each device's own voice.
+  # The image is about 850 MB and needs no GPU. Without it, Listen uses each device's own voice.
   tts:
     build: ./tts
     profiles: ["tts"]

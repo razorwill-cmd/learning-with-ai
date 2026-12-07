@@ -50,7 +50,7 @@ const PODCAST_VOICE_KEY = 'lwa:podcast-voices';
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 
 const NOTIF_ITEMS: { key: db.NotificationKind; label: string; desc: string }[] = [
-  { key: 'dm', label: 'Private Direct Messages', desc: 'Unread 1-on-1 messages from other learners' },
+  { key: 'dm', label: 'Inbox messages', desc: 'Unread conversations and notices in your Inbox' },
   { key: 'invitation', label: 'Course Invitations', desc: 'Pending invites to collaborate on a course' },
   { key: 'forum_reply', label: 'Forum Replies', desc: 'New comments on your community posts' },
   { key: 'review', label: 'Spaced-Repetition Reviews', desc: 'Daily quiz & flashcard items due for review' },

@@ -275,6 +275,11 @@ export const getFeatures = (): Promise<{ liveChat: boolean; liveMeet?: boolean }
 export const setLiveChatEnabled = (liveChat: boolean): Promise<{ liveChat: boolean }> =>
     apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ liveChat }) });
 
+// Admins: whether learners may start Inbox conversations with a teacher.
+export const getAdminFeatures = (): Promise<{ liveChat: boolean; learnerConversations: boolean }> => apiFetch('/admin/features');
+export const setLearnerConversations = (learnerConversations: boolean): Promise<{ liveChat: boolean; learnerConversations: boolean }> =>
+    apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ learnerConversations }) });
+
 export const getLiveChatMessages = (since?: number, channel: string = 'general'): Promise<LiveChatMessage[]> => {
     const q = new URLSearchParams({ channel });
     if (since) q.set('since', String(since));

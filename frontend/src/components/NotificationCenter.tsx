@@ -99,6 +99,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         handlePush(ev);
       });
       es.addEventListener('cohort', handlePush);
+      es.addEventListener('inbox', (ev: MessageEvent) => {
+        window.dispatchEvent(new Event('lwa:inbox-pushed'));
+        handlePush(ev);
+      });
     } catch {
       /* fallback to polling */
     }

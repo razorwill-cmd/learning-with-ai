@@ -44,6 +44,21 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
   const [aiStatus, setAiStatus] = useState<db.AiStatus | null>(null);
   const [voiceCount, setVoiceCount] = useState<number>(0);
   const [liveChat, setLiveChat] = useState(false);
+  const [learnerConvos, setLearnerConvos] = useState<boolean | null>(null);
+  const [savingConvos, setSavingConvos] = useState(false);
+  useEffect(() => { db.getAdminFeatures().then(f => setLearnerConvos(f.learnerConversations)).catch(() => undefined); }, []);
+  const toggleLearnerConvos = async () => {
+    setSavingConvos(true);
+    try {
+      const res = await db.setLearnerConversations(!learnerConvos);
+      setLearnerConvos(res.learnerConversations);
+      notify(res.learnerConversations ? 'Learners can start conversations.' : 'Only teachers can start conversations now.');
+    } catch (error: any) {
+      notify(error?.message || 'Could not update setting.');
+    } finally {
+      setSavingConvos(false);
+    }
+  };
   const [savingChat, setSavingChat] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -585,6 +600,17 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
               </div>
               <button type="button" onClick={toggleLiveChat} disabled={savingChat} className={liveChat ? 'btn-primary' : 'btn-quiet'}>
                 {savingChat ? 'Saving…' : liveChat ? 'Enabled (click to turn off)' : 'Disabled (click to turn on)'}
+              </button>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
+              <div>
+                <p className="font-medium">Learners can start conversations</p>
+                <p className="text-sm text-brand-text-muted">
+                  On by default. Learners can write to a teacher from their Inbox (up to 10 new conversations a day). Turn off so only teachers start conversations; learners can still reply.
+                </p>
+              </div>
+              <button type="button" onClick={toggleLearnerConvos} disabled={savingConvos || learnerConvos === null} aria-pressed={Boolean(learnerConvos)} className={learnerConvos ? 'btn-primary' : 'btn-quiet'}>
+                {savingConvos ? 'Saving…' : learnerConvos === null ? '…' : learnerConvos ? 'On (click to turn off)' : 'Off (click to turn on)'}
               </button>
             </div>
           </Panel>

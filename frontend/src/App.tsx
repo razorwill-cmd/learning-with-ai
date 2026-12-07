@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { ChatWidget } from './components/ChatWidget';
 import { DirectMessageDrawer } from './components/DirectMessageDrawer';
@@ -50,9 +50,8 @@ const App: React.FC = () => {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
   const [dmPeerId, setDmPeerId] = useState<string | null>(null);
-  const [dmUnread, setDmUnread] = useState(0);
-  const [hasDmThreads, setHasDmThreads] = useState(false);
   const [inboxUnread, setInboxUnread] = useState(0);
+  const closeDm = useCallback(() => { setDmOpen(false); setDmPeerId(null); }, []);
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -121,7 +120,7 @@ const App: React.FC = () => {
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
-              onToggleDm={() => setDmOpen(v => !v)} dmUnread={dmUnread} showDmButton={Boolean(user.isAdmin || hasDmThreads || dmUnread > 0)}
+              onToggleDm={() => setDmOpen(v => !v)} dmUnread={inboxUnread} showDmButton
               job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
               onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
@@ -139,8 +138,7 @@ const App: React.FC = () => {
             user={user}
             open={dmOpen}
             initialPeerId={dmPeerId}
-            onClose={() => setDmOpen(false)}
-            onUnreadChange={(count, any) => { setDmUnread(count); setHasDmThreads(any); }}
+            onClose={closeDm}
           />
         </div>
       )}

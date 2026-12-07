@@ -359,6 +359,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
                 {countOf(to) > 0 && badge(countOf(to), 'ml-auto')}
               </Link>
             ))}
+            <a
+              href="https://github.com/razorwill-cmd/learning-with-ai/blob/main/docs/MANUAL.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={menuItem}
+            >
+              <BookOpenIcon className="h-4 w-4" />
+              Complete manual ↗
+            </a>
           </Menu>
           <button
             type="button"

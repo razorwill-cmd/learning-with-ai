@@ -8,6 +8,7 @@ import { Notice } from '../views/Notice';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 
 // The help desk: someone reports a problem, and it becomes a conversation with the admins, with a status.
+export const MANUAL_URL = 'https://github.com/razorwill-cmd/learning-with-ai/blob/main/docs/MANUAL.md';
 export const KIND: Record<db.HelpKind, string> = {
   broken: 'Something’s broken',
   confusing: 'Something’s confusing',
@@ -188,7 +189,34 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         title="Help desk"
         intro="Report a bug, ask about something confusing, or suggest an improvement — admins reply right here."
         onBack={onBack}
-      />
+      >
+        <a
+          href={MANUAL_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-quiet inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium"
+        >
+          📖 Complete Manual ↗
+        </a>
+      </PageHeader>
+
+      {/* Manual quick-access banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-gold/30 bg-brand-gold/5 px-4 py-3 text-xs">
+        <div className="min-w-0">
+          <p className="font-semibold text-brand-text">Looking for a step-by-step walkthrough?</p>
+          <p className="mt-0.5 text-brand-text-muted">
+            Read the complete User &amp; Admin Manual covering every feature, workflow, SCORM/xAPI guide, and keyboard shortcut.
+          </p>
+        </div>
+        <a
+          href={MANUAL_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-primary flex-shrink-0 px-3.5 py-1.5 text-xs"
+        >
+          Open User &amp; Admin Manual ↗
+        </a>
+      </div>
 
       {/* 4-Stat KPI Strip */}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

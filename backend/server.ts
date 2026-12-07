@@ -11,6 +11,7 @@ import { mountAuthRoutes } from './routes/auth';
 import { mountLearningRoutes } from './routes/learning';
 import { mountCommunityRoutes } from './routes/community';
 import { mountAdminAndAiRoutes } from './routes/admin';
+import { mountInboxRoutes } from './routes/inbox';
 import { ensureDemoUser, isDemoMode } from './services/demo';
 import { AppUser } from './types';
 
@@ -66,6 +67,7 @@ app.use('/api', (req, res, next) => {
 mountAuthRoutes(app);
 mountLearningRoutes(app);
 mountCommunityRoutes(app);
+mountInboxRoutes(app);
 mountAdminAndAiRoutes(app);
 
 // --- Errors ---

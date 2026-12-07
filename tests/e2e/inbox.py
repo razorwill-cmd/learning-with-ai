@@ -1,0 +1,82 @@
+"""Learner Inbox: privacy, permissions, limits, group sends, notices, and the old DM endpoints.
+Arguments: the docker compose command for the test copy (used to make an admin and read tables)."""
+import json,os,random,subprocess,sys,urllib.error,urllib.request
+U=f"http://127.0.0.1:{os.environ.get('LWA_TEST_PORT','8091')}/api"
+def r(m,p,b=None,t=None):
+    req=urllib.request.Request(U+p,data=json.dumps(b).encode() if b is not None else None,method=m,headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+t} if t else {})})
+    try:
+        with urllib.request.urlopen(req,timeout=60) as x: body=x.read(); return x.status,json.loads(body) if body else None
+    except urllib.error.HTTPError as x:
+        body=x.read()
+        try: return x.code,json.loads(body or b'{}')
+        except ValueError: return x.code,{}
+dc=sys.argv[1:]
+def sql(q,out=False):
+    p=subprocess.run(dc+['exec','-T','db','sh','-c',f'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -h127.0.0.1 -ulearning learning_ai_db -e "{q}"'],check=True,capture_output=True,text=True)
+    return p.stdout.strip()
+bad=0
+def ck(name,ok,info=''):
+    global bad; bad+=0 if ok else 1; print('PASS' if ok else 'FAIL',name,'' if ok else str(info)[:300])
+TAG=random.randrange(10**9)
+def person(n):
+    s,u=r('POST','/auth/register',{'name':f'Inbox {n}','email':f'inbox-{n}-{TAG}@example.invalid','password':'throwaway12'})
+    assert s==201,(s,u); return u['user']['id'],u['token']
+(adm,ta),(l1,t1),(l2,t2),(l3,t3)=person('admin'),person('one'),person('two'),person('three')
+sql(f"UPDATE users SET isAdmin=1 WHERE id='{adm}'")
+ids=lambda tok,view='inbox': [t['id'] for t in r('GET',f'/inbox/threads?view={view}',t=tok)[1]]
+unread=lambda tok: r('GET','/inbox/unread',t=tok)[1]['count']
+try:
+    # Learners write to admins only.
+    s,j=r('POST','/inbox/threads',{'to':{'userId':l2},'subject':'hi','body':'hello'},t1); ck('learner cannot message a learner',s==403,(s,j))
+    before=unread(ta)
+    s,j=r('POST','/inbox/threads',{'to':{'userId':adm},'subject':'Question','body':'How do I start?'},t1)
+    ck('learner can message an admin',s==201 and len(j['threadIds'])==1,(s,j)); q=j['threadIds'][0]
+    ck('admin sees it unread',unread(ta)==before+1,(before,unread(ta)))
+    ck('learner cannot read another\'s thread',r('GET',f'/inbox/threads/{q}',t=t2)[0]==404)
+    ck('learner cannot reply in another\'s thread',r('POST',f'/inbox/threads/{q}/messages',{'body':'x'},t2)[0]==404)
+    s,j=r('POST',f'/inbox/threads/{q}/messages',{'body':'Start with module 1.'},ta); ck('admin replies',s==201,(s,j))
+    msgs=r('GET',f'/inbox/threads/{q}',t=t1)[1]['messages']; ck('reply reaches the learner',[m['body'] for m in msgs]==['How do I start?','Start with module 1.'],msgs)
+    ck('reading clears unread',q not in ids(t1,'unread'))
+    # Flags move the thread between views.
+    r('PATCH',f'/inbox/threads/{q}',{'starred':True},t1); ck('star',q in ids(t1,'starred'))
+    r('PATCH',f'/inbox/threads/{q}',{'archived':True},t1); ck('archive',q in ids(t1,'archived') and q not in ids(t1))
+    r('PATCH',f'/inbox/threads/{q}',{'unread':True},t1); ck('mark unread',q in ids(t1,'unread'))
+    r('POST',f'/inbox/threads/{q}/messages',{'body':'And then?'},ta); ck('a new message un-archives',q in ids(t1) and q not in ids(t1,'archived'))
+    ck('sent view has my conversation',q in ids(t1,'sent'))
+    # Limits.
+    s,j=r('POST','/inbox/threads',{'to':{'userId':adm},'subject':'s'*300,'body':'b'*5000},t1)
+    th=r('GET',f'/inbox/threads/{j["threadIds"][0]}',t=t1)[1]; ck('subject over 150 and body over 4000 are cut',len(th['thread']['subject'])==150 and len(th['messages'][0]['body'])==4000,(s,j))
+    ck('empty body',r('POST','/inbox/threads',{'to':{'userId':adm},'subject':'x','body':'  '},t1)[0]==400)
+    ck('empty reply',r('POST',f'/inbox/threads/{q}/messages',{'body':''},t1)[0]==400)
+    codes=[r('POST','/inbox/threads',{'to':{'userId':adm},'subject':f'n{i}','body':'b'},t1)[0] for i in range(9)]
+    ck('eleventh new conversation in a day is refused',codes[:8]==[201]*8 and codes[8]==429,codes)
+    ck('replies are not limited',r('POST',f'/inbox/threads/{q}/messages',{'body':'still here'},t1)[0]==201)
+    # The site switch.
+    r('PUT','/admin/features',{'learnerConversations':False},ta)
+    s,j=r('POST','/inbox/threads',{'to':{'userId':adm},'subject':'x','body':'y'},t2); ck('setting off refuses learners',s==403 and j.get('message'),(s,j))
+    ck('recipients say learners cannot start',r('GET','/inbox/recipients',t=t2)[1].get('canStart') is False)
+    ck('admins still can',r('POST','/inbox/threads',{'to':{'userId':l2},'subject':'x','body':'y'},ta)[0]==201)
+    r('PUT','/admin/features',{'learnerConversations':True},ta)
+    ck('features report the switch',r('GET','/admin/features',t=ta)[1].get('learnerConversations') is True)
+    rec=r('GET','/inbox/recipients',t=t2)[1]; ck('learners see admins without emails',any(a['id']==adm for a in rec['admins']) and 'email' not in json.dumps(rec),rec)
+    # A cohort send makes private copies.
+    r('POST',f'/users/{adm}/import',{'plans':[{'topic':'t','title':'Inbox Course','modules':[{'title':'m','description':'d'}]}]},ta)
+    pid=[p for p in r('GET',f'/users/{adm}/plans',t=ta)[1] if p['title']=='Inbox Course'][0]['id']
+    s,c=r('POST','/admin/cohorts',{'name':f'Inbox cohort {TAG}','planId':pid,'memberIds':[l2,l3]},ta); cid=c.get('id'); ck('cohort made',s in (200,201) and cid,(s,c))
+    s,j=r('POST','/inbox/threads',{'to':{'cohortId':cid},'subject':'Week 1','body':'Welcome all'},ta)
+    ck('admin cohort send makes private copies',s==201 and len(j['threadIds'])==2,(s,j))
+    a2=[t for t in r('GET','/inbox/threads',t=t2)[1] if t['subject']=='Week 1']; a3=[t for t in r('GET','/inbox/threads',t=t3)[1] if t['subject']=='Week 1']
+    ck('each learner has one copy',len(a2)==1 and len(a3)==1 and a2[0]['id']!=a3[0]['id'],(a2,a3))
+    full=json.dumps(r('GET',f'/inbox/threads/{a2[0]["id"]}',t=t2)[1]); ck('a copy never names the other learner',l3 not in full and 'Inbox three' not in full)
+    r('POST',f'/inbox/threads/{a2[0]["id"]}/messages',{'body':'Thanks!'},t2)
+    ck('reply reaches only the sender','Thanks!' not in json.dumps(r('GET',f'/inbox/threads/{a3[0]["id"]}',t=t3)[1]))
+    # Old DM endpoint lands in the pair thread.
+    s,_=r('POST',f'/chat/dm/{l3}',{'content':'old path'},ta); ck('old DM endpoint still sends',s==201,s)
+    pair=[t for t in r('GET','/inbox/threads',t=t3)[1] if t['subject']=='Messages with Inbox three']
+    ck('old DM endpoint lands in the pair thread',len(pair)==1 and pair[0]['snippet']=='old path',pair)
+    ck('old DM read still works',[m['content'] for m in r('GET',f'/chat/dm/{adm}',t=t3)[1]][-1:]==['old path'])
+except Exception as e:
+    ck('ran to the end',False,repr(e))
+finally:
+    sql(f"DELETE FROM users WHERE id IN ('{adm}','{l1}','{l2}','{l3}')")
+print('DONE',bad,'failed'); sys.exit(1 if bad else 0)

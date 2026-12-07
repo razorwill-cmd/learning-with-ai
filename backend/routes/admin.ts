@@ -9,7 +9,7 @@ import * as xapi from '../services/xapi';
 import { buildScorm12Package } from '../services/scormExport';
 import * as scormPlayer from '../services/scormPlayer';
 import { isDemoMode } from '../services/demo';
-import { getBranding, isLiveChatEnabled, setBranding, setLiveChatEnabled } from '../services/settings';
+import { getBranding, isLiveChatEnabled, learnerConversationsAllowed, setBranding, setLearnerConversationsAllowed, setLiveChatEnabled } from '../services/settings';
 import { pushUserEvent } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
@@ -298,17 +298,22 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
 
   app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (_req, res) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));
-  app.get('/api/admin/features', authMiddleware, adminMiddleware, async (_req, res) => res.json({ liveChat: await isLiveChatEnabled() }));
+  const features = async () => ({ liveChat: await isLiveChatEnabled(), learnerConversations: await learnerConversationsAllowed() });
+  app.get('/api/admin/features', authMiddleware, adminMiddleware, async (_req, res) => res.json(await features()));
+  // Changes only the switches that are sent.
   app.put('/api/admin/features', authMiddleware, adminMiddleware, async (req, res) => {
-    const liveChat = Boolean(req.body?.liveChat);
-    await setLiveChatEnabled(liveChat);
-    pushUserEvent(
-      'all',
-      'features',
-      { liveChat, toast: liveChat ? 'Admin opened Live Chat — check the Live Meet link in your sidebar.' : undefined },
-      req.user!.id,
-    );
-    res.json({ liveChat });
+    if (typeof req.body?.learnerConversations === 'boolean') await setLearnerConversationsAllowed(req.body.learnerConversations);
+    if (typeof req.body?.liveChat === 'boolean') {
+      const liveChat = req.body.liveChat;
+      await setLiveChatEnabled(liveChat);
+      pushUserEvent(
+        'all',
+        'features',
+        { liveChat, toast: liveChat ? 'Admin opened Live Chat — check the Live Meet link in your sidebar.' : undefined },
+        req.user!.id,
+      );
+    }
+    res.json(await features());
   });
   app.put('/api/admin/signup', authMiddleware, adminMiddleware, async (req, res) => {
     const { mode } = parseBody(signupModeSchema, req.body);

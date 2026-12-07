@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
 import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultTheme, Invitation, LiveChatMessage, ChatMember, DirectMessage, Privacy } from '../types';
 import { pool } from './database';
+import * as inbox from './inbox';
 import { getPlanMeta } from './planMeta';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 
@@ -473,28 +474,13 @@ export const deleteLiveChatMessage = async (id: string, userId: string, isAdmin:
     return res.affectedRows > 0;
 };
 
+// Direct messages now live in the Inbox as "Messages with <name>" conversations; these keep the old API working.
 export const getChatMembers = async (viewerId: string): Promise<ChatMember[]> => {
     const [users]: any[] = await pool.query(
         'SELECT id, username, name, avatar, isAdmin FROM users WHERE id != ? ORDER BY COALESCE(username, name) ASC',
         [viewerId],
     );
-    const [dmRows]: any[] = await pool.query(
-        `SELECT senderId, recipientId, content, createdAt, readAt
-         FROM direct_messages
-         WHERE senderId = ? OR recipientId = ?
-         ORDER BY createdAt DESC`,
-        [viewerId, viewerId],
-    );
-    const stats = new Map<string, { unread: number; lastAt: number | null; lastPreview: string | null }>();
-    for (const r of dmRows) {
-        const peer = r.senderId === viewerId ? r.recipientId : r.senderId;
-        let cur = stats.get(peer);
-        if (!cur) {
-            cur = { unread: 0, lastAt: Number(r.createdAt), lastPreview: String(r.content || '').slice(0, 90) };
-            stats.set(peer, cur);
-        }
-        if (r.recipientId === viewerId && !r.readAt) cur.unread++;
-    }
+    const stats = await inbox.pairStats(viewerId);
     return users
         .map((u: any) => {
             const s = stats.get(u.id);
@@ -515,41 +501,8 @@ export const getChatMembers = async (viewerId: string): Promise<ChatMember[]> =>
         });
 };
 
-export const getDirectMessages = async (viewerId: string, peerId: string, since: number = 0): Promise<DirectMessage[]> => {
-    // Mark incoming messages from peer as read
-    await pool.query(
-        'UPDATE direct_messages SET readAt = ? WHERE senderId = ? AND recipientId = ? AND readAt IS NULL',
-        [Date.now(), peerId, viewerId],
-    );
-    const sql = since > 0
-        ? `SELECT dm.*, COALESCE(NULLIF(u.username, ''), u.name) AS senderName, u.avatar AS senderAvatar
-           FROM direct_messages dm
-           LEFT JOIN users u ON u.id = dm.senderId
-           WHERE ((dm.senderId = ? AND dm.recipientId = ?) OR (dm.senderId = ? AND dm.recipientId = ?))
-             AND dm.createdAt > ?
-           ORDER BY dm.createdAt ASC LIMIT 200`
-        : `SELECT * FROM (
-             SELECT dm.*, COALESCE(NULLIF(u.username, ''), u.name) AS senderName, u.avatar AS senderAvatar
-             FROM direct_messages dm
-             LEFT JOIN users u ON u.id = dm.senderId
-             WHERE (dm.senderId = ? AND dm.recipientId = ?) OR (dm.senderId = ? AND dm.recipientId = ?)
-             ORDER BY dm.createdAt DESC LIMIT 100
-           ) AS sub ORDER BY createdAt ASC`;
-    const params = since > 0
-        ? [viewerId, peerId, peerId, viewerId, since]
-        : [viewerId, peerId, peerId, viewerId];
-    const [rows]: any[] = await pool.query(sql, params);
-    return rows.map((r: any) => ({
-        id: r.id,
-        senderId: r.senderId,
-        recipientId: r.recipientId,
-        senderName: r.senderName || 'Learner',
-        senderAvatar: (r.senderAvatar || 'avatar01') as UserAvatar,
-        content: r.content,
-        createdAt: Number(r.createdAt),
-        readAt: r.readAt ? Number(r.readAt) : null,
-    }));
-};
+export const getDirectMessages = async (viewerId: string, peerId: string, since: number = 0): Promise<DirectMessage[]> =>
+    (await inbox.pairMessages(viewerId, peerId, since)).map((m: any) => ({ ...m, senderAvatar: m.senderAvatar as UserAvatar }));
 
 export const addDirectMessage = async (
     senderId: string,
@@ -558,22 +511,11 @@ export const addDirectMessage = async (
     recipientId: string,
     content: string,
 ): Promise<DirectMessage> => {
-    const row = {
-        id: `dm-${uuidv4()}`,
-        senderId,
-        recipientId,
-        content,
-        createdAt: Date.now(),
-        readAt: null,
-    };
-    await pool.query('INSERT INTO direct_messages SET ?', [row]);
-    return { ...row, senderName, senderAvatar };
+    const m = await inbox.addPairMessage(senderId, recipientId, content);
+    return { id: m.id, senderId, recipientId, content, createdAt: m.createdAt, readAt: null, senderName, senderAvatar };
 };
 
-export const deleteDirectMessage = async (id: string, userId: string): Promise<boolean> => {
-    const [res]: any = await pool.query('DELETE FROM direct_messages WHERE id = ? AND senderId = ?', [id, userId]);
-    return res.affectedRows > 0;
-};
+export const deleteDirectMessage = async (id: string, userId: string): Promise<boolean> => inbox.deleteOwnMessage(id, userId);
 
 
 // --- Admin ---

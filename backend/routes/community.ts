@@ -308,6 +308,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
         },
         u.id,
       );
+      pushUserEvent([req.params.peerId], 'inbox', {}, u.id);
       res.status(201).json(created);
     } catch (error) {
       console.error('Send DM Error:', error);

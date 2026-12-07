@@ -24,6 +24,7 @@ python3 -I tests/e2e/restart.py docker compose -p "${LWA_TEST_PROJECT:-lwa-test}
 up; { [ "$(dc logs backend 2>/dev/null | grep -c 'Setup code:')" = 1 ] && echo 'PASS no code printed once there is an admin' || echo 'FAIL no code printed once there is an admin'; } | tee -a "$prof/sec"
 DC=(docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml)
 python3 -I tests/e2e/people-search.py "${DC[@]}" | tee -a "$prof/sec"
+python3 -I tests/e2e/inbox.py "${DC[@]}" | tee -a "$prof/sec"
 python3 -I tests/e2e/topic-day.py "${DC[@]}" | tee -a "$prof/sec"; up  # its restart also clears the sign-up count before security.py
 BASE=$base python3 -I tests/e2e/new-features.py | tee -a "$prof/sec"
 BASE=$base python3 -I tests/security.py | grep -v '^PASS' | tee -a "$prof/sec"

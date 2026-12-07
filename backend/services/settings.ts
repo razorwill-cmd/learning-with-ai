@@ -57,6 +57,12 @@ export const setLiveChatEnabled = async (enabled: boolean): Promise<void> => {
   await setSetting('live_chat', enabled ? 'on' : 'off');
 };
 
+// Learners may start Inbox conversations with admins unless an admin turns it off (on by default).
+export const learnerConversationsAllowed = async (): Promise<boolean> => (await getSetting('learner_conversations')) !== 'off';
+export const setLearnerConversationsAllowed = async (on: boolean): Promise<void> => {
+  await setSetting('learner_conversations', on ? 'on' : 'off');
+};
+
 export interface BrandingConfig {
   appName: string;
   logoUrl: string;

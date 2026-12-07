@@ -882,14 +882,16 @@ export interface CohortMemberProgress {
 export interface CohortSummary {
     id: string;
     name: string;
-    planId: string;
+    kind?: 'plan' | 'scorm';
+    planId: string | null;
+    scormPackageId?: string | null;
     planTitle: string;
     dueAt: number | null;
     createdAt: number;
     members: CohortMemberProgress[];
 }
 export const getCohorts = (): Promise<CohortSummary[]> => apiFetch('/admin/cohorts');
-export const createCohort = (input: { name: string; planId: string; dueAt?: number | null; memberIds: string[] }): Promise<{ id: string }> =>
+export const createCohort = (input: { name: string; planId?: string; scormPackageId?: string; dueAt?: number | null; memberIds: string[] }): Promise<{ id: string }> =>
     apiFetch('/admin/cohorts', { method: 'POST', body: JSON.stringify(input) });
 export const createCustomLessonCohort = (input: {
     cohortName: string;
@@ -1058,6 +1060,7 @@ export interface ScormPackageSummary {
     createdAt: number;
     myStatus: string;
     myScore: number | null;
+    cohort?: { id: string; name: string; dueAt: number | null } | null;
     completedLearners?: number;
     startedLearners?: number;
 }

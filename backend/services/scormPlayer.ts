@@ -17,6 +17,7 @@ export interface ScormPackageSummary {
   createdAt: number;
   myStatus: string;
   myScore: number | null;
+  cohort?: { id: string; name: string; dueAt: number | null } | null;
   completedLearners?: number;
   startedLearners?: number;
 }
@@ -238,6 +239,24 @@ export const listScormPackages = async (userId: string, isAdmin: boolean): Promi
     }
   }
 
+  const [myCohorts]: any[] = await pool
+    .query(
+      `SELECT c.id, c.name, c.scormPackageId, c.dueAt
+       FROM cohorts c
+       JOIN cohort_members cm ON cm.cohortId = c.id
+       WHERE cm.userId = ? AND c.scormPackageId IS NOT NULL
+       ORDER BY (c.dueAt IS NULL) ASC, c.dueAt ASC`,
+      [userId],
+    )
+    .catch(() => [[]]);
+  const cohortMap = new Map<string, { id: string; name: string; dueAt: number | null }>();
+  for (const r of myCohorts) {
+    const pid = String(r.scormPackageId);
+    if (!cohortMap.has(pid)) {
+      cohortMap.set(pid, { id: String(r.id), name: String(r.name), dueAt: r.dueAt ? Number(r.dueAt) : null });
+    }
+  }
+
   return rows.map((r: any) => {
     const id = String(r.id);
     const mine = myMap.get(id);
@@ -252,6 +271,7 @@ export const listScormPackages = async (userId: string, isAdmin: boolean): Promi
       createdAt: Number(r.createdAt),
       myStatus: mine?.status || 'not attempted',
       myScore: mine?.score ?? null,
+      cohort: cohortMap.get(id) || null,
       ...(isAdmin ? { completedLearners: st?.completed || 0, startedLearners: st?.started || 0 } : {}),
     };
   });

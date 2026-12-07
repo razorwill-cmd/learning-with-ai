@@ -530,6 +530,20 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '038-scorm-cohorts',
+    up: async (c) => {
+      await c.query('ALTER TABLE cohorts MODIFY COLUMN planId VARCHAR(255) NULL');
+      const [cols]: any[] = await c.query("SHOW COLUMNS FROM cohorts LIKE 'scormPackageId'");
+      if (!cols.length) {
+        await c.query(
+          `ALTER TABLE cohorts
+           ADD COLUMN scormPackageId VARCHAR(64) NULL AFTER planId,
+           ADD CONSTRAINT fk_cohorts_scorm FOREIGN KEY (scormPackageId) REFERENCES scorm_packages(id) ON DELETE CASCADE`,
+        );
+      }
+    },
+  },
 ];
 
 export const runMigrations = async () => {

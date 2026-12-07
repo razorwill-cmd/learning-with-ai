@@ -90,6 +90,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const confirm = useConfirm();
   const navigate = useNavigate();
   const [cohorts, setCohorts] = useState<db.CohortSummary[]>([]);
+  const [scormPkgs, setScormPkgs] = useState<db.ScormPackageSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -138,8 +139,9 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await db.getCohorts();
+      const [list, pkgs] = await Promise.all([db.getCohorts(), db.getScormPackages().catch(() => [])]);
       setCohorts(list);
+      setScormPkgs(pkgs);
     } catch {
       /* read-only or unavailable */
     } finally {
@@ -175,7 +177,13 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
     setCreating(true);
     try {
       const dueAt = dueDate ? new Date(`${dueDate}T23:59:59`).getTime() : null;
-      await db.createCohort({ name: name.trim(), planId, dueAt, memberIds: selectedIds });
+      const isScorm = planId.startsWith('scorm:');
+      await db.createCohort({
+        name: name.trim(),
+        ...(isScorm ? { scormPackageId: planId.slice(6) } : { planId }),
+        dueAt,
+        memberIds: selectedIds,
+      });
       setName('');
       setPlanId('');
       setDueDate('');
@@ -752,12 +760,23 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Assigned course</label>
+                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Assigned course or SCORM package</label>
                 <select value={planId} onChange={e => setPlanId(e.target.value)} className="field" required>
-                  <option value="">Select a course…</option>
-                  {plans.map(p => (
-                    <option key={p.id} value={p.id}>{p.title}</option>
-                  ))}
+                  <option value="">Select a course or SCORM package…</option>
+                  {scormPkgs.length > 0 && (
+                    <optgroup label="SCORM 1.2 / 2004 Packages">
+                      {scormPkgs.map(pkg => (
+                        <option key={pkg.id} value={`scorm:${pkg.id}`}>
+                          [SCORM {pkg.version}] {pkg.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Installed Courses">
+                    {plans.map(p => (
+                      <option key={p.id} value={p.id}>{p.title}</option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
               <div>
@@ -832,6 +851,11 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-base font-semibold text-brand-text">{c.name}</h4>
+                          {c.kind === 'scorm' && (
+                            <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
+                              SCORM
+                            </span>
+                          )}
                           {c.dueAt ? (
                             <span
                               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -894,15 +918,17 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         >
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          disabled={loadingCheatId === c.id}
-                          onClick={() => void openCheatSheet(c)}
-                          className="btn-quiet px-2.5 py-1.5 text-xs"
-                          title="View or download the Admin Answer Key / Cheat Sheet"
-                        >
-                          {loadingCheatId === c.id ? 'Loading…' : '📋 Cheat sheet'}
-                        </button>
+                        {c.kind !== 'scorm' && (
+                          <button
+                            type="button"
+                            disabled={loadingCheatId === c.id}
+                            onClick={() => void openCheatSheet(c)}
+                            className="btn-quiet px-2.5 py-1.5 text-xs"
+                            title="View or download the Admin Answer Key / Cheat Sheet"
+                          >
+                            {loadingCheatId === c.id ? 'Loading…' : '📋 Cheat sheet'}
+                          </button>
+                        )}
                         <button type="button" onClick={() => exportCsv(c)} className="btn-quiet px-2.5 py-1.5 text-xs">
                           CSV
                         </button>

@@ -54,6 +54,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
 
   useEffect(() => {
     loadScorm();
+    const onRefresh = () => loadScorm();
+    window.addEventListener('lwa:features-changed', onRefresh);
+    return () => window.removeEventListener('lwa:features-changed', onRefresh);
   }, [user.id]);
 
   const suggestions = useMemo(() => {
@@ -206,6 +209,32 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
                       <span className="font-semibold text-brand-text">{Math.round(pkg.myScore)}%</span>
                     )}
                   </span>
+                  {pkg.cohort && (() => {
+                    const overdue = Boolean(!isDone && pkg.cohort.dueAt && Date.now() > pkg.cohort.dueAt);
+                    const dueShort = pkg.cohort.dueAt
+                      ? new Date(pkg.cohort.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                      : null;
+                    return (
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 font-semibold text-brand-gold-text">
+                          Cohort: {pkg.cohort.name}
+                        </span>
+                        {dueShort && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-medium ${
+                              overdue
+                                ? 'bg-brand-bad/15 text-brand-bad'
+                                : isDone
+                                  ? 'bg-brand-good/15 text-brand-good'
+                                  : 'bg-brand-well text-brand-text-muted'
+                            }`}
+                          >
+                            {overdue ? `Overdue (${dueShort})` : `Due ${dueShort}`}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })()}
                 </span>
                 <span className="btn-quiet flex-shrink-0 px-3 py-1.5 text-xs">
                   {st === 'not attempted' ? '▶ Launch' : isDone ? '▶ Review' : '▶ Resume'}

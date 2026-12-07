@@ -31,7 +31,9 @@ const scoreToGrade = (score: number | null): string | null => {
 export interface CohortSummary {
   id: string;
   name: string;
-  planId: string;
+  kind: 'plan' | 'scorm';
+  planId: string | null;
+  scormPackageId: string | null;
   planTitle: string;
   dueAt: number | null;
   createdAt: number;
@@ -40,9 +42,12 @@ export interface CohortSummary {
 
 export const listCohorts = async (): Promise<CohortSummary[]> => {
   const [rows]: any[] = await pool.query(
-    `SELECT c.id, c.name, c.planId, c.dueAt, c.createdAt, lp.title AS planTitle
+    `SELECT c.id, c.name, c.planId, c.scormPackageId, c.dueAt, c.createdAt,
+            COALESCE(lp.title, sp.title) AS planTitle
      FROM cohorts c
-     JOIN learning_plans lp ON lp.id = c.planId
+     LEFT JOIN learning_plans lp ON lp.id = c.planId
+     LEFT JOIN scorm_packages sp ON sp.id = c.scormPackageId
+     WHERE lp.id IS NOT NULL OR sp.id IS NOT NULL
      ORDER BY c.createdAt DESC`,
   );
   if (!rows.length) return [];
@@ -51,12 +56,17 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
   const out: CohortSummary[] = [];
 
   for (const c of rows) {
-    const [modRows]: any[] = await pool.query('SELECT id FROM plan_modules WHERE planId = ?', [c.planId]);
-    const modIds: string[] = modRows.map((m: any) => m.id);
-    const [lesRows]: any[] = modIds.length
-      ? await pool.query('SELECT id FROM plan_lessons WHERE moduleId IN (?)', [modIds])
-      : [[]];
-    const lesIds: string[] = lesRows.map((l: any) => l.id);
+    const isScorm = Boolean(c.scormPackageId);
+    let modIds: string[] = [];
+    let lesIds: string[] = [];
+    if (!isScorm && c.planId) {
+      const [modRows]: any[] = await pool.query('SELECT id FROM plan_modules WHERE planId = ?', [c.planId]);
+      modIds = modRows.map((m: any) => m.id);
+      const [lesRows]: any[] = modIds.length
+        ? await pool.query('SELECT id FROM plan_lessons WHERE moduleId IN (?)', [modIds])
+        : [[]];
+      lesIds = lesRows.map((l: any) => l.id);
+    }
 
     const [members]: any[] = await pool.query(
       `SELECT u.id AS userId, u.name, u.email
@@ -68,7 +78,39 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
     );
 
     const progress: CohortMemberProgress[] = [];
+    const dueAt = c.dueAt ? Number(c.dueAt) : null;
+
     for (const m of members) {
+      if (isScorm) {
+        const [[sp]]: any[] = await pool.query(
+          'SELECT status, scoreRaw FROM scorm_progress WHERE packageId = ? AND userId = ? LIMIT 1',
+          [c.scormPackageId, m.userId],
+        );
+        const rawSt = sp?.status ? String(sp.status).toLowerCase() : 'not attempted';
+        const scoreRaw = sp?.scoreRaw !== null && sp?.scoreRaw !== undefined ? Number(sp.scoreRaw) : null;
+        const completed = rawSt === 'passed' || rawSt === 'completed';
+        const started = rawSt !== 'not attempted';
+        let status: CohortMemberProgress['status'] = 'not_started';
+        if (completed) status = 'completed';
+        else if (dueAt && now > dueAt) status = 'overdue';
+        else if (started) status = 'in_progress';
+
+        progress.push({
+          userId: m.userId,
+          name: m.name,
+          email: m.email,
+          lessonsDone: completed ? 1 : 0,
+          lessonsTotal: 1,
+          percent: completed ? 100 : started ? 50 : 0,
+          quizzesPassed: rawSt === 'passed' ? 1 : 0,
+          modulesTotal: 1,
+          avgScore: scoreRaw,
+          grade: scoreToGrade(scoreRaw),
+          status,
+        });
+        continue;
+      }
+
       let lessonsDone = 0;
       if (lesIds.length) {
         const [[lp]]: any[] = await pool.query(
@@ -98,7 +140,6 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
           ? Math.round((quizzesPassed / modulesTotal) * 100)
           : 0;
       const completed = modulesTotal > 0 ? quizzesPassed >= modulesTotal : lessonsTotal > 0 && lessonsDone >= lessonsTotal;
-      const dueAt = c.dueAt ? Number(c.dueAt) : null;
       let status: CohortMemberProgress['status'] = 'not_started';
       if (completed) status = 'completed';
       else if (dueAt && now > dueAt) status = 'overdue';
@@ -122,9 +163,11 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
     out.push({
       id: c.id,
       name: c.name,
-      planId: c.planId,
+      kind: isScorm ? 'scorm' : 'plan',
+      planId: c.planId ? String(c.planId) : null,
+      scormPackageId: c.scormPackageId ? String(c.scormPackageId) : null,
       planTitle: c.planTitle,
-      dueAt: c.dueAt ? Number(c.dueAt) : null,
+      dueAt,
       createdAt: Number(c.createdAt),
       members: progress,
     });
@@ -134,16 +177,13 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
 
 export const createCohort = async (
   createdBy: string,
-  input: { name?: unknown; planId?: unknown; dueAt?: unknown; memberIds?: unknown },
+  input: { name?: unknown; planId?: unknown; scormPackageId?: unknown; dueAt?: unknown; memberIds?: unknown },
 ): Promise<{ id: string }> => {
   const name = typeof input.name === 'string' ? input.name.trim().slice(0, 200) : '';
   const planId = typeof input.planId === 'string' ? input.planId.trim() : '';
+  const scormPackageId = typeof input.scormPackageId === 'string' ? input.scormPackageId.trim() : '';
   if (!name) throw Object.assign(new Error('Cohort name is required.'), { status: 400 });
-  if (!planId) throw Object.assign(new Error('Select a course to assign.'), { status: 400 });
-
-  const [planCheck]: any[] = await pool.query('SELECT id, title, ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1', [planId]);
-  if (!planCheck.length) throw Object.assign(new Error('Selected course was not found.'), { status: 404 });
-  const planRow = planCheck[0];
+  if (!planId && !scormPackageId) throw Object.assign(new Error('Select a course or SCORM package to assign.'), { status: 400 });
 
   const dueAt = input.dueAt ? Number(input.dueAt) : null;
   const cleanDue = dueAt && Number.isFinite(dueAt) && dueAt > 0 ? Math.round(dueAt) : null;
@@ -153,7 +193,37 @@ export const createCohort = async (
 
   const id = `coh-${uuid()}`;
   const now = Date.now();
-  await pool.query('INSERT INTO cohorts SET ?', [{ id, name, planId, dueAt: cleanDue, createdBy, createdAt: now }]);
+
+  if (scormPackageId) {
+    const [[pkg]]: any[] = await pool.query('SELECT id, title FROM scorm_packages WHERE id = ? LIMIT 1', [scormPackageId]);
+    if (!pkg) throw Object.assign(new Error('Selected SCORM package was not found.'), { status: 404 });
+
+    await pool.query('INSERT INTO cohorts SET ?', [
+      { id, name, planId: null, scormPackageId, dueAt: cleanDue, createdBy, createdAt: now },
+    ]);
+    for (const uid of memberIds) {
+      await pool.query('INSERT IGNORE INTO cohort_members SET ?', [{ cohortId: id, userId: uid, addedAt: now }]).catch(() => undefined);
+    }
+    if (memberIds.length > 0) {
+      pushUserEvent(
+        memberIds,
+        'cohort',
+        {
+          cohortId: id,
+          scormPackageId,
+          toast: `📦 Added to SCORM cohort "${name}" — "${pkg.title}" is ready on your Dashboard.`,
+        },
+        createdBy,
+      );
+    }
+    return { id };
+  }
+
+  const [planCheck]: any[] = await pool.query('SELECT id, title, ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1', [planId]);
+  if (!planCheck.length) throw Object.assign(new Error('Selected course was not found.'), { status: 404 });
+  const planRow = planCheck[0];
+
+  await pool.query('INSERT INTO cohorts SET ?', [{ id, name, planId, scormPackageId: null, dueAt: cleanDue, createdBy, createdAt: now }]);
 
   // Parse existing collaborators JSON array on learning_plans so cohort members immediately receive the course
   let collaborators: string[] = [];
@@ -233,8 +303,11 @@ export const addCohortMembers = async (
   actorId: string,
 ): Promise<{ added: number }> => {
   const [[c]]: any[] = await pool.query(
-    `SELECT c.id, c.name, c.planId, lp.title AS planTitle, lp.ownerId, lp.collaborators
-     FROM cohorts c JOIN learning_plans lp ON lp.id = c.planId
+    `SELECT c.id, c.name, c.planId, c.scormPackageId,
+            COALESCE(lp.title, sp.title) AS planTitle, lp.ownerId, lp.collaborators
+     FROM cohorts c
+     LEFT JOIN learning_plans lp ON lp.id = c.planId
+     LEFT JOIN scorm_packages sp ON sp.id = c.scormPackageId
      WHERE c.id = ? LIMIT 1`,
     [id],
   );
@@ -245,8 +318,9 @@ export const addCohortMembers = async (
     : [];
   if (!memberIds.length) return { added: 0 };
 
+  const isScorm = Boolean(c.scormPackageId);
   let collaborators: string[] = [];
-  if (c.collaborators) {
+  if (!isScorm && c.collaborators) {
     try {
       const parsed = typeof c.collaborators === 'string' ? JSON.parse(c.collaborators) : c.collaborators;
       if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
@@ -267,13 +341,13 @@ export const addCohortMembers = async (
       added += 1;
       newlyAdded.push(uid);
     }
-    if (uid !== String(c.ownerId) && !collaborators.includes(uid)) {
+    if (!isScorm && c.planId && uid !== String(c.ownerId) && !collaborators.includes(uid)) {
       collaborators.push(uid);
       collabChanged = true;
     }
   }
 
-  if (collabChanged) {
+  if (collabChanged && c.planId) {
     await pool.query('UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?', [
       JSON.stringify(collaborators),
       c.planId,
@@ -286,8 +360,11 @@ export const addCohortMembers = async (
       'cohort',
       {
         cohortId: id,
-        planId: c.planId,
-        toast: `📚 Added to cohort "${c.name}" — "${c.planTitle}" is now in your courses.`,
+        planId: c.planId || undefined,
+        scormPackageId: c.scormPackageId || undefined,
+        toast: isScorm
+          ? `📦 Added to SCORM cohort "${c.name}" — "${c.planTitle}" is ready on your Dashboard.`
+          : `📚 Added to cohort "${c.name}" — "${c.planTitle}" is now in your courses.`,
       },
       actorId,
     );
@@ -324,7 +401,7 @@ export const nudgeCohortMembers = async (
     customMsg ||
     `Friendly reminder for cohort "${cohort.name}": please continue working on "${cohort.planTitle}"${dueStr ? ` (due ${dueStr})` : ''}.`;
 
-  const storedText = `[[cohort:${cohort.planId}]] ${text}`;
+  const storedText = cohort.planId ? `[[cohort:${cohort.planId}]] ${text}` : text;
   for (const m of targets) {
     if (m.userId === actor.id) continue;
     await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, m.userId, storedText).catch(() => undefined);

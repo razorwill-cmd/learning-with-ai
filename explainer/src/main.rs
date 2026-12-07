@@ -55,9 +55,9 @@ impl Drop for Scratch {
     }
 }
 
-fn audio_seconds(path: &Path) -> Option<f64> {
+fn audio_seconds(path: &Path, ext: &str) -> Option<f64> {
     let out = Command::new("ffprobe")
-        .args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"])
+        .args(["-v", "error", "-f", ext, "-show_entries", "format=duration", "-of", "csv=p=0"])
         .arg(path)
         .stdin(Stdio::null())
         .output()
@@ -77,12 +77,13 @@ fn render(state: &State, tl: &Timeline, audio: Option<(&[u8], &str)>) -> Result<
     let mut seconds = tl.duration;
     let audio_path = match audio {
         Some((bytes, ext)) => {
+            let ext = if ext == "wav" { "wav" } else { "mp3" };
             let path = scratch.0.join(format!("narration.{ext}"));
             fs::write(&path, bytes).map_err(|e| e.to_string())?;
-            let len = audio_seconds(&path).ok_or("could not read the narration audio")?;
+            let len = audio_seconds(&path, ext).ok_or("could not read the narration audio")?;
             stretch = (len / tl.duration).clamp(1.0, MAX_STRETCH);
             seconds = (tl.duration * stretch).max(len + 0.5);
-            Some(path)
+            Some((path, ext))
         }
         None => None,
     };
@@ -92,14 +93,15 @@ fn render(state: &State, tl: &Timeline, audio: Option<(&[u8], &str)>) -> Result<
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-nostdin", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
         .args(["-s", &format!("{WIDTH}x{HEIGHT}"), "-r", "24", "-i", "pipe:0"]);
-    if let Some(path) = &audio_path {
-        cmd.arg("-i").arg(path).args(["-c:a", "aac", "-b:a", "128k", "-af", "apad", "-shortest"]);
+    if let Some((path, ext)) = &audio_path {
+        cmd.args(["-f", ext, "-i"]).arg(path).args(["-c:a", "aac", "-b:a", "128k", "-af", "apad", "-shortest"]);
     }
-    cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+    cmd.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-threads", "4", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
         .arg(&out)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    let mut renderer = Renderer::new(&state.font)?;
     let mut child = cmd.spawn().map_err(|e| format!("could not start ffmpeg: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("ffmpeg has no input")?;
     let mut stderr = child.stderr.take().ok_or("ffmpeg has no error output")?;
@@ -109,8 +111,23 @@ fn render(state: &State, tl: &Timeline, audio: Option<(&[u8], &str)>) -> Result<
         s
     });
 
+    // The watchdog kills ffmpeg at the deadline even if a frame or a pipe write stalls;
+    // a killed ffmpeg makes the next write fail, which ends the frame loop.
     let deadline = Instant::now() + state.timeout;
-    let mut renderer = Renderer::new(&state.font)?;
+    let child = Arc::new(Mutex::new(child));
+    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watchdog = {
+        let (child, finished) = (Arc::clone(&child), Arc::clone(&finished));
+        std::thread::spawn(move || {
+            while !finished.load(Ordering::Relaxed) {
+                if Instant::now() >= deadline {
+                    let _ = child.lock().unwrap_or_else(|p| p.into_inner()).kill();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
     let mut failed = None;
     for i in 0..frames {
         if Instant::now() > deadline {
@@ -119,22 +136,28 @@ fn render(state: &State, tl: &Timeline, audio: Option<(&[u8], &str)>) -> Result<
         }
         let pix = renderer.frame(tl, i as f64 / FPS / stretch);
         if let Err(e) = stdin.write_all(pix.data()) {
-            failed = Some(format!("ffmpeg stopped reading: {e}"));
+            failed = Some(if Instant::now() >= deadline { "rendering took too long".to_string() } else { format!("ffmpeg stopped reading: {e}") });
             break;
         }
     }
     drop(stdin);
     let status = loop {
-        match child.try_wait() {
+        let polled = child.lock().unwrap_or_else(|p| p.into_inner()).try_wait();
+        match polled {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) if Instant::now() < deadline && failed.is_none() => std::thread::sleep(Duration::from_millis(50)),
             _ => break None,
         }
     };
-    if status.is_none() || failed.is_some() {
-        let _ = child.kill();
-        let _ = child.wait();
+    {
+        let mut c = child.lock().unwrap_or_else(|p| p.into_inner());
+        if status.is_none() {
+            let _ = c.kill();
+        }
+        let _ = c.wait();
     }
+    finished.store(true, Ordering::Relaxed);
+    let _ = watchdog.join();
     let log = errors.join().unwrap_or_default();
     if let Some(e) = failed {
         return Err(e);
@@ -211,7 +234,12 @@ fn handle_render(state: &State, raw: &[u8]) -> Outcome {
         Err(e) => return Outcome::Invalid(format!("Scene is not in the expected format: {e}")),
     };
     let tl = match validate(&scene) {
-        Ok(tl) => tl,
+        Ok(tl) => {
+            if !tl.skipped.is_empty() {
+                eprintln!("[explainer] skipped {} step(s): {}", tl.skipped.len(), tl.skipped.join("; "));
+            }
+            tl
+        }
         Err(e) => return Outcome::Invalid(format!("Scene was rejected: {e}")),
     };
     let audio = match body.get("audio_b64").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
@@ -366,7 +394,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("[explainer] listening on :{port}");
     for req in server.incoming_requests() {
         let state = Arc::clone(&state);
-        std::thread::spawn(move || handle(&state, req));
+        // A request is dropped (not the server) if no thread can be started for it.
+        if let Err(e) = std::thread::Builder::new().spawn(move || handle(&state, req)) {
+            eprintln!("[explainer] could not start a request thread: {e}");
+        }
     }
     Ok(())
 }

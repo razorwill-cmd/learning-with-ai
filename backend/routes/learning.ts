@@ -264,9 +264,9 @@ export const mountLearningRoutes = (app: express.Express) => {
     }
     try {
       if (!regenerate) {
-        const [cached]: any[] = await pool.query('SELECT title, narration, code FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [lessonId]);
+        const [cached]: any[] = await pool.query('SELECT title, narration, code, createdAt FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [lessonId]);
         const steps = cached.length ? parseStored(String(cached[0].code || '')) : null; // old Manim rows parse as null
-        if (steps) return res.json({ title: cached[0].title, narration: cached[0].narration, outline: outline(steps), cached: true });
+        if (steps) return res.json({ title: cached[0].title, narration: cached[0].narration, outline: outline(steps), version: Number(cached[0].createdAt), cached: true });
       }
       const plan = await plans.getPlan(planId, req.user!.id);
       if (!plan) return res.status(404).json({ message: 'Course not found.' });
@@ -284,11 +284,12 @@ export const mountLearningRoutes = (app: express.Express) => {
         generateExplainerScene({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
       );
       if (!scene.steps.length) return res.status(502).json({ message: 'The AI returned an empty animation. Please try again.' });
+      const version = Date.now(); // goes in the video URL, so a regenerated scene never plays a cached old video
       await pool.query(
         'INSERT INTO lesson_explainers (lessonId, planId, title, narration, code, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), narration=VALUES(narration), code=VALUES(code), createdAt=VALUES(createdAt)',
-        [lessonId, planId, scene.title, scene.narration, toStored(scene.steps), Date.now()],
+        [lessonId, planId, scene.title, scene.narration, toStored(scene.steps), version],
       );
-      res.json({ title: scene.title, narration: scene.narration, outline: outline(scene.steps), cached: false });
+      res.json({ title: scene.title, narration: scene.narration, outline: outline(scene.steps), version, cached: false });
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });

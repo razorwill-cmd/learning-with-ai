@@ -130,37 +130,46 @@ impl Renderer {
     }
 
     fn text(&mut self, pix: &mut Pixmap, text: &str, x: f64, y: f64, size: f64, c: Rgb, alpha: f64) {
-        let px_size = (size * UNIT).round().max(4.0) as u32;
-        let mut glyphs = Vec::new();
-        let mut width = 0.0f32;
+        // Sizes snap to 2 px so a highlight pulse reuses a few cached glyph sizes.
+        let px_size = (((size * UNIT) / 2.0).round() * 2.0).max(4.0) as u32;
         for ch in text.chars() {
-            let entry = self.glyphs.entry((ch, px_size)).or_insert_with(|| self.font.rasterize(ch, px_size as f32));
-            glyphs.push((width, entry.0, entry.1.clone()));
-            width += entry.0.advance_width;
+            let font = &self.font;
+            self.glyphs.entry((ch, px_size)).or_insert_with(|| font.rasterize(ch, px_size as f32));
         }
+        let width: f32 = text.chars().map(|ch| self.glyphs[&(ch, px_size)].0.advance_width).sum();
         let lm = self.font.horizontal_line_metrics(px_size as f32);
         let (cx, cy) = to_px(x, y);
         let (ascent, descent) = lm.map(|m| (m.ascent, m.descent)).unwrap_or((px_size as f32 * 0.8, -(px_size as f32) * 0.2));
         let baseline = cy + (ascent + descent) / 2.0; // vertically centred on y
-        let left = cx - width / 2.0;
         let (w, h) = (pix.width() as i32, pix.height() as i32);
+        let opacity = (alpha.clamp(0.0, 1.0) * 255.0).round() as u32;
+        if opacity == 0 {
+            return;
+        }
         let data = pix.data_mut();
-        for (off, m, bitmap) in glyphs {
-            let gx = (left + off).round() as i32 + m.xmin;
+        let mut pen = cx - width / 2.0;
+        for ch in text.chars() {
+            let (m, bitmap) = &self.glyphs[&(ch, px_size)];
+            let gx = pen.round() as i32 + m.xmin;
             let gy = baseline.round() as i32 - m.height as i32 - m.ymin;
+            pen += m.advance_width;
             for row in 0..m.height as i32 {
+                let py = gy + row;
+                if py < 0 || py >= h {
+                    continue;
+                }
                 for col in 0..m.width as i32 {
-                    let (px, py) = (gx + col, gy + row);
-                    if px < 0 || py < 0 || px >= w || py >= h {
+                    let px = gx + col;
+                    if px < 0 || px >= w {
                         continue;
                     }
-                    let cov = bitmap[(row * m.width as i32 + col) as usize] as f64 / 255.0 * alpha.clamp(0.0, 1.0);
-                    if cov <= 0.0 {
+                    let cov = bitmap[(row * m.width as i32 + col) as usize] as u32 * opacity / 255;
+                    if cov == 0 {
                         continue;
                     }
                     let i = ((py * w + px) * 4) as usize; // premultiplied RGBA, opaque background
                     for k in 0..3 {
-                        data[i + k] = (c[k] as f64 * cov + data[i + k] as f64 * (1.0 - cov)).round() as u8;
+                        data[i + k] = ((c[k] as u32 * cov + data[i + k] as u32 * (255 - cov) + 127) / 255) as u8;
                     }
                     data[i + 3] = 255;
                 }
@@ -224,8 +233,16 @@ impl Renderer {
                     self.polyline(&mut pix, &prefix(&[(ax_x, bottom), (ax_x, bottom + h)], g), l.color, a, 2.5);
                     for (lo, hi, along_x) in [(*xmin, *xmax, true), (*ymin, *ymax, false)] {
                         let step = nice_step(hi - lo);
-                        let mut v = (lo / step).ceil() * step;
-                        while v <= hi + 1e-9 {
+                        if !(step.is_finite() && step > 0.0) {
+                            continue;
+                        }
+                        let first = (lo / step).ceil();
+                        for k in 0..64 {
+                            // Counted, not accumulated: a step below float spacing can never stall.
+                            let v = (first + k as f64) * step;
+                            if v > hi + 1e-9 {
+                                break;
+                            }
                             if v.abs() > step * 1e-6 {
                                 let tick = if along_x {
                                     let px = left + w * (v - lo) / (hi - lo);
@@ -236,7 +253,6 @@ impl Renderer {
                                 };
                                 self.polyline(&mut pix, &tick, l.color, a * g, 2.0);
                             }
-                            v += step;
                         }
                     }
                 }
@@ -372,5 +388,25 @@ mod tests {
         let p = renderer().frame(&tl, 1.0);
         assert!(!near(px(&p, -5.0, 0.0), BACKGROUND));
         assert!(near(px(&p, 5.0, 0.0), BACKGROUND));
+    }
+
+    #[test]
+    fn a_tiny_axes_range_cannot_stall_a_frame() {
+        use crate::scene::{Obj, Shape};
+        // Built by hand, past the validator, to prove the tick loop itself is bounded.
+        let tl = Timeline {
+            objects: vec![Obj {
+                shape: Shape::Axes { w: 8.0, h: 5.0, xmin: 0.1, xmax: 0.1000000000000001, ymin: -1.0, ymax: 1.0 },
+                x: 0.0, y: 0.0, color: [200, 200, 200], fill: false, born: 0.0, grow: 0.0, events: vec![],
+            }],
+            duration: 1.0,
+            skipped: vec![],
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            renderer().frame(&tl, 0.5);
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok(), "frame did not finish");
     }
 }

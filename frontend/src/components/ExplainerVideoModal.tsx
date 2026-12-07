@@ -38,13 +38,14 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
     revokeUrl();
     setVideoUrl('');
     setError('');
+    if (regenerate) setScene(null); // don't show the old title, narration and steps while the new one is made
     setStage('script');
     try {
       const generated = await db.getLessonExplainer(planId, lessonId, regenerate);
       if (ctrl.signal.aborted) return;
       setScene(generated);
       setStage('render');
-      const blob = await db.getLessonExplainerVideo(planId, lessonId, ctrl.signal);
+      const blob = await db.getLessonExplainerVideo(planId, lessonId, generated.version, ctrl.signal);
       if (ctrl.signal.aborted) return;
       const nextUrl = URL.createObjectURL(blob);
       urlRef.current = nextUrl;

@@ -38,7 +38,7 @@ export const fromAi = (raw: unknown): SceneStep[] => {
         if (k === 'size' && v <= 0) continue; // 0 means "use the default size"
         step[k] = v;
       }
-      if (kind === 'text') step.text = t('text');
+      if (kind === 'text') step.text = t('text').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80);
       if (kind === 'graph') Object.assign(step, { on: t('on'), expr: t('expr') });
       if ((kind === 'circle' || kind === 'rect') && r.fill === true) step.fill = true;
       if (color && color !== 'default') step.color = color;

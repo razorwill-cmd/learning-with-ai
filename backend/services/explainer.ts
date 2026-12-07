@@ -43,7 +43,11 @@ export const renderScene = async (
       let detail = 'Could not render this animation right now.';
       try {
         const j: any = await r.json();
-        if (typeof j?.error === 'string' && j.error) detail = j.error;
+        if (typeof j?.error === 'string' && j.error) {
+          if (r.status === 422) console.warn('[explainer] scene rejected:', j.error);
+          else detail = j.error;
+        }
+        if (r.status === 422) detail = 'This animation could not be drawn. Press Regenerate to make a new one.';
       } catch { /* ignore */ }
       throw Object.assign(new Error(detail), { status: r.status === 400 || r.status === 422 ? r.status : 503 });
     }

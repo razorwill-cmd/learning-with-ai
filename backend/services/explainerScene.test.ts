@@ -47,6 +47,7 @@ test('fromAi keeps only the fields each step uses', () => {
   ]);
   assert.equal(fromAi(Array(200).fill({ ...blank, do: 'highlight' })).length, 80);
   assert.deepEqual(fromAi('x' as any), []);
+  assert.equal(fromAi([{ ...blank, id: 't', kind: 'text', text: 'two\nlines\there' }])[0].text, 'two lines here');
 });
 
 test('outline reads as plain steps for the learner', () => {

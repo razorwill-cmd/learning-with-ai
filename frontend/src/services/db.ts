@@ -1259,6 +1259,7 @@ export interface ExplainerScene {
     title: string;
     narration: string;
     outline: string[];
+    version: number;
     cached?: boolean;
 }
 
@@ -1268,8 +1269,9 @@ export const getLessonExplainer = (planId: string, lessonId: string, regenerate 
         body: JSON.stringify({ regenerate }),
     });
 
-export const getLessonExplainerVideo = (planId: string, lessonId: string, signal?: AbortSignal): Promise<Blob> =>
-    apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/explainer/video`, { signal });
+// The version (when the scene was made) is in the URL so a regenerated scene never plays a cached old video.
+export const getLessonExplainerVideo = (planId: string, lessonId: string, version: number, signal?: AbortSignal): Promise<Blob> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/explainer/video?v=${encodeURIComponent(String(version))}`, { signal });
 
 export interface StudySchedule {
     planId: string;

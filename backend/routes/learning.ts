@@ -130,7 +130,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Cache-Control', file.mimeType.startsWith('text/html') ? 'no-store' : 'private, max-age=300');
     res.send(file.data);
   });
   app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req, res) => {

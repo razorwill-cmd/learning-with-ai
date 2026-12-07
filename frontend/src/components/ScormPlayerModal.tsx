@@ -13,6 +13,7 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState(pkg.myStatus || 'not attempted');
   const [score, setScore] = useState<number | null>(pkg.myScore);
+  const [launchBust] = useState(() => Date.now());
   const cmiRef = useRef<Record<string, string>>({});
   const dirtyRef = useRef(false);
 
@@ -173,7 +174,7 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
           ) : (
             <iframe
               title={pkg.title}
-              src={db.scormContentUrl(pkg.id, pkg.launchFile)}
+              src={`${db.scormContentUrl(pkg.id, pkg.launchFile)}${pkg.launchFile.includes('?') ? '&' : '?'}_lwa=${launchBust}`}
               className="h-full w-full border-0"
               allow="fullscreen; autoplay"
             />

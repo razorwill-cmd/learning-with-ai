@@ -269,6 +269,22 @@ export const createInvitation = async (planId: string, inviterId: string, invite
         createdAt: Date.now()
     };
     await pool.query('INSERT INTO invitations SET ?', [newInvitation]);
+    if (invitee) {
+        // A copy in their Inbox that stays after they answer.
+        try {
+            const [[row]]: any[] = await pool.query(
+                "SELECT p.title, COALESCE(NULLIF(u.username, ''), u.name) AS inviter FROM learning_plans p JOIN users u ON u.id = ? WHERE p.id = ?",
+                [inviterId, planId],
+            );
+            const title = String(row?.title || 'a course');
+            await inbox.postNotice(invitee.id, {
+                noticeType: 'invitation', subject: `Course invitation: ${title}`,
+                body: `${row?.inviter || 'Someone'} invited you to work on "${title}" with them.`, planId, link: '/invitations',
+            });
+        } catch (e) {
+            console.error('Invitation notice failed:', e);
+        }
+    }
     return newInvitation;
 };
 

@@ -1,4 +1,5 @@
 import { pool } from './database';
+import { unreadCount } from './inbox';
 
 export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
 
@@ -17,50 +18,26 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
   const fourteenDaysAgo = now - 14 * 86_400_000;
   const items: AppNotification[] = [];
 
-  // 1. Unread private Direct Messages (grouped by sender)
+  // 1. Unread Inbox conversations and notices
   try {
-    const [dmRows]: any[] = await pool.query(
-      `SELECT dm.senderId,
-              COALESCE(NULLIF(u.username, ''), u.name, 'A learner') AS senderName,
-              COUNT(*) AS cnt,
-              MAX(dm.createdAt) AS lastAt,
-              SUBSTRING_INDEX(GROUP_CONCAT(dm.content ORDER BY dm.createdAt DESC SEPARATOR '\n'), '\n', 1) AS preview
-       FROM direct_messages dm
-       LEFT JOIN users u ON u.id = dm.senderId
-       WHERE dm.recipientId = ? AND dm.readAt IS NULL
-       GROUP BY dm.senderId, senderName
-       ORDER BY lastAt DESC
-       LIMIT 8`,
-      [userId],
-    );
-    for (const r of dmRows) {
-      const cnt = Number(r.cnt) || 1;
-      const rawPreview = String(r.preview || '');
-      const cohortTag = rawPreview.match(/^\[\[cohort:([^\]]+)\]\]\s*/);
-      if (cohortTag) {
-        const cleanBody = rawPreview.slice(cohortTag[0].length);
-        items.push({
-          id: `dm:${r.senderId}:${r.lastAt}`,
-          kind: 'invitation',
-          title: `Cohort reminder from ${r.senderName}`,
-          body: cleanBody.slice(0, 120),
-          to: `/plans/${cohortTag[1]}`,
-          createdAt: Number(r.lastAt) || now,
-          urgent: true,
-        });
-      } else {
-        items.push({
-          id: `dm:${r.senderId}:${r.lastAt}`,
-          kind: 'dm',
-          title: cnt === 1 ? `Private message from ${r.senderName}` : `${cnt} new messages from ${r.senderName}`,
-          body: rawPreview.slice(0, 110),
-          to: `#dm:${r.senderId}`,
-          createdAt: Number(r.lastAt) || now,
-          urgent: true,
-        });
-      }
+    const count = await unreadCount(userId);
+    if (count > 0) {
+      const [[latest]]: any[] = await pool.query(
+        `SELECT MAX(m.createdAt) AS at FROM inbox_messages m JOIN inbox_participants p ON p.threadId = m.threadId
+         WHERE p.userId = ? AND (m.senderId IS NULL OR m.senderId <> ?) AND (p.lastReadAt IS NULL OR m.createdAt > p.lastReadAt)`,
+        [userId, userId],
+      );
+      items.push({
+        id: `inbox:${latest?.at || now}`,
+        kind: 'dm',
+        title: `${count} unread in your Inbox`,
+        body: 'Messages and notices from your teachers and courses.',
+        to: '/inbox',
+        createdAt: Number(latest?.at) || now,
+        urgent: true,
+      });
     }
-  } catch { /* direct_messages table may not exist on older DBs */ }
+  } catch { /* inbox tables may not exist on older DBs */ }
 
   // 1b. Live or upcoming conference meetings (within next 48 hours; respects private invites)
   try {

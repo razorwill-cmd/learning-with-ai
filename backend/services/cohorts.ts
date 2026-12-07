@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 import { pool } from './database';
 import { pushUserEvent } from './userEvents';
-import * as mysql from './mysqlService';
+import * as inbox from './inbox';
 import { createPlan } from './planService';
 import { UserAvatar } from '../types';
 
@@ -39,6 +39,28 @@ export interface CohortSummary {
   createdAt: number;
   members: CohortMemberProgress[];
 }
+
+const shortDate = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+// Inbox notices for people just added to a cohort. A failed notice never fails the cohort change.
+const noticeAdded = async (cohortId: string, userIds: string[]) => {
+  if (!userIds.length) return;
+  try {
+    const [[c]]: any[] = await pool.query(
+      `SELECT c.name, c.planId, c.dueAt, p.title AS planTitle, s.title AS packageTitle FROM cohorts c
+       LEFT JOIN learning_plans p ON p.id = c.planId LEFT JOIN scorm_packages s ON s.id = c.scormPackageId WHERE c.id = ?`,
+      [cohortId],
+    );
+    if (!c) return;
+    const course = c.planTitle || c.packageTitle || null;
+    const body = `You've been added to "${c.name}"${course ? ` for "${course}"` : ''}${c.dueAt ? ` (due ${shortDate(Number(c.dueAt))})` : ''}.`;
+    for (const uid of userIds) {
+      await inbox.postNotice(uid, { noticeType: 'cohort', subject: `Added to cohort: ${c.name}`, body, planId: c.planId ?? null, link: c.planId ? `/plans/${c.planId}` : null });
+    }
+  } catch (e) {
+    console.error('Cohort notice failed:', e);
+  }
+};
 
 export const listCohorts = async (): Promise<CohortSummary[]> => {
   const [rows]: any[] = await pool.query(
@@ -204,6 +226,7 @@ export const createCohort = async (
     for (const uid of memberIds) {
       await pool.query('INSERT IGNORE INTO cohort_members SET ?', [{ cohortId: id, userId: uid, addedAt: now }]).catch(() => undefined);
     }
+    await noticeAdded(id, memberIds.filter(uid => uid !== createdBy));
     if (memberIds.length > 0) {
       pushUserEvent(
         memberIds,
@@ -244,6 +267,8 @@ export const createCohort = async (
       collabChanged = true;
     }
   }
+
+  await noticeAdded(id, memberIds.filter(uid => uid !== createdBy));
 
   if (collabChanged) {
     await pool.query(
@@ -347,6 +372,8 @@ export const addCohortMembers = async (
     }
   }
 
+  await noticeAdded(id, newlyAdded);
+
   if (collabChanged && c.planId) {
     await pool.query('UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?', [
       JSON.stringify(collaborators),
@@ -401,22 +428,14 @@ export const nudgeCohortMembers = async (
     customMsg ||
     `Friendly reminder for cohort "${cohort.name}": please continue working on "${cohort.planTitle}"${dueStr ? ` (due ${dueStr})` : ''}.`;
 
-  const storedText = cohort.planId ? `[[cohort:${cohort.planId}]] ${text}` : text;
+  // A cohort notice in each member's Inbox, from the admin who sent it.
   for (const m of targets) {
     if (m.userId === actor.id) continue;
-    await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, m.userId, storedText).catch(() => undefined);
+    await inbox.postNotice(m.userId, {
+      noticeType: 'cohort', subject: `Cohort reminder: ${cohort.planTitle || cohort.name}`, body: text,
+      planId: cohort.planId ?? null, link: cohort.planId ? `/plans/${cohort.planId}` : null, senderId: actor.id,
+    }).catch(e => console.error('Cohort reminder failed:', e));
   }
-
-  pushUserEvent(
-    targets.map(m => m.userId),
-    'dm',
-    {
-      from: actor.name,
-      cohortId: id,
-      toast: `🔔 ${actor.name} (${cohort.name}): ${text.slice(0, 120)}`,
-    },
-    actor.id,
-  );
 
   return { sent: targets.length };
 };

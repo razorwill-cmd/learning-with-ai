@@ -75,6 +75,30 @@ try:
     pair=[t for t in r('GET','/inbox/threads',t=t3)[1] if t['subject']=='Messages with Inbox three']
     ck('old DM endpoint lands in the pair thread',len(pair)==1 and pair[0]['snippet']=='old path',pair)
     ck('old DM read still works',[m['content'] for m in r('GET',f'/chat/dm/{adm}',t=t3)[1]][-1:]==['old path'])
+    # Notices from the app.
+    notes=lambda tok,kind: [t for t in r('GET','/inbox/threads?view=inbox',t=tok)[1] if t['kind']=='notice' and t['noticeType']==kind]
+    ck('cohort add posts a notice',any(t['subject']==f'Added to cohort: Inbox cohort {TAG}' for t in notes(t2,'cohort')),notes(t2,'cohort'))
+    dm_before=sql("SELECT COUNT(*) FROM direct_messages")
+    s,_=r('POST',f'/admin/cohorts/{cid}/nudge',{'message':'Keep going!'},ta)
+    rem=[t for t in notes(t3,'cohort') if t['subject']=='Cohort reminder: Inbox Course']
+    ck('nudge posts a cohort notice and no DM',s==200 and len(rem)==1 and rem[0]['snippet']=='Keep going!' and sql("SELECT COUNT(*) FROM direct_messages")==dm_before,(s,rem))
+    ck('a notice cannot be replied to',r('POST',f'/inbox/threads/{rem[0]["id"]}/messages',{'body':'x'},t3)[0]==400)
+    ov=lambda body: r('PUT','/admin/gradebook/override',{'planId':pid,'userId':l2,**body},ta)[0]
+    grade=lambda: [t for t in notes(t2,'grade')]+[t for t in r('GET','/inbox/threads?view=archived',t=t2)[1] if t['noticeType']=='grade']
+    ck('override saves',ov({'overrideScore':87,'feedback':'Solid work'}) in (200,204))
+    g=grade(); ck('grade override posts a notice',len(g)==1 and g[0]['subject']=='Grade updated: Inbox Course' and g[0]['unread'],g)
+    body=r('GET',f'/inbox/threads/{g[0]["id"]}',t=t2)[1]['messages']
+    ck('grade notice shows score, letter and feedback',body[0]['body']=='Score: 87% (B)\nFeedback: Solid work',body)
+    ov({'overrideScore':87,'feedback':'Solid work'}); ck('same override twice posts once',len(r('GET',f'/inbox/threads/{g[0]["id"]}',t=t2)[1]['messages'])==1)
+    r('PATCH',f'/inbox/threads/{g[0]["id"]}',{'archived':True},t2)
+    ov({'overrideScore':87,'feedback':'Even better now'}); g2=grade()
+    ck('feedback change appends to the same notice',len(g2)==1 and g2[0]['id']==g[0]['id'] and g2[0]['unread'] and not g2[0]['archived'] and len(r('GET',f'/inbox/threads/{g[0]["id"]}',t=t2)[1]['messages'])==2,g2)
+    ov({'overrideScore':'','feedback':''}); ck('clearing posts nothing',len(r('GET',f'/inbox/threads/{g[0]["id"]}',t=t2)[1]['messages'])==2)
+    ov({'feedback':'Feedback only'}); last=r('GET',f'/inbox/threads/{g[0]["id"]}',t=t2)[1]['messages'][-1]['body']
+    ck('feedback without a score shows no score',last=='Feedback: Feedback only',last)
+    s,_=r('POST',f'/plans/{pid}/invitations',{'inviteeEmail':f'inbox-one-{TAG}@example.invalid'},ta)
+    inv=notes(t1,'invitation'); ck('invitation posts a notice',s in (200,201,204) and len(inv)==1 and inv[0]['subject']=='Course invitation: Inbox Course' and inv[0]['link']=='/invitations',(s,inv))
+    ck('the bell points to the Inbox',any(n.get('to')=='/inbox' for n in r('GET','/notifications',t=t3)[1]),r('GET','/notifications',t=t3)[1][:3])
 except Exception as e:
     ck('ran to the end',False,repr(e))
 finally:

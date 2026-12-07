@@ -1,4 +1,5 @@
 import { pool } from './database';
+import * as inbox from './inbox';
 
 export interface GradebookWeights {
   quizWeight: number;   // 0..100
@@ -87,6 +88,7 @@ export const setGradeOverride = async (
     overrideScore = n;
   }
   const feedback = typeof input.feedback === 'string' ? input.feedback.trim().slice(0, 1000) : '';
+  const [[prev]]: any[] = await pool.query('SELECT overrideScore, feedback FROM gradebook_overrides WHERE planId = ? AND userId = ?', [planId, userId]);
   if (overrideScore === null && !feedback) {
     await pool.query('DELETE FROM gradebook_overrides WHERE planId = ? AND userId = ?', [planId, userId]);
     return;
@@ -97,6 +99,22 @@ export const setGradeOverride = async (
      ON DUPLICATE KEY UPDATE overrideScore = VALUES(overrideScore), feedback = VALUES(feedback), updatedBy = VALUES(updatedBy), updatedAt = VALUES(updatedAt)`,
     [planId, userId, overrideScore, feedback || null, actorId, Date.now()],
   );
+  const prevScore = prev?.overrideScore === null || prev?.overrideScore === undefined ? null : Number(prev.overrideScore);
+  if (prev && prevScore === overrideScore && (prev.feedback || '') === feedback) return; // nothing changed
+  // Tell the learner in their Inbox: one notice per course, each change added to it.
+  try {
+    const [[plan]]: any[] = await pool.query('SELECT title FROM learning_plans WHERE id = ?', [planId]);
+    const title = String(plan?.title || 'your course');
+    const lines = [
+      ...(overrideScore !== null ? [`Score: ${overrideScore}% (${scoreToLetter(overrideScore)})`] : []),
+      ...(feedback ? [`Feedback: ${feedback}`] : []),
+    ];
+    await inbox.postNotice(userId, {
+      noticeType: 'grade', subject: `Grade updated: ${title}`, body: lines.join('\n'), planId, link: `/plans/${planId}`, threadKey: `grade:${planId}`,
+    });
+  } catch (e) {
+    console.error('Grade notice failed:', e);
+  }
 };
 
 export const getGradebook = async (filter?: { planId?: string }): Promise<GradebookSummary> => {

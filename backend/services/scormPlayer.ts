@@ -3,7 +3,7 @@ import zlib from 'zlib';
 import path from 'path';
 import { pool } from './database';
 import { recordXapiEvent } from './xapi';
-import * as mysql from './mysqlService';
+import * as inbox from './inbox';
 import { pushUserEvent } from './userEvents';
 import { UserAvatar } from '../types';
 
@@ -563,18 +563,10 @@ export const nudgeScormLearners = async (
     `Friendly reminder: please complete the SCORM training "${res.package.title}" from your Dashboard.`;
 
   for (const t of filtered) {
-    await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, t.userId, text).catch(() => undefined);
+    await inbox.postNotice(t.userId, { noticeType: 'cohort', subject: `Reminder: ${res.package.title}`, body: text, senderId: actor.id })
+      .catch(e => console.error('SCORM reminder failed:', e));
   }
 
-  pushUserEvent(
-    filtered.map(t => t.userId),
-    'dm',
-    {
-      from: actor.name,
-      toast: `🔔 ${actor.name}: ${text.slice(0, 120)}`,
-    },
-    actor.id,
-  );
 
   return { sent: filtered.length };
 };

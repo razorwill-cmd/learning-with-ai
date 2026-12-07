@@ -24,6 +24,8 @@ import { TeachBack } from './TeachBack';
 import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
 import { InteractiveLabModal } from './InteractiveLabModal';
+import { ExplainerVideoModal } from './ExplainerVideoModal';
+import { explainerAvailable } from '../lib/manim';
 import { ReadingComfortMenu } from './ReadingComfortMenu';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';
@@ -242,9 +244,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const written = Boolean(lesson.contentParts?.length);
   const [listening, setListening] = useState(false);
   const [labOpen, setLabOpen] = useState(false);
+  const [explainerOpen, setExplainerOpen] = useState(false);
+  const [hasExplainer, setHasExplainer] = useState(false);
   // Listen is offered with a device voice or a Kokoro voice (when the site runs the speech service).
   const [kokoro, setKokoro] = useState(false);
   useEffect(() => { let live = true; kokoroVoices().then(v => { if (live) setKokoro(v.length > 0); }); return () => { live = false; }; }, []);
+  useEffect(() => { let live = true; explainerAvailable().then(ok => { if (live) setHasExplainer(ok); }); return () => { live = false; }; }, []);
   // The drawer is a modal dialog, rendered outside the app: focus moves into it, nothing behind it can be reached
   // (so one Escape closes only the drawer), and focus comes back to Lessons. The hold is released in the cleanup,
   // so closing the drawer or leaving the page (Back, the course link, another lesson) always frees the app.
@@ -294,6 +299,15 @@ export const LessonView: React.FC<LessonViewProps> = ({
                       ✦ Interactive Lab
                     </button>
                   )}
+                  {written && hasExplainer && (
+                    <button
+                      type="button"
+                      onClick={() => setExplainerOpen(true)}
+                      className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm font-medium text-brand-text transition hover:border-brand-accent hover:text-brand-accent"
+                    >
+                      ▶ Explainer
+                    </button>
+                  )}
                   <ReadingComfortMenu />
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
@@ -318,6 +332,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
       {listening && <ListenPlayer root={textRoot} onClose={() => setListening(false)} />}
       {labOpen && <InteractiveLabModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setLabOpen(false)} />}
+      {explainerOpen && <ExplainerVideoModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setExplainerOpen(false)} />}
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
       <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">

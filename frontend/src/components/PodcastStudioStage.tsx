@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { sharedAudio } from '../lib/speech';
+import { getAudioTap, peekAudioTap } from '../lib/audioTap';
 import type * as db from '../services/db';
 
 interface PodcastStudioStageProps {
@@ -13,41 +14,6 @@ interface PodcastStudioStageProps {
   onPlay: () => void;
   onShowTranscript: () => void;
 }
-
-interface AudioTap {
-  ctx: AudioContext;
-  analyser: AnalyserNode;
-  buf: Uint8Array<ArrayBuffer>;
-}
-
-// Each HTMLAudioElement may only be bound to one MediaElementAudioSourceNode per lifetime.
-const audioTaps = new WeakMap<HTMLAudioElement, AudioTap>();
-
-const getAudioTap = (): AudioTap | null => {
-  try {
-    const audio = sharedAudio();
-    let tap = audioTaps.get(audio);
-    if (!tap) {
-      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!Ctx) return null;
-      const ctx = new Ctx();
-      const source = ctx.createMediaElementSource(audio);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.45;
-      source.connect(analyser);
-      analyser.connect(ctx.destination);
-      tap = { ctx, analyser, buf: new Uint8Array(new ArrayBuffer(analyser.fftSize)) };
-      audioTaps.set(audio, tap);
-    }
-    if (tap.ctx.state === 'suspended') {
-      tap.ctx.resume().catch(() => undefined);
-    }
-    return tap;
-  } catch {
-    return null;
-  }
-};
 
 const COLOR_A = 'rgb(var(--accent))';
 const COLOR_B = 'rgb(var(--amber))';
@@ -97,7 +63,7 @@ export const PodcastStudioStage: React.FC<PodcastStudioStageProps> = ({
 
       if (playing && (speaker === 'A' || speaker === 'B')) {
         const audio = sharedAudio();
-        const tap = audioTaps.get(audio);
+        const tap = peekAudioTap();
         if (tap && !audio.paused && !audio.ended) {
           tap.analyser.getByteTimeDomainData(tap.buf);
           let sumSq = 0;

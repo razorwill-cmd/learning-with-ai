@@ -607,6 +607,22 @@ const migrations: Migration[] = [
       if (Number(moved.n) !== rows.length) throw new Error(`Inbox migration lost messages: ${moved.n} of ${rows.length}.`);
     },
   },
+  {
+    // Cached AI-generated Manim explainer scenes (video rendered & cached by the optional manim sidecar).
+    id: '040-lesson-explainers',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS lesson_explainers (
+        lessonId VARCHAR(255) PRIMARY KEY,
+        planId VARCHAR(255) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        narration TEXT NOT NULL,
+        code MEDIUMTEXT NOT NULL,
+        createdAt BIGINT NOT NULL,
+        INDEX idx_explainers_plan (planId),
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

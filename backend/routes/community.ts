@@ -9,6 +9,7 @@ import { subscribeUserEvents, pushUserEvent } from '../services/userEvents';
 import * as help from '../services/helpdesk';
 import * as inbox from '../services/inbox';
 import * as tts from '../services/tts';
+import * as depth from '../services/depth';
 import { fetchImage } from '../services/media';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from '../services/sampleCourse';
 import { UserAvatar } from '../types';
@@ -20,6 +21,7 @@ const voteSchema = v.object({ voteType: v.oneOf(['up', 'down'] as const, 'Invali
 const found = (res: express.Response, val: unknown) => (val ? res.json(val) : res.status(404).json({ message: 'That report isn’t here.' }));
 
 let mediaInFlight = 0;
+let depthInFlight = 0;
 const speaking = new Map<string, number>();
 
 export const mountCommunityRoutes = (app: express.Express) => {
@@ -84,7 +86,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.get('/api/help/:id', authMiddleware, async (req, res) => found(res, await help.myReport(req.user!.id, req.params.id)));
   app.post('/api/help/:id/messages', authMiddleware, async (req, res) => found(res, await help.addToMyReport(req.user!.id, req.params.id, req.body)));
 
-  // --- Media proxy & Kokoro TTS ---
+  // --- Media proxy, 3D depth maps & Kokoro TTS ---
   app.get('/api/media', async (req, res) => {
     if (limited(`media:${req.ip}`, 120, 60_000)) return res.status(429).json({ message: 'Too many requests.' });
     if (mediaInFlight >= 16) return res.status(503).json({ message: 'Busy.' });
@@ -95,6 +97,33 @@ export const mountCommunityRoutes = (app: express.Express) => {
       res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" }).send(img.body);
     } finally {
       mediaInFlight -= 1;
+    }
+  });
+
+  app.get('/api/depth/status', async (_req, res) => res.json({ available: await depth.available() }));
+  app.get('/api/depth', async (req, res) => {
+    if (limited(`depth:${req.ip}`, 30, 60_000)) return res.status(429).json({ message: 'Too many 3D depth requests. Wait a moment and try again.' });
+    if (!(await depth.available())) return res.status(503).json({ message: '3D depth explorer is not set up on this site.' });
+    if (depthInFlight >= 4) return res.status(503).json({ message: 'Busy.' });
+    depthInFlight += 1;
+    const stop = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) stop.abort(); });
+    try {
+      const img = await fetchImage(String(req.query.u || '').slice(0, 2000)).catch(() => null);
+      if (!img) return res.status(404).json({ message: 'Picture not found.' });
+      const map = await depth.estimateDepth(img.body, img.type, stop.signal);
+      res.set({
+        'Content-Type': map.type,
+        'Cache-Control': 'public, max-age=604800, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+      }).send(map.data);
+    } catch (e: any) {
+      if (!res.headersSent && !stop.signal.aborted) {
+        res.status(e?.status === 400 ? 400 : 503).json({ message: e?.message || 'Could not build a 3D depth map right now.' });
+      }
+    } finally {
+      depthInFlight -= 1;
     }
   });
 

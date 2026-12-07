@@ -44,6 +44,8 @@ services:
       OPENAI_MODEL_MAIN: ${OPENAI_MODEL_MAIN:-}
       OPENAI_MODEL_FAST: ${OPENAI_MODEL_FAST:-}
       TTS_URL: ${TTS_URL:-}  # http://tts:8880 with the speech service on (see "Natural voices" in the README)
+      DEPTH_URL: ${DEPTH_URL:-}  # http://depth:8881 with the 3D depth service on (compose profile "depth")
+      MANIM_URL: ${MANIM_URL:-}  # http://manim:8882 with the Manim explainer renderer on (compose profile "manim")
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
@@ -55,7 +57,7 @@ services:
       TURN_URL: ${TURN_URL:-}
       TURN_USERNAME: ${TURN_USERNAME:-}
       TURN_PASSWORD: ${TURN_PASSWORD:-}
-    networks: [default, speech]
+    networks: [default, speech, vision, render]
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +82,34 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes:
       - tts-cache:/cache
+  # 3D Depth Explorer for lesson pictures (Depth Anything V2 Small ONNX, Apache-2.0), optional:
+  # docker compose --profile depth up -d --build. Runs offline on CPU (no GPU needed).
+  depth:
+    build: ./depth
+    profiles: ["depth"]
+    restart: unless-stopped
+    networks: [vision]  # only the backend reaches it, and it reaches nothing (runs offline)
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - depth-cache:/cache
+  # Narrated Manim explainer animations (Manim Community Edition, MIT), optional:
+  # docker compose --profile manim up -d --build. Runs offline on CPU (no GPU needed).
+  manim:
+    build: ./manim
+    profiles: ["manim"]
+    restart: unless-stopped
+    networks: [render]  # only the backend reaches it, and it reaches nothing (runs offline)
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - manim-cache:/cache
   # Optional self-hosted TURN relay for WebRTC Live Meet across strict corporate/school NAT firewalls.
   # Enable with: COMPOSE_PROFILES=turn (or tts,turn) and set TURN_URL, TURN_USERNAME, TURN_PASSWORD in .env.
   coturn:
@@ -106,6 +136,12 @@ networks:
   default:
   speech:
     internal: true
+  vision:
+    internal: true
+  render:
+    internal: true
 volumes:
   db-data:
   tts-cache:
+  depth-cache:
+  manim-cache:

@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { FormattedCodePart } from '../types';
+import { depthAvailable, webglSupported } from '../lib/depth';
+import { DepthViewer } from './DepthViewer';
 
 // Theme colors as hex, which Mermaid needs for its own shading.
 const token = (name: string, el: Element = document.documentElement) => '#' + getComputedStyle(el).getPropertyValue(`--${name}`).trim().split(/\s+/).map(n => Number(n).toString(16).padStart(2, '0')).join('');
@@ -84,11 +86,37 @@ const httpLink = (u: string) => /^https?:\/\//.test(u) ? u : undefined;
 // eager: load now rather than when scrolled into view (the course book is printed without scrolling).
 export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image']>; eager?: boolean }> = ({ image, eager = false }) => {
   const [broken, setBroken] = useState(false);
-  useEffect(() => { setBroken(false); }, [image.src]);
+  const [can3d, setCan3d] = useState(false);
+  const [view3d, setView3d] = useState(false);
+  useEffect(() => { setBroken(false); setView3d(false); }, [image.src]);
+  useEffect(() => {
+    if (eager || !webglSupported()) return;
+    let live = true;
+    depthAvailable().then(ok => { if (live) setCan3d(ok); });
+    return () => { live = false; };
+  }, [eager]);
   if (broken || !allowedImage(image.src)) return null;
+  const mediaUrl = `/api/media?u=${encodeURIComponent(image.src)}`;
+  const depthUrl = `/api/depth?u=${encodeURIComponent(image.src)}`;
   return (
     <figure className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface">
-      <img src={`/api/media?u=${encodeURIComponent(image.src)}`} alt={image.caption} loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(true)} className="mx-auto max-h-[520px] w-auto max-w-full bg-white object-contain" />
+      {view3d ? (
+        <DepthViewer imageUrl={mediaUrl} depthUrl={depthUrl} alt={image.caption} onClose={() => setView3d(false)} />
+      ) : (
+        <div className="relative">
+          <img src={mediaUrl} alt={image.caption} loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(true)} className="mx-auto max-h-[520px] w-auto max-w-full bg-white object-contain" />
+          {can3d && (
+            <button
+              type="button"
+              onClick={() => setView3d(true)}
+              className="absolute right-3 top-3 rounded-lg border border-brand-border bg-brand-surface/90 px-2.5 py-1 text-xs font-medium text-brand-text shadow-sm backdrop-blur transition hover:border-brand-accent hover:text-brand-accent"
+              title="Explore this picture as an interactive 3D depth scene"
+            >
+              View in 3D
+            </button>
+          )}
+        </div>
+      )}
       <div className="px-5 pb-4"><Caption>{image.caption} <span className="whitespace-nowrap">From Wikipedia: <a href={httpLink(image.page)} target="_blank" rel="noopener noreferrer" className="underline decoration-brand-border underline-offset-2 hover:text-brand-text">{image.article}</a></span></Caption></div>
     </figure>
   );

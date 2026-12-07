@@ -17,11 +17,12 @@ import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { MaterialError, saveMaterial } from '../services/materials';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
-import { assertBudget, explainQuestion, generateAudioOverview, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
+import { assertBudget, explainQuestion, generateAudioOverview, generateExplainerScene, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
 import { pool } from '../services/database';
 import { isDemoMode } from '../services/demo';
 import * as tts from '../services/tts';
+import * as manim from '../services/manim';
 import { reminderKey, reminderSettings, sendTest, subscribe, unsubscribe } from '../services/reminders';
 import { DAY, MIN15, authMiddleware, learned, lessonOk, limited, moduleOk, planMember, planOwner, saved, selfOnly, sendError, text, wordCount } from './shared';
 
@@ -249,6 +250,74 @@ export const mountLearningRoutes = (app: express.Express) => {
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
+    }
+  });
+
+  // --- Manim Narrated Explainer Videos (cached per lesson) ---
+  app.get('/api/explainer/status', async (_req, res) => res.json({ available: await manim.available() }));
+  app.post('/api/plans/:planId/lessons/:lessonId/explainer', authMiddleware, planMember, lessonOk, async (req, res) => {
+    const { planId, lessonId } = req.params;
+    const regenerate = Boolean(req.body?.regenerate) && !isDemoMode();
+    if (!(await manim.available())) {
+      return res.status(503).json({ message: 'Explainer video renderer is not set up on this site.' });
+    }
+    try {
+      if (!regenerate) {
+        const [cached]: any[] = await pool.query('SELECT title, narration, code FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [lessonId]);
+        if (cached.length) return res.json({ ...cached[0], cached: true });
+      }
+      const plan = await plans.getPlan(planId, req.user!.id);
+      if (!plan) return res.status(404).json({ message: 'Course not found.' });
+      const mod = plan.modules.find(m => m.lessons.some(l => l.id === lessonId));
+      const lesson = mod?.lessons.find(l => l.id === lessonId);
+      if (!mod || !lesson) return res.status(404).json({ message: 'Lesson not found.' });
+
+      const excerpt = (lesson.contentParts || [])
+        .map(p => (p.type === 'explanation' || p.type === 'code' || p.type === 'exercise' ? p.content || '' : ''))
+        .join('\n')
+        .slice(0, 2200) || lesson.description || lesson.title;
+
+      await assertBudget(req.user!.id);
+      const scene = await runAs(req.user!.id, () =>
+        generateExplainerScene({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
+      );
+      await pool.query(
+        'INSERT INTO lesson_explainers (lessonId, planId, title, narration, code, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), narration=VALUES(narration), code=VALUES(code), createdAt=VALUES(createdAt)',
+        [lessonId, planId, scene.title, scene.narration, scene.code, Date.now()],
+      );
+      res.json({ ...scene, cached: false });
+    } catch (error) {
+      const e = toAiError(error);
+      res.status(e.status).json({ message: e.message });
+    }
+  });
+  app.get('/api/plans/:planId/lessons/:lessonId/explainer/video', authMiddleware, planMember, lessonOk, async (req, res) => {
+    if (limited(`explainer:${req.user!.id}`, 20, MIN15)) return res.status(429).json({ message: 'Too many video renders. Wait a few minutes and try again.' });
+    if (!(await manim.available())) return res.status(503).json({ message: 'Explainer video renderer is not set up on this site.' });
+    const [rows]: any[] = await pool.query('SELECT narration, code FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [req.params.lessonId]);
+    if (!rows.length) return res.status(404).json({ message: 'Explainer not generated yet.' });
+
+    const stop = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) stop.abort(); });
+    try {
+      let audio: { data: Buffer; type: string } | null = null;
+      const narration = String(rows[0].narration || '').trim().slice(0, 480);
+      if (narration) {
+        const list = await tts.voices();
+        if (list.length) {
+          audio = await tts.speak(narration, list[0].id, stop.signal).catch(() => null);
+        }
+      }
+      const video = await manim.renderScene(String(rows[0].code || ''), audio, stop.signal);
+      res.set({
+        'Content-Type': video.type,
+        'Cache-Control': 'private, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+      }).send(video.data);
+    } catch (e: any) {
+      if (!res.headersSent && !stop.signal.aborted) {
+        res.status(e?.status === 400 || e?.status === 422 ? e.status : 503).json({ message: e?.message || 'Could not render this animation right now.' });
+      }
     }
   });
 

@@ -230,6 +230,11 @@ const SCHEMAS = {
     instructions: str('2-3 short bullet points telling the learner what to experiment with.'),
     html: str('A complete, self-contained HTML5 document (<!DOCTYPE html>...) with inline <style> and <script> (NO external CDNs, NO network calls) implementing a clean, dark-theme interactive visual simulation or hands-on sandbox tailored to this lesson.'),
   }),
+  explainerVideo: obj({
+    title: str('Short engaging title for the animated explainer (e.g. "How Gradient Descent Finds the Minimum").'),
+    narration: str('A clear, warm 2-4 sentence spoken voiceover script (under 440 characters) explaining what happens visually in the animation.'),
+    code: str('A complete Manim Community Edition Python script defining `class ExplainerScene(Scene):` using ONLY `from manim import *`, `import math`, or `import numpy as np`. Use `Text(...)` with Unicode math symbols instead of `Tex`/`MathTex` (no LaTeX).'),
+  }),
 };
 
 // --- Cost log (approximate list prices, USD per million tokens) ---
@@ -788,6 +793,32 @@ export const generateInteractiveLab = async (input: {
     title: s(r?.title, 200) || `Interactive Lab: ${s(input.lessonTitle, 120)}`,
     instructions: s(r?.instructions, 1200),
     html: hardenLabHtml(s(r?.html, 48000)),
+  };
+};
+
+export const generateExplainerScene = async (input: {
+  planTitle: string;
+  moduleTitle: string;
+  lessonTitle: string;
+  lessonExcerpt: string;
+}) => {
+  const r = await askJson(
+    'explainer',
+    MAIN,
+    'low',
+    SCHEMAS.explainerVideo,
+    'You create short, crisp 3Blue1Brown-style Manim Community Edition animations (12–22 seconds total) that visually explain a core concept. Rules: (1) Only import from `manim`, `math`, or `numpy`. (2) Define `class ExplainerScene(Scene):` with `def construct(self):`. (3) NEVER use `Tex`, `MathTex`, `SingleStringMathTex`, `SVGMobject`, `ImageMobject`, `os`, `sys`, or file I/O — use `Text(...)` with Unicode math characters (∑, ∫, √, π, θ, ², →, ≤, ≠) and geometric shapes (`Circle`, `Square`, `RoundedRectangle`, `Arrow`, `Axes`, `Dot`, `Line`, `VGroup`, `NumberLine`, `BarChart`). (4) Set `self.camera.background_color = "#111318"` and use high-contrast colors (`"#22d3ee"` cyan, `"#fbbf24"` amber, `"#f4f4f5"` white, `"#34d399"` emerald). (5) Keep animations smooth, uncluttered, and well-paced with `self.play(...)` and `self.wait(...)`. (6) Write a natural spoken narration under 440 characters matching the visual beats.',
+    `Course: "${s(input.planTitle, 250)}"\nModule: "${s(input.moduleTitle, 250)}"\nLesson: "${s(input.lessonTitle, 250)}"\n\nLesson summary:\n${s(input.lessonExcerpt, 2200)}\n\nCreate a short, crystal-clear Manim explainer animation and matching narration for this lesson.`,
+    4500,
+  );
+  const rawCode = s(r?.code, 15000)
+    .replace(/^```(?:python)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return {
+    title: s(r?.title, 200) || `Explainer: ${s(input.lessonTitle, 120)}`,
+    narration: s(r?.narration, 480),
+    code: rawCode,
   };
 };
 

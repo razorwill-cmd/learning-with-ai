@@ -1,0 +1,4 @@
+huggingface-hub>=0.26,<1.0
+numpy>=1.26,<3.0
+onnxruntime>=1.19,<2.0
+pillow>=10.4,<12.0

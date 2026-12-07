@@ -1,15 +1,18 @@
 import React, { RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { Piece, chunks, kokoroVoices, readable, sharedAudio, speechAvailable } from '../lib/speech';
+import { VisemeFrame, visemeForWord } from '../lib/audioTap';
 import * as db from '../services/db';
 import { scrollBehavior } from '../lib/motion';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { XIcon } from './icons/XIcon';
+import { TeacherAvatar } from './TeacherAvatar';
 
 const RATES = [0.75, 1, 1.25, 1.5];
-const RATE_KEY = 'listen-rate', VOICE_KEY = 'listen-voice', DEVICE = 'device';
+const RATE_KEY = 'listen-rate', VOICE_KEY = 'listen-voice', AVATAR_KEY = 'listen-avatar', DEVICE = 'device';
 const savedRate = () => { try { const r = Number(localStorage.getItem(RATE_KEY)); return RATES.includes(r) ? r : 1; } catch { return 1; } };
+const savedAvatar = () => { try { return localStorage.getItem(AVATAR_KEY) === 'on'; } catch { return false; } };
 const KOKORO_PART = 160, AHEAD = 2; // characters per spoken part (a sentence or two); parts fetched ahead
 const savedVoice = () => { try { return localStorage.getItem(VOICE_KEY) || ''; } catch { return ''; } };
 
@@ -31,7 +34,9 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const [voices, setVoices] = useState<db.Voice[]>([]);
   const [voice, setVoice] = useState(''); // '' while the voices are being looked up
   const [preparing, setPreparing] = useState(false); // the part to be heard is still being made
+  const [showAvatar, setShowAvatar] = useState(savedAvatar);
   const speaking = useRef<SpeechSynthesisUtterance | null>(null); // held, or some browsers drop it before it ends
+  const deviceViseme = useRef<VisemeFrame>({ energy: 0, jawOpen: 0, mouthWide: 0, mouthRound: 0, sibilant: 0 });
 
   useEffect(() => {
     if (root.current) pieces.current = readable(root.current);
@@ -107,8 +112,13 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
       const next = () => {
         if (!live) return;
         if (k >= parts.length) { setAt(a => a + 1); return; }
-        const u = new SpeechSynthesisUtterance(parts[k++]);
+        const seg = parts[k++];
+        const u = new SpeechSynthesisUtterance(seg);
         u.rate = rate; // the device's own voice and language
+        u.onboundary = e => {
+          const word = seg.slice(e.charIndex, e.charIndex + (e.charLength || 8)).split(/\s+/)[0] || '';
+          deviceViseme.current = visemeForWord(word);
+        };
         u.onend = next;
         // A voice that fails (none installed, not allowed) stops here and says so, rather than racing to the end.
         u.onerror = e => { if (live && e.error !== 'interrupted' && e.error !== 'canceled') { setProblem('No voice is available for reading aloud on this device.'); setPlaying(false); } };
@@ -163,33 +173,60 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const toggle = () => { setProblem(''); setNote(''); if (finished) { setAt(0); setPlaying(true); } else setPlaying(p => !p); };
   const speed = (r: number) => { setRate(r); try { localStorage.setItem(RATE_KEY, String(r)); } catch { /* private window */ } };
   const choose = (v: string) => { setVoice(v); setProblem(''); setNote(''); setPlaying(true); try { localStorage.setItem(VOICE_KEY, v); } catch { /* private window */ } };
+  const toggleAvatar = () => setShowAvatar(prev => {
+    const next = !prev;
+    try { localStorage.setItem(AVATAR_KEY, next ? 'on' : 'off'); } catch { /* private window */ }
+    return next;
+  });
+  const voiceLabel = voice === DEVICE ? 'Teacher' : (voices.find(v => v.id === voice)?.name || 'Teacher');
   const now = pieces.current[at]?.text;
   const select = 'rounded-md border border-brand-border bg-brand-surface px-1.5 py-1 text-sm';
 
   const btn = 'icon-btn flex-shrink-0 order-4 sm:order-none';
   return (
-    <div role="region" aria-label="Listening" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bar py-2">
-      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap sm:gap-2">
-        <SpeakerIcon className="hidden h-4 w-4 flex-shrink-0 text-brand-gold-text sm:block" />
-        <p className="order-1 min-w-0 flex-1 truncate text-sm text-brand-text-muted sm:order-none" role={problem ? 'alert' : undefined}>{problem || note || (finished ? 'Finished. Play to start again.' : !voice ? 'Getting ready…' : preparing && playing ? 'Preparing the voice…' : now || 'Getting ready…')}</p>
-        <span className="sr-only" aria-live="polite">{note}</span>
-        <span className="order-3 basis-full sm:hidden" aria-hidden="true" />
-        <button type="button" onClick={() => go(-1)} aria-label="Previous paragraph" className={btn}><ArrowLeftIcon className="h-4 w-4" /></button>
-        <button type="button" onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className={btn}>{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</button>
-        <button type="button" onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></button>
-        {voices.length > 0 && <>
-          <label htmlFor="listen-voice" className="sr-only">Voice</label>
-          <select id="listen-voice" value={voice} onChange={e => choose(e.target.value)} className={`${select} order-4 max-w-[8.5rem] sm:order-none`}>
-            {voices.map(v => <option key={v.id} value={v.id}>{v.accent ? `${v.name} · ${v.accent}` : v.name}</option>)}
-            {device && <option value={DEVICE}>Device voice</option>}
+    <>
+      {showAvatar && (
+        <TeacherAvatar
+          playing={playing && !finished && !preparing}
+          voiceLabel={voiceLabel}
+          caption={now}
+          useDeviceSpeech={voice === DEVICE}
+          deviceVisemeRef={deviceViseme}
+          onClose={toggleAvatar}
+        />
+      )}
+      <div role="region" aria-label="Listening" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bar py-2">
+        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap sm:gap-2">
+          <SpeakerIcon className="hidden h-4 w-4 flex-shrink-0 text-brand-gold-text sm:block" />
+          <p className="order-1 min-w-0 flex-1 truncate text-sm text-brand-text-muted sm:order-none" role={problem ? 'alert' : undefined}>{problem || note || (finished ? 'Finished. Play to start again.' : !voice ? 'Getting ready…' : preparing && playing ? 'Preparing the voice…' : now || 'Getting ready…')}</p>
+          <span className="sr-only" aria-live="polite">{note}</span>
+          <span className="order-3 basis-full sm:hidden" aria-hidden="true" />
+          <button type="button" onClick={() => go(-1)} aria-label="Previous paragraph" className={btn}><ArrowLeftIcon className="h-4 w-4" /></button>
+          <button type="button" onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className={btn}>{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</button>
+          <button type="button" onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></button>
+          {voices.length > 0 && <>
+            <label htmlFor="listen-voice" className="sr-only">Voice</label>
+            <select id="listen-voice" value={voice} onChange={e => choose(e.target.value)} className={`${select} order-4 max-w-[8.5rem] sm:order-none`}>
+              {voices.map(v => <option key={v.id} value={v.id}>{v.accent ? `${v.name} · ${v.accent}` : v.name}</option>)}
+              {device && <option value={DEVICE}>Device voice</option>}
+            </select>
+          </>}
+          <label htmlFor="listen-speed" className="sr-only">Speed</label>
+          <select id="listen-speed" value={String(rate)} onChange={e => speed(Number(e.target.value))} className={`${select} order-4 flex-shrink-0 sm:order-none`}>
+            {RATES.map(r => <option key={r} value={String(r)}>{r}×</option>)}
           </select>
-        </>}
-        <label htmlFor="listen-speed" className="sr-only">Speed</label>
-        <select id="listen-speed" value={String(rate)} onChange={e => speed(Number(e.target.value))} className={`${select} order-4 flex-shrink-0 sm:order-none`}>
-          {RATES.map(r => <option key={r} value={String(r)}>{r}×</option>)}
-        </select>
-        <button type="button" onClick={onClose} aria-label="Stop listening" className="icon-btn order-2 flex-shrink-0 sm:order-none"><XIcon className="h-4 w-4" /></button>
+          <button
+            type="button"
+            onClick={toggleAvatar}
+            aria-pressed={showAvatar}
+            title="Show or hide the 3D talking teacher avatar"
+            className={`order-4 flex-shrink-0 rounded-md border px-2 py-1 text-xs font-medium transition sm:order-none ${showAvatar ? 'border-brand-accent bg-brand-accent/15 text-brand-accent' : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'}`}
+          >
+            Avatar
+          </button>
+          <button type="button" onClick={onClose} aria-label="Stop listening" className="icon-btn order-2 flex-shrink-0 sm:order-none"><XIcon className="h-4 w-4" /></button>
+        </div>
       </div>
-    </div>
+    </>
   );
 };

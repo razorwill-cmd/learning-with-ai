@@ -1255,6 +1255,22 @@ export const getLessonInteractiveLab = (planId: string, lessonId: string, regene
         body: JSON.stringify({ regenerate }),
     });
 
+export interface ExplainerScene {
+    title: string;
+    narration: string;
+    code: string;
+    cached?: boolean;
+}
+
+export const getLessonExplainer = (planId: string, lessonId: string, regenerate = false): Promise<ExplainerScene> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/explainer`, {
+        method: 'POST',
+        body: JSON.stringify({ regenerate }),
+    });
+
+export const getLessonExplainerVideo = (planId: string, lessonId: string, signal?: AbortSignal): Promise<Blob> =>
+    apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/explainer/video`, { signal });
+
 export interface StudySchedule {
     planId: string;
     targetDate: string; // YYYY-MM-DD

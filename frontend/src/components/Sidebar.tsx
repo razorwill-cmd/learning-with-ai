@@ -400,7 +400,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       />
       <aside
         data-shell="drawer"
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${
+        className={`sheen fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-brand-sidebar transition-transform duration-300 lg:hidden ${
           isOpen ? 'translate-x-0' : 'invisible -translate-x-full'
         }`}
       >

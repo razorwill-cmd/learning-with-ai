@@ -1,6 +1,7 @@
 import { PoolConnection } from 'mysql2/promise';
 import { v4 as uuid } from 'uuid';
 import { pool } from './database';
+import { DmRow, planDmMigration } from './inboxRules';
 
 // Changes to the database, applied once each, in order, at startup. Never edit one that has shipped; add a new one.
 interface Migration { id: string; up: (c: PoolConnection) => Promise<void> }
@@ -542,6 +543,68 @@ const migrations: Migration[] = [
            ADD CONSTRAINT fk_cohorts_scorm FOREIGN KEY (scormPackageId) REFERENCES scorm_packages(id) ON DELETE CASCADE`,
         );
       }
+    },
+  },  {
+    // The learner Inbox. Old direct messages are copied in (direct_messages is kept, read-only, for rollback).
+    id: '039-inbox',
+    up: async (c) => {
+      await c.query(`CREATE TABLE IF NOT EXISTS inbox_threads (
+        id VARCHAR(64) PRIMARY KEY,
+        kind VARCHAR(16) NOT NULL,
+        noticeType VARCHAR(16) NULL,
+        subject VARCHAR(150) NOT NULL,
+        planId VARCHAR(255) NULL,
+        link VARCHAR(255) NULL,
+        createdBy VARCHAR(255) NULL,
+        createdAt BIGINT NOT NULL,
+        lastMessageAt BIGINT NOT NULL,
+        pairKey VARCHAR(520) NULL,
+        UNIQUE KEY uq_inbox_pair (pairKey),
+        INDEX idx_inbox_plan (planId),
+        FOREIGN KEY (planId) REFERENCES learning_plans(id) ON DELETE SET NULL
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS inbox_participants (
+        threadId VARCHAR(64) NOT NULL,
+        userId VARCHAR(255) NOT NULL,
+        lastReadAt BIGINT NULL,
+        starred TINYINT(1) NOT NULL DEFAULT 0,
+        archived TINYINT(1) NOT NULL DEFAULT 0,
+        PRIMARY KEY (threadId, userId),
+        INDEX idx_inbox_user (userId, archived),
+        FOREIGN KEY (threadId) REFERENCES inbox_threads(id) ON DELETE CASCADE,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS inbox_messages (
+        id VARCHAR(64) PRIMARY KEY,
+        threadId VARCHAR(64) NOT NULL,
+        senderId VARCHAR(255) NULL,
+        body TEXT NOT NULL,
+        createdAt BIGINT NOT NULL,
+        INDEX idx_inbox_msgs (threadId, createdAt),
+        FOREIGN KEY (threadId) REFERENCES inbox_threads(id) ON DELETE CASCADE
+      )`);
+
+      // Only this migration writes here before it is recorded, so a retry after a failed run starts clean.
+      await c.query('DELETE FROM inbox_threads');
+      const [dms]: any[] = await c.query('SELECT id, senderId, recipientId, content, createdAt, readAt FROM direct_messages');
+      if (!dms.length) return;
+      const [users]: any[] = await c.query("SELECT id, COALESCE(NULLIF(username, ''), name) AS name, isAdmin FROM users");
+      const [plans]: any[] = await c.query('SELECT id, title FROM learning_plans');
+      const names = new Map<string, string>(users.map((u: any) => [String(u.id), String(u.name || '')]));
+      const admins = new Set<string>(users.filter((u: any) => Number(u.isAdmin) === 1).map((u: any) => String(u.id)));
+      const rows: DmRow[] = dms.map((r: any) => ({
+        id: String(r.id), senderId: String(r.senderId), recipientId: String(r.recipientId), content: String(r.content ?? ''),
+        createdAt: Number(r.createdAt), readAt: r.readAt === null ? null : Number(r.readAt),
+      }));
+      const out = planDmMigration(rows, names, new Map(plans.map((p: any) => [String(p.id), String(p.title)])), id => admins.has(id), () => uuid());
+      for (const t of out.threads) await c.query('INSERT INTO inbox_threads SET ?', [t]);
+      // A participant whose account is gone is skipped (the users foreign key); their messages stay.
+      for (const p of out.participants) {
+        if (names.has(p.userId)) await c.query('INSERT INTO inbox_participants SET ?', [{ ...p, starred: 0, archived: 0 }]);
+      }
+      for (const m of out.messages) await c.query('INSERT INTO inbox_messages SET ?', [m]);
+      const [[moved]]: any[] = await c.query('SELECT COUNT(*) AS n FROM inbox_messages');
+      if (Number(moved.n) !== rows.length) throw new Error(`Inbox migration lost messages: ${moved.n} of ${rows.length}.`);
     },
   },
 ];

@@ -36,12 +36,19 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
   const confirm = useConfirm();
   const [subTab, setSubTab] = useState<SubTab>('gradebook');
 
-  // SCORM 1.2 / 2004 Player packages state
+  // SCORM 1.2 / 2004 Player packages & results state
   const [scormPkgs, setScormPkgs] = useState<db.ScormPackageSummary[]>([]);
   const [loadingScorm, setLoadingScorm] = useState(false);
   const [uploadingScorm, setUploadingScorm] = useState(false);
   const [activeScorm, setActiveScorm] = useState<db.ScormPackageSummary | null>(null);
   const scormInputRef = useRef<HTMLInputElement>(null);
+  const [selectedResultsPkgId, setSelectedResultsPkgId] = useState<string | null>(null);
+  const [scormResults, setScormResults] = useState<db.ScormPackageResults | null>(null);
+  const [loadingResults, setLoadingResults] = useState(false);
+  const [scormStatusFilter, setScormStatusFilter] = useState<'all' | 'done' | 'failed' | 'in_progress' | 'not_started'>('all');
+  const [scormQuery, setScormQuery] = useState('');
+  const [expandedCmiUserId, setExpandedCmiUserId] = useState<string | null>(null);
+  const [nudgingScorm, setNudgingScorm] = useState(false);
 
   // Gradebook state
   const [gb, setGb] = useState<db.GradebookSummary | null>(null);
@@ -104,6 +111,74 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
       setLoadingScorm(false);
     }
   }, []);
+
+  const loadScormResults = useCallback(async (pkgId: string) => {
+    setSelectedResultsPkgId(pkgId);
+    setLoadingResults(true);
+    setExpandedCmiUserId(null);
+    try {
+      setScormResults(await db.getScormResults(pkgId));
+    } catch (err: any) {
+      notify(err?.message || 'Could not load SCORM results.', 'error');
+    } finally {
+      setLoadingResults(false);
+    }
+  }, []);
+
+  const handleResetScormLearner = async (pkgId: string, learner: db.ScormLearnerResult) => {
+    if (
+      await confirm({
+        title: `Reset SCORM attempt for ${learner.userName}?`,
+        body: 'Clears their saved score, bookmark, and completion status so they can retake the course from the beginning.',
+        action: 'Reset attempt',
+        danger: true,
+      })
+    ) {
+      try {
+        await db.resetScormProgress(pkgId, learner.userId);
+        notify(`Reset progress for ${learner.userName}.`);
+        await Promise.all([loadScormResults(pkgId), loadScorm()]);
+      } catch (err: any) {
+        notify(err?.message || 'Could not reset progress.', 'error');
+      }
+    }
+  };
+
+  const handleNudgeScorm = async (pkgId: string, userId?: string, learnerName?: string) => {
+    setNudgingScorm(true);
+    try {
+      const res = await db.nudgeScormLearners(pkgId, userId);
+      if (res.sent === 0) {
+        notify(learnerName ? `${learnerName} could not be nudged.` : 'No incomplete learners to remind.');
+      } else {
+        notify(
+          learnerName
+            ? `Sent SCORM reminder to ${learnerName}.`
+            : `Sent SCORM reminder to ${res.sent} incomplete learner${res.sent === 1 ? '' : 's'}.`,
+        );
+      }
+    } catch (err: any) {
+      notify(err?.message || 'Could not send reminder.', 'error');
+    } finally {
+      setNudgingScorm(false);
+    }
+  };
+
+  const filteredScormLearners = useMemo(() => {
+    if (!scormResults) return [];
+    const q = scormQuery.trim().toLowerCase();
+    return scormResults.learners.filter(l => {
+      const isDone = l.status === 'passed' || l.status === 'completed';
+      const isFail = l.status === 'failed';
+      const isNotStarted = l.status === 'not attempted';
+      if (scormStatusFilter === 'done' && !isDone) return false;
+      if (scormStatusFilter === 'failed' && !isFail) return false;
+      if (scormStatusFilter === 'not_started' && !isNotStarted) return false;
+      if (scormStatusFilter === 'in_progress' && (isDone || isFail || isNotStarted)) return false;
+      if (q && !`${l.userName} ${l.userEmail} ${l.status} ${l.bookmark}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [scormResults, scormStatusFilter, scormQuery]);
 
   useEffect(() => {
     void loadGradebook();
@@ -525,7 +600,20 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                         {pkg.fileCount} files · {(pkg.sizeBytes / 1024).toFixed(0)} KB · {pkg.completedLearners || 0}/{pkg.startedLearners || 0} completed
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectedResultsPkgId === pkg.id
+                            ? (setSelectedResultsPkgId(null), setScormResults(null))
+                            : void loadScormResults(pkg.id)
+                        }
+                        className={`px-3 py-1.5 text-xs ${
+                          selectedResultsPkgId === pkg.id ? 'btn-primary' : 'btn-quiet'
+                        }`}
+                      >
+                        📊 Results
+                      </button>
                       <button
                         type="button"
                         onClick={() => setActiveScorm(pkg)}
@@ -547,6 +635,258 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
               </div>
             )}
           </Panel>
+
+          {/* Premium SCORM Results & Compliance Analytics Panel */}
+          {selectedResultsPkgId && (
+            <Panel
+              title={
+                scormResults
+                  ? `SCORM Results — ${scormResults.package.title}`
+                  : 'Loading SCORM results…'
+              }
+            >
+              {loadingResults && !scormResults ? (
+                <p className="text-sm text-brand-text-muted">Loading learner completion &amp; CMI records…</p>
+              ) : scormResults ? (
+                <div className="space-y-4">
+                  {/* KPI Strip */}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                    <div className="rounded-xl border border-brand-border bg-brand-well/50 p-3">
+                      <p className="text-[11px] text-brand-text-muted">Completion Rate</p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-brand-text">
+                        {scormResults.stats.completionRate}%
+                      </p>
+                      <p className="text-[11px] text-brand-text-muted">
+                        {scormResults.stats.completedCount} / {scormResults.stats.enrolledCount} learners
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-brand-border bg-brand-well/50 p-3">
+                      <p className="text-[11px] text-brand-text-muted">Average Score</p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-brand-text">
+                        {scormResults.stats.avgScore !== null ? `${scormResults.stats.avgScore}%` : '—'}
+                      </p>
+                      <p className="text-[11px] text-brand-text-muted">
+                        {scormResults.stats.passRate !== null ? `Pass rate ${scormResults.stats.passRate}%` : 'Ungraded / unscored'}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-brand-border bg-brand-well/50 p-3">
+                      <p className="text-[11px] text-brand-text-muted">Completed / Passed</p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-brand-good">
+                        {scormResults.stats.completedCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-brand-border bg-brand-well/50 p-3">
+                      <p className="text-[11px] text-brand-text-muted">In Progress</p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-brand-gold-text">
+                        {scormResults.stats.inProgressCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-brand-border bg-brand-well/50 p-3">
+                      <p className="text-[11px] text-brand-text-muted">Not Started / Failed</p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-brand-text">
+                        {scormResults.stats.notStartedCount}
+                        {scormResults.stats.failedCount > 0 && (
+                          <span className="ml-1.5 text-sm text-brand-bad">({scormResults.stats.failedCount} failed)</span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Controls Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          ['all', `All (${scormResults.learners.length})`],
+                          ['done', `Completed (${scormResults.stats.completedCount})`],
+                          ['in_progress', `In Progress (${scormResults.stats.inProgressCount})`],
+                          ['failed', `Failed (${scormResults.stats.failedCount})`],
+                          ['not_started', `Not Started (${scormResults.stats.notStartedCount})`],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setScormStatusFilter(k)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                            scormStatusFilter === k
+                              ? 'bg-brand-gold/20 text-brand-gold-text'
+                              : 'bg-brand-well text-brand-text-muted hover:text-brand-text'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="search"
+                        value={scormQuery}
+                        onChange={e => setScormQuery(e.target.value)}
+                        placeholder="Search learner…"
+                        className="rounded-lg border border-brand-border bg-brand-surface px-2.5 py-1.5 text-xs text-brand-text placeholder:text-brand-text-muted"
+                      />
+                      <button
+                        type="button"
+                        disabled={nudgingScorm}
+                        onClick={() => void handleNudgeScorm(scormResults.package.id)}
+                        className="btn-quiet px-3 py-1.5 text-xs"
+                        title="Send an instant reminder to every learner who has not completed this SCORM course"
+                      >
+                        {nudgingScorm ? 'Sending…' : '🔔 Nudge Incomplete'}
+                      </button>
+                      <a
+                        href={db.scormResultsCsvUrl(scormResults.package.id)}
+                        download
+                        className="btn-primary px-3 py-1.5 text-xs"
+                      >
+                        ⬇ Export CSV
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Learner Results Table */}
+                  {filteredScormLearners.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-brand-border bg-brand-well/40 py-6 text-center text-xs text-brand-text-muted">
+                      No learners match this filter.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-brand-border text-[11px] uppercase tracking-wider text-brand-text-muted">
+                            <th className="py-2 pr-3">Learner</th>
+                            <th className="py-2 pr-3">Status</th>
+                            <th className="py-2 pr-3">Score</th>
+                            <th className="py-2 pr-3">Time Spent</th>
+                            <th className="py-2 pr-3">Last Activity</th>
+                            <th className="py-2 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredScormLearners.map(l => {
+                            const isDone = l.status === 'passed' || l.status === 'completed';
+                            const isFail = l.status === 'failed';
+                            const isNotStarted = l.status === 'not attempted';
+                            const cmiKeys = Object.keys(l.cmi || {});
+                            const expanded = expandedCmiUserId === l.userId;
+                            return (
+                              <React.Fragment key={l.userId}>
+                                <tr className="border-b border-brand-border/50 last:border-0">
+                                  <td className="py-2.5 pr-3">
+                                    <div className="font-medium text-brand-text">{l.userName}</div>
+                                    <div className="text-[11px] text-brand-text-muted">{l.userEmail}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-3">
+                                    <span
+                                      className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                                        isDone
+                                          ? 'bg-brand-good/15 text-brand-good'
+                                          : isFail
+                                            ? 'bg-brand-bad/15 text-brand-bad'
+                                            : isNotStarted
+                                              ? 'bg-brand-surface-light text-brand-text-muted'
+                                              : 'bg-brand-gold/15 text-brand-gold-text'
+                                      }`}
+                                    >
+                                      {l.status}
+                                    </span>
+                                    {l.bookmark && (
+                                      <div className="mt-0.5 max-w-[160px] truncate text-[10px] text-brand-text-muted" title={l.bookmark}>
+                                        Slide: {l.bookmark}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 pr-3 tabular-nums">
+                                    {l.scoreRaw !== null ? (
+                                      <div className="flex items-center gap-2">
+                                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-brand-well">
+                                          <div
+                                            className={`h-full rounded-full ${
+                                              l.scoreRaw >= 70 ? 'bg-brand-good' : 'bg-brand-bad'
+                                            }`}
+                                            style={{ width: `${Math.min(100, Math.max(0, l.scoreRaw))}%` }}
+                                          />
+                                        </div>
+                                        <span className="font-semibold text-brand-text">{l.scoreRaw}%</span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-brand-text-muted">—</span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 pr-3 tabular-nums text-brand-text-muted">{l.timeSpent}</td>
+                                  <td className="py-2.5 pr-3 text-brand-text-muted">
+                                    {l.updatedAt
+                                      ? new Date(l.updatedAt).toLocaleString(undefined, {
+                                          month: 'short',
+                                          day: 'numeric',
+                                          hour: 'numeric',
+                                          minute: '2-digit',
+                                        })
+                                      : 'Never'}
+                                  </td>
+                                  <td className="py-2.5 text-right">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      {cmiKeys.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setExpandedCmiUserId(expanded ? null : l.userId)}
+                                          className="rounded-md border border-brand-border px-2 py-1 text-[11px] font-medium text-brand-text-muted hover:border-brand-gold hover:text-brand-text"
+                                        >
+                                          {expanded ? 'Hide CMI' : `CMI (${cmiKeys.length})`}
+                                        </button>
+                                      )}
+                                      {!isDone && (
+                                        <button
+                                          type="button"
+                                          disabled={nudgingScorm}
+                                          onClick={() => void handleNudgeScorm(scormResults.package.id, l.userId, l.userName)}
+                                          className="rounded-md border border-brand-border px-2 py-1 text-[11px] font-medium text-brand-text-muted hover:border-brand-gold hover:text-brand-text"
+                                        >
+                                          Nudge
+                                        </button>
+                                      )}
+                                      {!isNotStarted && (
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleResetScormLearner(scormResults.package.id, l)}
+                                          className="rounded-md border border-brand-border px-2 py-1 text-[11px] font-medium text-brand-text-muted hover:border-brand-bad hover:text-brand-bad"
+                                        >
+                                          Reset
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                                {expanded && (
+                                  <tr className="border-b border-brand-border/50 bg-brand-well/40">
+                                    <td colSpan={6} className="p-3">
+                                      <p className="mb-1.5 text-[11px] font-semibold text-brand-text">
+                                        Raw SCORM CMI Data ({cmiKeys.length} keys)
+                                      </p>
+                                      <div className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border border-brand-border bg-brand-surface p-2 font-mono text-[11px] sm:grid-cols-2">
+                                        {cmiKeys.sort().map(k => (
+                                          <div key={k} className="truncate" title={`${k} = ${l.cmi[k]}`}>
+                                            <span className="text-brand-gold-text">{k}</span>
+                                            <span className="text-brand-text-muted"> = </span>
+                                            <span className="text-brand-text">{l.cmi[k] || '""'}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </Panel>
+          )}
 
           <Panel title={`Export Installed Courses as SCORM 1.2 (${plans.length})`}>
             <p className="mb-4 text-sm text-brand-text-muted">
@@ -768,8 +1108,14 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
       {activeScorm && (
         <ScormPlayerModal
           pkg={activeScorm}
-          onClose={() => setActiveScorm(null)}
-          onProgressUpdated={() => void loadScorm()}
+          onClose={() => {
+            setActiveScorm(null);
+            if (selectedResultsPkgId) void loadScormResults(selectedResultsPkgId);
+          }}
+          onProgressUpdated={() => {
+            void loadScorm();
+            if (selectedResultsPkgId) void loadScormResults(selectedResultsPkgId);
+          }}
         />
       )}
     </div>

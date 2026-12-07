@@ -3,6 +3,9 @@ import zlib from 'zlib';
 import path from 'path';
 import { pool } from './database';
 import { recordXapiEvent } from './xapi';
+import * as mysql from './mysqlService';
+import { pushUserEvent } from './userEvents';
+import { UserAvatar } from '../types';
 
 export interface ScormPackageSummary {
   id: string;
@@ -340,4 +343,218 @@ export const saveScormCmi = async (
 
 export const deleteScormPackage = async (packageId: string): Promise<void> => {
   await pool.query('DELETE FROM scorm_packages WHERE id = ?', [packageId]);
+};
+
+export interface ScormLearnerResult {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  status: string;
+  scoreRaw: number | null;
+  scoreMin: number | null;
+  scoreMax: number | null;
+  timeSpent: string;
+  bookmark: string;
+  updatedAt: number | null;
+  cmi: Record<string, string>;
+}
+
+export interface ScormPackageResults {
+  package: {
+    id: string;
+    title: string;
+    version: '1.2' | '2004';
+    fileCount: number;
+    sizeBytes: number;
+    createdAt: number;
+  };
+  stats: {
+    enrolledCount: number;
+    startedCount: number;
+    completedCount: number;
+    passedCount: number;
+    failedCount: number;
+    inProgressCount: number;
+    notStartedCount: number;
+    completionRate: number;
+    passRate: number | null;
+    avgScore: number | null;
+  };
+  learners: ScormLearnerResult[];
+}
+
+const formatScormTime = (cmi: Record<string, string>): string => {
+  const raw = (cmi['cmi.core.total_time'] || cmi['cmi.total_time'] || cmi['cmi.core.session_time'] || cmi['cmi.session_time'] || '').trim();
+  if (!raw) return '—';
+  // Convert ISO 8601 duration (SCORM 2004 e.g. PT12M34.5S) to compact H:MM:SS
+  const iso = raw.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
+  if (iso) {
+    const h = Number(iso[1] || 0);
+    const m = Number(iso[2] || 0);
+    const s = Math.round(Number(iso[3] || 0));
+    return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+  }
+  // Convert SCORM 1.2 HH:MM:SS(.ss)
+  const hms = raw.match(/^(\d+):(\d{2}):(\d{2})/);
+  if (hms) {
+    const h = Number(hms[1]);
+    const m = Number(hms[2]);
+    const s = Number(hms[3]);
+    if (h === 0 && m === 0 && s === 0) return '—';
+    return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+  }
+  return raw.slice(0, 24);
+};
+
+export const getScormPackageResults = async (packageId: string): Promise<ScormPackageResults> => {
+  const [[pkg]]: any[] = await pool.query('SELECT * FROM scorm_packages WHERE id = ? LIMIT 1', [packageId]);
+  if (!pkg) throw Object.assign(new Error('SCORM package not found.'), { status: 404 });
+
+  const [rows]: any[] = await pool.query(
+    `SELECT u.id AS userId,
+            COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), u.email) AS userName,
+            u.email AS userEmail,
+            p.status,
+            p.scoreRaw,
+            p.cmiData,
+            p.updatedAt
+     FROM users u
+     LEFT JOIN scorm_progress p ON p.userId = u.id AND p.packageId = ?
+     ORDER BY (p.updatedAt IS NULL) ASC, p.updatedAt DESC, userName ASC`,
+    [packageId],
+  );
+
+  const learners: ScormLearnerResult[] = rows.map((r: any) => {
+    let cmi: Record<string, string> = {};
+    if (r.cmiData) {
+      try { cmi = JSON.parse(String(r.cmiData)); } catch { /* ignore */ }
+    }
+    const status = r.status ? String(r.status) : 'not attempted';
+    const scoreRaw = r.scoreRaw !== null && r.scoreRaw !== undefined ? Number(r.scoreRaw) : null;
+    const minStr = cmi['cmi.core.score.min'] ?? cmi['cmi.score.min'];
+    const maxStr = cmi['cmi.core.score.max'] ?? cmi['cmi.score.max'];
+    const scoreMin = minStr !== undefined && minStr !== '' && Number.isFinite(Number(minStr)) ? Number(minStr) : null;
+    const scoreMax = maxStr !== undefined && maxStr !== '' && Number.isFinite(Number(maxStr)) ? Number(maxStr) : null;
+    const bookmark = (cmi['cmi.core.lesson_location'] || cmi['cmi.location'] || '').trim().slice(0, 120);
+
+    return {
+      userId: String(r.userId),
+      userName: String(r.userName || 'Learner'),
+      userEmail: String(r.userEmail || ''),
+      status,
+      scoreRaw,
+      scoreMin,
+      scoreMax,
+      timeSpent: formatScormTime(cmi),
+      bookmark,
+      updatedAt: r.updatedAt ? Number(r.updatedAt) : null,
+      cmi,
+    };
+  });
+
+  const enrolledCount = learners.length;
+  const passedCount = learners.filter(l => l.status === 'passed').length;
+  const completedOnlyCount = learners.filter(l => l.status === 'completed').length;
+  const completedCount = passedCount + completedOnlyCount;
+  const failedCount = learners.filter(l => l.status === 'failed').length;
+  const notStartedCount = learners.filter(l => l.status === 'not attempted').length;
+  const inProgressCount = enrolledCount - completedCount - failedCount - notStartedCount;
+  const startedCount = enrolledCount - notStartedCount;
+  const completionRate = enrolledCount > 0 ? Math.round((completedCount / enrolledCount) * 100) : 0;
+  const gradedOutcomes = passedCount + failedCount;
+  const passRate = gradedOutcomes > 0 ? Math.round((passedCount / gradedOutcomes) * 100) : null;
+  const scored = learners.filter(l => l.scoreRaw !== null).map(l => l.scoreRaw as number);
+  const avgScore = scored.length > 0 ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
+
+  return {
+    package: {
+      id: String(pkg.id),
+      title: String(pkg.title),
+      version: pkg.version === '2004' ? '2004' : '1.2',
+      fileCount: Number(pkg.fileCount) || 0,
+      sizeBytes: Number(pkg.sizeBytes) || 0,
+      createdAt: Number(pkg.createdAt),
+    },
+    stats: {
+      enrolledCount,
+      startedCount,
+      completedCount,
+      passedCount,
+      failedCount,
+      inProgressCount,
+      notStartedCount,
+      completionRate,
+      passRate,
+      avgScore,
+    },
+    learners,
+  };
+};
+
+const csvCell = (val: string | number | null | undefined): string => {
+  const s = val === null || val === undefined ? '' : String(val);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export const buildScormResultsCsv = async (packageId: string): Promise<{ filename: string; csv: string }> => {
+  const res = await getScormPackageResults(packageId);
+  const header = ['Learner', 'Email', 'SCORM Course', 'Version', 'Status', 'Score (%)', 'Time Spent', 'Bookmark', 'Last Activity'];
+  const lines = [
+    header.join(','),
+    ...res.learners.map(l =>
+      [
+        csvCell(l.userName),
+        csvCell(l.userEmail),
+        csvCell(res.package.title),
+        csvCell(`SCORM ${res.package.version}`),
+        csvCell(l.status),
+        csvCell(l.scoreRaw !== null ? l.scoreRaw : ''),
+        csvCell(l.timeSpent === '—' ? '' : l.timeSpent),
+        csvCell(l.bookmark),
+        csvCell(l.updatedAt ? new Date(l.updatedAt).toISOString() : ''),
+      ].join(','),
+    ),
+  ];
+  const slug = res.package.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'scorm';
+  return { filename: `scorm-results-${slug}.csv`, csv: lines.join('\n') };
+};
+
+export const resetScormProgress = async (packageId: string, userId: string): Promise<void> => {
+  await pool.query('DELETE FROM scorm_progress WHERE packageId = ? AND userId = ?', [packageId, userId]);
+};
+
+export const nudgeScormLearners = async (
+  packageId: string,
+  actor: { id: string; name: string; avatar: UserAvatar },
+  input: { userId?: unknown; message?: unknown },
+): Promise<{ sent: number }> => {
+  const res = await getScormPackageResults(packageId);
+  const singleUid = typeof input.userId === 'string' && input.userId.trim() ? input.userId.trim() : null;
+  const targets = singleUid
+    ? res.learners.filter(l => l.userId === singleUid)
+    : res.learners.filter(l => l.status !== 'passed' && l.status !== 'completed');
+
+  const filtered = targets.filter(l => l.userId !== actor.id);
+  if (!filtered.length) return { sent: 0 };
+
+  const customMsg = typeof input.message === 'string' ? input.message.trim().slice(0, 800) : '';
+  const text =
+    customMsg ||
+    `Friendly reminder: please complete the SCORM training "${res.package.title}" from your Dashboard.`;
+
+  for (const t of filtered) {
+    await mysql.addDirectMessage(actor.id, actor.name, actor.avatar, t.userId, text).catch(() => undefined);
+  }
+
+  pushUserEvent(
+    filtered.map(t => t.userId),
+    'dm',
+    {
+      from: actor.name,
+      toast: `🔔 ${actor.name}: ${text.slice(0, 120)}`,
+    },
+    actor.id,
+  );
+
+  return { sent: filtered.length };
 };

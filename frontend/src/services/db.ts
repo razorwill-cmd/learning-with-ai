@@ -1093,6 +1093,59 @@ export const saveScormCmi = (id: string, cmi: Record<string, string>): Promise<{
 export const scormContentUrl = (id: string, launchFile: string) =>
     `${API_BASE_URL}/scorm/${encodeURIComponent(id)}/content/${launchFile.split('/').map(encodeURIComponent).join('/')}`;
 
+export interface ScormLearnerResult {
+    userId: string;
+    userName: string;
+    userEmail: string;
+    status: string;
+    scoreRaw: number | null;
+    scoreMin: number | null;
+    scoreMax: number | null;
+    timeSpent: string;
+    bookmark: string;
+    updatedAt: number | null;
+    cmi: Record<string, string>;
+}
+
+export interface ScormPackageResults {
+    package: {
+        id: string;
+        title: string;
+        version: '1.2' | '2004';
+        fileCount: number;
+        sizeBytes: number;
+        createdAt: number;
+    };
+    stats: {
+        enrolledCount: number;
+        startedCount: number;
+        completedCount: number;
+        passedCount: number;
+        failedCount: number;
+        inProgressCount: number;
+        notStartedCount: number;
+        completionRate: number;
+        passRate: number | null;
+        avgScore: number | null;
+    };
+    learners: ScormLearnerResult[];
+}
+
+export const getScormResults = (id: string): Promise<ScormPackageResults> =>
+    apiFetch(`/admin/scorm/${encodeURIComponent(id)}/results`);
+
+export const scormResultsCsvUrl = (id: string) =>
+    `${API_BASE_URL}/admin/scorm/${encodeURIComponent(id)}/results.csv`;
+
+export const resetScormProgress = (id: string, userId: string): Promise<void> =>
+    apiFetch(`/admin/scorm/${encodeURIComponent(id)}/progress/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+
+export const nudgeScormLearners = (id: string, userId?: string, message?: string): Promise<{ sent: number }> =>
+    apiFetch(`/admin/scorm/${encodeURIComponent(id)}/nudge`, {
+        method: 'POST',
+        body: JSON.stringify({ userId, message }),
+    });
+
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };

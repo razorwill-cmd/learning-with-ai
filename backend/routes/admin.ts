@@ -260,6 +260,42 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
     await scormPlayer.deleteScormPackage(req.params.id);
     res.status(204).send();
   });
+  app.get('/api/admin/scorm/:id/results', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      res.json(await scormPlayer.getScormPackageResults(req.params.id));
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.get('/api/admin/scorm/:id/results.csv', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const { filename, csv } = await scormPlayer.buildScormResultsCsv(req.params.id);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csv);
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
+  app.delete('/api/admin/scorm/:id/progress/:userId', authMiddleware, adminMiddleware, async (req, res) => {
+    await scormPlayer.resetScormProgress(req.params.id, req.params.userId);
+    res.status(204).send();
+  });
+  app.post('/api/admin/scorm/:id/nudge', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const result = await scormPlayer.nudgeScormLearners(
+        req.params.id,
+        { id: req.user!.id, name: req.user!.name, avatar: req.user!.avatar },
+        req.body || {},
+      );
+      res.json(result);
+    } catch (e: any) {
+      if (e?.status) return res.status(e.status).json({ message: e.message });
+      throw e;
+    }
+  });
 
   app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (_req, res) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));
   app.get('/api/admin/features', authMiddleware, adminMiddleware, async (_req, res) => res.json({ liveChat: await isLiveChatEnabled() }));

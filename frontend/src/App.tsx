@@ -51,11 +51,15 @@ const App: React.FC = () => {
   const [dmOpen, setDmOpen] = useState(false);
   const [dmPeerId, setDmPeerId] = useState<string | null>(null);
   const [inboxUnread, setInboxUnread] = useState(0);
+  const [convoUnread, setConvoUnread] = useState(0);
   const closeDm = useCallback(() => { setDmOpen(false); setDmPeerId(null); }, []);
   useEffect(() => {
     if (!user) return;
     let live = true;
-    const load = () => db.getInboxUnread().then(r => { if (live) setInboxUnread(r.count); }).catch(() => undefined);
+    const load = () => {
+      db.getInboxUnread().then(r => { if (live) setInboxUnread(r.count); }).catch(() => undefined);
+      db.getInboxUnread('conversation').then(r => { if (live) setConvoUnread(r.count); }).catch(() => undefined);
+    };
     load();
     window.addEventListener('lwa:inbox-changed', load);
     window.addEventListener('lwa:inbox-pushed', load);
@@ -120,7 +124,7 @@ const App: React.FC = () => {
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
-              onToggleDm={() => setDmOpen(v => !v)} dmUnread={inboxUnread} showDmButton
+              onToggleDm={() => setDmOpen(v => !v)} dmUnread={convoUnread} showDmButton
               job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
               onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
               pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}

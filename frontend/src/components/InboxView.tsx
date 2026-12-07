@@ -31,6 +31,8 @@ const Sender: React.FC<{ avatar: db.InboxThread['from']['avatar']; small?: boole
     </span>
   );
 
+const PAGE = 50;
+
 export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[]; onBack?: () => void }> = ({ user, learningPlans, onBack }) => {
   const { id: openId } = useParams<{ id?: string }>();
   const navigate = useNavigate();
@@ -45,6 +47,8 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   const [sending, setSending] = useState(false);
   const [recipients, setRecipients] = useState<db.InboxRecipients | null>(null);
   const [composing, setComposing] = useState(false);
+  const [shown, setShown] = useState(PAGE);
+  const [hasMore, setHasMore] = useState(false);
   const seenCourses = useRef(new Map<string, string>());
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -53,7 +57,15 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
 
   const loadList = useCallback(async () => {
     try {
-      const list = await db.getInboxThreads({ view, planId: planId || undefined, q: query || undefined });
+      // Fetch one more than is shown, in server-sized batches, to know whether there is more.
+      const all: db.InboxThread[] = [];
+      while (all.length < shown + 1) {
+        const batch = await db.getInboxThreads({ view, planId: planId || undefined, q: query || undefined, limit: 100, offset: all.length });
+        all.push(...batch);
+        if (batch.length < 100) break;
+      }
+      setHasMore(all.length > shown);
+      const list = all.slice(0, shown);
       for (const t of list) if (t.planId && t.planTitle) seenCourses.current.set(t.planId, t.planTitle);
       setThreads(list);
       setError('');
@@ -61,7 +73,8 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
       setError(e?.message || 'Could not load your Inbox.');
       setThreads(prev => prev ?? []);
     }
-  }, [view, planId, query]);
+  }, [view, planId, query, shown]);
+  useEffect(() => { setShown(PAGE); }, [view, planId, query]);
 
   const loadThread = useCallback(async (id: string) => {
     try {
@@ -83,13 +96,12 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
     window.addEventListener('lwa:inbox-changed', onChange);
     return () => window.removeEventListener('lwa:inbox-changed', onChange);
   }, [loadList]);
-  // A new message for the open thread arrives through the server's push; reload it then.
+  // New messages and notices arrive through the server's push: refresh the list, and the open thread.
   useEffect(() => {
-    if (!openId) return;
-    const onPush = () => loadThread(openId);
+    const onPush = () => { loadList(); if (openId) loadThread(openId); };
     window.addEventListener('lwa:inbox-pushed', onPush);
     return () => window.removeEventListener('lwa:inbox-pushed', onPush);
-  }, [openId, loadThread]);
+  }, [openId, loadList, loadThread]);
 
   const courses = useMemo(() => {
     const m = new Map(seenCourses.current);
@@ -181,6 +193,11 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
             </button>
           </li>
         ))}
+        {hasMore && (
+          <li className="p-3 text-center">
+            <button type="button" className="btn-quiet px-4 py-1.5 text-xs" onClick={() => setShown(n => n + PAGE)}>Load more</button>
+          </li>
+        )}
       </ul>
     </section>
   );

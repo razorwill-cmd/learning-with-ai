@@ -55,6 +55,11 @@ impl Vocab {
         ps.chars().filter_map(|c| self.map.get(&c).copied()).collect()
     }
 
+    /// Whether this id is punctuation or a space (a piece made only of these has nothing to say).
+    pub fn is_punctuation(&self, id: i64) -> bool {
+        self.map.iter().any(|(c, &v)| v == id && !c.is_alphabetic() && !"ˈˌːᵊ".contains(*c))
+    }
+
     fn is_break(&self, id: i64) -> bool {
         BREAKS.iter().any(|c| self.map.get(c) == Some(&id))
     }

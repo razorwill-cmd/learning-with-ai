@@ -615,7 +615,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
             {qzGenerated && (
               <div className="space-y-4 border-t border-brand-border pt-4">
                 {/* Admin Cheat Sheet Preview */}
-                <div className="rounded-xl border border-brand-good/35 bg-brand-surface p-4">
+                <div className="sheen rounded-xl border border-brand-good/35 bg-brand-surface p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="inline-flex items-center rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
@@ -672,7 +672,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 </div>
 
                 {/* Assign Generated Quiz to Cohort */}
-                <div className="space-y-3 rounded-xl border border-brand-border bg-brand-surface p-4">
+                <div className="sheen space-y-3 rounded-xl border border-brand-border bg-brand-surface p-4">
                   <p className="text-xs font-semibold text-brand-text">Send this quiz out to a cohort</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -844,7 +844,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
               const isPastDue = Boolean(c.dueAt && now > c.dueAt);
 
               return (
-                <div key={c.id} className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface shadow-sm">
+                <div key={c.id} className="sheen overflow-hidden rounded-xl border border-brand-border bg-brand-surface shadow-sm">
                   {/* Cohort Header */}
                   <div className="border-b border-brand-border/70 bg-brand-well/40 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1209,7 +1209,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+            className="sheen flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
@@ -1296,7 +1296,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+            className="sheen flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>

@@ -403,7 +403,7 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+            className="sheen flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>

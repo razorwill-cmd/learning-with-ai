@@ -364,15 +364,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* 3-stat notebook KPI strip */}
       {tab === 'notes' && (
         <dl className="grid grid-cols-3 gap-3">
-          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+          <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
             <dt className="text-xs text-brand-text-muted">Notes</dt>
             <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{notes.length}</dd>
           </div>
-          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+          <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
             <dt className="text-xs text-brand-text-muted">Words written</dt>
             <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalWords.toLocaleString()}</dd>
           </div>
-          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+          <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
             <dt className="text-xs text-brand-text-muted">Pinned</dt>
             <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{pinnedCount}</dd>
           </div>

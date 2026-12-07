@@ -93,7 +93,7 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       {/* 4-Stat Executive KPI Strip */}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Estimated from lesson age and spaced-repetition stability">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Estimated from lesson age and spaced-repetition stability">
           <dt className="text-xs text-brand-text-muted">Estimated retention</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">
@@ -104,7 +104,7 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </span>
           </dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Measured average across graded module quizzes">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Measured average across graded module quizzes">
           <dt className="text-xs text-brand-text-muted">Measured quiz average</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">
@@ -113,14 +113,14 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <span className="text-xs text-brand-text-muted">{overview.modulesPassed}/{overview.totalModules} passed</span>
           </dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
           <dt className="text-xs text-brand-text-muted">Active days (30d)</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">{overview.activeDays30d}</span>
             <span className="text-xs text-brand-text-muted">{overview.lessonsCompleted} lessons done</span>
           </dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
           <dt className="text-xs text-brand-text-muted">At-risk concepts</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">{atRisk.length}</span>

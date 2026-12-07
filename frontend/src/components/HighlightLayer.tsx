@@ -145,7 +145,7 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
     )}
     {editor && (
       <div ref={pop} role="dialog" aria-label={editor.kind === 'new' ? 'Highlight with a note' : 'Highlight'} style={place(editor.box, 320, 260)}
-        className="appear fixed z-40 w-[320px] max-w-[calc(100vw-16px)] rounded-xl border border-brand-border bg-brand-surface p-4 text-brand-text shadow-float">
+        className="sheen appear fixed z-40 w-[320px] max-w-[calc(100vw-16px)] rounded-xl border border-brand-border bg-brand-surface p-4 text-brand-text shadow-float">
         <label htmlFor="highlight-note" className="text-sm text-brand-text-muted">Note</label>
         <textarea id="highlight-note" ref={noteBox} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000} placeholder="Why this matters to you" className="field-sm mt-1.5 resize-y" />
         <div className="mt-3 flex flex-wrap items-center gap-2">

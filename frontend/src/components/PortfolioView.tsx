@@ -97,19 +97,19 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
 
               {/* 4-Stat Mastery Strip */}
               <dl className="mt-6 grid grid-cols-2 gap-3 border-t border-brand-border/60 pt-5 sm:grid-cols-4">
-                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                <div className="sheen rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
                   <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Courses</dt>
                   <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{data.courses.length}</dd>
                 </div>
-                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                <div className="sheen rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
                   <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Certificates</dt>
                   <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{data.certificates.length}</dd>
                 </div>
-                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                <div className="sheen rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
                   <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Graded projects</dt>
                   <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{data.projects.length}</dd>
                 </div>
-                <div className="rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
+                <div className="sheen rounded-xl border border-brand-border/70 bg-brand-surface px-4 py-3">
                   <dt className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Quiz average</dt>
                   <dd className="mt-0.5 text-2xl font-semibold tabular-nums text-brand-gold-text">
                     {avgQuiz !== null ? `${avgQuiz}%` : '—'}

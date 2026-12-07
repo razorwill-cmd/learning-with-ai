@@ -586,7 +586,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                 No external SCORM packages uploaded yet. Click <strong>+ Upload SCORM .zip</strong> above (or test by exporting one of your courses below and uploading it right back!).
               </div>
             ) : (
-              <div className="divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
+              <div className="sheen divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
                 {scormPkgs.map(pkg => (
                   <div key={pkg.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
@@ -892,7 +892,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
             <p className="mb-4 text-sm text-brand-text-muted">
               Export any Learning with AI course as a standards-compliant <strong>SCORM 1.2 (.zip)</strong> package containing <code>imsmanifest.xml</code>, a self-contained HTML/JS player, interactive quizzes, and <code>LMSInitialize / LMSSetValue</code> score reporting — ready for Moodle, Canvas, Cornerstone, Workday, or TalentLMS.
             </p>
-            <div className="divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
+            <div className="sheen divide-y divide-brand-border rounded-xl border border-brand-border bg-brand-surface">
               {plans.map(p => (
                 <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">
@@ -1049,7 +1049,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-brand-border bg-brand-surface p-5 shadow-2xl"
+            className="sheen w-full max-w-md space-y-4 rounded-2xl border border-brand-border bg-brand-surface p-5 shadow-2xl"
           >
             <div>
               <h3 className="text-base font-semibold text-brand-text">Override Grade &amp; Instructor Feedback</h3>

@@ -62,9 +62,9 @@
   .btn-primary { @apply btn bg-brand-gold text-brand-ink hover:bg-brand-gold-light active:translate-y-px; }
   .btn-quiet { @apply btn border border-brand-border bg-brand-surface/75 text-brand-text hover:bg-brand-surface-light; }
   /* Soft diagonal sheen: a see-through fade from the top-left corner, so cards with their own tint keep it.
-     A bg-gradient-* utility on a card still replaces it. */
-  .card { @apply min-w-0 rounded-[10px] border border-brand-border/80 bg-brand-surface;
-          background-image: linear-gradient(to bottom right, rgb(var(--surface-2) / .8), transparent 50%); }
+     A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
+  .card { @apply min-w-0 rounded-[10px] border border-brand-border/80 bg-brand-surface; }
+  .card, .sheen { background-image: linear-gradient(to bottom right, rgb(var(--surface-2) / .8), transparent 50%); }
   .inset-card { @apply rounded-md bg-brand-text/[.055] p-4; }
   .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-brand-text/10 px-2.5 py-0.5 text-xs; }

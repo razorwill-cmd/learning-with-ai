@@ -337,7 +337,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {stats.map(([l, v]) => (
-            <div key={l} className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+            <div key={l} className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
               <dt className="text-xs text-brand-text-muted">{l}</dt>
               <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{v}</dd>
             </div>

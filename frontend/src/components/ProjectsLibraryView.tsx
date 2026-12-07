@@ -77,24 +77,24 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
 
       {/* 4-Stat KPI Strip */}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Total projects</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">{items.length}</span>
             <span className="text-xs text-brand-text-muted">{courses.length} {courses.length === 1 ? 'course' : 'courses'}</span>
           </dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="flex items-center gap-1.5 text-xs text-brand-text-muted">
             <span className="h-2 w-2 rounded-full bg-emerald-400" /> Great work
           </dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{greatCount}</dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Submitted</dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{submittedCount}</dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">In progress</dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{inProgressCount}</dd>
         </div>

@@ -223,26 +223,26 @@ export const FlashcardsPanel: React.FC = () => {
     <div className="space-y-6">
       {/* 4-Stat Flashcard Mastery KPI Strip */}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Due now</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">{dueCards.length}</span>
             <span className="text-xs text-brand-text-muted">of {cards.length}</span>
           </dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="flex items-center gap-1.5 text-xs text-brand-text-muted">
             <span className="h-2 w-2 rounded-full bg-emerald-400" /> Mastered
           </dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{masteredCount}</dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="flex items-center gap-1.5 text-xs text-brand-text-muted">
             <span className="h-2 w-2 rounded-full bg-amber-400" /> Learning
           </dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{learningCount}</dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Session streak</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-gold-text">{streak}</span>

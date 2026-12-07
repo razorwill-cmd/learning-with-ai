@@ -439,7 +439,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
+            className="sheen flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>

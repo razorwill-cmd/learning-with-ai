@@ -70,7 +70,7 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
   }, [code, theme, id]);
   if (failed) return null;
   return (
-    <figure ref={box} className="rounded-xl border border-brand-border bg-brand-surface p-5">
+    <figure ref={box} className="sheen rounded-xl border border-brand-border bg-brand-surface p-5">
       {svg ? <div role="img" aria-label={caption || 'Diagram'} className="flex justify-center overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
         : <div className="h-40 animate-pulse rounded-xl bg-brand-well" aria-label="Loading diagram" />}
       {caption && <Caption>{caption}</Caption>}

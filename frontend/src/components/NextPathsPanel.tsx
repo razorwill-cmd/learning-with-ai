@@ -79,7 +79,7 @@ export const NextPathsPanel: React.FC<{ planId: string; planTitle: string; autoL
             return (
               <div
                 key={idx}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface p-4 transition hover:border-brand-gold/50"
+                className="sheen flex flex-col justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface p-4 transition hover:border-brand-gold/50"
               >
                 <div>
                   <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badge}`}>

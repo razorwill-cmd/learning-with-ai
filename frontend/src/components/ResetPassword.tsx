@@ -36,7 +36,7 @@ export const ResetPassword: React.FC<{ code: string; onDone: () => void }> = ({ 
 
   return (
     <div className="flex min-h-full items-center justify-center px-6 py-24">
-      <div className="w-full max-w-sm rounded-2xl border border-brand-border bg-brand-surface p-7 shadow-xl">
+      <div className="sheen w-full max-w-sm rounded-2xl border border-brand-border bg-brand-surface p-7 shadow-xl">
         <h1 className="text-xl font-semibold">Set a new password</h1>
         {status === 'loading' && <div className="py-8"><LoadingSpinner /></div>}
         {status !== 'loading' && status !== 'valid' && (

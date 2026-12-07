@@ -170,15 +170,15 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
 
       {/* 3-stat Community KPI strip */}
       <dl className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Discussions</dt>
           <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{posts.length}</dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Replies</dt>
           <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalReplies}</dd>
         </div>
-        <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Community votes</dt>
           <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalScore}</dd>
         </div>

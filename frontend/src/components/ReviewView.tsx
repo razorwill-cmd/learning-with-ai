@@ -259,27 +259,27 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
 
   const kpiStrip = (
     <dl className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
         <dt className="text-xs text-brand-text-muted">Remaining</dt>
         <dd className="mt-1 flex items-baseline gap-2">
           <span className="text-2xl font-semibold tracking-tight text-brand-text">{remaining}</span>
           {remaining > 0 && <span className="text-xs text-brand-text-muted">~{estMinutes} min</span>}
         </dd>
       </div>
-      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
         <dt className="text-xs text-brand-text-muted">Session accuracy</dt>
         <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">
           {accuracy === null ? '—' : `${accuracy}%`}
         </dd>
       </div>
-      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
         <dt className="text-xs text-brand-text-muted">Hot streak</dt>
         <dd className="mt-1 flex items-baseline gap-2">
           <span className="text-2xl font-semibold tracking-tight text-brand-gold-text">{runStreak}</span>
           {bestStreak > 0 && <span className="text-xs text-brand-text-muted">best {bestStreak}</span>}
         </dd>
       </div>
-      <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
+      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
         <dt className="text-xs text-brand-text-muted">Review bank</dt>
         <dd className="mt-1 text-sm font-medium text-brand-text">
           {session.total} quiz · {totalFlashcards} cards

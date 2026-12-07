@@ -1,0 +1,165 @@
+Each lesson points at the part of the app that puts its idea into practice.
+Never shown as text on its own.
+He memorised lists of meaningless syllables like dax , bok and yat , then tested himself after twenty minutes, an hour, a day, a week.
+The pattern he found has held up ever since.
+Forgetting is fast at first and slow later .
+In his experiments a large share of a list was gone within the first hour, most of it within a day, and what was left after that faded only slowly.
+Plotted on a graph, it makes a steep slide that flattens out: the forgetting curve .
+Real material, like a lesson that makes sense to you, fades more slowly than nonsense syllables.
+But the shape is the same: if you learn something once and never come back to it, much of it slips away within days.
+The words flow, you nod along, and it feels like learning.
+Psychologists call this the illusion of fluency : recognising something is much easier than recalling it.
+The test that matters is the other one.
+In an exam, a conversation or a real project, nothing is in front of you.
+You have to pull the idea out of your own head, and familiarity doesn't help much with that.
+So rereading gives you a warm feeling and a weak memory.
+The good news is that two simple habits do far better, and the next two lessons are about them.
+The next time, it fades more slowly.
+A memory you have pulled out of your head four or five times, with gaps in between, can last for years.
+That gives you two levers: - Recall instead of rereading.
+Make your brain produce the answer.
+- Come back at the right time.
+Not five times in one evening, but spread out, just as you are starting to forget.
+This app is built around both.
+The quiz at the end of each module makes you recall, and Review brings questions back at growing intervals.
+Who first measured the forgetting curve?
+What does the curve look like, fast or slow at first?
+Why does rereading feel better than it works?
+If one of them was hard, good: that small struggle is exactly what makes it stick.
+Check your answers by scrolling up, then press Finish and continue .
+It's called the testing effect , or retrieval practice.
+Some reread them several times; others read them once and practised writing down what they could remember.
+Tested a few minutes later, the rereaders did better.
+Tested a week later, the students who had practised recalling remembered clearly more.
+That's the trap of rereading in a nutshell: it wins today and loses next week.
+That effort is the point.
+It strengthens the paths to the memory, so the next search is easier.
+Rereading skips the search, so it skips the strengthening.
+Recall also shows you what you don't know yet .
+A question you can't answer is a precise, cheap signal about where to look again, much better than the vague feeling that you
+After a section, say or write the main idea in your own words before looking back.
+- Answer first, then check.
+Even a wrong guess helps, as long as you find out the right answer soon after.
+- Keep it low-stakes.
+The quiz is for learning, not for judging you.
+Getting things wrong in practice is how you get them right later.
+In this app, every module ends with a quiz of ten questions.
+Each answer comes with an explanation, so a wrong answer still teaches you something.
+Pass it with 7 out of 10 and the next module opens.
+You've just done retrieval practice.
+One does the whole hour the night before the test.
+The other does twenty minutes on three different days.
+On the test they may score about the same, but a month later the second student remembers far more.
+This is the spacing effect : practice spread out over time beats the same practice crammed together.
+It was first noticed by Ebbinghaus himself, and it has been confirmed in hundreds of studies since.
+When you review something you have just seen, it's still fresh, so recalling it takes no effort and changes little.
+When you wait until it has started to fade , recalling it is harder, and that harder recall strengthens the memory much more.
+Researchers call this a desirable difficulty : a little struggle during practice that pays off later.
+It feels less smooth than cramming, which is exactly why people don't do it on their own.
+Each time you get a question right, the gap before you see it again grows: a day, then a few days, then a week, then longer.
+When you get one wrong, it comes back soon.
+Your effort goes to what you are about to forget, not to what you already know.
+That is what Review in this app does.
+After you take a module quiz, its questions join your Review.
+Answer one correctly and it waits longer before coming back; miss one and it returns sooner.
+A few minutes a day keeps everything you've learned within reach.
+Notice that it's a little harder than it was then.
+That small effort, at the right moment, is spacing at work.
+Next up is this module's quiz : the first chance to put both ideas into practice.
+The quickest way to find out is to try.
+Explaining forces you to put ideas in order, connect them, and fill in the steps you skipped while reading.
+The physicist Richard Feynman was known for explaining hard ideas in plain language, and a popular study routine carries his name.
+Its idea: if you can't explain something simply, you don't understand it well enough yet.
+Pick one idea and write its name at the top of a page.
+Explain it as if to a curious 12-year-old.
+Short sentences, everyday words, an example.
+Notice where you get stuck.
+Those spots, where you reach for jargon or wave your hands, are your gaps.
+Go back to the source for just those gaps, then explain again, simpler this time.
+The places you stumble are the most useful part.
+They show you precisely what to learn next.
+You don't need a student.
+A friend, a rubber duck on your desk, or a blank page all work.
+Two good ways to use it: -
+m going to explain the spacing effect.
+Tell me what I got wrong or left out." - "Ask me three questions about this lesson, one at a time, and check my answers." And if a lesson ever doesn
+The bigger S is, the more slowly you forget.
+, The code below runs in your browser: press Run .
+It prints how much of a lesson you would remember after 1, 3, 7 and 14 days with no review, and then how a few reviews change what you remember a week later.
+Without review, the model's memory drops below a quarter by day 3 and is almost gone by day 7.
+With each review, the same week-long gap costs less and less: after a few reviews, most of it is still there a week later.
+: reviews that strengthen less, like rereading instead of recalling.
+: material you understood well the first time.
+: what's left a month after your last review.
+Experimenting like this is a great way to learn anything that can be modelled.
+The tutor can help you write more of these.
+Small daily sessions, a fixed cue, and how streaks and reminders help you keep going.
+, Everything in this course points the same way: short, regular sessions beat rare, long ones .
+Spacing needs you to come back on different days; recall works best in small doses; and a ten-minute habit is far easier to keep than a two-hour plan.
+A good target is ten to twenty minutes on most days: one lesson, or a few Review questions.
+, A popular way to describe habits, from Charles Duhigg
+s a small reward that makes "just today" feel worth it.
+If you like, turn on browser reminders in Settings, and the app will nudge you on days you haven
+t try to make up for it with a marathon.
+, This module ends with a quiz .
+ll earn a certificate you can share or save as a PDF, and the questions from both quizzes will keep coming back in Review at growing intervals.
+What does trying to explain an idea simply mostly reveal?
+The spots where you get stuck or reach for jargon are the parts you don’t yet understand.
+After finding a gap while explaining, what should you do?
+Check the source for that gap, then explain again
+Memorise the technical terms for that part
+Start the whole topic over from the beginning
+Target the gap, then explain again; each round gets clearer.
+What does research on learning by teaching suggest?
+Explaining to others helps you learn it too
+Teachers forget material faster than students
+Only experts gain anything from teaching
+Teaching takes time away from real study
+Explaining material to others helps the explainer learn it as well.
+S is memory strength: the larger it is, the flatter the curve.
+In the model, what does a successful review do?
+Makes S bigger, so the memory fades slower
+Each successful recall strengthens the memory, which is modelled as a larger S.
+In the code, changing 2.5 to 1.5 models…
+Reviews that make memories much stronger
+A smaller multiplier means each review adds less strength, like rereading instead of recalling.
+Short, regular sessions suit spacing and recall, and are easier to keep up.
+In the habit loop, what makes a good cue?
+Anchoring the habit to an existing daily routine makes starting automatic.
+You missed three days.
+What does the course suggest?
+Restart small; the knowledge you built is still there, and the habit matters more than catching up.
+What happens to the questions from a quiz you take?
+They join Review and return at growing gaps
+Taken quizzes feed Review, which brings questions back just as you would start to forget.
+Interactive Showcase: Self-Hosted AI, Diagrams & Live Code
+Live Mermaid diagrams, runnable Python in a sandboxed iframe, and spaced repetition in action.
+Architecture, Diagrams & Runnable Python
+See how Learning with AI combines visual diagrams, sandboxed code execution, and active recall.
+The end-to-end Learning with AI retention loop
+But what is a neural network?
+Deep learning chapter 1
+and click Run again.
+Open Knowledge map in the left sidebar to see how concepts link across your courses.
+Inside the host OS shell with root access
+Code runs in an isolated sandboxed iframe in your browser so untrusted snippets can never reach the server or app cookies.
+Which AI providers can you connect in Learning with AI?
+Claude, OpenAI, Google Gemini, or any OpenAI-compatible local server like Ollama
+It sends lesson text to an external voice API
+It runs completely offline on an internal-only Docker network with no internet access
+It requires a paid monthly TTS subscription
+It deletes your database and starts fresh
+It stops the app for 30 minutes while compiling
+Click into the module quiz to try the no-spoiler exam navigator, flagging, timer, and graded review.
+Exam-Mode Tests, Flashcards & Portfolios
+How module exams, Anki CSV export, and shareable proof-of-work portfolios work together.
+All together on the graded review screen after you submit the test
+Flag it for review, move on, and jump back via the Test navigator before submitting
+Preview the course read-only and clone it into their own library at zero AI cost
+Key takeaway from Learn How to Learn: - Rereading creates the "illusion of fluency" — recognizing text feels like knowing it, but fails when you have to produce the answer from scratch.
+- Best habit: 10–15 minutes a day via Today’s Review.
+- Put Caddy in front for automatic HTTPS + PWA offline install.
+- Sessions use HttpOnly cookies with tokenVersion revocation.
+What is the recommended minimal local Ollama model?
+How does Exam Mode differ from flashcard quizzes?
+No spoilers per question — you navigate freely, flag tricky items, and get a full graded review after submitting.

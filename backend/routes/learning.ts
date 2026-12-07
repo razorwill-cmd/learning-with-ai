@@ -1,4 +1,5 @@
 import express from 'express';
+import { themeLabHtml } from '../services/labTheme';
 import * as plans from '../services/planService';
 import { recordXapiEvent } from '../services/xapi';
 import { buildScorm12Package } from '../services/scormExport';
@@ -215,7 +216,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     if (!rows.length) return res.status(404).type('text/plain').send('Lab not generated yet.');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    res.send(String(rows[0].html || ''));
+    res.send(themeLabHtml(String(rows[0].html || ''), req.query.theme === 'light' ? 'light' : 'dark'));
   });
   app.post('/api/plans/:planId/lessons/:lessonId/lab', authMiddleware, planMember, lessonOk, async (req, res) => {
     const { planId, lessonId } = req.params;

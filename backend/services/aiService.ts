@@ -780,7 +780,7 @@ export const generateInteractiveLab = async (input: {
     MAIN,
     'low',
     SCHEMAS.interactiveLab,
-    'You build compact, zero-dependency, self-contained HTML5/SVG/Canvas interactive educational labs. Use a sleek dark background (#141518), crisp text (#f4f4f5), muted labels (#a1a1aa), and cyan (#22d3ee) / amber (#fbbf24) accents. Include interactive sliders, toggles, step buttons, or editable inputs that visibly update a live diagram, chart, simulation, or code output in real time. Never use external CDNs, fetch(), or alert(). Keep everything self-contained in one HTML document under 14KB.',
+    'You build compact, zero-dependency, self-contained HTML5/SVG/Canvas interactive educational labs. Use a sleek dark background (#141518), crisp text (#f4f4f5), muted labels (#a1a1aa), and cyan (#22d3ee) / amber (#fbbf24) accents. Include interactive sliders, toggles, step buttons, or editable inputs that visibly update a live diagram, chart, simulation, or code output in real time. Lay it out to use the whole window (it is shown in a large resizable frame): no fixed-height inner boxes with their own scrollbars. Never use external CDNs, fetch(), or alert(). Keep everything self-contained in one HTML document under 14KB.',
     `Course: "${s(input.planTitle, 250)}"\nModule: "${s(input.moduleTitle, 250)}"\nLesson: "${s(input.lessonTitle, 250)}"\n\nLesson summary:\n${s(input.lessonExcerpt, 2200)}\n\nBuild an engaging interactive lab that lets the learner experiment directly with the core concept of this lesson.`,
     6000,
   );

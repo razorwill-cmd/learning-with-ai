@@ -3,6 +3,7 @@ import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
 import { renderMarkdown } from '../lib/markdown';
+import { isDark } from '../lib/theme';
 
 interface InteractiveLabModalProps {
   planId: string;
@@ -34,6 +35,14 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
       .catch((e: any) => setError(e?.message || 'Could not generate interactive lab.'))
       .finally(() => setLoading(false));
   };
+
+  // The lab follows the light or dark theme, and reloads when it changes.
+  const [dark, setDark] = useState(isDark);
+  useEffect(() => {
+    const mo = new MutationObserver(() => setDark(isDark()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
 
   useEffect(() => {
     load(false);
@@ -106,13 +115,13 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
                   dangerouslySetInnerHTML={{ __html: renderMarkdown(lab.instructions) }}
                 />
               )}
-              <div className="min-h-[420px] flex-1 overflow-hidden rounded-xl border border-brand-border bg-[#141518]">
+              <div className={`relative min-h-[420px] flex-1 overflow-hidden rounded-xl border border-brand-border ${dark ? 'bg-[#141518]' : 'bg-[#ebeae7]'}`}>
                 <iframe
                   title={lab.title}
-                  src={`/api/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/lab/frame?v=${version}`}
+                  src={`/api/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/lab/frame?v=${version}&theme=${dark ? 'dark' : 'light'}`}
                   sandbox="allow-scripts"
                   referrerPolicy="no-referrer"
-                  className="h-full w-full border-0"
+                  className="absolute inset-0 h-full w-full border-0"
                 />
               </div>
             </div>

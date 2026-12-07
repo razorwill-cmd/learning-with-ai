@@ -35,3 +35,19 @@ fn speaks() {
     }
     assert!(e.speak("Hello", "xx_nobody").is_err());
 }
+
+/// The default device tries the card first; without one (or a build for one) it must still load, and a second
+/// engine in the same process must load too (ort allows one environment per process).
+#[test]
+fn auto_falls_back_and_loads_again() {
+    let Some(dir) = std::env::var_os("LWA_TTS_ASSETS").map(std::path::PathBuf::from) else {
+        eprintln!("skipped: set LWA_TTS_ASSETS to the downloaded model");
+        return;
+    };
+    let auto = Engine::load(&dir, Device::Auto).expect("auto loads");
+    if !cfg!(feature = "cuda") {
+        assert_eq!(auto.device(), "cpu");
+    }
+    let again = Engine::load(&dir, Device::Cpu).expect("a second engine loads");
+    assert_eq!(again.device(), "cpu");
+}

@@ -7,7 +7,7 @@ use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 pub const RATE: u32 = 24_000;
 /// The most ids the model takes at once (its 512 positions less the padding at each end).
@@ -51,7 +51,7 @@ pub struct Engine {
     voices: HashMap<&'static str, Vec<f32>>,
 }
 
-fn threads() -> usize {
+pub fn threads() -> usize {
     std::env::var("TTS_THREADS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -59,9 +59,14 @@ fn threads() -> usize {
         .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4))
 }
 
+/// ort allows one environment per process: made on first use and shared by every session after.
+fn environment() -> Result<&'static ort::environment::Environment, String> {
+    static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
+    ENV.get_or_init(|| ort::init().build().map_err(|e| e.to_string())).as_ref().map_err(Clone::clone)
+}
+
 fn session(model: &Path, cuda: bool) -> Result<Session, String> {
-    let env = ort::init().build().map_err(|e| e.to_string())?;
-    let mut b = Session::builder(&env)
+    let mut b = Session::builder(environment()?)
         .map_err(|e| e.to_string())?
         .with_optimization_level(GraphOptimizationLevel::All)
         .unwrap_or_else(|e| e.recover())
@@ -99,7 +104,7 @@ impl Engine {
             if raw.len() != 510 * STYLE * 4 {
                 return Err(format!("{id}: {} bytes, expected {}", raw.len(), 510 * STYLE * 4));
             }
-            let table = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let table = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
             voices.insert(id, table);
         }
         Ok(Engine { session: Mutex::new(session), device: used, phonemizer: Phonemizer::new(), vocab: Vocab::from_config(&config), voices })

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader } from './Page';
+import { paths } from '../lib/paths';
 import { AppUser, LiveChatMessage, ChatMember, DirectMessage, UserAvatar } from '../types';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
@@ -112,7 +114,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const [members, setMembers] = useState<ChatMember[]>([]);
   const [disabled, setDisabled] = useState(false);
   const [input, setInput] = useState('');
-  const [memberQuery, setMemberQuery] = useState('');
   const [msgQuery, setMsgQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -332,16 +333,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
   const activeChannel = room.kind === 'channel' ? CHANNELS.find(c => c.id === room.id) || CHANNELS[0] : null;
   const activePeer = room.kind === 'dm' ? members.find(m => m.id === room.peerId) || null : null;
 
-  const totalUnreadDms = useMemo(
-    () => members.reduce((sum, m) => sum + (m.unreadCount || 0), 0),
-    [members],
-  );
-
-  const filteredMembers = useMemo(() => {
-    const q = memberQuery.trim().toLowerCase();
-    return q ? members.filter(m => m.displayName.toLowerCase().includes(q)) : members;
-  }, [members, memberQuery]);
-
   const visibleMessages = useMemo(() => {
     const q = msgQuery.trim().toLowerCase();
     if (!q) return messages;
@@ -484,7 +475,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
         {!activeCall && (
           <PageHeader
             title="Live Meet & Chat"
-            intro="Private & public video conferences, scheduled announcements, study channels, and direct messages."
+            intro="Private & public video conferences, scheduled announcements, and study channels."
             onBack={onBack}
           >
             {/* 2 Top Pills: Meet | Live Chat */}
@@ -523,15 +514,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 }`}
               >
                 <span>Live Chat</span>
-                {totalUnreadDms > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      viewTab === 'chat' ? 'bg-brand-ink/20 text-brand-ink' : 'bg-brand-gold/20 text-brand-gold-text'
-                    }`}
-                  >
-                    {totalUnreadDms}
-                  </span>
-                )}
               </button>
             </div>
 
@@ -550,7 +532,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 onClick={() => setMobileMenuOpen(v => !v)}
                 className="btn-quiet px-3 py-1.5 text-xs lg:hidden"
               >
-                {mobileMenuOpen ? 'Close menu' : `Channels & DMs${totalUnreadDms > 0 ? ` (${totalUnreadDms})` : ''}`}
+                {mobileMenuOpen ? 'Close menu' : 'Channels'}
               </button>
             )}
           </PageHeader>
@@ -615,7 +597,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
 
         {/* Compact 4-Stat Strip (shown on Live Chat tab when not in a call) */}
         {!activeCall && viewTab === 'chat' && (
-          <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-4">
+          <div className="mb-4 hidden grid-cols-2 gap-3 sm:grid sm:grid-cols-3">
             <div className="card px-4 py-3">
               <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Active room</p>
               <p className="mt-0.5 truncate text-base font-semibold text-brand-text">
@@ -630,12 +612,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Community</p>
               <p className="mt-0.5 text-base font-semibold tabular-nums text-brand-text">
                 {members.length + 1} {members.length === 0 ? 'learner' : 'learners'}
-              </p>
-            </div>
-            <div className="card px-4 py-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Unread DMs</p>
-              <p className={`mt-0.5 text-base font-semibold tabular-nums ${totalUnreadDms > 0 ? 'text-brand-gold-text' : 'text-brand-text'}`}>
-                {totalUnreadDms}
               </p>
             </div>
           </div>
@@ -741,97 +717,10 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               </ul>
             </div>
 
-            {/* Direct Messages */}
-            <div className="flex min-h-0 flex-1 flex-col border-t border-brand-border/70 p-3">
-              <div className="flex items-center justify-between px-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">
-                  Direct Messages
-                </p>
-                {totalUnreadDms > 0 && (
-                  <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-bold text-brand-ink">
-                    {totalUnreadDms}
-                  </span>
-                )}
-              </div>
-
-              <input
-                type="search"
-                value={memberQuery}
-                onChange={e => setMemberQuery(e.target.value)}
-                placeholder="Find a learner…"
-                className="field-sm mt-2 w-full py-1.5 text-xs"
-              />
-
-              <ul className="mt-2 flex-1 space-y-1 overflow-y-auto">
-                {filteredMembers.length === 0 ? (
-                  <li className="px-2 py-4 text-center text-xs text-brand-text-muted">
-                    {members.length === 0 ? 'No other members yet.' : 'No matching learners.'}
-                  </li>
-                ) : (
-                  filteredMembers.map(m => {
-                    const active = room.kind === 'dm' && room.peerId === m.id;
-                    return (
-                      <li key={m.id}>
-                        <button
-                          type="button"
-                          onClick={() => openRoom({ kind: 'dm', peerId: m.id })}
-                          className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition ${
-                            active
-                              ? 'bg-brand-gold text-brand-ink shadow-sm'
-                              : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
-                          }`}
-                        >
-                          <Avatar avatar={m.avatar} className="h-7 w-7 flex-shrink-0 rounded-full" />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={`truncate text-sm ${
-                                  active
-                                    ? 'font-semibold text-brand-ink'
-                                    : m.unreadCount > 0
-                                      ? 'font-semibold text-brand-text'
-                                      : ''
-                                }`}
-                              >
-                                {m.displayName}
-                              </span>
-                              {m.isAdmin && (
-                                <span
-                                  className={`rounded px-1 py-px text-[9px] font-semibold uppercase ${
-                                    active
-                                      ? 'bg-brand-ink/15 text-brand-ink'
-                                      : 'bg-brand-text/[.08] text-brand-text-muted'
-                                  }`}
-                                >
-                                  Admin
-                                </span>
-                              )}
-                            </div>
-                            {m.lastMessagePreview && (
-                              <p
-                                className={`truncate text-[11px] ${
-                                  active ? 'text-brand-ink/75' : 'text-brand-text-muted/80'
-                                }`}
-                              >
-                                {m.lastMessagePreview}
-                              </p>
-                            )}
-                          </div>
-                          {m.unreadCount > 0 && (
-                            <span
-                              className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                                active ? 'bg-brand-ink text-brand-gold' : 'bg-brand-gold text-brand-ink'
-                              }`}
-                            >
-                              {m.unreadCount}
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })
-                )}
-              </ul>
+            {/* Private messages live in the Inbox now. */}
+            <div className="border-t border-brand-border/70 p-3 text-xs text-brand-text-muted">
+              Private messages are in your{' '}
+              <Link to={paths.inbox} className="font-medium text-brand-gold-text hover:underline">Inbox</Link>.
             </div>
           </aside>
           )}
@@ -971,7 +860,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       msg.createdAt - prev.createdAt < 5 * 60_000;
                     const isMine = msg.senderId === user.id;
                     const canDelete = isMine || (room.kind === 'channel' && user.isAdmin);
-                    const canDmSender = room.kind === 'channel' && !isMine && members.some(m => m.id === msg.senderId);
+                    const canDmSender = false; // private messages moved to the Inbox
 
                     return (
                       <React.Fragment key={msg.id}>
@@ -1118,15 +1007,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                             >
                               Quote
                             </button>
-                            {canDmSender && (
-                              <button
-                                type="button"
-                                onClick={() => openRoom({ kind: 'dm', peerId: msg.senderId })}
-                                className="rounded px-2 py-0.5 text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text"
-                              >
-                                DM
-                              </button>
-                            )}
                             {canDelete && (
                               <button
                                 type="button"

@@ -51,11 +51,14 @@ try:
     ck('empty reply',r('POST',f'/inbox/threads/{q}/messages',{'body':''},t1)[0]==400)
     codes=[r('POST','/inbox/threads',{'to':{'userId':adm},'subject':f'n{i}','body':'b'},t1)[0] for i in range(9)]
     ck('eleventh new conversation in a day is refused',codes[:8]==[201]*8 and codes[8]==429,codes)
+    ck('old DM route counts toward the daily limit',r('POST',f'/chat/dm/{adm}',{'content':'sneaky'},t1)[0]==429)
     ck('replies are not limited',r('POST',f'/inbox/threads/{q}/messages',{'body':'still here'},t1)[0]==201)
     # The site switch.
     r('PUT','/admin/features',{'learnerConversations':False},ta)
     s,j=r('POST','/inbox/threads',{'to':{'userId':adm},'subject':'x','body':'y'},t2); ck('setting off refuses learners',s==403 and j.get('message'),(s,j))
     ck('recipients say learners cannot start',r('GET','/inbox/recipients',t=t2)[1].get('canStart') is False)
+    ck('recipients list no admins when learners cannot start',r('GET','/inbox/recipients',t=t2)[1].get('admins')==[])
+    ck('setting off: old DM route refuses a new learner conversation',r('POST',f'/chat/dm/{adm}',{'content':'x'},t2)[0]==403)
     ck('admins still can',r('POST','/inbox/threads',{'to':{'userId':l2},'subject':'x','body':'y'},ta)[0]==201)
     r('PUT','/admin/features',{'learnerConversations':True},ta)
     ck('features report the switch',r('GET','/admin/features',t=ta)[1].get('learnerConversations') is True)
@@ -78,6 +81,9 @@ try:
     pair=[t for t in r('GET','/inbox/threads',t=t3)[1] if t['subject']=='Messages with Inbox three']
     ck('old DM endpoint lands in the pair thread',len(pair)==1 and pair[0]['snippet']=='old path',pair)
     ck('old DM read still works',[m['content'] for m in r('GET',f'/chat/dm/{adm}',t=t3)[1]][-1:]==['old path'])
+    r('PUT','/admin/features',{'learnerConversations':False},ta)
+    ck('setting off: a learner can still reply on the old DM route',r('POST',f'/chat/dm/{adm}',{'content':'thanks'},t3)[0]==201)
+    r('PUT','/admin/features',{'learnerConversations':True},ta)
     # Notices from the app.
     notes=lambda tok,kind: [t for t in r('GET','/inbox/threads?view=inbox',t=tok)[1] if t['kind']=='notice' and t['noticeType']==kind]
     ck('cohort add posts a notice',any(t['subject']==f'Added to cohort: Inbox cohort {TAG}' for t in notes(t2,'cohort')),notes(t2,'cohort'))
@@ -101,6 +107,7 @@ try:
     ck('feedback without a score shows no score',last=='Feedback: Feedback only',last)
     s,_=r('POST',f'/plans/{pid}/invitations',{'inviteeEmail':f'inbox-one-{TAG}@example.invalid'},ta)
     inv=notes(t1,'invitation'); ck('invitation posts a notice',s in (200,201,204) and len(inv)==1 and inv[0]['subject']=='Course invitation: Inbox Course' and inv[0]['link']=='/invitations',(s,inv))
+    conv=r('GET','/inbox/unread?kind=conversation',t=t2)[1]['count']; ck('the Messages count leaves out notices',1<=conv<unread(t2),(conv,unread(t2)))
     ck('the bell points to the Inbox',any(n.get('to')=='/inbox' for n in r('GET','/notifications',t=t3)[1]),r('GET','/notifications',t=t3)[1][:3])
 except Exception as e:
     ck('ran to the end',False,repr(e))

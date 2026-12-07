@@ -12,7 +12,7 @@ export const mountInboxRoutes = (app: express.Express) => {
       limit: Number(req.query.limit) || undefined, offset: Number(req.query.offset) || undefined,
     }));
   });
-  app.get('/api/inbox/unread', authMiddleware, async (req, res) => res.json({ count: await inbox.unreadCount(req.user!.id) }));
+  app.get('/api/inbox/unread', authMiddleware, async (req, res) => res.json({ count: await inbox.unreadCount(req.user!.id, req.query.kind === 'conversation' ? 'conversation' : undefined) }));
   app.get('/api/inbox/recipients', authMiddleware, async (req, res) => res.json(await inbox.recipientsFor(req.user!)));
   app.get('/api/inbox/threads/:id', authMiddleware, async (req, res) => {
     const t = await inbox.getThread(req.user!.id, req.params.id);

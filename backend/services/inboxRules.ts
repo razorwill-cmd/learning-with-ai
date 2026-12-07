@@ -48,7 +48,7 @@ export const planDmMigration = (
     if (tag) {
       const title = planTitles.get(tag[1]);
       const t: ThreadRec = {
-        id: newId(), kind: 'notice', noticeType: 'cohort', subject: title ? `Cohort reminder: ${title}` : 'Cohort reminder',
+        id: newId(), kind: 'notice', noticeType: 'cohort', subject: (title ? `Cohort reminder: ${title}` : 'Cohort reminder').slice(0, 150),
         planId: title ? tag[1] : null, link: title ? `/plans/${tag[1]}` : null, createdBy: r.senderId,
         createdAt: r.createdAt, lastMessageAt: r.createdAt, pairKey: null,
       };
@@ -63,7 +63,7 @@ export const planDmMigration = (
       // Named after the learner in an admin↔learner pair; otherwise after the first message's recipient.
       const named = isAdmin(r.senderId) !== isAdmin(r.recipientId) ? (isAdmin(r.senderId) ? r.recipientId : r.senderId) : r.recipientId;
       const thread: ThreadRec = {
-        id: newId(), kind: 'conversation', noticeType: null, subject: `Messages with ${name(named)}`, planId: null, link: null,
+        id: newId(), kind: 'conversation', noticeType: null, subject: `Messages with ${name(named)}`.slice(0, 150), planId: null, link: null,
         createdBy: r.senderId, createdAt: r.createdAt, lastMessageAt: r.createdAt, pairKey: key,
       };
       pair = { thread, read: new Map([[r.senderId, 0], [r.recipientId, 0]]) };

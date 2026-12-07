@@ -163,6 +163,23 @@ const isAdminId = async (id: string) => {
 // Whether this learner may start a new conversation right now (the site switch and the public demo).
 export const learnerCanStart = async () => !isDemoMode() && (await learnerConversationsAllowed());
 
+// New conversations a learner started in the last 24 hours, by Compose or the old DM route.
+const checkDailyStarts = async (learnerId: string) => {
+  const [[n]]: any[] = await pool.query(
+    "SELECT COUNT(*) AS n FROM inbox_threads WHERE kind = 'conversation' AND createdBy = ? AND createdAt > ?",
+    [learnerId, Date.now() - 86_400_000],
+  );
+  if (Number(n.n) >= DAILY_STARTS) throw fail(429, `You can start up to ${DAILY_STARTS} conversations a day. Try again tomorrow, or reply in one you already have.`);
+};
+
+// The old DM route: a learner may always reply in an existing pair; starting one follows the Compose rules.
+export const checkLearnerDm = async (learnerId: string, adminId: string) => {
+  if (await pairThread(learnerId, adminId, false)) return;
+  if (isDemoMode()) throw fail(403, 'Starting conversations is off in the public demo.');
+  if (!(await learnerConversationsAllowed())) throw fail(403, 'Starting conversations is turned off on this site. You can still reply to messages you receive.');
+  await checkDailyStarts(learnerId);
+};
+
 const courseRecipients = async (planId: string, senderId: string): Promise<string[]> => {
   const [[plan]]: any[] = await pool.query('SELECT ownerId, collaborators FROM learning_plans WHERE id = ?', [planId]);
   if (!plan) throw fail(404, 'That course was not found.');
@@ -194,11 +211,7 @@ export const startConversation = async (
     if (targets[0] !== 'userId' || !(await isAdminId(target))) throw fail(403, 'You can message your teachers (admins) only.');
     if (isDemoMode()) throw fail(403, 'Starting conversations is off in the public demo.');
     if (!(await learnerConversationsAllowed())) throw fail(403, 'Starting conversations is turned off on this site. You can still reply to messages you receive.');
-    const [[n]]: any[] = await pool.query(
-      "SELECT COUNT(*) AS n FROM inbox_threads WHERE kind = 'conversation' AND createdBy = ? AND pairKey IS NULL AND createdAt > ?",
-      [sender.id, Date.now() - 86_400_000],
-    );
-    if (Number(n.n) >= DAILY_STARTS) throw fail(429, `You can start up to ${DAILY_STARTS} conversations a day. Try again tomorrow, or reply in one you already have.`);
+    await checkDailyStarts(sender.id);
     recipients = [target];
   } else if (targets[0] === 'userId') {
     if (target === sender.id) throw fail(400, 'You can’t send a message to yourself.');
@@ -264,10 +277,10 @@ export const setFlags = async (userId: string, threadId: string, flags: { starre
   return true;
 };
 
-export const unreadCount = async (userId: string): Promise<number> => {
+export const unreadCount = async (userId: string, kind?: ThreadKind): Promise<number> => {
   const [[row]]: any[] = await pool.query(
     `SELECT COUNT(*) AS n FROM inbox_participants p
-     WHERE p.userId = ? AND EXISTS (SELECT 1 FROM inbox_messages m WHERE m.threadId = p.threadId
+     WHERE p.userId = ?${kind === 'conversation' ? " AND EXISTS (SELECT 1 FROM inbox_threads k WHERE k.id = p.threadId AND k.kind = 'conversation')" : ''} AND EXISTS (SELECT 1 FROM inbox_messages m WHERE m.threadId = p.threadId
        AND (m.senderId IS NULL OR m.senderId <> ?) AND (p.lastReadAt IS NULL OR m.createdAt > p.lastReadAt))`,
     [userId, userId],
   );
@@ -393,5 +406,6 @@ export const recipientsFor = async (user: AppUser) => {
     };
   }
   const [admins]: any[] = await pool.query("SELECT id, COALESCE(NULLIF(username, ''), name) AS name, avatar FROM users WHERE isAdmin = 1 AND id <> ? ORDER BY name", [user.id]);
-  return { admins: admins.map((a: any) => ({ id: String(a.id), name: String(a.name || 'Admin'), avatar: a.avatar ?? null })), canStart: await learnerCanStart() };
+  const canStart = await learnerCanStart();
+  return { admins: canStart ? admins.map((a: any) => ({ id: String(a.id), name: String(a.name || 'Admin'), avatar: a.avatar ?? null })) : [], canStart };
 };

@@ -88,3 +88,14 @@ test('two learners or two admins: named after the first message’s recipient', 
   const rows: DmRow[] = [{ id: 'd1', senderId: 'M', recipientId: 'L', content: 'x', createdAt: 1, readAt: null }];
   assert.equal(planDmMigration(rows, names, new Map(), admin, newId).threads[0].subject, 'Messages with Learner Lou');
 });
+
+test('long course titles and names never exceed the 150-character subject', () => {
+  const long = 'T'.repeat(300);
+  const rows: DmRow[] = [
+    { id: 'd1', senderId: 'A', recipientId: 'L', content: '[[cohort:p1]] go', createdAt: 1, readAt: null },
+    { id: 'd2', senderId: 'A', recipientId: 'X', content: 'hi', createdAt: 2, readAt: null },
+  ];
+  const out = planDmMigration(rows, new Map([...names, ['X', 'N'.repeat(300)]]), new Map([['p1', long]]), admin, newId);
+  assert.equal(out.threads.length, 2);
+  for (const t of out.threads) assert.ok(t.subject.length <= 150, `${t.subject.length}`);
+});

@@ -7,6 +7,7 @@ import { getNotificationsForUser } from '../services/notifications';
 import { joinRoomSse, handleRoomSignal, closeRoom } from '../services/webrtcSignaling';
 import { subscribeUserEvents, pushUserEvent } from '../services/userEvents';
 import * as help from '../services/helpdesk';
+import * as inbox from '../services/inbox';
 import * as tts from '../services/tts';
 import { fetchImage } from '../services/media';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from '../services/sampleCourse';
@@ -293,6 +294,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
       if (!u.isAdmin) {
         const [[peer]]: any[] = await pool.query('SELECT isAdmin FROM users WHERE id = ?', [req.params.peerId]);
         if (!peer?.isAdmin) return res.status(403).json({ message: 'Only administrators can initiate direct messages with learners.' });
+        if (limited(`inbox-send:${u.id}`, 30, 60_000)) return res.status(429).json({ message: 'Too many messages at once. Wait a minute and try again.' });
+        try { await inbox.checkLearnerDm(u.id, req.params.peerId); } catch (e: any) { return res.status(e?.status || 500).json({ message: e?.message || 'Failed to send direct message.' }); }
       }
       const { content } = req.body;
       if (req.params.peerId === u.id) return res.status(400).json({ message: 'Cannot send a direct message to yourself.' });

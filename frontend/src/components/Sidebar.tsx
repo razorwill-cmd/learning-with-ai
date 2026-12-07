@@ -29,6 +29,7 @@ import * as db from '../services/db';
 
 interface SidebarProps {
   reviewsDue: number;
+  inboxUnread?: number;
   isOpen: boolean;
   onClose: () => void;
   user: AppUser;
@@ -61,7 +62,7 @@ const loadOpenGroups = (): Record<GroupId, boolean> => {
   return defaults;
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(wasCollapsed);
@@ -133,6 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
     ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/') || pathname === '/start'],
     ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
     ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
+    ['Inbox', ChatBubbleLeftRightIcon, paths.inbox, pathname.startsWith(paths.inbox), inboxUnread],
   ];
 
   // Clean collapsible categories
@@ -214,7 +216,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, isOpen, onClose, u
       <Link
         key={label}
         to={to}
-        aria-label={count ? `${label}, ${count} ready` : label}
+        aria-label={count ? `${label}, ${count} ${label === 'Inbox' ? 'unread' : 'ready'}` : label}
         aria-current={active ? 'page' : undefined}
         className={shape(active)}
       >

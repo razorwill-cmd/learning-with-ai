@@ -22,6 +22,8 @@ export interface ThreadSummary {
   lastMessageAt: number;
   snippet: string;
   from: { id: string | null; name: string; avatar: unknown | null };
+  /** The other person in a conversation; null for notices. */
+  with: { id: string; name: string; avatar: unknown | null } | null;
   starred: boolean;
   archived: boolean;
   unread: boolean;
@@ -41,7 +43,8 @@ const SUMMARY = `SELECT t.id, t.kind, t.noticeType, t.subject, t.planId, t.link,
     p.lastReadAt, p.starred, p.archived, pl.title AS planTitle,
     (SELECT MAX(m.createdAt) FROM inbox_messages m WHERE m.threadId = t.id AND (m.senderId IS NULL OR m.senderId <> ?)) AS lastOtherAt,
     (SELECT m.body FROM inbox_messages m WHERE m.threadId = t.id ORDER BY m.createdAt DESC, m.id DESC LIMIT 1) AS lastBody,
-    (SELECT m.senderId FROM inbox_messages m WHERE m.threadId = t.id ORDER BY m.createdAt DESC, m.id DESC LIMIT 1) AS lastSender
+    (SELECT m.senderId FROM inbox_messages m WHERE m.threadId = t.id ORDER BY m.createdAt DESC, m.id DESC LIMIT 1) AS lastSender,
+    (SELECT o.userId FROM inbox_participants o WHERE o.threadId = t.id AND o.userId <> p.userId ORDER BY o.userId LIMIT 1) AS otherId
   FROM inbox_participants p
   JOIN inbox_threads t ON t.id = p.threadId
   LEFT JOIN learning_plans pl ON pl.id = t.planId
@@ -58,7 +61,7 @@ const senderInfo = async (ids: (string | null)[]) => {
 };
 
 const toSummaries = async (rows: any[]): Promise<ThreadSummary[]> => {
-  const who = await senderInfo(rows.map(r => (r.lastSender === null ? null : String(r.lastSender))));
+  const who = await senderInfo(rows.flatMap(r => [r.lastSender === null ? null : String(r.lastSender), r.otherId == null ? null : String(r.otherId)]));
   return rows.map(r => {
     const planId = r.planId === null ? null : String(r.planId);
     const link = r.link === null ? null : String(r.link);
@@ -76,6 +79,7 @@ const toSummaries = async (rows: any[]): Promise<ThreadSummary[]> => {
       lastMessageAt: Number(r.lastMessageAt),
       snippet: String(r.lastBody ?? '').replace(/\s+/g, ' ').slice(0, 140),
       from: { id: sender, ...who(sender) },
+      with: r.kind === 'conversation' && r.otherId != null ? { id: String(r.otherId), ...who(String(r.otherId)) } : null,
       starred: Boolean(Number(r.starred)),
       archived: Boolean(Number(r.archived)),
       unread: lastOtherAt !== null && (lastReadAt === null || lastOtherAt > lastReadAt),

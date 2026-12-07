@@ -1314,3 +1314,42 @@ export const roleplayDebrief = (
     payload: { scenarioTitle: string; roleName: string; goal: string; turns: RoleplayTurn[] },
 ): Promise<RoleplayDebrief> =>
     apiFetch(`/plans/${encodeURIComponent(planId)}/roleplay/debrief`, { method: 'POST', body: JSON.stringify(payload) });
+
+// --- Inbox ---
+export type InboxView = 'inbox' | 'unread' | 'starred' | 'sent' | 'archived';
+export type InboxNoticeType = 'grade' | 'invitation' | 'cohort';
+export interface InboxThread {
+  id: string;
+  kind: 'conversation' | 'notice';
+  noticeType: InboxNoticeType | null;
+  subject: string;
+  planId: string | null;
+  planTitle: string | null;
+  link: string | null;
+  lastMessageAt: number;
+  snippet: string;
+  from: { id: string | null; name: string; avatar: UserAvatar | null };
+  with: { id: string; name: string; avatar: UserAvatar | null } | null;
+  starred: boolean;
+  archived: boolean;
+  unread: boolean;
+}
+export interface InboxMessage { id: string; senderId: string | null; senderName: string; senderAvatar: UserAvatar | null; body: string; createdAt: number; mine: boolean }
+export type InboxRecipients =
+  | { learners: { id: string; name: string }[]; cohorts: { id: string; name: string }[]; courses: { id: string; title: string }[]; canStart: true; admins?: undefined }
+  | { admins: { id: string; name: string; avatar: UserAvatar | null }[]; canStart: boolean; learners?: undefined };
+export interface InboxCompose { to: { userId?: string; cohortId?: string; planId?: string }; planId?: string | null; subject: string; body: string }
+
+const inboxQuery = (o: { view?: InboxView; planId?: string; q?: string }) =>
+  new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][]).toString();
+export const getInboxThreads = (o: { view?: InboxView; planId?: string; q?: string } = {}): Promise<InboxThread[]> => apiFetch(`/inbox/threads?${inboxQuery(o)}`);
+export const getInboxThread = (id: string): Promise<{ thread: InboxThread; messages: InboxMessage[] }> => apiFetch(`/inbox/threads/${encodeURIComponent(id)}`);
+export const startInboxConversation = (c: InboxCompose): Promise<{ threadIds: string[] }> => apiFetch('/inbox/threads', { method: 'POST', body: JSON.stringify(c) });
+export const replyInbox = (id: string, body: string): Promise<{ id: string; createdAt: number }> =>
+  apiFetch(`/inbox/threads/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify({ body }) });
+export const setInboxFlags = (id: string, flags: { starred?: boolean; archived?: boolean; unread?: boolean }): Promise<void> =>
+  apiFetch(`/inbox/threads/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(flags) });
+export const getInboxUnread = (): Promise<{ count: number }> => apiFetch('/inbox/unread');
+export const getInboxRecipients = (): Promise<InboxRecipients> => apiFetch('/inbox/recipients');
+// Tell the sidebar, top bar and open Inbox that something changed.
+export const inboxChanged = () => window.dispatchEvent(new Event('lwa:inbox-changed'));

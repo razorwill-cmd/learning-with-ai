@@ -16,6 +16,8 @@ export const paths = {
   issueTranscript: '/settings/transcript',
   project: (planId: string, moduleId: string) => `/plans/${planId}/modules/${moduleId}/project`,
   review: '/review',
+  inbox: '/inbox',
+  inboxThread: (id: string) => `/inbox/${encodeURIComponent(id)}`,
   projects: '/projects',
   podcasts: '/podcasts',
   marketplace: '/marketplace',

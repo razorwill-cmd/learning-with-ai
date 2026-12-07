@@ -5,6 +5,7 @@ import { AdminView } from '../components/AdminView';
 import { ChatView } from '../components/ChatView';
 import { ForumView } from '../components/ForumView';
 import { InvitationsView } from '../components/InvitationsView';
+import { InboxView } from '../components/InboxView';
 import { LiveChatView } from '../components/LiveChatView';
 import { LiveProgressView } from '../components/LiveProgressView';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -101,6 +102,8 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.projects} element={<ProjectsLibraryView onBack={goBack} />} />
       <Route path={paths.podcasts} element={<PodcastsLibraryView plans={learning.plans} onBack={goBack} />} />
       <Route path={paths.marketplace} element={<Navigate to={paths.home} replace />} />
+      <Route path={paths.inbox} element={<InboxView user={user} learningPlans={learning.plans} onBack={goBack} />} />
+      <Route path="/inbox/:id" element={<InboxView user={user} learningPlans={learning.plans} onBack={goBack} />} />
       <Route path={paths.weakSpots} element={<WeakSpotsView onBack={goBack} />} />
       <Route path={paths.knowledgeMap} element={<KnowledgeGraphView onBack={goBack} />} />
       <Route path={paths.analytics} element={<AnalyticsView onBack={goBack} />} />

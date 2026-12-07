@@ -65,6 +65,8 @@ try:
     s,c=r('POST','/admin/cohorts',{'name':f'Inbox cohort {TAG}','planId':pid,'memberIds':[l2,l3]},ta); cid=c.get('id'); ck('cohort made',s in (200,201) and cid,(s,c))
     s,j=r('POST','/inbox/threads',{'to':{'cohortId':cid},'subject':'Week 1','body':'Welcome all'},ta)
     ck('admin cohort send makes private copies',s==201 and len(j['threadIds'])==2,(s,j))
+    mine=[t for t in r('GET','/inbox/threads?view=sent',t=ta)[1] if t['subject']=='Week 1']
+    ck('each sent copy names its learner',sorted((t.get('with') or {}).get('id','') for t in mine)==sorted([l2,l3]) and all(t['with']['name'] for t in mine),mine)
     a2=[t for t in r('GET','/inbox/threads',t=t2)[1] if t['subject']=='Week 1']; a3=[t for t in r('GET','/inbox/threads',t=t3)[1] if t['subject']=='Week 1']
     ck('each learner has one copy',len(a2)==1 and len(a3)==1 and a2[0]['id']!=a3[0]['id'],(a2,a3))
     full=json.dumps(r('GET',f'/inbox/threads/{a2[0]["id"]}',t=t2)[1]); ck('a copy never names the other learner',l3 not in full and 'Inbox three' not in full)

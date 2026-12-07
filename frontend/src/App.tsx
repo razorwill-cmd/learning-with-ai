@@ -52,6 +52,16 @@ const App: React.FC = () => {
   const [dmPeerId, setDmPeerId] = useState<string | null>(null);
   const [dmUnread, setDmUnread] = useState(0);
   const [hasDmThreads, setHasDmThreads] = useState(false);
+  const [inboxUnread, setInboxUnread] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    let live = true;
+    const load = () => db.getInboxUnread().then(r => { if (live) setInboxUnread(r.count); }).catch(() => undefined);
+    load();
+    window.addEventListener('lwa:inbox-changed', load);
+    window.addEventListener('lwa:inbox-pushed', load);
+    return () => { live = false; window.removeEventListener('lwa:inbox-changed', load); window.removeEventListener('lwa:inbox-pushed', load); };
+  }, [user?.id]);
   useEffect(() => {
     const onOpenDm = (e: Event) => {
       const peerId = (e as CustomEvent<{ peerId?: string }>).detail?.peerId || null;
@@ -107,7 +117,7 @@ const App: React.FC = () => {
         <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
       ) : (
         <div className="flex h-full w-full">
-          <Sidebar reviewsDue={review.review?.due || 0} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
+          <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}

@@ -26,6 +26,7 @@ sql(f"UPDATE users SET isAdmin=1 WHERE id='{adm}'")
 ids=lambda tok,view='inbox': [t['id'] for t in r('GET',f'/inbox/threads?view={view}',t=tok)[1]]
 unread=lambda tok: r('GET','/inbox/unread',t=tok)[1]['count']
 try:
+    r('PUT','/admin/features',{'learnerConversations':True},ta)  # start from the default
     # Learners write to admins only.
     s,j=r('POST','/inbox/threads',{'to':{'userId':l2},'subject':'hi','body':'hello'},t1); ck('learner cannot message a learner',s==403,(s,j))
     before=unread(ta)

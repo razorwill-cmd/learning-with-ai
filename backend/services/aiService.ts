@@ -6,6 +6,7 @@ import { getTutorContext } from './planService';
 import { addAiUsage, getAiSpendToday } from './mysqlService';
 import { deleteSetting, getSecret, setSecret } from './settings';
 import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './media';
+import { fromAi } from './explainerScene';
 
 // Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks, topic of the day.
 // (Sonnet research was tried: similar sources at about 6 times the cost.)
@@ -232,8 +233,23 @@ const SCHEMAS = {
   }),
   explainerVideo: obj({
     title: str('Short engaging title for the animated explainer (e.g. "How Gradient Descent Finds the Minimum").'),
-    narration: str('A clear, warm 2-4 sentence spoken voiceover script (under 440 characters) explaining what happens visually in the animation.'),
-    code: str('A complete Manim Community Edition Python script defining `class ExplainerScene(Scene):` using ONLY `from manim import *`, `import math`, or `import numpy as np`. Use `Text(...)` with Unicode math symbols instead of `Tex`/`MathTex` (no LaTeX).'),
+    narration: str('A clear, warm 2-4 sentence spoken voiceover (under 440 characters) describing what happens on screen, in the same order.'),
+    steps: list(obj({
+      at: { type: 'number', description: 'Start time in seconds (0 to 40).' },
+      dur: { type: 'number', description: 'Animation length in seconds (0 to 5; 0.8 is typical).' },
+      do: { type: 'string', enum: ['add', 'move', 'recolor', 'highlight', 'fade_out'] },
+      id: str('Object id: letters, digits, - or _. "add" creates it; other actions refer to it.'),
+      kind: { type: 'string', enum: ['none', 'circle', 'rect', 'dot', 'line', 'arrow', 'text', 'axes', 'graph'], description: 'For "add" only; "none" otherwise.' },
+      x: { type: 'number' }, y: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' },
+      w: { type: 'number' }, h: { type: 'number' }, r: { type: 'number' },
+      size: { type: 'number', description: 'Text height in units (0.3 to 1.2); 0 for the default 0.5.' },
+      xmin: { type: 'number' }, xmax: { type: 'number' }, ymin: { type: 'number' }, ymax: { type: 'number' },
+      text: str('For text: one line, at most 80 characters. "" otherwise.'),
+      color: { type: 'string', enum: ['default', 'cyan', 'amber', 'white', 'emerald', 'rose', 'violet', 'grey'] },
+      fill: { type: 'boolean', description: 'Solid fill for circle or rect.' },
+      on: str('For graph: the id of axes added earlier. "" otherwise.'),
+      expr: str('For graph: y as a function of x, e.g. "x^2 - 1" or "sin(2x)". "" otherwise.'),
+    }), 'Timed steps, at most 60.'),
   }),
 };
 
@@ -807,18 +823,21 @@ export const generateExplainerScene = async (input: {
     MAIN,
     'low',
     SCHEMAS.explainerVideo,
-    'You create short, crisp 3Blue1Brown-style Manim Community Edition animations (12–22 seconds total) that visually explain a core concept. Rules: (1) Only import from `manim`, `math`, or `numpy`. (2) Define `class ExplainerScene(Scene):` with `def construct(self):`. (3) NEVER use `Tex`, `MathTex`, `SingleStringMathTex`, `SVGMobject`, `ImageMobject`, `os`, `sys`, or file I/O — use `Text(...)` with Unicode math characters (∑, ∫, √, π, θ, ², →, ≤, ≠) and geometric shapes (`Circle`, `Square`, `RoundedRectangle`, `Arrow`, `Axes`, `Dot`, `Line`, `VGroup`, `NumberLine`, `BarChart`). (4) Set `self.camera.background_color = "#111318"` and use high-contrast colors (`"#22d3ee"` cyan, `"#fbbf24"` amber, `"#f4f4f5"` white, `"#34d399"` emerald). (5) Keep animations smooth, uncluttered, and well-paced with `self.play(...)` and `self.wait(...)`. (6) Write a natural spoken narration under 440 characters matching the visual beats.',
-    `Course: "${s(input.planTitle, 250)}"\nModule: "${s(input.moduleTitle, 250)}"\nLesson: "${s(input.lessonTitle, 250)}"\n\nLesson summary:\n${s(input.lessonExcerpt, 2200)}\n\nCreate a short, crystal-clear Manim explainer animation and matching narration for this lesson.`,
-    4500,
+    [
+      'You design short, crisp animated explainers (12 to 22 seconds) in the style of 3Blue1Brown, as a list of timed steps that a renderer draws. You never write code.',
+      'Canvas: 16 units wide and 9 tall, origin at the centre, x to the right, y up; keep everything within x -7.5..7.5 and y -4..4. Dark background.',
+      'Kinds for "add": circle (x, y, r), rect (x, y centre; w, h), dot (x, y), line and arrow (from x, y to x2, y2), text (x, y centre; text; size), axes (x, y centre; w, h; xmin..xmax and ymin..ymax ranges), graph (on = an axes id; expr in x).',
+      'Other actions: move (to x, y), recolor (color), highlight (a brief pulse), fade_out. Fill every field; use 0, "" , "none", "default" or false for fields a step does not use.',
+      'Functions use only numbers, x, pi, e, + - * / ^, brackets and sin cos tan exp sqrt abs ln. No LaTeX: write maths as Unicode text (x², √, π, θ, →, ≤, ≠, Σ).',
+      'Keep it uncluttered: at most 10 objects on screen at once, generous spacing, a title near the top (y about 3.4), and fade out what is no longer needed. Time the steps to the narration.',
+    ].join(' '),
+    `Course: "${s(input.planTitle, 250)}"\nModule: "${s(input.moduleTitle, 250)}"\nLesson: "${s(input.lessonTitle, 250)}"\n\nLesson summary:\n${s(input.lessonExcerpt, 2200)}\n\nCreate a short, crystal-clear animated explainer and matching narration for this lesson.`,
+    12000,
   );
-  const rawCode = s(r?.code, 15000)
-    .replace(/^```(?:python)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
   return {
     title: s(r?.title, 200) || `Explainer: ${s(input.lessonTitle, 120)}`,
     narration: s(r?.narration, 480),
-    code: rawCode,
+    steps: fromAi(r?.steps),
   };
 };
 

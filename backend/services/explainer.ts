@@ -1,16 +1,18 @@
-// Manim Community Edition renderer for 3Blue1Brown-style narrated explainer animations,
-// from the optional render service (manim/, compose profile "manim"), at MANIM_URL.
-// Unset, it is off: LessonView hides the "Watch Explainer" button.
-const MANIM_URL = (process.env.MANIM_URL || '').trim().replace(/\/+$/, '');
+// Narrated explainer videos from the optional Rust renderer (explainer/, compose profile
+// "explainer"), at EXPLAINER_URL. It draws a scene description (data, never code).
+// Unset, it is off: LessonView hides the Explainer button.
+import type { SceneStep } from './explainerScene';
+
+const EXPLAINER_URL = (process.env.EXPLAINER_URL || '').trim().replace(/\/+$/, '');
 
 let known: { at: number; ok: boolean } = { at: 0, ok: false };
 
 export const available = async (): Promise<boolean> => {
-  if (!MANIM_URL) return false;
+  if (!EXPLAINER_URL) return false;
   if (Date.now() - known.at < (known.ok ? 60_000 : 30_000)) return known.ok;
   let ok = false;
   try {
-    const r = await fetch(`${MANIM_URL}/health`, { signal: AbortSignal.timeout(2000) });
+    const r = await fetch(`${EXPLAINER_URL}/health`, { signal: AbortSignal.timeout(2000) });
     const j: any = r.ok ? await r.json() : null;
     ok = Boolean(j?.ok);
   } catch { /* not running */ }
@@ -19,18 +21,18 @@ export const available = async (): Promise<boolean> => {
 };
 
 export const renderScene = async (
-  code: string,
+  steps: SceneStep[],
   audio: { data: Buffer; type: string } | null,
   stop: AbortSignal,
 ): Promise<{ type: string; data: Buffer }> => {
-  if (!MANIM_URL) throw Object.assign(new Error('Explainer video renderer is not enabled on this site.'), { status: 503 });
-  const payload: Record<string, string> = { code };
+  if (!EXPLAINER_URL) throw Object.assign(new Error('Explainer video renderer is not enabled on this site.'), { status: 503 });
+  const payload: Record<string, unknown> = { scene: { steps } };
   if (audio?.data?.length) {
     payload.audio_b64 = audio.data.toString('base64');
     payload.audio_ext = audio.type.includes('wav') ? 'wav' : 'mp3';
   }
   try {
-    const r = await fetch(`${MANIM_URL}/render`, {
+    const r = await fetch(`${EXPLAINER_URL}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

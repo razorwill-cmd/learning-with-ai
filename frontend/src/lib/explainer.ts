@@ -1,4 +1,4 @@
-// Availability check for the optional Manim Narrated Explainer renderer (manim/, compose profile "manim").
+// Availability check for the optional explainer video renderer (explainer/, compose profile "explainer").
 // Cached per page session so LessonView only shows the Explainer button when the renderer is running.
 let cachedStatus: Promise<boolean> | null = null;
 

@@ -1258,7 +1258,7 @@ export const getLessonInteractiveLab = (planId: string, lessonId: string, regene
 export interface ExplainerScene {
     title: string;
     narration: string;
-    code: string;
+    outline: string[];
     cached?: boolean;
 }
 

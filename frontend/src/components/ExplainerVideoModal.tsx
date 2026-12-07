@@ -20,7 +20,7 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
   const [videoUrl, setVideoUrl] = useState<string>('');
   const [stage, setStage] = useState<'script' | 'render' | 'ready' | 'error'>('script');
   const [error, setError] = useState('');
-  const [showCode, setShowCode] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const urlRef = useRef<string>('');
 
@@ -78,7 +78,7 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
         <div className="flex items-center justify-between gap-3 border-b border-brand-border px-5 py-3.5">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">
-              Animated Explainer (Manim)
+              Animated explainer
             </p>
             <h2 className="truncate text-lg font-semibold">{scene?.title || lessonTitle}</h2>
           </div>
@@ -88,7 +88,7 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
                 type="button"
                 onClick={() => load(true)}
                 className="btn-quiet px-3 py-1 text-xs"
-                title="Generate a fresh Manim animation"
+                title="Make a new animation for this lesson"
               >
                 Regenerate
               </button>
@@ -105,12 +105,12 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
             <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-brand-border bg-brand-well text-center p-6">
               <LoadingSpinner />
               <p className="text-sm font-medium text-brand-text">
-                {stage === 'script' ? 'Writing Manim animation scene…' : 'Rendering animation & narration on CPU…'}
+                {stage === 'script' ? 'Planning the animation…' : 'Drawing the animation and narration…'}
               </p>
               <p className="max-w-md text-xs text-brand-text-muted">
                 {stage === 'script'
                   ? 'Designing visual beats and voiceover for this lesson.'
-                  : 'First render takes ~15–30 seconds; after that it loads instantly from cache.'}
+                  : 'The first time takes a few seconds; after that it opens straight away.'}
               </p>
             </div>
           ) : stage === 'error' ? (
@@ -141,23 +141,26 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
             </div>
           )}
 
-          {scene?.code && (
+          {scene?.outline?.length ? (
             <div className="rounded-xl border border-brand-border bg-brand-surface">
               <button
                 type="button"
-                onClick={() => setShowCode(v => !v)}
+                onClick={() => setShowSteps(v => !v)}
+                aria-expanded={showSteps}
                 className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-brand-text-muted hover:text-brand-text"
               >
-                <span>{showCode ? 'Hide Manim Python scene' : 'Inspect Manim Python scene'}</span>
-                <span>{showCode ? '▲' : '▼'}</span>
+                <span>{showSteps ? 'Hide the scene steps' : `Show the scene steps (${scene.outline.length})`}</span>
+                <span aria-hidden="true">{showSteps ? '▲' : '▼'}</span>
               </button>
-              {showCode && (
-                <pre className="max-h-64 overflow-auto border-t border-brand-border p-4 font-mono text-xs leading-relaxed text-brand-text">
-                  <code>{scene.code}</code>
-                </pre>
+              {showSteps && (
+                <ol className="max-h-64 space-y-1 overflow-auto border-t border-brand-border p-4 text-xs leading-relaxed text-brand-text">
+                  {scene.outline.map((line, i) => (
+                    <li key={i} className="tabular-nums">{line}</li>
+                  ))}
+                </ol>
               )}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

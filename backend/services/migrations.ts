@@ -608,7 +608,7 @@ const migrations: Migration[] = [
     },
   },
   {
-    // Cached AI-generated Manim explainer scenes (video rendered & cached by the optional manim sidecar).
+    // Cached AI-generated explainer scenes (originally Manim Python; now {"v":1,"steps":[...]} JSON for the Rust renderer).
     id: '040-lesson-explainers',
     up: async c => {
       await c.query(`CREATE TABLE IF NOT EXISTS lesson_explainers (

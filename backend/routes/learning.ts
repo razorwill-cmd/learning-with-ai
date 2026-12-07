@@ -22,7 +22,8 @@ import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '..
 import { pool } from '../services/database';
 import { isDemoMode } from '../services/demo';
 import * as tts from '../services/tts';
-import * as manim from '../services/manim';
+import * as explainer from '../services/explainer';
+import { outline, parseStored, toStored } from '../services/explainerScene';
 import { reminderKey, reminderSettings, sendTest, subscribe, unsubscribe } from '../services/reminders';
 import { DAY, MIN15, authMiddleware, learned, lessonOk, limited, moduleOk, planMember, planOwner, saved, selfOnly, sendError, text, wordCount } from './shared';
 
@@ -253,18 +254,19 @@ export const mountLearningRoutes = (app: express.Express) => {
     }
   });
 
-  // --- Manim Narrated Explainer Videos (cached per lesson) ---
-  app.get('/api/explainer/status', async (_req, res) => res.json({ available: await manim.available() }));
+  // --- Narrated explainer videos (scene cached per lesson; drawn by the Rust renderer) ---
+  app.get('/api/explainer/status', async (_req, res) => res.json({ available: await explainer.available() }));
   app.post('/api/plans/:planId/lessons/:lessonId/explainer', authMiddleware, planMember, lessonOk, async (req, res) => {
     const { planId, lessonId } = req.params;
     const regenerate = Boolean(req.body?.regenerate) && !isDemoMode();
-    if (!(await manim.available())) {
+    if (!(await explainer.available())) {
       return res.status(503).json({ message: 'Explainer video renderer is not set up on this site.' });
     }
     try {
       if (!regenerate) {
         const [cached]: any[] = await pool.query('SELECT title, narration, code FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [lessonId]);
-        if (cached.length) return res.json({ ...cached[0], cached: true });
+        const steps = cached.length ? parseStored(String(cached[0].code || '')) : null; // old Manim rows parse as null
+        if (steps) return res.json({ title: cached[0].title, narration: cached[0].narration, outline: outline(steps), cached: true });
       }
       const plan = await plans.getPlan(planId, req.user!.id);
       if (!plan) return res.status(404).json({ message: 'Course not found.' });
@@ -281,11 +283,12 @@ export const mountLearningRoutes = (app: express.Express) => {
       const scene = await runAs(req.user!.id, () =>
         generateExplainerScene({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
       );
+      if (!scene.steps.length) return res.status(502).json({ message: 'The AI returned an empty animation. Please try again.' });
       await pool.query(
         'INSERT INTO lesson_explainers (lessonId, planId, title, narration, code, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), narration=VALUES(narration), code=VALUES(code), createdAt=VALUES(createdAt)',
-        [lessonId, planId, scene.title, scene.narration, scene.code, Date.now()],
+        [lessonId, planId, scene.title, scene.narration, toStored(scene.steps), Date.now()],
       );
-      res.json({ ...scene, cached: false });
+      res.json({ title: scene.title, narration: scene.narration, outline: outline(scene.steps), cached: false });
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
@@ -293,9 +296,10 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
   app.get('/api/plans/:planId/lessons/:lessonId/explainer/video', authMiddleware, planMember, lessonOk, async (req, res) => {
     if (limited(`explainer:${req.user!.id}`, 20, MIN15)) return res.status(429).json({ message: 'Too many video renders. Wait a few minutes and try again.' });
-    if (!(await manim.available())) return res.status(503).json({ message: 'Explainer video renderer is not set up on this site.' });
+    if (!(await explainer.available())) return res.status(503).json({ message: 'Explainer video renderer is not set up on this site.' });
     const [rows]: any[] = await pool.query('SELECT narration, code FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [req.params.lessonId]);
-    if (!rows.length) return res.status(404).json({ message: 'Explainer not generated yet.' });
+    const steps = rows.length ? parseStored(String(rows[0].code || '')) : null;
+    if (!steps) return res.status(404).json({ message: 'Explainer not generated yet.' });
 
     const stop = new AbortController();
     res.on('close', () => { if (!res.writableFinished) stop.abort(); });
@@ -308,7 +312,7 @@ export const mountLearningRoutes = (app: express.Express) => {
           audio = await tts.speak(narration, list[0].id, stop.signal).catch(() => null);
         }
       }
-      const video = await manim.renderScene(String(rows[0].code || ''), audio, stop.signal);
+      const video = await explainer.renderScene(steps, audio, stop.signal);
       res.set({
         'Content-Type': video.type,
         'Cache-Control': 'private, max-age=86400',

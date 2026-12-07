@@ -25,7 +25,7 @@ import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
 import { InteractiveLabModal } from './InteractiveLabModal';
 import { ExplainerVideoModal } from './ExplainerVideoModal';
-import { explainerAvailable } from '../lib/manim';
+import { explainerAvailable } from '../lib/explainer';
 import { ReadingComfortMenu } from './ReadingComfortMenu';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';

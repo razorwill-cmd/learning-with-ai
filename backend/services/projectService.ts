@@ -79,7 +79,7 @@ export const listUserProjects = async (userId: string): Promise<ProjectLibraryIt
      JOIN learning_plans p ON p.id = m.planId
      WHERE m.project IS NOT NULL
        AND (p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON)))
-     ORDER BY COALESCE(lastSubmittedAt, 0) DESC, p.createdAt DESC, m.position ASC`,
+     ORDER BY COALESCE(lastSubmittedAt, 0) DESC, p.title ASC, m.position ASC`,
     [userId, userId, userId, userId, JSON.stringify(userId)],
   );
   return rows.map((r: any) => {

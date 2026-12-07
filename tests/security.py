@@ -217,6 +217,7 @@ ck('4 at once for one person, then wait',sorted(at_once)==[200]*4+[429]*2,sorted
 asked=11  # the 1 + 1 + 3 above and these 6, all counted towards the quarter-hour limit
 codes=[speak({'text':'Hi.','voice':'af_heart'},tf)[0] for _ in range(300)]
 ck('300 parts in 15 minutes, then a pause',429 in codes and codes.index(429)==300-asked and set(codes[:300-asked])=={200},codes[300-asked-3:300-asked+2])
+ck('the projects list loads',r('GET','/projects',t=td)[0]==200,r('GET','/projects',t=td))
 ck('alive',r('GET','')[0]==200)
 import os
 if os.environ.get('TOKEN_FILE'): open(os.environ['TOKEN_FILE'],'w').write(ta)

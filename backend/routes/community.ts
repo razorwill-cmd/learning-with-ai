@@ -101,8 +101,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
 
   app.get('/api/depth/status', async (_req, res) => res.json({ available: await depth.available() }));
-  app.get('/api/depth', async (req, res) => {
-    if (limited(`depth:${req.ip}`, 30, 60_000)) return res.status(429).json({ message: 'Too many 3D depth requests. Wait a moment and try again.' });
+  app.get('/api/depth', authMiddleware, async (req, res) => {
+    if (limited(`depth:${req.user!.id}`, 30, 60_000)) return res.status(429).json({ message: 'Too many 3D depth requests. Wait a moment and try again.' });
     if (!(await depth.available())) return res.status(503).json({ message: '3D depth explorer is not set up on this site.' });
     if (depthInFlight >= 4) return res.status(503).json({ message: 'Busy.' });
     depthInFlight += 1;

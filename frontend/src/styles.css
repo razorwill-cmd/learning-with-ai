@@ -17,7 +17,7 @@
   --good: 24 106 46; --bad: 177 0 12; --amber: 169 41 0;
   --shadow: 28 25 23;
 }
-:root[data-theme='dark'], :root[data-theme='mixed'] [data-shell] {
+:root[data-theme='dark'], :root[data-theme='mixed'] [data-shell], [data-dark-preview] {
   color-scheme: dark;
   --bg: 30 30 30; --well: 30 30 30; --surface: 44 44 46; --surface-2: 58 58 60; --border: 61 61 64;
   --sidebar: 42 42 44; --bar: 38 38 40; --key: 99 99 102;
@@ -26,7 +26,7 @@
   --good: 48 209 88; --bad: 255 152 146; --amber: 255 159 10;
   --shadow: 0 0 0;
 }
-:root[data-theme='mixed'] [data-shell] { color: rgb(var(--text)); } /* its text follows the dark set, not the page's */
+:root[data-theme='mixed'] [data-shell], [data-dark-preview] { color: rgb(var(--text)); } /* its text follows the dark set, not the page's */
 :root[data-accent='indigo'] { --accent: 88 86 214; --accent-2: 79 77 193; --ink: 255 255 255; --accent-text: 79 78 193; }
 :root[data-accent='purple'] { --accent: 165 80 167; --accent-2: 148 72 150; --ink: 255 255 255; --accent-text: 132 64 134; }
 :root[data-accent='pink'] { --accent: 203 65 130; --accent-2: 183 58 117; --ink: 255 255 255; --accent-text: 164 51 102; }

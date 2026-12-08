@@ -515,7 +515,7 @@ Open via **Account Menu → Admin** (`/admin`).
 - **Built-in Statement Log**: Live audit table of Actor, Verb (`passed`, `failed`, `completed`), Activity, Score, LRS delivery status (`Forwarded ✓` / `Local`), and timestamp + **Refresh** and **⬇ Export xAPI JSON**.
 
 ### 9.6 Tab 5: Branding & Features
-- **White-Label Branding**: Customize **App name**, **Logo URL** (with live preview), and **Login tagline** → **Save branding** (updates live across all clients).
+- **White-Label Branding**: Customize **App name**, upload a **Logo** (crop, zoom, optional dark-background version, phone icon background, live preview of every place it appears), and **Login tagline** → **Save branding** (updates live across all clients).
 - **Community Features**: Toggle **Standalone Live Chat session** On/Off.
 
 ### 9.7 Tab 6: Content & Help Desk

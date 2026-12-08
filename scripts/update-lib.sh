@@ -9,7 +9,8 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 APP_DIR=$REPO
 REF=HEAD
 YES=
-SERVICES=(backend frontend)
+SERVICES=(backend frontend reader)
+NEW_reader= # set when the app has no reader yet (a folder from before it): this update adds it
 EXTRAS=(tts depth explainer) # optional services: updated too when the app runs them
 # Build choices kept from the running image: voices built for an NVIDIA card stay built for it.
 KEEP_ARGS=(TORCH_INDEX DEVICE)
@@ -72,7 +73,12 @@ container_of() {
 read_images() {
   local s cid r
   for s in "${SERVICES[@]}"; do
-    cid=$(container_of "$s") || return 1
+    if ! cid=$(container_of "$s"); then
+      [ "$s" = reader ] && [ -n "${BASE_[backend]:-}" ] || return 1
+      # The file reader came in a later version: it is new here, named like the backend's image.
+      NEW_reader=1; BASE_[reader]=${BASE_[backend]%-backend}-reader; REF_[reader]=${BASE_[reader]}:latest; ID_[reader]=
+      continue
+    fi
     if [ "${1:-}" = running ] && [ "$(docker inspect -f '{{.State.Running}}' "$cid")" != true ]; then return 1; fi
     r=$(docker inspect -f '{{.Config.Image}}' "$cid")
     [[ $r == *@sha256:* ]] && stop "$s runs an image pinned by digest ($r); this script updates tagged images only"
@@ -137,4 +143,61 @@ backup_restore_hint() { # [backup file]: this update's, or else the newest one
   say "saved since then):"
   # shellcheck disable=SC2016 # shown to the reader as it should be typed
   say "  gunzip -c $q_f | docker compose --project-directory $q_app exec -T db sh -c 'MYSQL_PWD=\"\$MYSQL_PASSWORD\" mysql -h127.0.0.1 -ulearning learning_ai_db'"
+}
+
+# --- The file reader, added to app folders from before it ---
+# A throwaway yq (YAML-aware, keeps comments), pinned by digest.
+YQ_IMAGE=mikefarah/yq@sha256:7834187596ad56fd5a81436114e0b0b9dd54c91bb43946d1f7145b2be5f9c3d2
+# shellcheck disable=SC2016 # yq's own syntax
+READER_EDIT='.services.reader = {"image": strenv(IMG), "restart": "unless-stopped", "networks": ["files"], "init": true,
+    "read_only": true, "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "mem_limit": "1536m"}
+  | .services.reader.networks style="flow" | .services.reader.cap_drop style="flow" | .services.reader.security_opt style="flow"
+  | .networks.files = {"internal": true}
+  | .services.backend.networks |= (if . == null then ["default", "files"] elif tag == "!!seq" then . + ["files"] else . + {"files": {}} end)
+  | .services.backend.environment |= (if tag == "!!seq" then . + ["READER_URL=http://reader:8882"] else . + {"READER_URL": "http://reader:8882"} end)'
+
+reader_by_hand() {
+  say "The file reader could not be added to $1 on its own. Add this by hand, then run the update again:"
+  say "  services:"
+  say "    reader:"
+  say "      image: ${REF_[reader]}"
+  say "      restart: unless-stopped"
+  say "      networks: [files]"
+  say "      init: true"
+  say "      read_only: true"
+  say "      cap_drop: [ALL]"
+  say "      security_opt: [\"no-new-privileges:true\"]"
+  say "      mem_limit: 1536m"
+  say "    backend:  # added to what it has"
+  say "      environment:"
+  say "        READER_URL: http://reader:8882"
+  say "      networks: [default, files]  # and the networks it is on already"
+  say "  networks:"
+  say "    files:"
+  say "      internal: true"
+}
+
+# FILE BACKUP_DIR [PROJECT_DIR]: adds the reader service (image REF_[reader]), its internal "files" network, and that
+# network and READER_URL on the backend. Checked with docker compose (in PROJECT_DIR, default FILE's folder) before
+# it replaces FILE; the old file is kept as BACKUP_DIR/compose.yaml.before-reader-<time>. 0: added, or already there.
+# 1: nothing changed, and the lines to add by hand are printed.
+add_reader_to_compose() {
+  local f=$1 dir=$2 pd=${3:-$(dirname "$1")} has new stamp
+  has=$(docker run --rm -i "$YQ_IMAGE" eval '[(.services | has("reader")), (.services | has("backend"))] | join(" ")' - < "$f" 2>/dev/null)
+  case $has in
+    "true "*) say "compose.yaml already has the file reader."; return 0 ;;
+    "false true") ;;
+    *) reader_by_hand "$f"; return 1 ;;
+  esac
+  new=$f.reader-new
+  if cp -p "$f" "$new" && docker run --rm -i -e IMG="${REF_[reader]}" "$YQ_IMAGE" eval "$READER_EDIT" - < "$f" > "$new" 2>/dev/null \
+    && docker compose --project-directory "$pd" -f "$new" config -q > /dev/null 2>&1; then
+    stamp=$(date +%Y%m%d-%H%M%S)
+    if mkdir -p "$dir" && cp -p "$f" "$dir/compose.yaml.before-reader-$stamp" && mv "$new" "$f"; then
+      say "Added the file reader to compose.yaml (the old one is kept as $dir/compose.yaml.before-reader-$stamp)."
+      return 0
+    fi
+  fi
+  rm -f "$new"
+  reader_by_hand "$f"; return 1
 }

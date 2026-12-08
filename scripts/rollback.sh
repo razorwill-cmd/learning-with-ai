@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Goes back to the version that ran before the last update (the images tagged :previous), and checks the app
-# answers. Run it again to go forward again. The database is not changed.
+# answers. Run it again to go forward again. The database is not changed. Going back from the version that added the
+# file reader takes it out again (and its compose.yaml lines); going forward again puts it back.
 #
 #   scripts/rollback.sh                    in the folder you installed from GitHub
 #   scripts/rollback.sh --app-dir DIR      the app runs from another folder
@@ -12,9 +13,23 @@ parse_args "$@"
 take_lock
 add_extras
 read_images || stop "the app has never run from $APP_DIR, so there is nothing to go back from"
+BACKUP_DIR=${BACKUP_DIR:-$HOME/learning-with-ai-backups}
 declare -A PREV_
-GOING=() same=1
+GOING=() same=1 READER_OUT="" READER_IN=""
 for s in "${SERVICES[@]}"; do
+  if [ "$s" = reader ]; then
+    if [ -n "$NEW_reader" ]; then # no reader now: back to it if the version we go to had one (saved below)
+      f=$BACKUP_DIR/compose.yaml.with-reader-for-${PREV_[backend]#sha256:}
+      [ -n "${PREV_[backend]:-}" ] && [ -f "$f" ] && docker image inspect "${REF_[reader]}" > /dev/null 2>&1 && READER_IN=$f
+      continue
+    fi
+    if ! docker image inspect "${BASE_[reader]}:previous" > /dev/null 2>&1; then
+      # No reader before the last update: it added the reader. Leave it, with the compose.yaml from before it.
+      # shellcheck disable=SC2012 # the names are always compose.yaml.before-reader-DATE
+      READER_OUT=$(ls -1t "$BACKUP_DIR"/compose.yaml.before-reader-* 2>/dev/null | head -1)
+      continue
+    fi
+  fi
   if ! PREV_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:previous" 2>/dev/null); then
     is_extra "$s" && continue # the last update didn't change it
     stop "no previous version is kept for $s (there has been no update yet)"
@@ -47,11 +62,21 @@ for s in "${SERVICES[@]}"; do
   fi
   tagged+=("$s")
 done
+if [ -n "$READER_OUT" ]; then
+  cp "$APP_DIR/compose.yaml" "$BACKUP_DIR/compose.yaml.with-reader-for-${ID_[backend]#sha256:}" # for going forward again
+  cid=$(container_of reader) && docker rm -f "$cid" > /dev/null 2>&1
+  cp "$READER_OUT" "$APP_DIR/compose.yaml"
+elif [ -n "$READER_IN" ]; then
+  cp "$READER_IN" "$APP_DIR/compose.yaml"
+  SERVICES+=(reader)
+fi
 detached docker compose --project-directory "$APP_DIR" up -d --no-deps "${SERVICES[@]}" > /dev/null 2>&1 || true
 URL=$(app_url)
 if [ -n "$URL" ] && wait_for_app "$URL" 180; then
   say "Back on the previous version, and the app answers. The version you left is now :previous (run this again to"
   say "return to it). The database was not changed."
+  [ -n "$READER_OUT" ] && say "The file reader is taken out again: that version doesn't use it, and compose.yaml is as it was before it."
+  [ -n "$READER_IN" ] && say "The file reader is back too, with its compose.yaml lines."
   backup_restore_hint
   exit 0
 fi

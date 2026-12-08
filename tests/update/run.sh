@@ -2,10 +2,12 @@
 # Tests scripts/update.sh and scripts/rollback.sh on a throwaway copy of the app: compose name lwa-uptest,
 # port 8094, images lwa-uptest-*. Never the real app. It builds an "old" version from $OLD (before database
 # migration 016), updates it to this checkout's HEAD, tries a broken release, then rolls back. The app also runs
-# the optional explainer, built by hand without a version label (as the live app's extras were).
+# the optional explainer, built by hand without a version label (as the live app's extras were). Its compose.yaml
+# is from $PRE_READER, before the file reader: the update adds the reader to it, and rollback takes it out again.
 cd "$(dirname "$0")/../.." || exit 1
 REPO=$PWD
 OLD=${OLD:-68b6513}
+PRE_READER=${PRE_READER:-79da511}
 T=$(mktemp -d)
 APP=$T/app
 export BACKUP_DIR=$T/backups UPDATE_WAIT=60
@@ -21,6 +23,7 @@ trap cleanup EXIT
 bad=0
 ck() { local name=$1; shift; if "$@"; then echo "PASS $name"; else echo "FAIL $name"; bad=$((bad + 1)); fi; }
 has() { grep -q -- "$2" <<<"$1"; }
+
 show() { [ "$1" = "$2" ] || { echo "    (exit $1; the script said:)"; tail -25 <<<"$3" | sed 's/^/    | /'; }; } # on an unexpected exit code
 answers() { curl -sf -o /dev/null http://127.0.0.1:8094/api; }
 running_id() { docker inspect -f '{{.Image}}' "$(dca ps -q "$1")" 2>/dev/null; }
@@ -30,9 +33,10 @@ counts() { dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -
 # A throwaway app folder like a self-hoster's running copy, but with its own name, port and images.
 mkdir -p "$APP" "$BACKUP_DIR"
 sed -e 's/^name: learning-with-ai$/name: lwa-uptest/' -e 's#build: ./backend#image: lwa-uptest-backend:latest#' \
-    -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#build: ./explainer#image: lwa-uptest-explainer:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' compose.yaml > "$APP/compose.yaml"
+    -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#build: ./explainer#image: lwa-uptest-explainer:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' <(git show "$PRE_READER:compose.yaml") > "$APP/compose.yaml"
 sed -i 's#image: lwa-uptest-backend:latest#image: lwa-uptest-backend#' "$APP/compose.yaml" # untagged, as compose names images it builds
 cp -r db "$APP/db"
+cp "$APP/compose.yaml" "$T/compose.orig"
 printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nSIGNUP=open\nCOMPOSE_PROFILES=explainer\n' "$PASSWORD" "$SECRET" > "$APP/.env"
 mkdir "$T/old" && git archive "$OLD" | tar -x -C "$T/old"
 if ! docker build -q -t lwa-uptest-backend:latest "$T/old/backend" >/dev/null || ! docker build -q -t lwa-uptest-frontend:latest "$T/old/frontend" >/dev/null; then echo "could not build the old version"; exit 1; fi
@@ -141,6 +145,22 @@ ck "this update's rollback tag is among them" [ -n "$(docker images --format '{{
 ck 'the database container was left alone' [ "$(dca ps -q db)" = "$DB_ID" ]
 no_leftovers() { [ -z "$(docker ps -aq --filter name=lwa-rehearse)" ] && [ -z "$(docker volume ls -q --filter name=lwa-rehearse)" ]; }
 ck 'no rehearsal leftovers' no_leftovers
+echo '--- (f) the update adds the file reader to a folder from before it'
+ck 'it says it added the reader' has "$out" 'Added the file reader to compose.yaml'
+ck 'compose.yaml now has the reader' bash -c "docker compose --project-directory '$APP' config --services 2>/dev/null | grep -qx reader"
+rb=$(find "$BACKUP_DIR" -maxdepth 1 -name 'compose.yaml.before-reader-*' | head -1)
+ck 'the old compose.yaml is backed up' [ -n "$rb" ]
+ck 'the backup is the old file exactly' cmp -s "$rb" "$T/compose.orig"
+READER_ID=$(running_id reader)
+reader_new() { [ -n "$READER_ID" ] && [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-reader:latest 2>/dev/null)" = "$READER_ID" ]; }
+ck 'the reader runs, from its new image' reader_new
+upload() { # a PDF through /api/materials: its page count, or the error
+  base64 -w0 "$T/two.pdf" | python3 -I -c 'import json,sys; print(json.dumps({"name":"slides.pdf","data":sys.stdin.read()}))' \
+    | curl -s -H 'Content-Type: application/json' -H "Authorization: Bearer $tok" --data-binary @- http://127.0.0.1:8094/api/materials \
+    | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("pages", d.get("message")))'
+}
+python3 -I tests/reader/slow-pdf.py "$T/two.pdf" 2
+ck 'a PDF upload works through the reader' [ "$(upload)" = 2 ]
 [ -n "$ONEOFF" ] && docker rm -f "$ONEOFF" >/dev/null 2>&1
 
 echo '--- (c) a broken release switches back on its own'
@@ -169,22 +189,70 @@ ck 'the old version runs' [ "$(running_id backend)" = "$OLD_ID" ]
 ck 'the explainer goes back too' [ "$(running_id explainer)" = "$OLD_EX" ]
 ck 'the app answers on the old version' answers
 ck 'it says the database was not changed' has "$out" 'database was not changed'
+no_reader() { [ -z "$(docker ps -aq --filter label=com.docker.compose.project=lwa-uptest --filter label=com.docker.compose.service=reader)" ]; }
+ck 'the reader is gone' no_reader
+ck 'compose.yaml is the old one again' cmp -s "$APP/compose.yaml" "$T/compose.orig"
 
 echo '--- (d2) forward again, then a release that leaves the explainer alone'
 dca up -d --wait db >/dev/null 2>&1
 out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'rollback again goes forward' [ "$(running_id backend)" = "$NEW_ID" ]
 ck 'with the explainer' [ "$(running_id explainer)" = "$NEW_EX" ]
+ck 'and the reader again' [ "$(running_id reader)" = "$READER_ID" ]
+ck 'and a PDF upload works again' [ "$(upload)" = 2 ]
+cp "$APP/compose.yaml" "$T/compose.with-reader"
 git clone -q "$REPO" "$T/good" && cp scripts/update.sh scripts/update-lib.sh scripts/rollback.sh "$T/good/scripts/" \
   && echo '// a harmless change' >> "$T/good/backend/server.ts" && git -C "$T/good" add -A \
   && git -C "$T/good" -c user.name=t -c user.email=t@example.invalid commit -qm 'harmless change'
 out=$("$T/good/scripts/update.sh" --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'the release updates' [ "$code" = 0 ]
+ck 'a compose.yaml that has the reader is left exactly as it was' cmp -s "$APP/compose.yaml" "$T/compose.with-reader"
+rebuilt() { [ -n "$(running_id reader)" ] && [ "$(running_id reader)" != "$READER_ID" ]; }
+ck 'the reader was rebuilt with it' rebuilt
 ck 'the explainer is kept as it is' [ "$(running_id explainer)" = "$NEW_EX" ]
 ck 'and has no :previous left to go back to' [ -z "$(docker images -q lwa-uptest-explainer:previous)" ]
 out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'rollback goes back one release' [ "$(running_id backend)" = "$NEW_ID" ]
 ck 'and leaves the explainer alone' [ "$(running_id explainer)" = "$NEW_EX" ]
+ck 'the reader goes back one release too' [ "$(running_id reader)" = "$READER_ID" ]
+
+echo '--- (f2-f4) adding the reader to other compose files'
+add() { bash -c '. scripts/update-lib.sh; REF_[reader]=lwa-uptest-reader:latest; add_reader_to_compose "$1" "$2"' _ "$@"; }
+mkdir -p "$T/f2" "$T/f3" "$T/f4" "$T/fb"
+cp "$T/compose.with-reader" "$T/f2/compose.yaml"
+out=$(add "$T/f2/compose.yaml" "$T/fb" 2>&1); code=$?
+ck '(f2) a reader already there: nothing to do' [ "$code:$(grep -c already <<<"$out")" = 0:1 ]
+ck '(f2) and the file is unchanged' cmp -s "$T/f2/compose.yaml" "$T/compose.with-reader"
+sed 's/^  backend:$/  api:/' "$T/compose.orig" > "$T/f3/compose.yaml"; cp "$T/f3/compose.yaml" "$T/f3.before"
+out=$(add "$T/f3/compose.yaml" "$T/fb" 2>&1); code=$?
+ck '(f3) no backend service: it refuses' [ "$code" = 1 ]
+ck '(f3) and changes nothing' cmp -s "$T/f3/compose.yaml" "$T/f3.before"
+ck '(f3) and keeps no backup' [ -z "$(ls -A "$T/fb")" ]
+ck '(f3) and says what to add by hand' has "$out" 'READER_URL: http://reader:8882'
+cat > "$T/f4/compose.yaml" <<'YAML'
+# My own app, with my own notes.
+name: lwa-mine
+services:
+  db:
+    image: mysql:8.4 # pinned on purpose
+  backend:
+    image: lwa-mine-backend:latest
+    environment:
+      - PORT=4000  # the api port
+    networks:
+      default: {}
+      metrics: {}
+  frontend:
+    image: lwa-mine-frontend:latest
+networks:
+  metrics:  # for my own monitoring
+    external: true
+YAML
+out=$(add "$T/f4/compose.yaml" "$T/fb" 2>&1); code=$?
+f4=$(cat "$T/f4/compose.yaml")
+ck '(f4) a hand-written file gets the reader' [ "$code:$(docker compose -f "$T/f4/compose.yaml" config --services 2>/dev/null | grep -cx reader)" = 0:1 ]
+ck '(f4) its comments stay' [ "$(grep -cE '# (My own app, with my own notes\.|pinned on purpose|for my own monitoring|the api port)$' <<<"$f4")" = 4 ]
+ck '(f4) its own network is untouched' bash -c "docker compose -f '$T/f4/compose.yaml' config --format json 2>/dev/null | python3 -I -c 'import json,sys; c=json.load(sys.stdin); n=c[\"networks\"]; b=c[\"services\"][\"backend\"]; print(\"ok\" if n[\"metrics\"].get(\"external\") and n[\"files\"].get(\"internal\") and set(b[\"networks\"]) == {\"default\", \"metrics\", \"files\"} and \"PORT=4000\" not in b[\"environment\"] and b[\"environment\"][\"READER_URL\"] == \"http://reader:8882\" and b[\"environment\"][\"PORT\"] == \"4000\" else c)' | grep -qx ok"
 
 echo '--- (e) secrets'
 ck 'no secret is printed' bash -c "! grep -qF -e '$PASSWORD' -e '$SECRET' <<<\"\$0\"" "$all"

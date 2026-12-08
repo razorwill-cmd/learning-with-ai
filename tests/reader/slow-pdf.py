@@ -1,10 +1,11 @@
-"""Writes a 1000-page PDF (the most allowed) whose every page is dense text: slow to read, small to send."""
+"""Writes a PDF of dense text, 1000 pages (the most allowed) unless a count is given: slow to read, small to send.
+Usage: slow-pdf.py OUT [PAGES]"""
 import sys, zlib
 
 line = "Spaced practice beats cramming: you remember more, for longer, when you come back to it. "
 text = "BT /F1 5 Tf 20 800 Td 6 TL " + " ".join(f"({line}) '" for _ in range(130)) + " ET"
 stream = zlib.compress(text.encode())
-pages = 1000
+pages = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 objs = {1: b"<< /Type /Catalog /Pages 2 0 R >>",
         3: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
         4: b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream"}

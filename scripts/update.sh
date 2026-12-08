@@ -3,7 +3,8 @@
 #   backup -> row counts -> build (the app keeps running) -> rehearse database changes on a throwaway copy ->
 #   switch (the running version is kept as :previous) -> verify -> switches back on its own if the new version
 #   isn't healthy. The optional extras the app runs (voices, depth, explainer) are rebuilt too, unless their folder
-#   is unchanged; voices built for an NVIDIA card stay built for it.
+#   is unchanged; voices built for an NVIDIA card stay built for it. An app folder from before the file reader gets
+#   it added to its compose.yaml when switching (the old file is kept beside the backups; rollback puts it back).
 #
 #   git pull && scripts/update.sh            the usual way, in the folder you installed from GitHub
 #   scripts/update.sh --app-dir DIR          the app runs from another folder (its compose.yaml and .env)
@@ -37,6 +38,14 @@ SHA=$(git -C "$REPO" rev-parse --verify --quiet "$REF^{commit}") || stop "no suc
 OLD=$(docker image inspect -f '{{index .Config.Labels "org.learning-with-ai.commit"}}' "${ID_[backend]}" 2>/dev/null)
 say "Running: ${OLD:0:7}${OLD:+ }(${REF_[backend]}). New: ${SHA:0:7} ($REF)."
 [ "$OLD" = "$SHA" ] && { say "Already running this version. Nothing to do."; exit 0; }
+if [ -n "$NEW_reader" ]; then
+  # Tried on a copy first, so a compose.yaml it can't change stops the update here, before any work.
+  git -C "$REPO" cat-file -e "$SHA:reader/Dockerfile" 2>/dev/null || stop "this version has no file reader, but the app needs one"
+  mkdir "$TMP/reader-check" && cp "$APP_DIR/compose.yaml" "$TMP/reader-check/compose.yaml"
+  add_reader_to_compose "$TMP/reader-check/compose.yaml" "$TMP/reader-check" "$APP_DIR" > "$TMP/reader-check.log" 2>&1 \
+    || { cat "$TMP/reader-check.log"; stop "compose.yaml needs the file reader added by hand (see above)"; }
+  say "This version adds the file reader, a new service: it is added to compose.yaml when switching."
+fi
 jobs=$(sql "SELECT COUNT(*) FROM ai_jobs WHERE status IN ('queued','running')" || echo 0)
 [ "${jobs:-0}" -gt 0 ] 2>/dev/null && say "$jobs AI job(s) running: the switch lets them finish first (up to about 2 minutes)."
 
@@ -78,8 +87,8 @@ SERVICES=("${BUILT[@]}") # from here on: the services that switch
 
 # Settings the app folder doesn't get from this script: say so when they changed.
 if [ -n "$OLD" ] && git -C "$REPO" cat-file -e "$OLD^{commit}" 2>/dev/null && ! git -C "$REPO" diff --quiet "$OLD" "$SHA" -- compose.yaml .env.example; then
-  say "Note: compose.yaml changed in this version (or .env.example did). This script doesn't change the app folder's own"
-  say "compose.yaml or .env: compare them with the new ones in $REPO after the update."
+  say "Note: compose.yaml changed in this version (or .env.example did). Apart from adding the file reader, this script"
+  say "doesn't change the app folder's own compose.yaml or .env: compare them with the new ones in $REPO after the update."
 fi
 
 step "5. Rehearsing database changes"
@@ -101,6 +110,9 @@ services:
     image: ${BASE_[backend]}:next
     restart: "no"
     environment: { ANTHROPIC_API_KEY: "", ANTHROPIC_BASE_URL: "http://127.0.0.1:9" }
+  reader:
+    image: ${BASE_[reader]}:next
+    restart: "no"
 YAML
   # Throwaway secrets, made once: different values on a later call would make Compose rebuild the database empty.
   R_DB="rehearse-$RANDOM$RANDOM"; R_JWT="rehearse-$(head -c 24 /dev/urandom | base64)"
@@ -141,7 +153,19 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 declare -A PREV_ NEXT_
 WHY=""
+READER_BACKUP=""
+if [ -n "$NEW_reader" ]; then
+  added=$(add_reader_to_compose "$APP_DIR/compose.yaml" "$BACKUP_DIR") || { say "$added"; stop "compose.yaml needs the file reader added by hand (see above)"; }
+  say "$added"
+  # shellcheck disable=SC2012 # the names are always compose.yaml.before-reader-DATE
+  [[ $added == Added* ]] && READER_BACKUP=$(ls -1t "$BACKUP_DIR"/compose.yaml.before-reader-* | head -1)
+fi
 for s in "${SERVICES[@]}"; do
+  if [ "$s" = reader ] && [ -n "$NEW_reader" ]; then # nothing to keep as :previous
+    NEXT_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:next")
+    docker tag "${BASE_[$s]}:next" "${REF_[$s]}" || WHY="the new $s could not be tagged"
+    continue
+  fi
   PREV_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:previous" 2>/dev/null || true)
   NEXT_[$s]=$(docker image inspect -f '{{.Id}}' "${BASE_[$s]}:next")
   docker tag "${ID_[$s]}" "${BASE_[$s]}:previous" && docker tag "${ID_[$s]}" "${BASE_[$s]}:before-$STAMP" \
@@ -163,7 +187,7 @@ verify() {
   r1=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null); sleep 8; r2=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null)
   [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] && [ "$r1" = "$r2" ] || { WHY="its backend keeps restarting"; return 1; }
   for s in "${SERVICES[@]}"; do
-    is_extra "$s" || continue
+    is_extra "$s" || [ "$s" = reader ] || continue
     cid=$(container_of "$s")
     [ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" = true ] || { WHY="the new $s stopped"; return 1; }
   done
@@ -198,11 +222,19 @@ say "The new version is not healthy: $WHY. Switching back."
 # Kept before switching back: recreating the backend container deletes the failed one and its log.
 FAILED_LOG=$(dca logs --no-log-prefix --since "$SINCE" --tail 15 backend 2>/dev/null)
 FAILED_RAN=$(sed -n 's/.*Database migration \(.*\) applied.*/\1/p' <<<"$FAILED_LOG" | paste -sd, - | sed 's/,/, /g')
+BACK=()
 for s in "${SERVICES[@]}"; do
+  if [ "$s" = reader ] && [ -n "$NEW_reader" ]; then # it wasn't there before: take it out again
+    cid=$(container_of reader) && docker rm -f "$cid" > /dev/null 2>&1
+    docker rmi "${REF_[reader]}" > /dev/null 2>&1
+    [ -n "$READER_BACKUP" ] && cp "$READER_BACKUP" "$APP_DIR/compose.yaml" && say "compose.yaml is as it was again (without the reader)."
+    continue
+  fi
+  BACK+=("$s")
   docker tag "${ID_[$s]}" "${REF_[$s]}"
   if [ -n "${PREV_[$s]}" ]; then docker tag "${PREV_[$s]}" "${BASE_[$s]}:previous"; else docker rmi "${BASE_[$s]}:previous" > /dev/null 2>&1; fi
 done
-detached docker compose --project-directory "$APP_DIR" up -d --no-deps "${SERVICES[@]}" > "$TMP/back.log" 2>&1
+detached docker compose --project-directory "$APP_DIR" up -d --no-deps "${BACK[@]}" > "$TMP/back.log" 2>&1
 if wait_for_app "$URL" 180; then
   say ""
   say "The update failed ($WHY), so it switched back to the version that was running${OLD:+ (${OLD:0:7})}. The app"

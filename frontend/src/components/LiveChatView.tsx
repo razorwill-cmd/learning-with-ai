@@ -479,24 +479,22 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             onBack={onBack}
           >
             {/* 2 Top Pills: Meet | Live Chat */}
-            <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs" role="tablist" aria-label="Live Meet views">
+            <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs" role="tablist" aria-label="Live Meet views">
               <button
                 type="button"
                 role="tab"
                 aria-selected={viewTab === 'meet'}
                 onClick={() => setViewTab('meet')}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition ${
                   viewTab === 'meet'
-                    ? 'bg-brand-gold text-brand-ink shadow-sm'
+                    ? 'seg-on'
                     : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >
                 <span>Meet</span>
                 {liveCount > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      viewTab === 'meet' ? 'bg-brand-ink/20 text-brand-ink' : 'bg-brand-bad/15 text-brand-bad'
-                    }`}
+                    className="rounded-full bg-brand-bad/15 px-1.5 py-0.5 text-[10px] font-bold text-brand-bad"
                   >
                     {liveCount} live
                   </span>
@@ -507,9 +505,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 role="tab"
                 aria-selected={viewTab === 'chat'}
                 onClick={() => setViewTab('chat')}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition ${
                   viewTab === 'chat'
-                    ? 'bg-brand-gold text-brand-ink shadow-sm'
+                    ? 'seg-on'
                     : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >
@@ -702,6 +700,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       <button
                         type="button"
                         onClick={() => openRoom({ kind: 'channel', id: ch.id })}
+                        aria-current={active || undefined}
                         className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition ${
                           active
                             ? 'bg-brand-gold font-semibold text-brand-ink shadow-sm'

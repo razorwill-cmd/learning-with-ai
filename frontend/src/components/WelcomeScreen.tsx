@@ -110,7 +110,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-text/20 bg-brand-surface p-1.5 pl-4 shadow-sm focus-within:border-brand-gold-text">
         <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
         <input ref={topicField} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
-        <button type="submit" className="btn-primary flex-shrink-0">Set up course</button>
+        {/* The course card's button is the main action; this one takes the accent only when there is nothing to continue. */}
+        <button type="submit" className={`${focus ? 'btn-quiet' : 'btn-primary'} flex-shrink-0`}>Set up course</button>
       </form>
       <div className="mt-1.5 flex justify-end px-1">
         <Link to={paths.start()} className="text-xs text-brand-text-muted transition hover:text-brand-text hover:underline">

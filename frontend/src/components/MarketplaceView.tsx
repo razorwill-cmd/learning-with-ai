@@ -133,21 +133,23 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button
+                aria-pressed={category === 'All'}
                 type="button"
                 onClick={() => setCategory('All')}
                 className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  category === 'All' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
+                  category === 'All' ? 'border chip-on' : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
                 }`}
               >
                 All ({catalog.totalCourses})
               </button>
               {catalog.categories.map(cat => (
                 <button
+                  aria-pressed={category === cat.name}
                   key={cat.name}
                   type="button"
                   onClick={() => setCategory(cat.name)}
                   className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    category === cat.name ? 'bg-brand-gold text-brand-ink shadow-sm' : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
+                    category === cat.name ? 'border chip-on' : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
                   }`}
                 >
                   {cat.name} ({cat.count})

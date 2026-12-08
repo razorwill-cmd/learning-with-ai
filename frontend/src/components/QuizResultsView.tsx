@@ -91,7 +91,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
   const tabClass = (active: boolean) =>
     `rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
       active
-        ? 'border-brand-gold bg-brand-gold text-brand-ink shadow-sm'
+        ? 'chip-on'
         : 'border-brand-border text-brand-text-muted hover:border-brand-text/40 hover:text-brand-text'
     }`;
 

@@ -230,12 +230,13 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               ['study', 'Study'],
             ] as const).map(([k, lbl]) => (
               <button
+                aria-pressed={tab === k}
                 key={k}
                 type="button"
                 onClick={() => setTab(k)}
                 className={`rounded-full px-2.5 py-0.5 font-medium transition ${
                   tab === k
-                    ? 'bg-brand-accent text-brand-on-accent'
+                    ? 'chip-on'
                     : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >

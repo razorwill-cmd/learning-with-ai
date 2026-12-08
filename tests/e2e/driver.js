@@ -40,8 +40,8 @@ const fits = () => { const w = F.clientWidth; const root = doc().documentElement
 // A column that stays in place must never reach below the window, or its end cannot be seen.
 const sticks = () => { for (const x of doc().querySelectorAll('aside')) { const c = F.contentWindow.getComputedStyle(x); const r = x.getBoundingClientRect(); if (r.width && c.position === 'sticky' && r.bottom > F.clientHeight) throw new Error('column is cut off at the bottom: ' + Math.round(r.bottom) + ' of ' + F.clientHeight); } };
 // Design rules: no text under 10px (menu labels and badges use 10–11px since 2026-12-06), card corners up to 12px
-// (cards carry the shared soft sheen since 3705b6d), no page glow. (The old "one accent-filled button per screen" rule
-// is gone: since the Dec 2–6 redesigns the accent also fills selected segments, and the dashboard has two main buttons.)
+// (cards carry the shared soft sheen since 3705b6d), no page glow, and one accent-filled action in view at a time:
+// a chosen tab or option is a raised key (.seg-on) or a tint (.chip-on), never the accent fill.
 const looks = () => {
   const w = F.contentWindow, d = doc();
   for (const e of d.querySelectorAll('body *')) { // dialogs and notices live outside #root
@@ -62,6 +62,16 @@ const looks = () => {
     for (const e of d.querySelectorAll('#root *')) { const s = w.getComputedStyle(e);
       if (!e.getClientRects().length || s.visibility === 'hidden' || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
       if (s.color === fillRgb) throw new Error('text in the accent fill color (use the accent text shade): ' + e.textContent.trim().slice(0, 30)); } }
+  // The accent fills the one main action in view (in the open dialog, if there is one). Not counted: an item marked as
+  // chosen (the sidebar's page, a chat channel, the quiz's current question), the tutor chat panel's send, accent swatches.
+  const accent = 'rgb(' + fill.split(/\s+/).join(', ') + ')';
+  const scope = [...d.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].filter(x => x.getClientRects().length).pop() || d.getElementById('root');
+  const inView = r => r.width && r.height && r.bottom > 0 && r.right > 0 && r.top < w.innerHeight && r.left < w.innerWidth;
+  const accented = [...scope.querySelectorAll('button, a')].filter(b => inView(b.getBoundingClientRect()) && w.getComputedStyle(b).visibility !== 'hidden'
+    && !b.closest('[data-chat], [data-swatch]') && !b.matches('[aria-pressed=true], [aria-selected=true], [aria-checked=true], [aria-current]:not([aria-current=false])')
+    && w.getComputedStyle(b).backgroundColor === accent);
+  if (accented.length > 1) throw new Error('more than one accent-filled action in view: ' + accented.map(b => b.textContent.trim().slice(0, 30)).join(' | '));
+  if (d.querySelector('.seg-on')) shows('.seg-on');
 };
 // A selected tab or option must stand out from its group in the light theme too.
 // A selected tab or option must stand out from its unselected siblings, in either theme: by fill (1.3:1),
@@ -69,7 +79,9 @@ const looks = () => {
 const shows = sel => { const w = F.contentWindow, rgb = c => c.match(/[\d.]+/g).map(Number);
   const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
   const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-  const under = e => { for (let x = e.parentElement; x; x = x.parentElement) { const c = rgb(w.getComputedStyle(x).backgroundColor); if (c.length < 4 || c[3] > .5) return c.slice(0, 3); } return [255, 255, 255]; };
+  const under = e => { const layers = []; // see-through fills (a segment's 6% grey track) are blended over what is beneath them
+    for (let x = e.parentElement; x; x = x.parentElement) { const c = rgb(w.getComputedStyle(x).backgroundColor); if (c.length > 3 && !c[3]) continue; layers.unshift(c); if (c.length < 4 || c[3] >= 1) break; }
+    return layers.reduce((b, c) => { const a = c.length > 3 ? c[3] : 1; return c.slice(0, 3).map((v, i) => a * v + (1 - a) * b[i]); }, [255, 255, 255]); };
   const fillOf = e => { const bg = under(e), c = rgb(w.getComputedStyle(e).backgroundColor), a = c.length > 3 ? c[3] : 1; return c.slice(0, 3).map((v, i) => a * v + (1 - a) * bg[i]); };
   const still = doc().createElement('style'); still.textContent = '*{transition:none!important}'; doc().head.append(still); // measure the settled look, not mid-animation
   try { const found = [...doc().querySelectorAll(sel)]; if (!found.length) throw new Error('nothing selected matches ' + sel);
@@ -193,7 +205,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       for (const mode of ['light', 'dark']) for (const accent of ACCENTS) {
         root.dataset.theme = mode; root.dataset.accent = accent; const where = mode + '/' + accent;
         for (const bg of ['bg', 'surface', 'sidebar']) { need('text', bg, where); need('muted', bg, where); }
-        need('muted', 'surface-2', where); need('ink', 'accent', where); need('ink', 'accent-2', where);
+        need('muted', 'surface-2', where); need('text', 'key', where); need('ink', 'accent', where); need('ink', 'accent-2', where);
         need('accent-text', 'bg', where); need('accent-text', 'surface', where);
         for (const st of ['good', 'bad', 'amber']) for (const bg of ['bg', 'surface']) need(st, bg, where);
         // Labels on their own tints (badges, notices, quiz answers): up to 20% of the colour over a page or card.
@@ -215,7 +227,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       for (const k of HLJS) { const r = ratio(parse(w.getComputedStyle(code.querySelector('.hljs-' + k)).color).slice(0, 3), tok('well')); if (!(r >= 4.5)) throw new Error(`code colour ${k} is ${r.toFixed(2)}:1 in mixed`); }
       // Mixed is the two checked sets put together: the page takes light's, the frame takes dark's.
       const side = doc().querySelector('[data-shell=sidebar]'), cssVar = (e, n) => w.getComputedStyle(e).getPropertyValue('--' + n).trim();
-      const KEYS = ['bg', 'surface', 'sidebar', 'bar', 'text', 'muted', 'border', 'accent', 'accent-2', 'ink', 'accent-text'];
+      const KEYS = ['bg', 'surface', 'sidebar', 'bar', 'key', 'text', 'muted', 'border', 'accent', 'accent-2', 'ink', 'accent-text'];
       for (const accent of ACCENTS) {
         root.dataset.accent = accent;
         root.dataset.theme = 'light'; const light = KEYS.map(k => cssVar(root, k));

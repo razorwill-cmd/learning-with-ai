@@ -422,13 +422,14 @@ export const PodcastsLibraryView: React.FC<{
       {!loading && items.length > 0 && (
         <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-brand-border bg-brand-surface-light/40 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex flex-wrap gap-1 rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+            <div className="inline-flex flex-wrap gap-1 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
               <button
+                aria-pressed={styleFilter === 'all'}
                 type="button"
                 onClick={() => setStyleFilter('all')}
                 className={`rounded-full px-3 py-1 font-medium transition ${
                   styleFilter === 'all'
-                    ? 'bg-brand-gold text-brand-ink shadow-sm'
+                    ? 'seg-on'
                     : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >
@@ -436,12 +437,13 @@ export const PodcastsLibraryView: React.FC<{
               </button>
               {STYLES.map(key => (
                 <button
+                  aria-pressed={styleFilter === key}
                   key={key}
                   type="button"
                   onClick={() => setStyleFilter(key)}
                   className={`rounded-full px-3 py-1 font-medium transition ${
                     styleFilter === key
-                      ? 'bg-brand-gold text-brand-ink shadow-sm'
+                      ? 'seg-on'
                       : 'text-brand-text-muted hover:text-brand-text'
                   }`}
                 >

@@ -254,21 +254,23 @@ export const FlashcardsPanel: React.FC = () => {
       {/* Studio Mode & Deck Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+          <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
             <button
+              aria-pressed={studyMode === 'due'}
               type="button"
               onClick={() => { setStudyMode('due'); setFlipped(false); }}
               className={`rounded-full px-3 py-1 font-medium transition ${
-                studyMode === 'due' ? 'bg-brand-accent text-brand-on-accent shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                studyMode === 'due' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
               }`}
             >
               Due queue ({dueCards.length})
             </button>
             <button
+              aria-pressed={studyMode === 'cram'}
               type="button"
               onClick={() => { setStudyMode('cram'); setCramIdx(0); setFlipped(false); }}
               className={`rounded-full px-3 py-1 font-medium transition ${
-                studyMode === 'cram' ? 'bg-brand-accent text-brand-on-accent shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                studyMode === 'cram' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
               }`}
             >
               Cram all ({cards.length})

@@ -548,24 +548,26 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
             <div className="space-y-4">
               {computed.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
+                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                     <button
+                      aria-pressed={viewMode === 'courses'}
                       type="button"
                       onClick={() => setViewMode('courses')}
                       className={`rounded-full px-3.5 py-1 font-medium transition ${
                         viewMode === 'courses'
-                          ? 'bg-brand-gold text-brand-ink shadow-sm'
+                          ? 'seg-on'
                           : 'text-brand-text-muted hover:text-brand-text'
                       }`}
                     >
                       By course ({computed.length})
                     </button>
                     <button
+                      aria-pressed={viewMode === 'agenda'}
                       type="button"
                       onClick={() => setViewMode('agenda')}
                       className={`rounded-full px-3.5 py-1 font-medium transition ${
                         viewMode === 'agenda'
-                          ? 'bg-brand-gold text-brand-ink shadow-sm'
+                          ? 'seg-on'
                           : 'text-brand-text-muted hover:text-brand-text'
                       }`}
                     >

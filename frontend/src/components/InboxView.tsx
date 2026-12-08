@@ -140,10 +140,10 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   const list = (
     <section className="card flex min-h-0 flex-col overflow-hidden" aria-label="Conversations">
       <div className="space-y-2.5 border-b border-brand-border p-3">
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Inbox views">
+        <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-brand-text/[.06] p-0.5" role="tablist" aria-label="Inbox views">
           {VIEWS.map(([v, label]) => (
             <button key={v} role="tab" aria-selected={view === v} onClick={() => { setView(v); navigate(paths.inbox); }}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${view === v ? 'bg-brand-gold text-brand-ink' : 'text-brand-text-muted hover:bg-brand-text/[.06] hover:text-brand-text'}`}>
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${view === v ? 'seg-on' : 'text-brand-text-muted hover:bg-brand-text/[.06] hover:text-brand-text'}`}>
               {label}
             </button>
           ))}

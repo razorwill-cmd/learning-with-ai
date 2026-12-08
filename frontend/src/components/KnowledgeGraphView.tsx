@@ -386,19 +386,20 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
           {/* Toolbar: 3-mode view switcher, focus breadcrumb, links toggle, search */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+              <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                 {([
                   ['constellation', 'Constellation'],
                   ['courses', 'By course'],
                   ['bridges', `Bridges (${bridges.length})`],
                 ] as const).map(([mode, lbl]) => (
                   <button
+                    aria-pressed={viewMode === mode}
                     key={mode}
                     type="button"
                     onClick={() => setViewMode(mode)}
                     className={`rounded-full px-3 py-1 font-medium transition ${
                       viewMode === mode
-                        ? 'bg-brand-gold text-brand-ink shadow-sm'
+                        ? 'seg-on'
                         : 'text-brand-text-muted hover:text-brand-text'
                     }`}
                   >

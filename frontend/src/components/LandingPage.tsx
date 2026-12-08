@@ -58,7 +58,7 @@ const LiveHeroPreview: React.FC = () => {
     <div className="card rise overflow-hidden border-brand-border/90 shadow-float" style={{ animationDelay: '.08s' }}>
       {/* Crisp Single-Row Segmented Control */}
       <div className="border-b border-brand-border bg-brand-surface-light/40 p-2.5">
-        <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-well/80 p-1" role="tablist" aria-label="Interactive feature preview">
+        <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-1" role="tablist" aria-label="Interactive feature preview">
           {PREVIEW_TABS.map(t => (
             <button
               key={t.id}
@@ -68,7 +68,7 @@ const LiveHeroPreview: React.FC = () => {
               onClick={() => choose(t.id)}
               className={`rounded-md py-1.5 text-center text-xs font-medium transition-all duration-200 ${
                 tab === t.id
-                  ? 'bg-brand-gold text-brand-ink shadow-sm'
+                  ? 'seg-on'
                   : 'text-brand-text-muted hover:text-brand-text'
               }`}
             >

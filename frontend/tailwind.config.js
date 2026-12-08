@@ -6,7 +6,7 @@ export default {
     extend: {
       colors: {
         brand: {
-          bg: v('bg'), well: v('well'), surface: v('surface'), 'surface-light': v('surface-2'), border: v('border'),
+          bg: v('bg'), well: v('well'), surface: v('surface'), 'surface-light': v('surface-2'), key: v('key'), border: v('border'),
           text: v('text'), 'text-muted': v('muted'), gold: v('accent'), 'gold-light': v('accent-2'), 'gold-text': v('accent-text'), accent: v('accent'), 'on-accent': v('ink'), ink: v('ink'),
           sidebar: v('sidebar'), bar: v('bar'),
           good: v('good'), bad: v('bad'), amber: v('amber'),

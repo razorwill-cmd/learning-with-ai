@@ -34,6 +34,7 @@ const PAPER_STYLES: Record<PaperTheme, { root: string; bar: string; card: string
       ['--well' as any]: '239 231 212',
       ['--surface' as any]: '246 240 226',
       ['--surface-2' as any]: '231 221 198',
+      ['--key' as any]: '253 250 243',
       ['--border' as any]: '215 203 178',
       ['--text' as any]: '43 36 28',
       ['--muted' as any]: '108 96 80',
@@ -50,6 +51,7 @@ const PAPER_STYLES: Record<PaperTheme, { root: string; bar: string; card: string
       ['--well' as any]: '32 34 40',
       ['--surface' as any]: '32 34 40',
       ['--surface-2' as any]: '44 47 56',
+      ['--key' as any]: '78 82 94',
       ['--border' as any]: '52 56 68',
       ['--text' as any]: '236 236 240',
       ['--muted' as any]: '154 157 168',
@@ -323,21 +325,23 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
               Back
             </button>
 
-            <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs">
+            <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
               <button
+                aria-pressed={mode === 'book'}
                 type="button"
                 onClick={() => setMode('book')}
                 className={`rounded-full px-3 py-1 font-medium transition ${
-                  mode === 'book' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                  mode === 'book' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >
                 Full Book
               </button>
               <button
+                aria-pressed={mode === 'cheatsheet'}
                 type="button"
                 onClick={() => setMode('cheatsheet')}
                 className={`rounded-full px-3 py-1 font-medium transition ${
-                  mode === 'cheatsheet' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                  mode === 'cheatsheet' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >
                 Cheat Sheet

@@ -349,16 +349,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <p className="mb-1.5 text-xs font-medium text-brand-text-muted">Lesson text size</p>
-                    <div className="grid grid-cols-4 gap-1">
+                    <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-0.5">
                       {(['sm', 'md', 'lg', 'xl'] as const).map(sz => (
                         <button
                           key={sz}
                           type="button"
                           onClick={() => updateComfort({ fontSize: sz })}
-                          className={`rounded-md border py-1.5 text-xs font-medium uppercase transition ${
-                            comfort.fontSize === sz
-                              ? 'border-brand-gold bg-brand-gold text-brand-ink'
-                              : 'border-brand-border bg-brand-well text-brand-text-muted hover:text-brand-text'
+                          aria-pressed={comfort.fontSize === sz}
+                          className={`rounded-md py-1.5 text-xs font-medium uppercase transition ${
+                            comfort.fontSize === sz ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                           }`}
                         >
                           {sz}
@@ -368,16 +367,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div>
                     <p className="mb-1.5 text-xs font-medium text-brand-text-muted">Reading width</p>
-                    <div className="grid grid-cols-3 gap-1">
+                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-brand-text/[.06] p-0.5">
                       {(['narrow', 'normal', 'wide'] as const).map(w => (
                         <button
                           key={w}
                           type="button"
                           onClick={() => updateComfort({ width: w })}
-                          className={`rounded-md border py-1.5 text-xs font-medium capitalize transition ${
-                            comfort.width === w
-                              ? 'border-brand-gold bg-brand-gold text-brand-ink'
-                              : 'border-brand-border bg-brand-well text-brand-text-muted hover:text-brand-text'
+                          aria-pressed={comfort.width === w}
+                          className={`rounded-md py-1.5 text-xs font-medium capitalize transition ${
+                            comfort.width === w ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                           }`}
                         >
                           {w}
@@ -531,12 +529,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex flex-wrap gap-1.5">
                     {SPEEDS.map(sp => (
                       <button
+                        aria-pressed={listenRate === sp}
                         key={sp}
                         type="button"
                         onClick={() => updateListenRate(sp)}
                         className={`rounded-md border px-3 py-1.5 text-xs font-medium tabular-nums transition ${
                           listenRate === sp
-                            ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                            ? 'chip-on'
                             : 'border-brand-border bg-brand-well text-brand-text-muted hover:text-brand-text'
                         }`}
                       >

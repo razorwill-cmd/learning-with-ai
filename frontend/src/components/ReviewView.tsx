@@ -193,19 +193,20 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
 
   const modeTabs = !weak && (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+      <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
         {([
           ['today', `Today's review${session ? ` (${session.cards.length + dueFlashcards.length})` : ''}`],
           ['quiz', `Quiz questions${session ? ` (${session.cards.length})` : ''}`],
           ['flashcards', `Flashcards (${totalFlashcards})`],
         ] as const).map(([m, label]) => (
           <button
+            aria-pressed={mode === m}
             key={m}
             type="button"
             onClick={() => setMode(m)}
             className={`rounded-full px-3.5 py-1 font-medium transition ${
               mode === m
-                ? 'bg-brand-accent text-brand-on-accent shadow-sm'
+                ? 'seg-on'
                 : 'text-brand-text-muted hover:text-brand-text'
             }`}
           >

@@ -225,12 +225,13 @@ const VideoTile: React.FC<{
       <div className="absolute right-3 top-3 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
         {onTogglePin && (
           <button
+            aria-pressed={pinned}
             type="button"
             onClick={onTogglePin}
             title={pinned ? 'Unpin from stage' : 'Pin to spotlight'}
             className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md transition ${
               pinned
-                ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                ? 'chip-on'
                 : 'border-brand-border bg-brand-surface/90 text-brand-text hover:border-brand-gold/60'
             }`}
           >
@@ -907,10 +908,11 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                 {camOff ? '📷 Cam off' : '📹 Cam on'}
               </button>
               <button
+                aria-pressed={softBlur}
                 type="button"
                 onClick={() => setSoftBlur(v => !v)}
                 className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  softBlur ? 'bg-brand-gold text-brand-ink' : 'bg-brand-well text-brand-text hover:bg-brand-surface-light'
+                  softBlur ? 'chip-on' : 'bg-brand-well text-brand-text hover:bg-brand-surface-light'
                 }`}
               >
                 ✨ Blur
@@ -1294,11 +1296,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </button>
 
           <button
+            aria-pressed={Boolean(screenStream)}
             type="button"
             onClick={() => void toggleScreenShare()}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               screenStream
-                ? 'border-brand-gold bg-brand-gold text-brand-ink shadow-sm'
+                ? 'chip-on'
                 : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
           >
@@ -1306,11 +1309,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </button>
 
           <button
+            aria-pressed={handRaised}
             type="button"
             onClick={toggleHand}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               handRaised
-                ? 'border-brand-gold bg-brand-gold/20 text-brand-gold-text'
+                ? 'chip-on'
                 : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
           >
@@ -1318,11 +1322,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </button>
 
           <button
+            aria-pressed={showReactionTray}
             type="button"
             onClick={() => setShowReactionTray(v => !v)}
             className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               showReactionTray
-                ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                ? 'chip-on'
                 : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
             title="Send live reaction"
@@ -1331,11 +1336,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </button>
 
           <button
+            aria-pressed={softBlur}
             type="button"
             onClick={() => setSoftBlur(v => !v)}
             className={`hidden items-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold transition sm:inline-flex ${
               softBlur
-                ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                ? 'chip-on'
                 : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
             }`}
             title="Toggle soft camera blur"

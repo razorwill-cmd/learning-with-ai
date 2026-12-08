@@ -149,9 +149,9 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                     onBack={onBack}
                 >
                     <div className="flex flex-wrap items-center gap-2">
-                        <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
-                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
-                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
+                        <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+                            <button aria-pressed={tutorMode === 'tutor'} type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                            <button aria-pressed={tutorMode === 'interview'} type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
                         </div>
                         <select
                             aria-label="Tutor language"

@@ -264,18 +264,20 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                       Load last attempt
                     </button>
                   )}
-                  <div className="inline-flex rounded-full border border-brand-border bg-brand-bg/50 p-0.5 text-[11px]">
+                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
                     <button
+                      aria-pressed={editorMode === 'write'}
                       type="button"
                       onClick={() => setEditorMode('write')}
-                      className={`rounded-full px-2.5 py-0.5 transition ${editorMode === 'write' ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+                      className={`rounded-full px-2.5 py-0.5 transition ${editorMode === 'write' ? 'seg-on' : 'text-brand-text-muted'}`}
                     >
                       Write
                     </button>
                     <button
+                      aria-pressed={editorMode === 'preview'}
                       type="button"
                       onClick={() => setEditorMode('preview')}
-                      className={`rounded-full px-2.5 py-0.5 transition ${editorMode === 'preview' ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+                      className={`rounded-full px-2.5 py-0.5 transition ${editorMode === 'preview' ? 'seg-on' : 'text-brand-text-muted'}`}
                     >
                       Preview
                     </button>

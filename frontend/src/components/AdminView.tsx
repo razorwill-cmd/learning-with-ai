@@ -466,19 +466,20 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           ) : (
             <Panel title={`Users (${filteredUsers.length} of ${users.length})`}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-xs">
+                <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                   {([
                     ['all', `All (${users.length})`],
                     ['admin', `Admins (${kpis.admins})`],
                     ['learner', `Learners (${kpis.learners})`],
                   ] as const).map(([key, label]) => (
                     <button
+                      aria-pressed={roleFilter === key}
                       key={key}
                       type="button"
                       onClick={() => setRoleFilter(key)}
                       className={`rounded-full px-3 py-1 font-medium transition ${
                         roleFilter === key
-                          ? 'bg-brand-gold text-brand-ink shadow-sm'
+                          ? 'seg-on'
                           : 'text-brand-text-muted hover:text-brand-text'
                       }`}
                     >

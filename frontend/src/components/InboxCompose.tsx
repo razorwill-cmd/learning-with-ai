@@ -54,7 +54,7 @@ export const InboxCompose: React.FC<{
           <div className="flex gap-1" role="radiogroup" aria-label="Send to">
             {([['userId', 'A learner'], ['cohortId', 'A cohort'], ['planId', 'Everyone in a course']] as [Target, string][]).map(([t, label]) => (
               <button type="button" key={t} role="radio" aria-checked={target === t} onClick={() => setTarget(t)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${target === t ? 'bg-brand-gold text-brand-ink' : 'bg-brand-text/[.06] text-brand-text-muted hover:text-brand-text'}`}>
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${target === t ? 'chip-on' : 'bg-brand-text/[.06] text-brand-text-muted hover:text-brand-text'}`}>
                 {label}
               </button>
             ))}

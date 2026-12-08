@@ -348,7 +348,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 tabIndex={tab === k ? 0 : -1}
                 onClick={() => setTab(k)}
                 className={`rounded-md px-3.5 py-1.5 text-sm transition ${
-                  tab === k ? 'bg-brand-surface font-semibold text-brand-text shadow-card' : 'text-brand-text-muted hover:text-brand-text'
+                  tab === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >
                 {label}
@@ -396,13 +396,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 Capture takeaways in Markdown, dictate ideas with your voice, export to `.md`, or turn any note into a flashcard.
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                {TEMPLATES.map((tpl, i) => (
+                {TEMPLATES.map(tpl => (
                   <button
                     key={tpl.label}
                     type="button"
                     disabled={creating}
                     onClick={() => createNoteFromTemplate(tpl)}
-                    className={i === 0 ? 'btn-primary px-4 py-2 text-sm' : 'btn-quiet px-4 py-2 text-sm'}
+                    className="btn-quiet px-4 py-2 text-sm"
                   >
                     + {tpl.label}
                   </button>
@@ -555,14 +555,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           ~{readMins} min read
                         </span>
 
-                        <div className="inline-flex rounded-full border border-brand-border bg-brand-bg/50 p-0.5 text-[11px]">
+                        <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
                           {(['write', 'split', 'preview'] as EditorMode[]).map(m => (
                             <button
+                              aria-pressed={mode === m}
                               key={m}
                               type="button"
                               onClick={() => setMode(m)}
                               className={`rounded-full px-2.5 py-0.5 capitalize transition ${
-                                mode === m ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted hover:text-brand-text'
+                                mode === m ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                               }`}
                             >
                               {m}

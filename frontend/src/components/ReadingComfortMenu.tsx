@@ -67,14 +67,15 @@ export const ReadingComfortMenu: React.FC = () => {
           {/* Font size */}
           <div>
             <p className="mb-1.5 text-xs text-brand-text-muted">Text size</p>
-            <div className="grid grid-cols-4 gap-1 rounded-lg border border-brand-border bg-brand-bg/50 p-0.5 text-xs">
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-0.5 text-xs">
               {([['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']] as const).map(([k, lbl]) => (
                 <button
+                  aria-pressed={prefs.fontSize === k}
                   key={k}
                   type="button"
                   onClick={() => update({ fontSize: k })}
                   className={`rounded-md py-1 font-medium transition ${
-                    prefs.fontSize === k ? 'bg-brand-accent text-brand-on-accent' : 'text-brand-text-muted hover:text-brand-text'
+                    prefs.fontSize === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                   }`}
                 >
                   {lbl}
@@ -86,14 +87,15 @@ export const ReadingComfortMenu: React.FC = () => {
           {/* Column width */}
           <div>
             <p className="mb-1.5 text-xs text-brand-text-muted">Line width</p>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-brand-border bg-brand-bg/50 p-0.5 text-xs">
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-brand-text/[.06] p-0.5 text-xs">
               {([['narrow', 'Narrow'], ['normal', 'Default'], ['wide', 'Wide']] as const).map(([k, lbl]) => (
                 <button
+                  aria-pressed={prefs.width === k}
                   key={k}
                   type="button"
                   onClick={() => update({ width: k })}
                   className={`rounded-md py-1 font-medium transition ${
-                    prefs.width === k ? 'bg-brand-accent text-brand-on-accent' : 'text-brand-text-muted hover:text-brand-text'
+                    prefs.width === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                   }`}
                 >
                   {lbl}

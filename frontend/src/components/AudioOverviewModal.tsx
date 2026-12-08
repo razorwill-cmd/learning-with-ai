@@ -436,7 +436,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
 
         {/* Episode Style & Voice Studio Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-5 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Episode style">
+          <div className="flex flex-wrap items-center gap-0.5 rounded-full bg-brand-text/[.06] p-0.5" role="tablist" aria-label="Episode style">
             {STYLES.map(s => (
               <button
                 key={s.id}
@@ -447,7 +447,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
                 onClick={() => setStyle(s.id)}
                 className={`rounded-full px-2.5 py-1 font-medium transition ${
                   style === s.id
-                    ? 'bg-brand-gold text-brand-ink shadow-sm'
+                    ? 'seg-on'
                     : 'text-brand-text-muted hover:bg-brand-surface hover:text-brand-text'
                 }`}
               >

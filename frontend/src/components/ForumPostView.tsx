@@ -532,18 +532,20 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
 
         <div className="overflow-hidden rounded-xl border border-brand-border bg-brand-well">
           <div className="flex items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-2.5 py-1.5 text-xs">
-            <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-[11px]">
+            <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
               <button
+                aria-pressed={!replyPreview}
                 type="button"
                 onClick={() => setReplyPreview(false)}
-                className={`rounded-full px-2.5 py-0.5 transition ${!replyPreview ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text-muted'}`}
+                className={`rounded-full px-2.5 py-0.5 transition ${!replyPreview ? 'seg-on' : 'text-brand-text-muted'}`}
               >
                 Write
               </button>
               <button
+                aria-pressed={replyPreview}
                 type="button"
                 onClick={() => setReplyPreview(true)}
-                className={`rounded-full px-2.5 py-0.5 transition ${replyPreview ? 'bg-brand-gold font-medium text-brand-ink' : 'text-brand-text-muted'}`}
+                className={`rounded-full px-2.5 py-0.5 transition ${replyPreview ? 'seg-on' : 'text-brand-text-muted'}`}
               >
                 Preview
               </button>
@@ -661,14 +663,15 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                   {sortedComments.length === 1 ? '1 reply' : `${sortedComments.length} replies`}
                 </h2>
                 {sortedComments.length > 1 && (
-                  <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                     {([['top', 'Top'], ['newest', 'Newest'], ['oldest', 'Oldest']] as const).map(([k, lbl]) => (
                       <button
+                        aria-pressed={commentSort === k}
                         key={k}
                         type="button"
                         onClick={() => setCommentSort(k)}
                         className={`rounded-full px-2.5 py-0.5 transition ${
-                          commentSort === k ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted hover:text-brand-text'
+                          commentSort === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                         }`}
                       >
                         {lbl}

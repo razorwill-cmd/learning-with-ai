@@ -344,7 +344,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
   return (
     <div className="space-y-4">
       {/* Sub-navigation pills */}
-      <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs">
+      <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
         {(
           [
             ['gradebook', 'Enterprise Gradebook'],
@@ -353,11 +353,12 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
           ] as [SubTab, string][]
         ).map(([id, label]) => (
           <button
+            aria-pressed={subTab === id}
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
-              subTab === id ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+            className={`rounded-full px-3.5 py-1.5 font-medium transition ${
+              subTab === id ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
             }`}
           >
             {label}

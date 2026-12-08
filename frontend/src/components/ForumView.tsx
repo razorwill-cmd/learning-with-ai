@@ -448,18 +448,20 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                       </>
                     )}
                   </div>
-                  <div className="inline-flex rounded-full border border-brand-border bg-brand-surface p-0.5 text-[11px]">
+                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
                     <button
+                      aria-pressed={!previewMode}
                       type="button"
                       onClick={() => setPreviewMode(false)}
-                      className={`rounded-full px-2.5 py-0.5 transition ${!previewMode ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+                      className={`rounded-full px-2.5 py-0.5 transition ${!previewMode ? 'seg-on' : 'text-brand-text-muted'}`}
                     >
                       Write
                     </button>
                     <button
+                      aria-pressed={previewMode}
                       type="button"
                       onClick={() => setPreviewMode(true)}
-                      className={`rounded-full px-2.5 py-0.5 transition ${previewMode ? 'bg-brand-accent font-medium text-brand-on-accent' : 'text-brand-text-muted'}`}
+                      className={`rounded-full px-2.5 py-0.5 transition ${previewMode ? 'seg-on' : 'text-brand-text-muted'}`}
                     >
                       Preview
                     </button>

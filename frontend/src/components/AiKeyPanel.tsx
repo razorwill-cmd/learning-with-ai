@@ -299,12 +299,13 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                   const active = modelMain === q.main && modelFast === q.fast;
                   return (
                     <button
+                      aria-pressed={active}
                       key={q.label}
                       type="button"
                       onClick={() => { setModelMain(q.main); setModelFast(q.fast); }}
                       className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
                         active
-                          ? 'bg-brand-gold text-brand-ink shadow-sm'
+                          ? 'border chip-on'
                           : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
                       }`}
                     >

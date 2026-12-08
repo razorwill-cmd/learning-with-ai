@@ -240,18 +240,19 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <Panel title="Your reports" intro="Track open conversations and replies from the team.">
           {reports && reports.length > 0 && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="inline-flex rounded-full border border-brand-border bg-brand-well p-0.5 text-xs">
+              <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                 {([
                   ['all', `All (${stats.total})`],
                   ['open', `Open (${stats.open})`],
                   ['done', `Done (${stats.done})`],
                 ] as const).map(([id, label]) => (
                   <button
+                    aria-pressed={statusFilter === id}
                     key={id}
                     type="button"
                     onClick={() => setStatusFilter(id)}
                     className={`rounded-full px-3 py-1 font-medium transition ${
-                      statusFilter === id ? 'bg-brand-gold text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
+                      statusFilter === id ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
                     }`}
                   >
                     {label}

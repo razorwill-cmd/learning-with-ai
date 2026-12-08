@@ -391,7 +391,7 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           {/* Filter, Search & Sort Toolbar */}
           <div className="flex flex-col gap-3 rounded-2xl border border-brand-border bg-brand-surface-light/40 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex flex-wrap gap-1 rounded-full border border-brand-border bg-brand-surface p-0.5 text-xs">
+              <div className="inline-flex flex-wrap gap-1 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                 {([
                   ['all', `All (${stats.total})`],
                   ['high', `High priority (${stats.high})`],
@@ -399,12 +399,13 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                   ['low', `Once (${stats.low})`],
                 ] as const).map(([key, label]) => (
                   <button
+                    aria-pressed={severity === key}
                     key={key}
                     type="button"
                     onClick={() => setSeverity(key)}
                     className={`rounded-full px-3 py-1 font-medium transition ${
                       severity === key
-                        ? 'bg-brand-gold text-brand-ink shadow-sm'
+                        ? 'seg-on'
                         : 'text-brand-text-muted hover:text-brand-text'
                     }`}
                   >

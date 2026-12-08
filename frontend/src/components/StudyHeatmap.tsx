@@ -142,15 +142,16 @@ export const StudyHeatmap: React.FC = () => {
 
         <div className="flex items-center gap-1.5 text-xs">
           <span className="mr-1 text-brand-text-muted">Daily goal</span>
-          <div className="inline-flex rounded-full border border-brand-border bg-brand-bg/50 p-0.5">
+          <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5">
             {GOALS.map(g => (
               <button
+                aria-pressed={goal === g}
                 key={g}
                 type="button"
                 onClick={() => chooseGoal(g)}
                 className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
                   goal === g
-                    ? 'bg-brand-accent text-brand-on-accent shadow-sm'
+                    ? 'seg-on'
                     : 'text-brand-text-muted hover:text-brand-text'
                 }`}
               >

@@ -317,7 +317,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                     aria-current={isCur ? 'step' : undefined}
                     className={`relative grid h-10 w-full place-items-center rounded-xl text-sm font-medium transition ${
                       isCur
-                        ? 'bg-brand-accent text-brand-on-accent ring-2 ring-brand-accent/40'
+                        ? 'seg-on ring-2 ring-brand-gold'
                         : isAns
                         ? 'bg-brand-text/15 text-brand-text hover:bg-brand-text/20'
                         : 'bg-brand-text/[.06] text-brand-text-muted hover:bg-brand-text/12'

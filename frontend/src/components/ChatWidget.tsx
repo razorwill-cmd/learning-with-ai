@@ -176,9 +176,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                 <div className="min-w-0 select-none">
                     <div className="flex items-center gap-2">
                         <h3 className="text-lg font-semibold leading-tight">{tutorMode === 'interview' ? 'Mock interview' : 'Tutor'}</h3>
-                        <div className="inline-flex rounded-full border border-brand-border bg-brand-surface-light p-0.5 text-[11px]" onMouseDown={e => e.stopPropagation()}>
-                            <button type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'tutor' ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
-                            <button type="button" onClick={() => switchMode('interview')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'interview' ? 'bg-brand-accent text-brand-ink shadow-sm' : 'text-brand-text-muted hover:text-brand-text'}`}>Grill me</button>
+                        <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]" onMouseDown={e => e.stopPropagation()}>
+                            <button aria-pressed={tutorMode === 'tutor'} type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'tutor' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
+                            <button aria-pressed={tutorMode === 'interview'} type="button" onClick={() => switchMode('interview')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'interview' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Grill me</button>
                         </div>
                         <select
                             aria-label="Tutor language"

@@ -568,9 +568,10 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                           key={n}
                           type="button"
                           onClick={() => setQzCount(n)}
+                          aria-pressed={qzCount === n}
                           className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
                             qzCount === n
-                              ? 'border-brand-gold bg-brand-gold text-brand-ink'
+                              ? 'chip-on'
                               : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
                           }`}
                         >
@@ -1090,12 +1091,13 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         const active = activeFilter === key;
                         return (
                           <button
+                            aria-pressed={active}
                             key={key}
                             type="button"
                             onClick={() => setStatusFilter(prev => ({ ...prev, [c.id]: key }))}
                             className={`rounded-full px-2.5 py-0.5 font-medium transition ${
                               active
-                                ? 'bg-brand-gold text-brand-ink'
+                                ? 'chip-on'
                                 : 'bg-brand-well text-brand-text-muted hover:text-brand-text'
                             }`}
                           >

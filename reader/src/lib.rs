@@ -1,4 +1,5 @@
 //! Reading untrusted files for Learning with AI: PDF text, Word text and SCORM zip contents.
+pub mod child;
 pub mod docx;
 pub mod frame;
 pub mod paths;

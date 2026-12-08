@@ -4,9 +4,8 @@
 import dns from 'dns/promises';
 import net from 'net';
 import { v4 as uuid } from 'uuid';
-import { extractText, getDocumentProxy } from 'unpdf';
-import mammoth from 'mammoth';
 import { pool } from './database';
+import { readDocx, readPdf, ReaderError } from './reader';
 
 export const MAX_FILE_BYTES = 7_000_000; // sent as base64 within the 10 MB request limit
 const MAX_CHARS = 400_000; // about 100,000 words, roughly a 300-page book
@@ -16,36 +15,7 @@ const bad = (m: string) => new MaterialError(400, m);
 
 const clean = (t: string) => t.replace(/\r\n?/g, '\n').replace(/[ \t\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
-const MAX_DOCX_UNCOMPRESSED = 25_000_000;
-const MAX_DOCX_ENTRIES = 2000;
-const MAX_PDF_PAGES = 1000;
 const MAX_PENDING_PER_USER = 20;
-
-// Inspect ZIP Central Directory uncompressed sizes before passing a .docx buffer to mammoth.
-const checkDocxZip = (buf: Buffer) => {
-  if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) throw bad('That Word file could not be read.');
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw bad('That Word file could not be read.');
-  const entries = buf.readUInt16LE(eocd + 10);
-  const cdSize = buf.readUInt32LE(eocd + 12);
-  const cdOffset = buf.readUInt32LE(eocd + 16);
-  if (entries > MAX_DOCX_ENTRIES || cdOffset + cdSize > buf.length) throw bad('That Word file is too large or damaged.');
-  let pos = cdOffset, total = 0;
-  for (let i = 0; i < entries; i++) {
-    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50) throw bad('That Word file could not be read.');
-    const uncomp = buf.readUInt32LE(pos + 24);
-    const nameLen = buf.readUInt16LE(pos + 28);
-    const extraLen = buf.readUInt16LE(pos + 30);
-    const commentLen = buf.readUInt16LE(pos + 32);
-    if (uncomp === 0xffffffff) throw bad('That Word file is too large.');
-    total += uncomp;
-    if (total > MAX_DOCX_UNCOMPRESSED) throw bad('That Word file expands to too much data. Try a smaller document.');
-    pos += 46 + nameLen + extraLen + commentLen;
-  }
-};
 
 // Plain text from an uploaded file, or pasted text.
 const readText = async (name: string, data?: string, text?: string): Promise<{ text: string; pages?: number }> => {
@@ -55,28 +25,20 @@ const readText = async (name: string, data?: string, text?: string): Promise<{ t
   if (!bytes.length) throw bad('That file is empty.');
   if (bytes.length > MAX_FILE_BYTES) throw bad('That file is too large. The limit is 7 MB.');
   const ext = name.toLowerCase().split('.').pop();
-  if (ext === 'pdf' || bytes.subarray(0, 5).toString() === '%PDF-') {
-    let pdf: any = null;
-    try {
-      pdf = await getDocumentProxy(new Uint8Array(bytes));
-      if (typeof pdf?.numPages === 'number' && pdf.numPages > MAX_PDF_PAGES) throw bad(`That PDF has too many pages (limit is ${MAX_PDF_PAGES}).`);
-      const { text: pages } = await extractText(pdf, { mergePages: false });
-      const pageList = pages as string[];
+  // PDF and Word files are read by the reader service (its limits: 1000 pages; 2000 entries and 25 MB unpacked).
+  try {
+    if (ext === 'pdf' || bytes.subarray(0, 5).toString() === '%PDF-') {
+      const pageList = await readPdf(bytes);
       const tagged = pageList
         .map((p, idx) => (p && p.trim() ? `[Page ${idx + 1}]\n${p.trim()}` : ''))
         .filter(Boolean)
         .join('\n\n');
       return { text: tagged, pages: pageList.length };
-    } catch (e) {
-      if (e instanceof MaterialError) throw e;
-      throw bad('That PDF could not be read. It may be protected or damaged.');
-    } finally {
-      await pdf?.destroy?.().catch(() => undefined);
     }
-  }
-  if (ext === 'docx') {
-    checkDocxZip(bytes);
-    try { return { text: (await mammoth.extractRawText({ buffer: bytes })).value }; } catch { throw bad('That Word file could not be read.'); }
+    if (ext === 'docx') return { text: await readDocx(bytes) };
+  } catch (e) {
+    if (e instanceof ReaderError) throw new MaterialError(e.status, e.message);
+    throw e;
   }
   if (['txt', 'md', 'markdown', 'text', 'csv'].includes(ext || '')) return { text: bytes.toString('utf8') };
   throw bad('Use a PDF, Word (.docx), text or Markdown file.');

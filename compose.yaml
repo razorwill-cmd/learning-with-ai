@@ -57,10 +57,13 @@ services:
       TURN_URL: ${TURN_URL:-}
       TURN_USERNAME: ${TURN_USERNAME:-}
       TURN_PASSWORD: ${TURN_PASSWORD:-}
-    networks: [default, speech, vision, render]
+      READER_URL: http://reader:8882  # the file reader (always on)
+    networks: [default, files, speech, vision, render]
     depends_on:
       db:
         condition: service_healthy
+      reader:
+        condition: service_started
   frontend:
     build: ./frontend
     restart: unless-stopped
@@ -68,6 +71,17 @@ services:
       - "127.0.0.1:8095:80"
     depends_on:
       - backend
+  # The file reader: the text of uploaded PDFs and Word files, and the files of SCORM packages, read in Rust
+  # (PDFium for PDFs), each file in its own short-lived, limited process. Always on; about 140 MB.
+  reader:
+    build: ./reader
+    restart: unless-stopped
+    networks: [files]  # only the backend reaches it, and it reaches nothing
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m  # two reads of up to 640 MB each, and the server
   # Natural voices for "Listen" (Kokoro-82M, Apache-2.0), optional: docker compose --profile tts up -d --build
   # The image is about 850 MB and needs no GPU. Without it, Listen uses each device's own voice.
   tts:
@@ -136,6 +150,8 @@ services:
       - "--external-ip=${TURN_EXTERNAL_IP:-}"
 networks:
   default:
+  files:
+    internal: true
   speech:
     internal: true
   vision:

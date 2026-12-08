@@ -4,7 +4,8 @@ import { pool } from './database';
 import { recordXapiEvent } from './xapi';
 import * as inbox from './inbox';
 import { UserAvatar } from '../types';
-import { extractZip, normalizeZipPath } from './scormZip';
+import { normalizeZipPath } from './scormZip';
+import { readZip } from './reader';
 
 export interface ScormPackageSummary {
   id: string;
@@ -71,7 +72,7 @@ export const uploadScormPackage = async (
   filename: string,
   createdBy: string,
 ): Promise<{ id: string; title: string; version: '1.2' | '2004'; launchFile: string; fileCount: number }> => {
-  const files = extractZip(buf);
+  const files = await readZip(buf); // unpacked by the reader service, with the size and path rules
   if (!files.length) throw Object.assign(new Error('No readable files found in ZIP.'), { status: 400 });
 
   // Handle single top-level wrapper folder if imsmanifest.xml is nested one level down

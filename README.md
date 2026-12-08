@@ -361,6 +361,7 @@ See [`.env.example`](.env.example) for full details.
 | **Frontend** | React, TypeScript, Vite, Tailwind CSS, PWA Service Worker — served by `nginx` |
 | **Backend** | Node.js 22, Express, TypeScript (modular `routes/`, `services/`, `lib/validate.ts`) |
 | **Database** | MySQL 8.4 with automatic idempotent startup migrations (`backend/services/migrations.ts`) |
+| **File reader** | Rust service (`reader/`, always on, ~140 MB): text from uploaded PDFs (PDFium) and Word files, and SCORM package files, each read in its own time- and memory-limited process on an internal Docker network |
 | **Code runner** | Pyodide + JS inside an opaque-origin `<iframe sandbox="allow-scripts">` |
 | **Speech (optional)** | Kokoro-82M Rust service (`tts/`: misaki phonemes + ONNX Runtime) on an offline internal Docker network |
 
@@ -373,6 +374,7 @@ tests/e2e/run.sh     # full stack & security test suite with fake AI (port 8091,
 tests/browser/run.sh # Playwright tests across desktop, laptop, and phone viewports
 tests/update/run.sh  # update & rollback script tests on a throwaway copy (port 8094)
 tests/tts/run.sh     # real Kokoro speech service test (offline container)
+tests/reader/run.sh  # real file reader test: PDFs, Word, SCORM, hostile files, a full queue (offline container)
 ```
 
 ---

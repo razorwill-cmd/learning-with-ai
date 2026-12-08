@@ -24,31 +24,52 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
+/// A request's first part: its method, path and declared length, plus whatever of the body came with it. The body
+/// itself is read later (read_body), once there is room for it.
+#[derive(Debug)]
+pub struct Head {
+    pub method: String,
+    pub path: String,
+    pub length: usize,
+    rest: Vec<u8>,
+    deadline: Instant,
+}
+
 /// One request, read within 30 seconds (a client that stops sending doesn't hold a thread for ever).
 pub fn read_request(stream: &mut TcpStream) -> Result<Request, (u16, &'static str)> {
     read_request_with_timeout(stream, Duration::from_secs(30))
 }
 
 pub fn read_request_with_timeout(stream: &mut TcpStream, limit: Duration) -> Result<Request, (u16, &'static str)> {
+    let head = read_head(stream, limit)?;
+    let (method, path) = (head.method.clone(), head.path.clone());
+    let body = read_body(stream, head)?;
+    Ok(Request { method, path, body })
+}
+
+/// Reads more into `buf` before `deadline`.
+fn read_some(stream: &mut TcpStream, buf: &mut Vec<u8>, deadline: Instant) -> Result<usize, (u16, &'static str)> {
+    let mut chunk = [0u8; 16 * 1024];
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err((408, "Too slow."));
+    }
+    stream.set_read_timeout(Some(left)).map_err(|_| (400, "Bad request."))?;
+    match stream.read(&mut chunk) {
+        Ok(0) => Err((400, "Bad request.")),
+        Ok(n) => {
+            buf.extend_from_slice(&chunk[..n]);
+            Ok(n)
+        }
+        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Err((408, "Too slow.")),
+        Err(_) => Err((400, "Bad request.")),
+    }
+}
+
+/// The head, read within `limit`; the body must then be read by the same deadline.
+pub fn read_head(stream: &mut TcpStream, limit: Duration) -> Result<Head, (u16, &'static str)> {
     let deadline = Instant::now() + limit;
     let mut buf = Vec::with_capacity(1024);
-    let mut chunk = [0u8; 4096];
-    let mut read_some = |buf: &mut Vec<u8>| -> Result<usize, (u16, &'static str)> {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err((408, "Too slow."));
-        }
-        stream.set_read_timeout(Some(left)).map_err(|_| (400, "Bad request."))?;
-        match stream.read(&mut chunk) {
-            Ok(0) => Err((400, "Bad request.")),
-            Ok(n) => {
-                buf.extend_from_slice(&chunk[..n]);
-                Ok(n)
-            }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Err((408, "Too slow.")),
-            Err(_) => Err((400, "Bad request.")),
-        }
-    };
     let head_end = loop {
         if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
             break i;
@@ -56,7 +77,7 @@ pub fn read_request_with_timeout(stream: &mut TcpStream, limit: Duration) -> Res
         if buf.len() > MAX_HEAD {
             return Err((413, "Too long."));
         }
-        read_some(&mut buf)?;
+        read_some(stream, &mut buf, deadline)?;
     };
     let head = std::str::from_utf8(&buf[..head_end]).map_err(|_| (400, "Bad request."))?;
     let mut lines = head.split("\r\n");
@@ -77,13 +98,38 @@ pub fn read_request_with_timeout(stream: &mut TcpStream, limit: Duration) -> Res
     if length > max_body(&path) {
         return Err((413, "Too long."));
     }
-    let mut body = buf.split_off(head_end + 4);
-    body.reserve(length.saturating_sub(body.len()));
-    while body.len() < length {
-        read_some(&mut body)?;
+    let rest = buf.split_off(head_end + 4);
+    Ok(Head { method, path, length, rest, deadline })
+}
+
+/// The rest of the body, by the head's deadline.
+pub fn read_body(stream: &mut TcpStream, head: Head) -> Result<Vec<u8>, (u16, &'static str)> {
+    let Head { length, mut rest, deadline, .. } = head;
+    rest.reserve(length.saturating_sub(rest.len()));
+    while rest.len() < length {
+        read_some(stream, &mut rest, deadline)?;
     }
-    body.truncate(length);
-    Ok(Request { method, path, body })
+    rest.truncate(length);
+    Ok(rest)
+}
+
+/// Answers with an error without keeping the body: whatever is still being sent is read and thrown away for up
+/// to two seconds, so the asker sees the answer instead of a reset connection.
+pub fn refuse(stream: &mut TcpStream, status: u16, message: &str) {
+    write_error(stream, status, message);
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
 }
 
 fn reason(status: u16) -> &'static str {
@@ -200,6 +246,21 @@ mod tests {
         assert_eq!((r.path.as_str(), r.body.len()), ("/zip", 3_000_000));
         assert!(r.body.iter().all(|&b| b == 7));
         drop(w.join());
+    }
+
+    #[test]
+    fn head_first_body_later() {
+        let (mut c, mut s) = pair();
+        c.write_all(b"POST /zip HTTP/1.1\r\nContent-Length: 20000000\r\n\r\nPK").unwrap();
+        let t = Instant::now();
+        let head = read_head(&mut s, Duration::from_secs(5)).unwrap();
+        assert!(t.elapsed() < Duration::from_secs(1), "the head doesn't wait for the body");
+        assert_eq!((head.method.as_str(), head.path.as_str(), head.length), ("POST", "/zip", 20_000_000));
+        refuse(&mut s, 503, "Busy: try again in a moment.");
+        drop(s);
+        let mut got = String::new();
+        c.read_to_string(&mut got).unwrap();
+        assert!(got.starts_with("HTTP/1.1 503 ") && got.ends_with(r#"{"message":"Busy: try again in a moment."}"#), "{got}");
     }
 
     #[test]

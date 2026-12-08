@@ -64,31 +64,33 @@ pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Re
     let pid = child.id() as i32;
     let mut stdin = child.stdin.take().expect("piped");
     let mut stdout = child.stdout.take().expect("piped");
-    let input = bytes.to_vec();
-    let writer = std::thread::spawn(move || {
-        let _ = stdin.write_all(&input); // a child that stops reading just gets a broken pipe here
-    });
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = stdout.read_to_end(&mut out);
-        out
-    });
-    let deadline = Instant::now() + limit;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break Some(st),
-            Ok(None) if Instant::now() >= deadline => break None,
-            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(_) => break None,
+    // Scoped threads: the file is written to the child straight from the caller's buffer, never copied.
+    let (status, out) = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || {
+            let _ = stdin.write_all(bytes); // a child that stops reading just gets a broken pipe here
+        });
+        let reader = scope.spawn(move || {
+            let mut out = Vec::new();
+            let _ = stdout.read_to_end(&mut out);
+            out
+        });
+        let deadline = Instant::now() + limit;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break Some(st),
+                Ok(None) if Instant::now() >= deadline => break None,
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break None,
+            }
+        };
+        if status.is_none() {
+            // SAFETY: plain kill(2) of the child's own process group.
+            unsafe { libc::kill(-pid, libc::SIGKILL) };
+            let _ = child.wait();
         }
-    };
-    if status.is_none() {
-        // SAFETY: plain kill(2) of the child's own process group.
-        unsafe { libc::kill(-pid, libc::SIGKILL) };
-        let _ = child.wait();
-    }
-    let _ = writer.join();
-    let out = reader.join().unwrap_or_default();
+        let _ = writer.join();
+        (status, reader.join().unwrap_or_default())
+    });
     let Some(status) = status else { return Err(TOO_SLOW) };
     match status.code() {
         Some(0) if valid(kind, &out) => Ok(out),

@@ -15,26 +15,32 @@ pub fn text(bytes: &[u8]) -> Result<String, ReadError> {
     let mut out = String::new();
     let mut in_text = 0usize; // inside <w:t>
     let mut depth = 0usize; // open elements: a document cut short is unreadable, not empty
+    let mut fallback = 0usize; // inside <mc:Fallback>: Word's older copy of a text box or shape, already read in mc:Choice
     let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf).map_err(|_| UNREADABLE)? {
             Event::Start(e) => {
                 depth += 1;
-                if e.name().as_ref() == b"w:t" {
-                    in_text += 1;
+                match e.name().as_ref() {
+                    b"w:t" => in_text += 1,
+                    b"mc:Fallback" => fallback += 1,
+                    _ => {}
                 }
             }
             Event::End(e) => match { depth = depth.saturating_sub(1); e.name() }.as_ref() {
                 b"w:t" => in_text = in_text.saturating_sub(1),
-                b"w:p" => out.push_str("\n\n"),
+                b"mc:Fallback" => fallback = fallback.saturating_sub(1),
+                b"w:p" if fallback == 0 => out.push_str("\n\n"),
                 _ => {}
             },
+            Event::Empty(_) if fallback > 0 => {}
             Event::Empty(e) => match e.name().as_ref() {
                 b"w:tab" => out.push('\t'),
                 b"w:br" | b"w:cr" => out.push('\n'),
                 b"w:p" => out.push_str("\n\n"),
                 _ => {}
             },
+            Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) if fallback > 0 => {}
             Event::Text(t) if in_text > 0 => out.push_str(&t.decode().map_err(|_| UNREADABLE)?),
             Event::CData(t) if in_text > 0 => out.push_str(&String::from_utf8_lossy(&t)),
             Event::GeneralRef(r) if in_text > 0 => {
@@ -82,6 +88,16 @@ mod tests {
     fn entities_and_unicode() {
         let d = docx("<w:p><w:r><w:t>caf\u{e9} &amp; \u{5149}\u{5408}\u{6210} &lt;3</w:t></w:r></w:p>");
         assert_eq!(text(&d).unwrap(), "caf\u{e9} & \u{5149}\u{5408}\u{6210} <3\n\n");
+    }
+
+    #[test]
+    fn text_box_once() {
+        // Word stores a text box twice: the drawing (mc:Choice) and an older copy (mc:Fallback). mammoth reads one.
+        let boxed = "<w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent>";
+        let d = docx(&format!(r#"<w:p><w:r><w:t>Before</w:t></w:r><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:txbx>{boxed}</wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:pict><v:textbox>{boxed}</v:textbox></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>"#));
+        let t = text(&d).unwrap();
+        assert_eq!(t.matches("Boxed").count(), 1, "{t:?}");
+        assert!(t.starts_with("Before") && t.contains("After"), "{t:?}");
     }
 
     #[test]

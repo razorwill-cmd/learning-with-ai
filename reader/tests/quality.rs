@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
 use std::path::PathBuf;
 
+/// The lowest share of pdf.js's adjacent word pairs a page may lose before it counts as read out of order.
+const PAIR_FLOOR: f64 = 0.9;
 const PROTECTED: &str = "That PDF could not be read. It may be protected or damaged.";
 
 fn corpus() -> Option<PathBuf> {
@@ -57,6 +59,32 @@ fn recall(expected: &str, got: &str) -> (usize, usize) {
     (found, want.len())
 }
 
+/// (expected word pairs found, expected word pairs): the same for adjacent pairs, so text read out of order
+/// (columns interleaved line by line, sentences cut and mixed) scores low even when every word is there.
+fn pair_recall(expected: &str, got: &str) -> (usize, usize) {
+    let pairs = |t: &str| words(t).windows(2).map(|w| format!("{} {}", w[0], w[1])).collect::<Vec<_>>();
+    let mut have: HashMap<String, usize> = HashMap::new();
+    for p in pairs(got) {
+        *have.entry(p).or_default() += 1;
+    }
+    let want = pairs(expected);
+    let found = want.iter().filter(|p| have.get_mut(*p).map(|n| if *n > 0 { *n -= 1; true } else { false }).unwrap_or(false)).count();
+    (found, want.len())
+}
+
+#[test]
+fn pair_recall_sees_interleaved_columns() {
+    let left = ["the quick brown fox jumps over", "the lazy dog and runs far", "away into the deep green wood"];
+    let right = ["photosynthesis turns light into sugar", "inside the leaves of most plants", "using water and carbon dioxide gas"];
+    let in_order = format!("{} {}", left.join(" "), right.join(" "));
+    let interleaved: Vec<String> = left.iter().zip(&right).map(|(l, r)| format!("{l} {r}")).collect();
+    let (f, t) = pair_recall(&in_order, &interleaved.join(" "));
+    assert_eq!(recall(&in_order, &interleaved.join(" ")).0, words(&in_order).len(), "every word is there");
+    assert!((f as f64) < 0.9 * t as f64, "interleaved scores {f}/{t}");
+    let (f, t) = pair_recall(&in_order, &in_order);
+    assert_eq!(f, t);
+}
+
 fn known() -> String {
     std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/corpus/KNOWN.md")).unwrap_or_default()
 }
@@ -69,9 +97,10 @@ fn pdf_text_matches_todays_reader() {
     };
     let known = known();
     let (mut found, mut total, mut problems) = (0, 0, Vec::new());
+    let (mut pairs_found, mut pairs_total) = (0, 0);
     let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).filter(|n| n.ends_with(".pdf")).collect();
     names.sort();
-    println!("{:<36} {:>6} {:>8} {:>8} {:>8}", "file", "pages", "recall", "pdf.js", "pdfium");
+    println!("{:<36} {:>6} {:>8} {:>8} {:>8} {:>8}", "file", "pages", "recall", "in order", "pdf.js", "pdfium");
     for name in names {
         let exp: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("expected").join(format!("{name}.json"))).unwrap()).unwrap();
         let bytes = std::fs::read(dir.join(&name)).unwrap();
@@ -104,22 +133,32 @@ fn pdf_text_matches_todays_reader() {
         if got.len() != want.len() {
             problems.push(format!("{name}: {} pages, pdf.js had {}", got.len(), want.len()));
         }
-        let (mut f_file, mut t_file) = (0, 0);
+        let (mut f_file, mut t_file, mut pf_file, mut pt_file) = (0, 0, 0, 0);
         for (i, (w, g)) in want.iter().zip(&got).enumerate() {
             let (f, t) = recall(w.as_str().unwrap_or(""), g);
+            let (pf, pt) = pair_recall(w.as_str().unwrap_or(""), g);
             f_file += f;
             t_file += t;
-            if t >= 20 && (f as f64) < 0.9 * t as f64 && !known.contains(&format!("{name} page {}", i + 1)) {
+            pf_file += pf;
+            pt_file += pt;
+            let known_page = known.contains(&format!("{name} page {}", i + 1));
+            if t >= 20 && (f as f64) < 0.9 * t as f64 && !known_page {
                 problems.push(format!("{name} page {}: recall {:.3}", i + 1, f as f64 / t as f64));
             }
+            if pt >= 20 && (pf as f64) < PAIR_FLOOR * pt as f64 && !known_page {
+                problems.push(format!("{name} page {}: in-order (word pair) recall {:.3}", i + 1, pf as f64 / pt as f64));
+            }
         }
+        pairs_found += pf_file;
+        pairs_total += pt_file;
         found += f_file;
         total += t_file;
         let r = if t_file == 0 { 1.0 } else { f_file as f64 / t_file as f64 };
-        println!("{name:<36} {:>6} {:>8.3} {:>6}ms {:>6}ms", got.len(), r, exp["ms"], ms);
+        let pr = if pt_file == 0 { 1.0 } else { pf_file as f64 / pt_file as f64 };
+        println!("{name:<36} {:>6} {:>8.3} {:>8.3} {:>6}ms {:>6}ms", got.len(), r, pr, exp["ms"], ms);
     }
     let overall = found as f64 / total as f64;
-    println!("overall recall {overall:.4} over {total} words");
+    println!("overall recall {overall:.4} over {total} words; in order (word pairs) {:.4}", pairs_found as f64 / pairs_total as f64);
     assert!(overall >= 0.98, "overall recall {overall:.4} under 0.98");
     assert!(problems.is_empty(), "{problems:#?}");
 }

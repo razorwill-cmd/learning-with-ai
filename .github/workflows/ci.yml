@@ -38,8 +38,12 @@ jobs:
       # real-file quality checks skip without the downloaded corpus (tests/reader/run.sh runs them locally).
       - run: sh reader/fetch-pdfium.sh x64 "$RUNNER_TEMP/pdfium"
       - run: PDFIUM_DIR="$RUNNER_TEMP/pdfium" cargo test --locked --manifest-path reader/Cargo.toml
-      - name: Build the reader image (its own tests and smoke check run inside)
-        run: docker build -t learning-with-ai-reader:ci ./reader
+      - name: Build the reader image (its own tests and smoke check run inside), and smoke-check the image itself
+        run: |
+          docker build -t learning-with-ai-reader:ci ./reader
+          docker run --rm --read-only --network none learning-with-ai-reader:ci /opt/reader/reader --smoke
+      - name: Cross-build the arm64 reader image (as publishing does)
+        run: docker buildx build --platform linux/arm64 ./reader
 
   docker:
     runs-on: ubuntu-latest

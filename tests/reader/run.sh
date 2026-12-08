@@ -119,6 +119,31 @@ ok = res["c"][0] == 503 and res["c"][2] == "Busy: try again in a moment." and c_
 print("ok" if ok else (res, round(c_took, 2), health, round(h_took, 2)))')"
 echo "    slow read alone: $(askin "$NAME-q" "$LIB"'
 import time; t = time.time(); code, data = post("/pdf", open("/w/slow.pdf", "rb").read()); print(code, round(time.time() - t, 1), "s")')"
+# Forty 24 MB uploads at once while the line is full: refused without being read into memory, and the reader
+# stays small (it used to read each whole body first, on a thread per connection).
+askin "$NAME-q" "$LIB"'
+import socket, threading, time
+body = b"PK" + bytes(24 * 1024 * 1024 - 2)
+slow = open("/w/slow.pdf", "rb").read()
+threading.Thread(target=post, args=("/pdf", slow)).start(); time.sleep(0.3)
+threading.Thread(target=post, args=("/pdf", slow)).start(); time.sleep(0.3)
+codes = []
+def big():
+    try:
+        s = socket.create_connection(("127.0.0.1", 8882), timeout=30)
+        s.sendall(b"POST /zip HTTP/1.1\r\nContent-Length: %d\r\n\r\n" % len(body)); s.sendall(body)
+        codes.append(s.recv(12)[9:12]); s.close()
+    except Exception as e: codes.append(type(e).__name__)
+ts = [threading.Thread(target=big) for _ in range(40)]
+[t.start() for t in ts]; time.sleep(1.5)
+print("MEASURE", flush=True); time.sleep(1)
+[t.join() for t in ts]
+print(sorted(set(map(str, codes))))' > "$WORK/flood.out" 2>&1 &
+fp=$!
+wait "$fp"
+peak=$(( $(docker exec "$NAME-q" cat /sys/fs/cgroup/memory.peak) / 1048576 ))
+echo "    the reader's peak memory: $peak MB; answers: $(tail -1 "$WORK/flood.out")"
+ck 'a flood of large uploads is refused without filling memory' "$([ "$peak" -lt 400 ] && echo ok)" "($peak MB)"
 logs=$(docker logs "$NAME" 2>&1; docker logs "$NAME-q" 2>&1)
 ck 'no file contents reach the logs' "$(grep -qiE 'Withholding|Spaced practice|evil|manifest|<p>' <<<"$logs" && echo leaked || echo ok)"
 echo "    logs: $(tr '\n' '|' <<<"$logs")"

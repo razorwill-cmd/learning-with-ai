@@ -7,6 +7,9 @@ use std::sync::OnceLock;
 pub const MAX_PAGES: i32 = 1000;
 const UNREADABLE: ReadError = ReadError::bad("That PDF could not be read. It may be protected or damaged.");
 const TOO_MANY: ReadError = ReadError::bad("That PDF has too many pages (limit is 1000).");
+/// Every character on the page. pdfium-render's `all()` uses the page's size from (0, 0), but character positions
+/// are in the page's own unrotated space, so text on offset, cropped or rotated pages would fall outside it.
+const EVERYWHERE: PdfRect = PdfRect::new_from_values(-1.0e6, -1.0e6, 1.0e6, 1.0e6);
 
 /// Where libpdfium.so is: $PDFIUM_DIR, else beside this program.
 fn library_dir() -> PathBuf {
@@ -38,5 +41,53 @@ pub fn pages(bytes: &[u8]) -> Result<Vec<String>, ReadError> {
     if pages.len() > MAX_PAGES {
         return Err(TOO_MANY);
     }
-    pages.iter().map(|page| page.text().map(|t| t.all()).map_err(|_| UNREADABLE)).collect()
+    pages.iter().map(|page| page.text().map(|t| t.inside_rect(EVERYWHERE)).map_err(|_| UNREADABLE)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A one-page PDF saying "Hello World" at (72, y), with extra page keys (boxes, rotation).
+    fn one_page(page_keys: &str, y: i32) -> Vec<u8> {
+        let content = format!("BT /F1 24 Tf 72 {y} Td (Hello World) Tj ET");
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_string(),
+            format!("<< /Type /Page /Parent 2 0 R {page_keys} /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        ];
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for off in offsets {
+            out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out
+    }
+
+    #[test]
+    fn text_on_offset_rotated_and_cropped_pages() {
+        if std::env::var_os("PDFIUM_DIR").is_none() {
+            return eprintln!("skipped: set PDFIUM_DIR");
+        }
+        let cases = [
+            ("plain", one_page("/MediaBox [0 0 612 792]", 700)),
+            ("offset media box", one_page("/MediaBox [0 792 612 1584]", 1500)),
+            ("rotated", one_page("/MediaBox [0 0 612 792] /Rotate 90", 700)),
+            ("cropped", one_page("/MediaBox [0 0 612 792] /CropBox [50 400 562 792]", 700)),
+        ];
+        for (name, pdf) in cases {
+            let got = pages(&pdf).unwrap();
+            assert_eq!(got.len(), 1, "{name}");
+            assert_eq!(got[0].split_whitespace().collect::<String>(), "HelloWorld", "{name}: {:?}", got[0]);
+        }
+    }
 }

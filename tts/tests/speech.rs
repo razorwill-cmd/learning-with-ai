@@ -51,3 +51,14 @@ fn auto_falls_back_and_loads_again() {
     let again = Engine::load(&dir, Device::Cpu).expect("a second engine loads");
     assert_eq!(again.device(), "cpu");
 }
+
+/// A panic while the model was running (inside ort) must not leave every later request failing.
+#[test]
+fn speaks_after_a_panic_poisoned_the_model_lock() {
+    let Some(e) = engine() else {
+        eprintln!("skipped: set LWA_TTS_ASSETS to the downloaded model");
+        return;
+    };
+    e.poison_model_lock_for_test();
+    assert!(e.speak("Still here.", "af_heart").expect("speaks after a panic").len() > 12_000);
+}

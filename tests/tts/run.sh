@@ -66,6 +66,15 @@ for v in json.load(urllib.request.urlopen("http://127.0.0.1:8880/voices"))["voic
     secs = len(urllib.request.urlopen(req, timeout=120).read()) / 8000
     if secs < 0.8: bad.append((v["id"], secs))
 print("ok" if not bad else bad)' 2>&1 | tail -1)"
+# Edge texts: 500 characters of digits (more phonemes than the model takes at once: it is spoken in pieces) and
+# punctuation alone (nothing to say: a fifth of a second of silence, not an error).
+ck 'a long run of numbers is spoken, and punctuation alone is a short silence' "$(ask '
+import json, urllib.request
+def secs(text):
+    req = urllib.request.Request("http://127.0.0.1:8880/speak", data=json.dumps({"text": text, "voice": "af_heart"}).encode(), headers={"Content-Type": "application/json"})
+    return len(urllib.request.urlopen(req, timeout=300).read()) / 8000
+n, p = secs(("98765 4321 " * 46)[:500]), secs("!!! ... ??? -- ;;")
+print("ok" if n > 20 and p < 0.5 else (n, p))' 2>&1 | tail -1)"
 # Odd requests: each gets a 400, not a dropped connection.
 ck 'odd requests are answered with 400' "$(ask '
 import json, socket, urllib.request, urllib.error

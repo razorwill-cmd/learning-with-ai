@@ -25,7 +25,8 @@ impl Phonemizer {
     /// An error (rather than nothing) when the rules fail, e.g. espeak-ng can't find its data: silence would hide it.
     pub fn phonemes(&self, text: &str, british: bool) -> Result<String, String> {
         let g = if british { &self.gb } else { &self.us };
-        g.g2p(text).map(|r| r.0).map_err(|e| format!("phonemes: {e}"))
+        // The error names the word it failed on: keep it out of the message, since lesson text is never logged.
+        g.g2p(text).map(|r| r.0).map_err(|_| "the phoneme rules failed (is espeak-ng-data beside the program?)".to_string())
     }
 }
 

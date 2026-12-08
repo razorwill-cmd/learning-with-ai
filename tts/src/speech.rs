@@ -110,6 +110,18 @@ impl Engine {
         Ok(Engine { session: Mutex::new(session), device: used, phonemizer: Phonemizer::new(), vocab: Vocab::from_config(&config), voices })
     }
 
+    /// For the tests: a thread panics while holding the model lock, as a panic inside ort would.
+    #[doc(hidden)]
+    pub fn poison_model_lock_for_test(&self) {
+        std::thread::scope(|s| {
+            let _ = s.spawn(|| {
+                let _held = self.session.lock();
+                panic!("poisoning the model lock on purpose");
+            })
+            .join();
+        });
+    }
+
     pub fn device(&self) -> &'static str {
         self.device
     }
@@ -131,7 +143,8 @@ impl Engine {
             let input_ids = Tensor::from_array(([1usize, n + 2], padded)).map_err(|e| e.to_string())?;
             let style = Tensor::from_array(([1usize, STYLE], style_row(table, n).to_vec())).map_err(|e| e.to_string())?;
             let speed = Tensor::from_array(([1usize], vec![1.0f32])).map_err(|e| e.to_string())?;
-            let mut session = self.session.lock().map_err(|_| "model lock poisoned".to_string())?;
+            // A panic inside ort elsewhere leaves the session usable: carry on rather than fail every later request.
+            let mut session = self.session.lock().unwrap_or_else(|e| e.into_inner());
             let outputs = session
                 .run(ort::inputs!["input_ids" => input_ids, "style" => style, "speed" => speed])
                 .map_err(|e| e.to_string())?;

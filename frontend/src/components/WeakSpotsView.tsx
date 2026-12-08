@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Link, useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -416,7 +417,7 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
               <div className="flex flex-wrap items-center gap-2">
                 {courseOptions.length > 1 && (
-                  <select
+                  <Dropdown
                     aria-label="Filter by course"
                     value={courseFilter}
                     onChange={e => setCourseFilter(e.target.value)}
@@ -428,10 +429,10 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         {title}
                       </option>
                     ))}
-                  </select>
+                  </Dropdown>
                 )}
 
-                <select
+                <Dropdown
                   aria-label="Sort weak spots"
                   value={sortBy}
                   onChange={e => setSortBy(e.target.value as 'course' | 'missed')}
@@ -439,7 +440,7 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 >
                   <option value="course">Group by course</option>
                   <option value="missed">Most missed first</option>
-                </select>
+                </Dropdown>
               </div>
             </div>
 

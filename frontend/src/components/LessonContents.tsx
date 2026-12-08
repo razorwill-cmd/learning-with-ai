@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
 import { FormattedCodePart as ContentPart } from '../types';
 import { LightBulbIcon } from './icons/LightBulbIcon';
 import { ListIcon } from './icons/ListIcon';
 import { PencilIcon } from './icons/PencilIcon';
 import { XIcon } from './icons/XIcon';
 import { RailDot, RailLine } from './Rail';
-import { holdInert } from '../lib/inert';
 import { scrollBehavior } from '../lib/motion';
 
 // Practice and example headings belong to the section before them.
@@ -163,22 +162,18 @@ export const LessonContents: React.FC<Props> = ({ parts, lessonId }) => {
 export const ContentsSheet: React.FC<Props> = ({ parts, lessonId }) => {
   const c = useContents(parts, lessonId);
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null), root = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null), close = useRef<HTMLButtonElement>(null);
   const picked = useRef<number | null>(null);
   const few = c.sections.length < 2;
   useEffect(() => {
-    if (!open || !root.current) return;
-    const release = holdInert(root.current);
-    close.current?.focus();
+    if (!open) return;
     const back = button.current;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', key);
     // Widening past 1024 px hides the button and shows the sidebar: the sheet goes too.
     const wide = window.matchMedia('(min-width: 1024px)');
     const onWide = () => { if (wide.matches) setOpen(false); };
     wide.addEventListener('change', onWide);
     return () => {
-      release(); document.removeEventListener('keydown', key); wide.removeEventListener('change', onWide);
+      wide.removeEventListener('change', onWide);
       const to = picked.current === null ? null : document.getElementById(`part-${picked.current}`)?.querySelector<HTMLElement>('h2');
       picked.current = null;
       (to || (back?.getClientRects().length ? back : null))?.focus({ preventScroll: true });
@@ -192,20 +187,17 @@ export const ContentsSheet: React.FC<Props> = ({ parts, lessonId }) => {
       <button ref={button} type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`On this page, section ${count}`} className="btn-quiet flex-shrink-0 px-2.5 py-1.5 tabular-nums sm:px-3 lg:hidden">
         <ListIcon className="h-4 w-4" /><span aria-hidden="true" className="sm:hidden">{c.at + 1}/{c.sections.length}</span><span aria-hidden="true" className="hidden sm:inline">{count}</span>
       </button>
-      {open && createPortal(
-        <div ref={root}>
-          <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div role="dialog" aria-modal="true" aria-label="On this page"
-            className="appear fixed inset-x-0 bottom-0 z-50 flex max-h-[80dvh] flex-col rounded-t-[14px] border border-brand-border bg-brand-surface px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-float sm:bottom-4 sm:mx-auto sm:max-w-md sm:rounded-[14px]">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom" aria-describedby={undefined} onOpenAutoFocus={e => { e.preventDefault(); close.current?.focus(); }} onCloseAutoFocus={e => e.preventDefault()}
+          className="flex max-h-[80dvh] flex-col gap-0 rounded-t-lg px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 sm:bottom-4 sm:mx-auto sm:max-w-md sm:rounded-lg sm:border [&>button:first-child]:hidden">
+          <SheetTitle className="sr-only">On this page</SheetTitle>
             <div className="flex flex-shrink-0 items-start gap-3">
               <Header c={c} />
               <button ref={close} type="button" onClick={() => setOpen(false)} aria-label="Close contents" className="icon-btn -mr-2 -mt-1.5 flex-shrink-0"><XIcon className="h-5 w-5" /></button>
             </div>
             <Entries c={c} on="panel" onPick={i => { picked.current = i; setOpen(false); c.jump(i); }} className="mt-3" />
-          </div>
-        </div>,
-        document.body,
-      )}
+        </SheetContent>
+      </Sheet>
     </>
   );
 };

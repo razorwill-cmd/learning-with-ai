@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { Dropdown } from './Dropdown';
+import { Modal } from './Modal';
 import { PageHeader } from './Page';
 import { ForumPost } from '../types';
 import { PlusIcon } from './icons/PlusIcon';
@@ -264,7 +266,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <select
+            <Dropdown
               aria-label="Sort discussions"
               value={sortBy}
               onChange={e => setSortBy(e.target.value as SortMode)}
@@ -274,7 +276,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
               <option value="top">Top voted</option>
               <option value="discussed">Most discussed</option>
               <option value="unanswered">Unanswered</option>
-            </select>
+            </Dropdown>
             <input
               type="search"
               value={query}
@@ -379,13 +381,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
 
       {/* Premium New Discussion Modal */}
       {composerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="New discussion"
-        >
-          <div className="card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden">
+        <Modal label="New discussion" onClose={() => setComposerOpen(false)} className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" outside={false} escape={false}>
             <div className="flex items-center justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
                 <h2 className="text-lg font-semibold">Start a discussion</h2>
@@ -502,8 +498,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Modal>
       )}
     </div>
   );

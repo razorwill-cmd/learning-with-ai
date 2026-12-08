@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { CheckIcon } from './icons/CheckIcon';
@@ -51,8 +52,7 @@ export const PlacementModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Test out diagnostic">
-      <div className="card max-h-[90dvh] w-full max-w-2xl overflow-y-auto p-6 sm:p-8">
+    <Modal label="Test out diagnostic" onClose={onClose} className="max-h-[90dvh] max-w-2xl overflow-y-auto p-6 sm:p-8" outside={false} escape={false}>
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs uppercase tracking-wide text-brand-text-muted">Adaptive placement</p>
@@ -147,7 +147,6 @@ export const PlacementModal: React.FC<{
             </div>
           </div>
         ) : null}
-      </div>
-    </div>
+      </Modal>
   );
 };

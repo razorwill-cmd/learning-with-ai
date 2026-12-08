@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { Dropdown } from './Dropdown';
+import { Modal } from './Modal';
 import { useNavigate } from 'react-router-dom';
 import { AppUser, LearningPlan } from '../types';
 import { Panel } from './Page';
@@ -539,7 +541,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-brand-text-muted">Installed course / lesson</label>
-                  <select
+                  <Dropdown
                     value={qzPlanId}
                     onChange={e => setQzPlanId(e.target.value)}
                     className="field"
@@ -549,7 +551,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                     {plans.map(p => (
                       <option key={p.id} value={p.id}>{p.title}</option>
                     ))}
-                  </select>
+                  </Dropdown>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-brand-text-muted">Number of questions (3–25)</label>
@@ -583,7 +585,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-brand-text-muted">Difficulty</label>
-                  <select
+                  <Dropdown
                     value={qzDifficulty}
                     onChange={e => setQzDifficulty(e.target.value as 'beginner' | 'intermediate' | 'advanced')}
                     className="field"
@@ -591,7 +593,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                     <option value="beginner">Beginner</option>
                     <option value="intermediate">Intermediate</option>
                     <option value="advanced">Advanced</option>
-                  </select>
+                  </Dropdown>
                 </div>
               </div>
 
@@ -762,7 +764,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-brand-text-muted">Assigned course or SCORM package</label>
-                <select value={planId} onChange={e => setPlanId(e.target.value)} className="field" required>
+                <Dropdown value={planId} onChange={e => setPlanId(e.target.value)} className="field" required>
                   <option value="">Select a course or SCORM package…</option>
                   {scormPkgs.length > 0 && (
                     <optgroup label="SCORM 1.2 / 2004 Packages">
@@ -778,7 +780,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                       <option key={p.id} value={p.id}>{p.title}</option>
                     ))}
                   </optgroup>
-                </select>
+                </Dropdown>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</label>
@@ -1203,16 +1205,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
       {/* Cohorts & AI Quiz Step-by-Step Help Modal */}
       {showHelp && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setShowHelp(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="sheen flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
-          >
+        <Modal label="Admin guide" onClose={() => setShowHelp(false)} className="flex max-h-[88vh] max-w-lg flex-col overflow-hidden">
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
                 <span className="inline-flex rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
@@ -1284,22 +1277,12 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 Got it
               </button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
 
       {/* Admin Answer Key / Cheat Sheet Modal */}
       {cheatSheetModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setCheatSheetModal(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="sheen flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
-          >
+        <Modal label="Admin cheat sheet" onClose={() => setCheatSheetModal(null)} className="flex max-h-[88vh] max-w-2xl flex-col overflow-hidden">
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
                 <span className="inline-flex rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
@@ -1379,8 +1362,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 );
               })}
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
     </div>
   );

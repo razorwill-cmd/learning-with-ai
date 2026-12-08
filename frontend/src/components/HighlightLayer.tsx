@@ -138,7 +138,7 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
   return createPortal(<>
     {bar && !editor && (
       <div role="toolbar" aria-label="Highlight" onMouseDown={e => e.preventDefault()} style={place(bar.box, 220, 44)}
-        className="appear fixed z-40 flex gap-1 rounded-lg border border-brand-border bg-brand-surface p-1 text-sm text-brand-text shadow-float">
+        className="appear fixed z-40 flex gap-1 rounded-md border bg-popover p-1 text-sm text-popover-foreground shadow-md">
         <button type="button" disabled={busy} onClick={() => save(bar.anchor)} className="rounded-md px-3 py-1.5 font-medium hover:bg-brand-text/[.07]">Highlight</button>
         <button type="button" disabled={busy} onClick={() => { setNote(''); setEditor({ kind: 'new', anchor: bar.anchor, box: bar.box }); }} className="rounded-md px-3 py-1.5 font-medium hover:bg-brand-text/[.07]">Add note</button>
       </div>

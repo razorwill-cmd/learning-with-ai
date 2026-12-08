@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal } from './Modal';
 import { ACCENTS, Accent, MODES, Mode, chooseAccent as saveAccent, chooseMode as saveMode, getAccent, getMode, isMode } from '../lib/theme';
 import { AppearanceIcon } from './icons/AppearanceIcon';
 import { XIcon } from './icons/XIcon';
-import { holdInert } from '../lib/inert';
 
 const NAMES: Record<Accent, string> = { blue: 'Blue', indigo: 'Indigo', purple: 'Purple', pink: 'Pink', red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', graphite: 'Graphite' };
 // The swatch colors people pick from (light, dark). Buttons may use a slightly deeper shade; see styles.css.
@@ -48,7 +47,6 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [mode, setM] = useState<Mode>(isMode(shown.theme) ? shown.theme : getMode());
   const [accent, setA] = useState<Accent>((ACCENTS as readonly string[]).includes(shown.accent || '') ? (shown.accent as Accent) : getAccent());
   const panel = useRef<HTMLDivElement>(null);
-  const overlay = useRef<HTMLDivElement>(null);
   const chooseMode = (m: Mode) => { setM(m); saveMode(m); };
   const chooseAccent = (a: Accent) => { setA(a); saveAccent(a); };
   // The account's look can arrive while this is open (just signed in): keep the choices in step with the page.
@@ -63,16 +61,12 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, []);
 
   useEffect(() => {
-    const release = overlay.current ? holdInert(overlay.current) : () => {};
-    panel.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', key);
-    return () => { release(); document.removeEventListener('keydown', key); };
-  }, [onClose]);
+    requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus());
+  }, []);
 
-  return createPortal(
-    <div ref={overlay} className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="Appearance" className="appear w-full rounded-t-[14px] sm:max-w-sm border border-brand-border bg-brand-surface p-5 text-brand-text shadow-float sm:rounded-[14px]">
+  return (
+    <Modal label="Appearance" onClose={onClose} className="max-w-sm">
+      <div ref={panel} className="p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Appearance</h2>
           <button onClick={onClose} aria-label="Close" className="grid h-7 w-7 place-items-center rounded-full bg-brand-surface-light text-brand-text-muted hover:text-brand-text"><XIcon className="h-4 w-4" /></button>
@@ -100,8 +94,7 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         <div className="mt-6 flex justify-end"><button onClick={onClose} className="btn-primary px-5 py-2">Done</button></div>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 };
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Switch } from '@/src/components/ui/switch';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
@@ -174,9 +175,9 @@ export const ReminderSettings: React.FC = () => {
         <span><span className="block font-medium">Daily reminder in this browser</span><span className="block text-sm text-brand-text-muted">Only on days you have not learned anything yet.</span></span></label>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <label htmlFor="reminder-hour" className="text-brand-text-muted">At</label>
-        <select id="reminder-hour" className="field-sm w-auto" value={state.hour} disabled={busy} onChange={e => { const h = Number(e.target.value); if (state.on) turnOn(h); else setState({ ...state, hour: h }); }}>
+        <Dropdown id="reminder-hour" className="field-sm w-auto" value={state.hour} disabled={busy} onChange={e => { const h = Number(e.target.value); if (state.on) turnOn(h); else setState({ ...state, hour: h }); }}>
           {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
-        </select>
+        </Dropdown>
         {state.on && <button onClick={test} className="btn-quiet px-3 py-1.5">Send a test</button>}
       </div>
       {note && <p role="status" className="mt-2 text-sm text-brand-text-muted">{note}</p>}

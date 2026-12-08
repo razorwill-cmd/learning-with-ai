@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -334,7 +335,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       </dl>
 
       {/* Clean Tab Bar */}
-      <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-brand-surface-light p-0.5" role="tablist" aria-label="Admin sections">
+      <Tabs value={tab} activationMode="manual"><TabsList aria-label="Admin sections" className="h-auto flex-wrap justify-start">
         {([
           ['ai', `AI & System${kpis.runningJobs > 0 ? ` (${kpis.runningJobs})` : ''}`],
           ['users', `Users & Invites (${users.length})`],
@@ -343,22 +344,14 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           ['branding', 'Branding & Features'],
           ['content', `Content & Help Desk${kpis.openReports > 0 ? ` (${kpis.openReports})` : ''}`],
         ] as const).map(([id, label]) => (
-          <button
+          <TabsTrigger value={id}
             key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`rounded-md px-3.5 py-1.5 text-sm transition ${
-              tab === id
-                ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm'
-                : 'border border-transparent text-brand-text-muted hover:text-brand-text'
-            }`}
           >
             {label}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
+      </TabsList></Tabs>
 
       {/* Tab 1: AI, System Health & Updates */}
       {tab === 'ai' && (

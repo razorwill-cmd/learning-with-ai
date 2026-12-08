@@ -1,6 +1,6 @@
 
+import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
 import React, { useCallback, useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { SourceList } from './SourceList';
 import { shortTitle } from '../lib/progress';
 import jsPDF from 'jspdf';
@@ -16,7 +16,6 @@ import { BookOpenIcon } from './icons/BookOpenIcon';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { XIcon } from './icons/XIcon';
 import { Menu, menuItem } from './Menu';
-import { holdInert } from '../lib/inert';
 import { notify } from './Toast';
 import { ContentsSheet, LessonContents, sectionsOf } from './LessonContents';
 import { RailDot, RailLine } from './Rail';
@@ -250,25 +249,10 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const [kokoro, setKokoro] = useState(false);
   useEffect(() => { let live = true; kokoroVoices().then(v => { if (live) setKokoro(v.length > 0); }); return () => { live = false; }; }, []);
   useEffect(() => { let live = true; explainerAvailable().then(ok => { if (live) setHasExplainer(ok); }); return () => { live = false; }; }, []);
-  // The drawer is a modal dialog, rendered outside the app: focus moves into it, nothing behind it can be reached
-  // (so one Escape closes only the drawer), and focus comes back to Lessons. The hold is released in the cleanup,
-  // so closing the drawer or leaving the page (Back, the course link, another lesson) always frees the app.
+  // The drawer is a shadcn Sheet: focus moves to its Close, nothing behind it can be reached (so one Escape closes
+  // only the drawer), and focus comes back to Lessons.
   const lessonsButton = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
-  const drawerRoot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!drawer || !drawerRoot.current) return;
-    const release = holdInert(drawerRoot.current);
-    drawerClose.current?.focus();
-    const back = lessonsButton.current;
-    return () => { release(); back?.focus(); };
-  }, [drawer]);
-  useEffect(() => {
-    if (!drawer) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [drawer]);
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
   const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
     ? <button disabled={isCompleting || Boolean(waitingFor)} onClick={complete} className="btn-primary min-w-0 px-4 text-center leading-tight sm:flex-shrink-0 sm:px-6" aria-live="polite">{waitingFor || completionButtonText}</button> : null;
@@ -347,9 +331,10 @@ export const LessonView: React.FC<LessonViewProps> = ({
       </nav>
       </div>
 
-      {drawer && createPortal(<div ref={drawerRoot}>
-        <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setDrawer(false)} aria-hidden="true" />
-        <div role="dialog" aria-modal="true" aria-label="Lessons in this module" className="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto border-r border-brand-border bg-brand-surface p-5 shadow-float">
+      <Sheet open={drawer} onOpenChange={setDrawer}>
+        <SheetContent side="left" aria-describedby={undefined} onOpenAutoFocus={e => { e.preventDefault(); drawerClose.current?.focus(); }} onCloseAutoFocus={e => { e.preventDefault(); lessonsButton.current?.focus(); }}
+          className="flex w-80 max-w-[85vw] flex-col gap-0 overflow-y-auto p-5 sm:max-w-[85vw] [&>button:first-child]:hidden">
+          <SheetTitle className="sr-only">Lessons in this module</SheetTitle>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><button onClick={() => { setDrawer(false); onBackToPlan(); }} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
             <button ref={drawerClose} onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
@@ -362,8 +347,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
               <button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`relative flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/[.06] font-medium text-brand-text' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted/60'}`}>
               <RailDot mark={now ? 'current' : l.completed ? 'done' : 'todo'} on="panel" dim={!open} /><span className="min-w-0">{l.title}</span><span className="sr-only">{l.completed ? ', finished' : !open ? ', locked' : ''}</span></button></li>;
           })}</ol>
-        </div>
-      </div>, document.body)}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

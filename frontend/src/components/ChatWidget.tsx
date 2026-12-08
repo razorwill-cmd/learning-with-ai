@@ -1,4 +1,5 @@
 
+import { Dropdown } from './Dropdown';
 import React, { useState, useRef, useEffect } from 'react';
 import { prepareImage } from '../lib/image';
 import { ChatMessage } from '../types';
@@ -180,7 +181,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                             <button aria-pressed={tutorMode === 'tutor'} type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'tutor' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
                             <button aria-pressed={tutorMode === 'interview'} type="button" onClick={() => switchMode('interview')} className={`rounded-full px-2 py-0.5 font-medium transition ${tutorMode === 'interview' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Grill me</button>
                         </div>
-                        <select
+                        <Dropdown
                             aria-label="Tutor language"
                             value={tutorLang}
                             onMouseDown={e => e.stopPropagation()}
@@ -188,7 +189,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
                             className="rounded-full border border-brand-border bg-brand-surface px-1.5 py-0.5 text-[11px] text-brand-text"
                         >
                             {db.COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
-                        </select>
+                        </Dropdown>
                     </div>
                     {subject && <p className="truncate text-sm text-brand-text-muted">{subject}</p>}
                 </div>

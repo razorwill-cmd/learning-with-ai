@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Panel } from './Page';
 import { TrashIcon } from './icons/TrashIcon';
 import { useConfirm } from './Confirm';
@@ -69,9 +70,9 @@ export const InvitesPanel: React.FC = () => {
         <label htmlFor="invite-note" className="sr-only">Who it is for</label>
         <input id="invite-note" maxLength={120} placeholder="Who it is for (only you see this)" value={note} onChange={e => setNote(e.target.value)} className="field-sm min-w-[12rem] flex-1" />
         <label htmlFor="invite-days" className="sr-only">Link works for</label>
-        <select id="invite-days" value={days} onChange={e => setDays(Number(e.target.value))} className="field-sm w-auto">
+        <Dropdown id="invite-days" value={days} onChange={e => setDays(Number(e.target.value))} className="field-sm w-auto">
           <option value={1}>1 day</option><option value={7}>7 days</option><option value={30}>30 days</option>
-        </select>
+        </Dropdown>
         <button type="submit" disabled={busy} className="btn-quiet">{busy ? 'Making…' : 'Make invite link'}</button>
       </form>
       {message && <p role="status" className={`mt-3 text-sm ${message.ok ? 'text-brand-text-muted' : 'text-brand-bad'}`}>{message.text}</p>}

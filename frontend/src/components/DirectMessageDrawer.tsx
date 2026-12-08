@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useReturnFocus } from '@/src/hooks/use-return-focus';
+import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
 import { Link } from 'react-router-dom';
 import { AppUser } from '../types';
 import * as db from '../services/db';
@@ -25,6 +27,7 @@ const formatTime = (ts: number) => {
 // A quick look at your Inbox conversations (notices live on the Inbox page).
 export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, initialPeerId, onClose }) => {
   const [threads, setThreads] = useState<db.InboxThread[]>([]);
+  const returnFocus = useReturnFocus(open);
   const [openId, setOpenId] = useState<string | null>(null);
   const [thread, setThread] = useState<{ thread: db.InboxThread; messages: db.InboxMessage[] } | null>(null);
   const [input, setInput] = useState('');
@@ -54,10 +57,7 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
       const match = initialPeerId && list.find(t => t.with?.id === initialPeerId);
       if (match) setOpenId(match.id);
     });
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, initialPeerId, loadList, onClose]);
+  }, [open, initialPeerId, loadList]);
 
   useEffect(() => {
     if (!open || !openId) { setThread(null); return; }
@@ -98,10 +98,9 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
   const t = thread?.thread;
 
   return (
-    <>
-      <div onClick={onClose} className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] transition-opacity" aria-hidden="true" />
-      <aside role="dialog" aria-modal="true" aria-label="Messages"
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-brand-border bg-brand-surface shadow-2xl">
+    <Sheet open onOpenChange={o => { if (!o) onClose(); }}>
+      <SheetContent side="right" aria-describedby={undefined} onCloseAutoFocus={returnFocus} className="flex w-full flex-col gap-0 p-0 sm:max-w-md [&>button:first-child]:hidden">
+        <SheetTitle className="sr-only">Messages</SheetTitle>
         <header className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {openId && (
@@ -167,7 +166,7 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
             Open inbox →
           </Link>
         </footer>
-      </aside>
-    </>
+      </SheetContent>
+    </Sheet>
   );
 };

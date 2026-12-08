@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Link } from 'react-router-dom';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -126,7 +127,7 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {courses.length > 1 && (
-            <select
+            <Dropdown
               aria-label="Filter by course"
               value={courseFilter}
               onChange={e => setCourseFilter(e.target.value)}
@@ -136,7 +137,7 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
               {courses.map(([id, title]) => (
                 <option key={id} value={id}>{title}</option>
               ))}
-            </select>
+            </Dropdown>
           )}
           <input
             type="search"

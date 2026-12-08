@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Switch } from '@/src/components/ui/switch';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
@@ -283,29 +285,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </PageHeader>
 
       {/* Clean Tab Bar */}
-      <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-brand-surface-light p-0.5" role="tablist" aria-label="Settings sections">
+      <Tabs value={tab} activationMode="manual"><TabsList aria-label="Settings sections" className="h-auto flex-wrap justify-start">
         {([
           ['general', 'General & Reading'],
           ['audio', `Audio & Alerts (${enabledNotifCount}/6)`],
           ['privacy', 'Account & Privacy'],
           ['data', `Courses & Data (${learningPlans.length})`],
         ] as const).map(([id, label]) => (
-          <button
+          <TabsTrigger value={id}
             key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`rounded-md px-3.5 py-1.5 text-sm transition ${
-              tab === id
-                ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm'
-                : 'border border-transparent text-brand-text-muted hover:text-brand-text'
-            }`}
           >
             {label}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
+      </TabsList></Tabs>
 
       {/* Tab 1: General, Reading Comfort, Course Defaults & AI Models */}
       {tab === 'general' && (
@@ -399,7 +393,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="block">
                     <span className="mb-1 block text-xs font-medium text-brand-text-muted">Default course language</span>
-                    <select
+                    <Dropdown
                       value={courseDefaults.language}
                       onChange={e => updateCourseDefaults({ language: e.target.value })}
                       className="field-sm w-full"
@@ -407,12 +401,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {db.COURSE_LANGUAGES.map(lang => (
                         <option key={lang} value={lang}>{lang}</option>
                       ))}
-                    </select>
+                    </Dropdown>
                   </label>
 
                   <label className="block">
                     <span className="mb-1 block text-xs font-medium text-brand-text-muted">Default starting level</span>
-                    <select
+                    <Dropdown
                       value={courseDefaults.level}
                       onChange={e => updateCourseDefaults({ level: e.target.value as PlanPreferences['level'] })}
                       className="field-sm w-full"
@@ -420,12 +414,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <option value="new">New to it</option>
                       <option value="some">Know some basics</option>
                       <option value="experienced">Experienced</option>
-                    </select>
+                    </Dropdown>
                   </label>
 
                   <label className="block">
                     <span className="mb-1 block text-xs font-medium text-brand-text-muted">Default course depth</span>
-                    <select
+                    <Dropdown
                       value={courseDefaults.depth}
                       onChange={e => updateCourseDefaults({ depth: e.target.value as PlanPreferences['depth'] })}
                       className="field-sm w-full"
@@ -433,12 +427,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <option value="overview">Quick overview (3–4 modules)</option>
                       <option value="standard">Full course (6–8 modules)</option>
                       <option value="deep">In depth (9–12 modules)</option>
-                    </select>
+                    </Dropdown>
                   </label>
 
                   <label className="block">
                     <span className="mb-1 block text-xs font-medium text-brand-text-muted">Default lesson length</span>
-                    <select
+                    <Dropdown
                       value={courseDefaults.minutes}
                       onChange={e => updateCourseDefaults({ minutes: Number(e.target.value) as PlanPreferences['minutes'] })}
                       className="field-sm w-full"
@@ -446,7 +440,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <option value={10}>{LESSON_MINUTES[10]} minutes (short)</option>
                       <option value={20}>{LESSON_MINUTES[20]} minutes (in-depth)</option>
                       <option value={40}>{LESSON_MINUTES[40]} minutes (comprehensive)</option>
-                    </select>
+                    </Dropdown>
                   </label>
                 </div>
 
@@ -540,7 +534,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <>
                     <label className="block">
                       <span className="mb-1 block text-xs font-medium text-brand-text-muted">Lesson &amp; Flashcard read-aloud voice</span>
-                      <select
+                      <Dropdown
                         value={listenVoice}
                         onChange={e => updateListenVoice(e.target.value)}
                         className="field-sm w-full"
@@ -550,13 +544,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {voices.map(v => (
                           <option key={v.id} value={v.id}>{v.name}</option>
                         ))}
-                      </select>
+                      </Dropdown>
                     </label>
 
                     <div className="grid grid-cols-1 gap-3 border-t border-brand-border/70 pt-3 sm:grid-cols-2">
                       <label className="block">
                         <span className="mb-1 block text-xs font-medium text-brand-text-muted">Podcast Host A</span>
-                        <select
+                        <Dropdown
                           value={podcastVoices.A}
                           onChange={e => updatePodcastVoice('A', e.target.value)}
                           className="field-sm w-full"
@@ -565,11 +559,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           {voices.map(v => (
                             <option key={v.id} value={v.id}>{v.name}</option>
                           ))}
-                        </select>
+                        </Dropdown>
                       </label>
                       <label className="block">
                         <span className="mb-1 block text-xs font-medium text-brand-text-muted">Podcast Host B (Teacher)</span>
-                        <select
+                        <Dropdown
                           value={podcastVoices.B}
                           onChange={e => updatePodcastVoice('B', e.target.value)}
                           className="field-sm w-full"
@@ -578,7 +572,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           {voices.map(v => (
                             <option key={v.id} value={v.id}>{v.name}</option>
                           ))}
-                        </select>
+                        </Dropdown>
                       </label>
                     </div>
                   </>

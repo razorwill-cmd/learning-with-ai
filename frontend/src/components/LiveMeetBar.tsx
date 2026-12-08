@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { Modal } from './Modal';
 import { AppUser, ChatMember } from '../types';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
@@ -430,17 +432,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
 
       {/* Admin Schedule & Announce Modal (blurred backdrop + Invite People picker) */}
       {scheduleOpen && user.isAdmin && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="schedule-meet-title"
-          onClick={onCloseSchedule}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="sheen flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
-          >
+        <Modal label="Schedule or start a Live Meet" onClose={onCloseSchedule} className="flex max-h-[90vh] max-w-lg flex-col overflow-hidden">
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
                 <h3 id="schedule-meet-title" className="text-base font-semibold text-brand-text">
@@ -599,7 +591,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                     <label htmlFor="meet-dur" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
                       Duration
                     </label>
-                    <select
+                    <Dropdown
                       id="meet-dur"
                       value={durationMin}
                       onChange={e => setDurationMin(Number(e.target.value))}
@@ -610,7 +602,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                       <option value={60}>60 minutes</option>
                       <option value={90}>90 minutes</option>
                       <option value={120}>2 hours</option>
-                    </select>
+                    </Dropdown>
                   </div>
                 </div>
               )}
@@ -671,8 +663,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Modal>
       )}
     </>
   );

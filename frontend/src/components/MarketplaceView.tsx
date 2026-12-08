@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -119,7 +120,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                 placeholder={`Search ${catalog.totalCourses} ready-made courses by title, topic, or tag…`}
                 className="field flex-1"
               />
-              <select
+              <Dropdown
                 aria-label="Filter by level"
                 value={level}
                 onChange={e => setLevel(e.target.value)}
@@ -129,7 +130,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                 <option value="Beginner">Beginner</option>
                 <option value="Intermediate">Intermediate</option>
                 <option value="Advanced">Advanced</option>
-              </select>
+              </Dropdown>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button

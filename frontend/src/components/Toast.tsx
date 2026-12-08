@@ -11,6 +11,6 @@ export const notify = (text: string, kind: Kind = 'error') => {
   else toast(text, { id: text, duration: 5000 });
 };
 
-// data-live-layer: notices stay live while a dialog holds the rest of the page inert (see lib/inert.ts).
+// Notices stay audible while a dialog hides the rest of the page from screen readers (Radix skips this marker).
 export const ToastHost: React.FC = () =>
-  createPortal(<div data-live-layer><Toaster position="bottom-center" visibleToasts={3} closeButton /></div>, document.body);
+  createPortal(<div data-radix-aria-hidden-exclude=""><Toaster position="bottom-center" visibleToasts={3} closeButton /></div>, document.body);

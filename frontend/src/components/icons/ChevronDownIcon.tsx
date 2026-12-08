@@ -1,14 +1,5 @@
-
 import React from 'react';
+import { ChevronDown } from 'lucide-react';
 
-export const ChevronDownIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg
-    className={className}
-    fill="none"
-    viewBox="0 0 24 24"
-    stroke="currentColor"
-    strokeWidth={2}
-  >
-    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-  </svg>
-);
+// lucide's ChevronDown (shadcn/ui's icon set).
+export const ChevronDownIcon: React.FC<{ className?: string }> = ({ className }) => <ChevronDown className={className} aria-hidden="true" />;

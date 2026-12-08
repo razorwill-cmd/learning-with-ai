@@ -1,4 +1,5 @@
 import React, { RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Piece, chunks, kokoroVoices, readable, sharedAudio, speechAvailable } from '../lib/speech';
 import { VisemeFrame, visemeForWord } from '../lib/audioTap';
 import * as db from '../services/db';
@@ -206,15 +207,15 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           <button type="button" onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></button>
           {voices.length > 0 && <>
             <label htmlFor="listen-voice" className="sr-only">Voice</label>
-            <select id="listen-voice" value={voice} onChange={e => choose(e.target.value)} className={`${select} order-4 max-w-[8.5rem] sm:order-none`}>
+            <Dropdown id="listen-voice" value={voice} onChange={e => choose(e.target.value)} className={`${select} order-4 max-w-[8.5rem] sm:order-none`}>
               {voices.map(v => <option key={v.id} value={v.id}>{v.accent ? `${v.name} · ${v.accent}` : v.name}</option>)}
               {device && <option value={DEVICE}>Device voice</option>}
-            </select>
+            </Dropdown>
           </>}
           <label htmlFor="listen-speed" className="sr-only">Speed</label>
-          <select id="listen-speed" value={String(rate)} onChange={e => speed(Number(e.target.value))} className={`${select} order-4 flex-shrink-0 sm:order-none`}>
+          <Dropdown id="listen-speed" value={String(rate)} onChange={e => speed(Number(e.target.value))} className={`${select} order-4 flex-shrink-0 sm:order-none`}>
             {RATES.map(r => <option key={r} value={String(r)}>{r}×</option>)}
-          </select>
+          </Dropdown>
           <button
             type="button"
             onClick={toggleAvatar}

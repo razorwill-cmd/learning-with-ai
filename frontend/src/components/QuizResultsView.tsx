@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { PageHeader } from './Page';
 import { ScoreGauge } from './Gauges';
 import { CheckIcon } from './icons/CheckIcon';
@@ -88,12 +89,6 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
       ? items.filter(x => x.isCorrect)
       : items;
 
-  const tabClass = (active: boolean) =>
-    `rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-      active
-        ? 'chip-on'
-        : 'border-brand-border text-brand-text-muted hover:border-brand-text/40 hover:text-brand-text'
-    }`;
 
   return (
     <div className="page">
@@ -146,17 +141,17 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-brand-text-muted">Graded exam review</h2>
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter graded questions">
-              <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={tabClass(filter === 'all')}>
+            <Tabs value={filter} activationMode="manual"><TabsList aria-label="Filter graded questions" className="h-auto flex-wrap justify-start">
+              <TabsTrigger value={'all'} onClick={() => setFilter('all')}>
                 All ({items.length})
-              </button>
-              <button type="button" role="tab" aria-selected={filter === 'missed'} onClick={() => setFilter('missed')} className={tabClass(filter === 'missed')}>
+              </TabsTrigger>
+              <TabsTrigger value={'missed'} onClick={() => setFilter('missed')}>
                 Missed ({incorrectQuestions.length})
-              </button>
-              <button type="button" role="tab" aria-selected={filter === 'correct'} onClick={() => setFilter('correct')} className={tabClass(filter === 'correct')}>
+              </TabsTrigger>
+              <TabsTrigger value={'correct'} onClick={() => setFilter('correct')}>
                 Correct ({correctAnswersCount})
-              </button>
-            </div>
+              </TabsTrigger>
+            </TabsList></Tabs>
           </div>
 
           {incorrectQuestions.length === 0 && filter === 'missed' ? (

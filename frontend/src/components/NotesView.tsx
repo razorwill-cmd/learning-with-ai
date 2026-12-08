@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { Dropdown } from './Dropdown';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from './Page';
 import { LearningPlan, Note } from '../types';
@@ -314,14 +316,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
     [notes, pinned],
   );
 
-  const tabKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = TABS[(TABS.findIndex(t => t[0] === tab) + step + TABS.length) % TABS.length][0];
-    setTab(next);
-    e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
-  };
 
   const activeWords = wordCount(draftContent);
   const readMins = Math.max(1, Math.ceil(activeWords / 200));
@@ -335,26 +329,17 @@ export const NotesView: React.FC<NotesViewProps> = ({
           onBack={onBack}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Notes and highlights" onKeyDown={tabKeys} className="inline-flex rounded-lg bg-brand-text/[.06] p-1">
+          <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)}><TabsList aria-label="Notes and highlights" className="h-auto flex-wrap justify-start">
             {TABS.map(([k, label]) => (
-              <button
+              <TabsTrigger value={k}
                 key={k}
-                type="button"
-                role="tab"
                 id={`notes-tab-${k}`}
-                data-tab={k}
-                aria-selected={tab === k}
                 aria-controls={`notes-panel-${k}`}
-                tabIndex={tab === k ? 0 : -1}
-                onClick={() => setTab(k)}
-                className={`rounded-md px-3.5 py-1.5 text-sm transition ${
-                  tab === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                }`}
               >
                 {label}
-              </button>
+              </TabsTrigger>
             ))}
-          </div>
+          </TabsList></Tabs>
           {tab === 'notes' && (
             <button
               type="button"
@@ -422,7 +407,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     className="field-sm w-full"
                   />
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <select
+                    <Dropdown
                       aria-label="Sort notes"
                       value={sortBy}
                       onChange={e => setSortBy(e.target.value as SortBy)}
@@ -431,7 +416,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       <option value="newest">Newest first</option>
                       <option value="title">Title A–Z</option>
                       <option value="longest">Longest first</option>
-                    </select>
+                    </Dropdown>
                     <span className="text-brand-text-muted">{filteredNotes.length} shown</span>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import { LESSON_MINUTES } from '../lib/progress';
+import { Dropdown } from './Dropdown';
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PlanPreferences } from '../types';
@@ -188,14 +189,14 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
             <div>
               <label htmlFor="plan-lang" className="text-lg font-medium">Course language</label>
               <p className="mt-0.5 text-sm text-brand-text-muted">Generate all lessons, quizzes, and projects in your preferred language.</p>
-              <select
+              <Dropdown
                 id="plan-lang"
                 value={language}
                 onChange={e => setLanguage(e.target.value)}
                 className="field mt-2.5 max-w-xs"
               >
                 {COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label htmlFor="plan-goal" className="text-lg font-medium">What do you want to be able to do? <span className="font-normal text-brand-text-muted">Optional</span></label>

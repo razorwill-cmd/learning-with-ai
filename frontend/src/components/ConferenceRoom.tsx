@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { AppUser, UserAvatar } from '../types';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
@@ -946,7 +947,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             {audioDevices.length > 0 && (
               <label className="block space-y-1 text-xs">
                 <span className="font-medium text-brand-text-muted">Microphone</span>
-                <select
+                <Dropdown
                   value={selectedAudioId}
                   onChange={e => {
                     const id = e.target.value;
@@ -960,7 +961,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                       {d.label || `Microphone ${idx + 1}`}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             )}
 
@@ -968,7 +969,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             {videoDevices.length > 0 && (
               <label className="block space-y-1 text-xs">
                 <span className="font-medium text-brand-text-muted">Camera</span>
-                <select
+                <Dropdown
                   value={selectedVideoId}
                   onChange={e => {
                     const id = e.target.value;
@@ -982,7 +983,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                       {d.label || `Camera ${idx + 1}`}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             )}
 

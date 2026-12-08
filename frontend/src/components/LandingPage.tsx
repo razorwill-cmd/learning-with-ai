@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { CheckIcon } from './icons/CheckIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { Ring } from './Ring';
@@ -58,24 +59,16 @@ const LiveHeroPreview: React.FC = () => {
     <div className="card rise overflow-hidden border-brand-border/90 shadow-float" style={{ animationDelay: '.08s' }}>
       {/* Crisp Single-Row Segmented Control */}
       <div className="border-b border-brand-border bg-brand-surface-light/40 p-2.5">
-        <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-1" role="tablist" aria-label="Interactive feature preview">
+        <Tabs value={tab} activationMode="manual"><TabsList aria-label="Interactive feature preview" className="grid h-auto grid-cols-4">
           {PREVIEW_TABS.map(t => (
-            <button
+            <TabsTrigger value={t.id}
               key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
               onClick={() => choose(t.id)}
-              className={`rounded-md py-1.5 text-center text-xs font-medium transition-all duration-200 ${
-                tab === t.id
-                  ? 'seg-on'
-                  : 'text-brand-text-muted hover:text-brand-text'
-              }`}
             >
               {t.label}
-            </button>
+            </TabsTrigger>
           ))}
-        </div>
+        </TabsList></Tabs>
       </div>
 
       {/* Fixed-Height Cross-Fading Stage (zero layout jump) */}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Dropdown } from './Dropdown';
 import { WeakSpotsCard } from './WeakSpotsCard';
 import { StudyHeatmap } from './StudyHeatmap';
 import { Link } from 'react-router-dom';
@@ -198,7 +199,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Your plans</h2>
           <div className="flex items-center gap-2">
-            {counts.length > 1 && <select aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</select>}
+            {counts.length > 1 && <Dropdown aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</Dropdown>}
             {onImportCourse && (
               <label className="btn-quiet cursor-pointer px-3 py-1.5 text-sm">
                 Import course

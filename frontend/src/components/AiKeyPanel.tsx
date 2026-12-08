@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import { Panel } from './Page';
 import { useConfirm } from './Confirm';
 import * as db from '../services/db';
@@ -395,17 +396,7 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
       )}
 
       {helpOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ai-setup-guide-title"
-          onClick={() => setHelpOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="sheen flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl"
-          >
+        <Modal label="AI Provider Setup Guide" onClose={() => setHelpOpen(false)} className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden">
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
                 <h3 id="ai-setup-guide-title" className="text-base font-semibold text-brand-text">
@@ -557,8 +548,7 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                 Close
               </button>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
     </Panel>
   );

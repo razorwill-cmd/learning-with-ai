@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Modal } from './Modal';
 import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
@@ -68,13 +69,7 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
   }, [planId, lessonId]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Animated concept explainer"
-    >
-      <div className="card flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden">
+    <Modal label="Animated concept explainer" onClose={onClose} className="flex max-h-[92vh] max-w-4xl flex-col overflow-hidden" outside={false} escape={false}>
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-brand-border px-5 py-3.5">
           <div className="min-w-0">
@@ -163,7 +158,6 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
             </div>
           ) : null}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 };

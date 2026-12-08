@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
 import { useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { BellIcon } from './icons/BellIcon';
@@ -60,7 +61,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [readIds, setReadIds] = useState<Set<string>>(() => loadRead());
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => loadNotificationPrefs());
   const [tab, setTab] = useState<FilterTab>('all');
-  const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onPrefs = () => setPrefs(loadNotificationPrefs());
@@ -114,18 +114,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    refresh();
-    const onDown = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    if (open) refresh(); // the Popover handles Escape and a click outside
   }, [open]);
 
   const markRead = (id: string) => {
@@ -177,11 +166,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   };
 
   return (
-    <div ref={boxRef} className="relative">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
-        aria-expanded={open}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         title="Notifications"
         className="icon-btn relative"
@@ -193,12 +181,14 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           </span>
         )}
       </button>
+      </PopoverTrigger>
 
-      {open && (
-        <div
-          role="dialog"
+        <PopoverContent
+          data-shell="menu"
+          align="end"
+          sideOffset={8}
           aria-label="Notification center"
-          className="card absolute right-0 top-full z-50 mt-2 flex w-[340px] max-w-[92vw] flex-col overflow-hidden shadow-float sm:w-[390px]"
+          className="flex w-[340px] max-w-[92vw] flex-col overflow-hidden p-0 sm:w-[390px]"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-3">
@@ -312,8 +302,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        </PopoverContent>
+    </Popover>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Checkbox } from '@/src/components/ui/checkbox';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
@@ -284,28 +285,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
       </section>
 
       {/* Clean Tab Navigation */}
-      <div className="inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5" role="tablist" aria-label="Profile sections">
+      <Tabs value={tab} activationMode="manual"><TabsList aria-label="Profile sections" className="h-auto flex-wrap justify-start">
         {([
           ['overview', `Overview & Badges (${unlockedCount}/${badges.length})`],
           ['portfolio', 'Public Portfolio'],
           ['account', 'Account & Avatar'],
         ] as const).map(([id, label]) => (
-          <button
+          <TabsTrigger value={id}
             key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`rounded-md px-3.5 py-1.5 text-sm transition ${
-              tab === id
-                ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm'
-                : 'border border-transparent text-brand-text-muted hover:text-brand-text'
-            }`}
           >
             {label}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
+      </TabsList></Tabs>
 
       {/* Tab 1: Overview & Badges */}
       {tab === 'overview' && (

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+import { Modal } from './Modal';
 import { Link } from 'react-router-dom';
 import { PageHeader } from './Page';
 import { paths } from '../lib/paths';
@@ -479,17 +481,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             onBack={onBack}
           >
             {/* 2 Top Pills: Meet | Live Chat */}
-            <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs" role="tablist" aria-label="Live Meet views">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewTab === 'meet'}
+            <Tabs value={viewTab} activationMode="manual"><TabsList aria-label="Live Meet views" className="h-auto flex-wrap justify-start">
+              <TabsTrigger value={'meet'} className="gap-1.5"
                 onClick={() => setViewTab('meet')}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition ${
-                  viewTab === 'meet'
-                    ? 'seg-on'
-                    : 'text-brand-text-muted hover:text-brand-text'
-                }`}
               >
                 <span>Meet</span>
                 {liveCount > 0 && (
@@ -499,21 +493,13 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                     {liveCount} live
                   </span>
                 )}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewTab === 'chat'}
+              </TabsTrigger>
+              <TabsTrigger value={'chat'}
                 onClick={() => setViewTab('chat')}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition ${
-                  viewTab === 'chat'
-                    ? 'seg-on'
-                    : 'text-brand-text-muted hover:text-brand-text'
-                }`}
               >
                 <span>Live Chat</span>
-              </button>
-            </div>
+              </TabsTrigger>
+            </TabsList></Tabs>
 
             {user.isAdmin && (
               <button
@@ -1217,13 +1203,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
 
             {/* Full-screen Image Lightbox (blurred backdrop) */}
             {lightbox && (
-              <div
-                role="dialog"
-                aria-modal="true"
-                onClick={() => setLightbox(null)}
-                className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/75 p-4 backdrop-blur-md"
-              >
-                <div onClick={e => e.stopPropagation()} className="relative max-h-[88vh] max-w-[92vw]">
+              <Modal label="Image" onClose={() => setLightbox(null)} className="relative max-h-[88vh] w-auto max-w-[92vw] overflow-visible border-0 bg-transparent shadow-none">
                   <img
                     src={lightbox.url}
                     alt={lightbox.filename}
@@ -1249,8 +1229,7 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       </button>
                     </div>
                   </div>
-                </div>
-              </div>
+                </Modal>
             )}
           </section>
           )}

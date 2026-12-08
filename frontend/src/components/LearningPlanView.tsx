@@ -1,4 +1,5 @@
 import { BookOpenIcon } from './icons/BookOpenIcon';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Switch } from '@/src/components/ui/switch';
 import { paths } from '../lib/paths';
 import { Link } from 'react-router-dom';
@@ -166,16 +167,8 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const avg = quizAverage([plan]);
     // Choosing a tab yourself drops any module the map asked to show, so switching back doesn't scroll again.
     const choose = (t: Tab) => { setTab(t); setFocus(null); };
-    // Tabs: one tab stop (the open one); the arrow keys switch and move the focus.
-    const tabKeys = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-        e.preventDefault();
-        const next: Tab = tab === 'outline' ? 'map' : 'outline';
-        const list = e.currentTarget.parentElement; // read now: React clears currentTarget after the handler
-        choose(next);
-        requestAnimationFrame(() => list?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus());
-    };
-    const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} data-tab={t} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} aria-controls="plan-view" onClick={() => choose(t)} onKeyDown={tabKeys} className={`rounded-md px-4 py-1 text-sm transition ${tab === t ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
+    // Tabs (shadcn): one tab stop (the open one); the arrow keys switch and move the focus.
+    const tabButton = (t: Tab, label: string) => <TabsTrigger value={t} id={`tab-${t}`} aria-controls="plan-view">{label}</TabsTrigger>;
     const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
         <label className="flex cursor-pointer items-start gap-3 rounded-md p-2 text-sm hover:bg-accent"><Switch className="mt-0.5" checked={checked} onCheckedChange={onChange} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
     );
@@ -299,7 +292,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         )}
                     </div>
                 </header>
-                <div role="tablist" aria-label="Show the plan as" className="mb-4 inline-flex gap-0.5 rounded-lg bg-brand-surface-light p-0.5">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</div>
+                <Tabs value={tab} onValueChange={v => choose(v as Tab)} className="mb-4"><TabsList aria-label="Show the plan as" className="h-auto flex-wrap justify-start">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</TabsList></Tabs>
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
                     <div className="min-w-0">
                         <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>

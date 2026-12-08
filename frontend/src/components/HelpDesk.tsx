@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -552,7 +553,7 @@ export const HelpDeskPanel: React.FC = () => {
               <label htmlFor="help-status" className="text-sm">
                 Status
               </label>
-              <select
+              <Dropdown
                 id="help-status"
                 value={open.status}
                 onChange={e => status(e.target.value as db.HelpStatus)}
@@ -563,7 +564,7 @@ export const HelpDeskPanel: React.FC = () => {
                     {STATUS[s]}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </span>
           </div>
           <div className="mt-4">

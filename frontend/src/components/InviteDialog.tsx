@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal } from './Modal';
 import * as db from '../services/db';
-import { holdInert } from '../lib/inert';
 import { Avatar } from './Avatar';
 import { XIcon } from './icons/XIcon';
 
@@ -21,17 +20,12 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
   const [searchError, setSearchError] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
-  const root = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   // (onClose must be stable — the course page passes a useCallback — or focus would jump back on every render.)
   useEffect(() => {
-    const back = document.activeElement as HTMLElement | null; // read before the page behind is made inert
-    const release = root.current ? holdInert(root.current) : () => {};
-    input.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', key);
-    return () => { release(); document.removeEventListener('keydown', key); back?.focus?.(); };
-  }, [onClose]);
+    requestAnimationFrame(() => input.current?.focus());
+  }, []);
 
   // A short pause after typing, and only the latest answer counts.
   useEffect(() => {
@@ -68,9 +62,9 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
     else if (e.key === 'Enter') { e.preventDefault(); if (rows[active]) invite(rows[active]); }
   };
 
-  return createPortal(
-    <div ref={root} className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 backdrop-blur-md sm:items-start sm:p-4 sm:pt-[12vh]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Invite someone" className="appear w-full rounded-t-[14px] border border-brand-border bg-brand-surface p-5 text-brand-text shadow-float sm:max-w-md sm:rounded-[14px]">
+  return (
+    <Modal label="Invite someone" onClose={onClose} className="max-w-md">
+      <div className="p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Invite someone</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid h-7 w-7 place-items-center rounded-full bg-brand-surface-light text-brand-text-muted hover:text-brand-text"><XIcon className="h-4 w-4" /></button>
@@ -104,7 +98,6 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
         {error && <p role="alert" className="notice-bad mt-2">{error}</p>}
         <p className="mt-3 text-xs text-brand-text-muted">People choose in Settings → Privacy whether they can be found by name or email.</p>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 };

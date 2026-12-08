@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Modal } from './Modal';
 import * as db from '../services/db';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
@@ -123,13 +124,7 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={pkg.title}
-      className="fixed inset-0 z-50 flex flex-col bg-black/70 p-2 backdrop-blur-sm sm:p-4"
-    >
-      <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-2xl">
+    <Modal label={pkg.title} onClose={onClose} className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col overflow-hidden sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)]" outside={false} escape={false}>
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface px-4 py-3 text-xs">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
@@ -180,7 +175,6 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
             />
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 };

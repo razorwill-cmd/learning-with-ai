@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
@@ -50,13 +51,7 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
   }, [planId, lessonId]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Interactive simulation lab"
-    >
-      <div className={`card flex flex-col overflow-hidden transition-all ${expanded ? 'h-[94vh] w-[96vw] max-w-6xl' : 'max-h-[90vh] w-full max-w-4xl'}`}>
+    <Modal label="Interactive simulation lab" onClose={onClose} className={`flex flex-col overflow-hidden transition-all ${expanded ? 'h-[94vh] w-[96vw] max-w-6xl' : 'max-h-[90vh] max-w-4xl'}`} outside={false} escape={false}>
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-brand-border px-5 py-3.5">
           <div className="min-w-0">
@@ -127,7 +122,6 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
             </div>
           ) : null}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 };

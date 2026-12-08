@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import * as db from '../services/db';
 import { AppUser, LearningPlan } from '../types';
@@ -140,24 +142,23 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   const list = (
     <section className="card flex min-h-0 flex-col overflow-hidden" aria-label="Conversations">
       <div className="space-y-2.5 border-b border-brand-border p-3">
-        <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-brand-text/[.06] p-0.5" role="tablist" aria-label="Inbox views">
+        <Tabs value={view} activationMode="manual"><TabsList aria-label="Inbox views" className="h-auto flex-wrap justify-start">
           {VIEWS.map(([v, label]) => (
-            <button key={v} role="tab" aria-selected={view === v} onClick={() => { setView(v); navigate(paths.inbox); }}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${view === v ? 'seg-on' : 'text-brand-text-muted hover:bg-brand-text/[.06] hover:text-brand-text'}`}>
+            <TabsTrigger value={v} key={v} onClick={() => { setView(v); navigate(paths.inbox); }}>
               {label}
-            </button>
+            </TabsTrigger>
           ))}
-        </div>
+        </TabsList></Tabs>
         <div className="flex flex-wrap gap-2">
           <label className="relative min-w-0 flex-1 basis-48">
             <span className="sr-only">Search the Inbox</span>
             <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-text-muted" />
             <input className="field-sm w-full pl-9" value={q} onChange={e => setQ(e.target.value)} placeholder="Search subjects and messages" />
           </label>
-          <select aria-label="Filter by course" className="field-sm w-auto max-w-full" value={planId} onChange={e => setPlanId(e.target.value)}>
+          <Dropdown aria-label="Filter by course" className="field-sm w-auto max-w-full" value={planId} onChange={e => setPlanId(e.target.value)}>
             <option value="">All courses</option>
             {courses.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
-          </select>
+          </Dropdown>
         </div>
       </div>
       <ul className="min-h-0 flex-1 divide-y divide-brand-border/70 overflow-y-auto">

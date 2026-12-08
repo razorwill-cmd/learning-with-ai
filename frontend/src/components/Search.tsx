@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReturnFocus } from '@/src/hooks/use-return-focus';
 import { Search as SearchIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/src/components/ui/command';
@@ -25,6 +26,7 @@ const Finder: React.FC<{ plans: LearningPlan[]; notes: Note[]; onClose: () => vo
   // Built only while search is open, so navigating and finishing lessons never pay for it.
   const index = useMemo(() => buildIndex(plans, notes), [plans, notes]);
   const [query, setQuery] = useState('');
+  const returnFocus = useReturnFocus();
   // On phones the on-screen keyboard covers the bottom of the page: the sheet fits what's still visible.
   const [visible, setVisible] = useState<number | null>(null);
   useEffect(() => {
@@ -51,7 +53,7 @@ const Finder: React.FC<{ plans: LearningPlan[]; notes: Note[]; onClose: () => vo
   // filter is off; cmdk gives the arrow keys, Enter, and the highlighted row.
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
-      <DialogContent aria-describedby={undefined} className="top-[12vh] max-w-xl translate-y-0 gap-0 overflow-hidden p-0 [&>button:last-child]:hidden"
+      <DialogContent aria-describedby={undefined} showCloseButton={false} onCloseAutoFocus={returnFocus} className="top-[12vh] max-w-xl translate-y-0 gap-0 overflow-hidden p-0"
         style={visible ? { maxHeight: `min(85dvh, ${Math.floor(visible) - 16}px)` } : undefined}>
         <DialogTitle className="sr-only">Search</DialogTitle>
         <Command shouldFilter={false} loop label="Search" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12">

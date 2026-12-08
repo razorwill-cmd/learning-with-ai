@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import * as db from '../services/db';
 import { UploadIcon } from './icons/UploadIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
@@ -48,11 +49,11 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
 
   return (
     <div>
-      <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="How to add material">
+      <Tabs value={mode} activationMode="manual" className="mt-3"><TabsList aria-label="How to add material" className="h-auto flex-wrap justify-start">
         {([['file', 'Upload a file'], ['paste', 'Paste text'], ['url', 'From a URL']] as const).map(([m, label]) => (
-          <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => { setMode(m); setError(''); }} className={`chip py-1.5 ${mode === m ? 'bg-brand-gold/15 text-brand-text' : ''}`}>{label}</button>
+          <TabsTrigger value={m} key={m} onClick={() => { setMode(m); setError(''); }}>{label}</TabsTrigger>
         ))}
-      </div>
+      </TabsList></Tabs>
       {mode === 'file'
         ? <label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}
             className={`mt-3 flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-brand-border p-6 text-center hover:bg-brand-text/[.03] focus-within:ring-2 focus-within:ring-brand-gold-text ${busy ? 'pointer-events-none opacity-60' : ''}`}>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Modal } from './Modal';
 import * as db from '../services/db';
 import { LearningPlan } from '../types';
 import { lessonsOf, shortTitle } from '../lib/progress';
@@ -245,13 +246,7 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
   const current = items && !done ? items[idx] : null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label="5-Minute Study Sprint"
-    >
-      <div className="card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-float">
+    <Modal label="5-Minute Study Sprint" onClose={onClose} className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" outside={false} escape={false}>
         {/* Header */}
         <header className="flex items-center justify-between gap-3 border-b border-brand-border/70 px-5 py-3.5">
           <div className="min-w-0">
@@ -494,7 +489,6 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
             </div>
           ) : null}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 };

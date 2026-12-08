@@ -1,4 +1,5 @@
 
+import { Dropdown } from './Dropdown';
 import React, { useState, useEffect, useRef } from 'react';
 import { PageHeader } from './Page';
 import { prepareImage } from '../lib/image';
@@ -153,14 +154,14 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                             <button aria-pressed={tutorMode === 'tutor'} type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
                             <button aria-pressed={tutorMode === 'interview'} type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
                         </div>
-                        <select
+                        <Dropdown
                             aria-label="Tutor language"
                             value={tutorLang}
                             onChange={e => switchLang(e.target.value)}
                             className="rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 text-xs text-brand-text"
                         >
                             {db.COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
-                        </select>
+                        </Dropdown>
                         {messages.length > 0 && (
                             <button type="button" onClick={exportTranscript} className="btn-quiet px-2.5 py-1 text-xs">
                                 Export .md

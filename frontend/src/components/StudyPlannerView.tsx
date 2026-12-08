@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { LearningPlan, Lesson } from '../types';
@@ -421,7 +422,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                 <label htmlFor="planner-course" className="mb-1 block text-xs font-medium text-brand-text-muted">
                   Course
                 </label>
-                <select
+                <Dropdown
                   id="planner-course"
                   value={selectedPlanId}
                   onChange={e => setSelectedPlanId(e.target.value)}
@@ -432,7 +433,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                       {shortTitle(p.title)} {scheduleMap.has(p.id) ? '✓' : ''}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </div>
 
               <div>

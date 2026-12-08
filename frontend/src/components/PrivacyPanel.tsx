@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { Panel } from './Page';
 import { AppUser, Privacy } from '../types';
 
@@ -40,9 +41,9 @@ export const PrivacyPanel: React.FC<{ user: AppUser; onSave: (updates: Partial<A
         {CHOICES.map(c => (
           <div key={c.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <label htmlFor={c.id} className="min-w-0 text-sm">{c.label}<span className="block text-brand-text-muted">{c.hint}</span></label>
-            <select id={c.id} value={value(c)} onChange={e => change(c, e.target.value)} className="field-sm sm:w-48 sm:flex-shrink-0">
+            <Dropdown id={c.id} value={value(c)} onChange={e => change(c, e.target.value)} className="field-sm sm:w-48 sm:flex-shrink-0">
               {c.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Dropdown>
           </div>
         ))}
       </div>

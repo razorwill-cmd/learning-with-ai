@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Dropdown } from './Dropdown';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { AudioOverviewModal } from './AudioOverviewModal';
@@ -308,7 +309,7 @@ export const PodcastsLibraryView: React.FC<{
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-brand-text-muted">Course</span>
-              <select
+              <Dropdown
                 value={selectedPlan.id}
                 onChange={e => {
                   setProdPlanId(e.target.value);
@@ -321,12 +322,12 @@ export const PodcastsLibraryView: React.FC<{
                     {p.title}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
 
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-brand-text-muted">Scope</span>
-              <select
+              <Dropdown
                 value={prodModuleId}
                 onChange={e => setProdModuleId(e.target.value)}
                 className="field w-full text-sm"
@@ -337,7 +338,7 @@ export const PodcastsLibraryView: React.FC<{
                     Module {idx + 1}: {m.title}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
           </div>
 
@@ -455,7 +456,7 @@ export const PodcastsLibraryView: React.FC<{
 
             <div className="flex flex-wrap items-center gap-2">
               {courseOptions.length > 1 && (
-                <select
+                <Dropdown
                   aria-label="Filter by course"
                   value={courseFilter}
                   onChange={e => setCourseFilter(e.target.value)}
@@ -467,10 +468,10 @@ export const PodcastsLibraryView: React.FC<{
                       {title}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               )}
 
-              <select
+              <Dropdown
                 aria-label="Sort episodes"
                 value={sortBy}
                 onChange={e => setSortBy(e.target.value as 'newest' | 'longest' | 'course')}
@@ -479,7 +480,7 @@ export const PodcastsLibraryView: React.FC<{
                 <option value="newest">Sort: Newest</option>
                 <option value="longest">Sort: Longest</option>
                 <option value="course">Sort: Course</option>
-              </select>
+              </Dropdown>
             </div>
           </div>
 

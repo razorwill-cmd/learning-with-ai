@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+import { Modal } from './Modal';
 import * as db from '../services/db';
 import { primeAudio, sharedAudio } from '../lib/speech';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -419,8 +422,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   const progressPct = totalTurns && activeIdx >= 0 ? Math.round(((activeIdx + 1) / totalTurns) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Podcast studio">
-      <div className="card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden">
+    <Modal label="Podcast studio" onClose={onClose} className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" outside={false} escape={false}>
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-brand-border px-5 py-3.5">
           <div className="min-w-0">
@@ -436,24 +438,17 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
 
         {/* Episode Style & Voice Studio Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-5 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-0.5 rounded-full bg-brand-text/[.06] p-0.5" role="tablist" aria-label="Episode style">
+          <div className="flex flex-wrap items-center gap-1"><Tabs value={style} activationMode="manual"><TabsList aria-label="Episode style" className="h-auto flex-wrap justify-start">
             {STYLES.map(s => (
-              <button
+              <TabsTrigger value={s.id}
                 key={s.id}
-                type="button"
-                role="tab"
-                aria-selected={style === s.id}
                 disabled={loading}
                 onClick={() => setStyle(s.id)}
-                className={`rounded-full px-2.5 py-1 font-medium transition ${
-                  style === s.id
-                    ? 'seg-on'
-                    : 'text-brand-text-muted hover:bg-brand-surface hover:text-brand-text'
-                }`}
               >
                 {s.label}
-              </button>
+              </TabsTrigger>
             ))}
+          </TabsList></Tabs>
             <button
               type="button"
               disabled={loading}
@@ -469,23 +464,23 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1">
                 <span className="font-medium text-brand-accent">A:</span>
-                <select
+                <Dropdown
                   value={voiceA}
                   onChange={e => updateVoice('A', e.target.value)}
                   className="rounded-md border border-brand-border bg-brand-surface px-1.5 py-0.5 text-xs text-brand-text"
                 >
                   {voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-                </select>
+                </Dropdown>
               </label>
               <label className="flex items-center gap-1">
                 <span className="font-medium text-brand-gold-text">B:</span>
-                <select
+                <Dropdown
                   value={voiceB}
                   onChange={e => updateVoice('B', e.target.value)}
                   className="rounded-md border border-brand-border bg-brand-surface px-1.5 py-0.5 text-xs text-brand-text"
                 >
                   {voices.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-                </select>
+                </Dropdown>
               </label>
             </div>
           )}
@@ -686,7 +681,6 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </Modal>
   );
 };

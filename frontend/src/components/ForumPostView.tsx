@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { Dropdown } from './Dropdown';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { ForumPost, ForumComment, AppUser, LearningPlan } from '../types';
@@ -453,7 +454,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             <label htmlFor="plan-select" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
               Select a course to share
             </label>
-            <select
+            <Dropdown
               id="plan-select"
               value={selectedPlanId}
               onChange={e => setSelectedPlanId(e.target.value)}
@@ -464,7 +465,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               {learningPlans.map(plan => (
                 <option key={plan.id} value={plan.id}>{plan.title}</option>
               ))}
-            </select>
+            </Dropdown>
           </div>
 
           {pickedPlan && (

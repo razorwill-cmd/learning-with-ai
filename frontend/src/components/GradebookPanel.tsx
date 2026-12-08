@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dropdown } from './Dropdown';
+import { Modal } from './Modal';
 import { LearningPlan } from '../types';
 import { Panel } from './Page';
 import { TrashIcon } from './icons/TrashIcon';
@@ -432,19 +434,19 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
           <Panel title={`Learner gradebook (${filteredEntries.length})`}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <select value={planFilter} onChange={e => setPlanFilter(e.target.value)} className="field-sm text-xs">
+                <Dropdown value={planFilter} onChange={e => setPlanFilter(e.target.value)} className="field-sm text-xs">
                   <option value="">All courses</option>
                   {plans.map(p => (
                     <option key={p.id} value={p.id}>{p.title}</option>
                   ))}
-                </select>
-                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="field-sm text-xs">
+                </Dropdown>
+                <Dropdown value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="field-sm text-xs">
                   <option value="all">All statuses</option>
                   <option value="passed">Passed</option>
                   <option value="in_progress">In progress</option>
                   <option value="failing">Below pass</option>
                   <option value="not_started">Not started</option>
-                </select>
+                </Dropdown>
                 <input
                   type="search"
                   value={query}
@@ -1042,16 +1044,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
 
       {/* Manual Grade Override Modal */}
       {overrideTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setOverrideTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="sheen w-full max-w-md space-y-4 rounded-2xl border border-brand-border bg-brand-surface p-5 shadow-2xl"
-          >
+        <Modal label="Override grade and instructor feedback" onClose={() => setOverrideTarget(null)} className="max-w-md space-y-4 p-5">
             <div>
               <h3 className="text-base font-semibold text-brand-text">Override Grade &amp; Instructor Feedback</h3>
               <p className="mt-0.5 text-xs text-brand-text-muted">
@@ -1103,8 +1096,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+          </Modal>
       )}
       {activeScorm && (
         <ScormPlayerModal

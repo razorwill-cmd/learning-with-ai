@@ -254,6 +254,55 @@ ck '(f4) a hand-written file gets the reader' [ "$code:$(docker compose -f "$T/f
 ck '(f4) its comments stay' [ "$(grep -cE '# (My own app, with my own notes\.|pinned on purpose|for my own monitoring|the api port)$' <<<"$f4")" = 4 ]
 ck '(f4) its own network is untouched' bash -c "docker compose -f '$T/f4/compose.yaml' config --format json 2>/dev/null | python3 -I -c 'import json,sys; c=json.load(sys.stdin); n=c[\"networks\"]; b=c[\"services\"][\"backend\"]; print(\"ok\" if n[\"metrics\"].get(\"external\") and n[\"files\"].get(\"internal\") and set(b[\"networks\"]) == {\"default\", \"metrics\", \"files\"} and \"PORT=4000\" not in b[\"environment\"] and b[\"environment\"][\"READER_URL\"] == \"http://reader:8882\" and b[\"environment\"][\"PORT\"] == \"4000\" else c)' | grep -qx ok"
 
+echo '--- (f5-f8) names already taken, and readers already there'
+mkdir -p "$T/f5" "$T/f6" "$T/f7" "$T/f8" "$T/fb5"
+cat > "$T/f5/compose.yaml" <<'YAML'
+services:
+  backend:
+    image: lwa-mine-backend:latest
+  share:
+    image: lwa-mine-share:latest
+    networks: [files]
+networks:
+  files:  # my own file share
+    external: true
+YAML
+cp "$T/f5/compose.yaml" "$T/f5.before"
+out=$(add "$T/f5/compose.yaml" "$T/fb5" 2>&1); code=$?
+ck '(f5) a network of its own called "files": it refuses' [ "$code" = 1 ]
+ck '(f5) and changes nothing' cmp -s "$T/f5/compose.yaml" "$T/f5.before"
+ck '(f5) and keeps no backup' [ -z "$(ls -A "$T/fb5")" ]
+ck '(f5) and says the name is taken' has "$out" 'a network called "files"'
+cat > "$T/f6/compose.yaml" <<'YAML'
+services:
+  backend:
+    image: lwa-mine-backend:latest
+    environment: [PORT=4000]
+  reader:  # my feed reader
+    image: lwa-mine-feeds:latest
+YAML
+cp "$T/f6/compose.yaml" "$T/f6.before"
+out=$(add "$T/f6/compose.yaml" "$T/fb5" 2>&1); code=$?
+ck '(f6) a service of its own called "reader": it refuses' [ "$code" = 1 ]
+not_ours() { ! grep -q 'already has the file reader' <<<"$out"; }
+ck '(f6) and does not take it for the file reader' not_ours
+ck '(f6) and changes nothing' cmp -s "$T/f6/compose.yaml" "$T/f6.before"
+ck '(f6) and says the name is taken' has "$out" 'a service called "reader"'
+cp compose.yaml "$T/f7/compose.yaml"
+out=$(add "$T/f7/compose.yaml" "$T/fb5" 2>&1); code=$?
+ck '(f7) the compose.yaml the app ships with has the reader' [ "$code:$(grep -c already <<<"$out")" = 0:1 ]
+cat > "$T/f8/compose.yaml" <<'YAML'
+services:
+  backend:
+    image: lwa-mine-backend:latest
+    environment:
+      - READER_URL=http://reader:8882
+  reader:
+    image: lwa-mine-reader:latest
+YAML
+out=$(add "$T/f8/compose.yaml" "$T/fb5" 2>&1); code=$?
+ck '(f8) READER_URL in a list counts too' [ "$code:$(grep -c already <<<"$out")" = 0:1 ]
+
 echo '--- (e) secrets'
 ck 'no secret is printed' bash -c "! grep -qF -e '$PASSWORD' -e '$SECRET' <<<\"\$0\"" "$all"
 

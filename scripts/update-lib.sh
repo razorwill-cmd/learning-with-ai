@@ -177,16 +177,32 @@ reader_by_hand() {
   say "      internal: true"
 }
 
+# FILE WHAT [MORE]: the file reader needs that name, and the app's own compose.yaml uses it. Nothing is changed.
+reader_name_taken() {
+  say "The file reader could not be added to $1: it already has $2 of its own, and the file reader needs that name."
+  say "Rename yours, then run the update again.${3:+ $3}"
+}
+
 # FILE BACKUP_DIR [PROJECT_DIR]: adds the reader service (image REF_[reader]), its internal "files" network, and that
 # network and READER_URL on the backend. Checked with docker compose (in PROJECT_DIR, default FILE's folder) before
 # it replaces FILE; the old file is kept as BACKUP_DIR/compose.yaml.before-reader-<time>. 0: added, or already there.
-# 1: nothing changed, and the lines to add by hand are printed.
+# 1: nothing changed, and what to do by hand is printed (also when FILE has its own "reader" service or "files"
+# network: those are never changed).
 add_reader_to_compose() {
   local f=$1 dir=$2 pd=${3:-$(dirname "$1")} has new stamp
-  has=$(docker run --rm -i "$YQ_IMAGE" eval '[(.services | has("reader")), (.services | has("backend"))] | join(" ")' - < "$f" 2>/dev/null)
+  # A reader service counts as the file reader only with READER_URL on the backend (as every compose.yaml that has
+  # the file reader does): another service of that name is someone's own. So is a "files" network already there.
+  # shellcheck disable=SC2016 # yq's own syntax
+  has=$(docker run --rm -i "$YQ_IMAGE" eval '[(.services | has("reader")), (.services | has("backend")),
+      ((.networks // {}) | has("files")),
+      (.services.backend.environment | if tag == "!!map" then has("READER_URL")
+        elif tag == "!!seq" then any_c(tag == "!!str" and test("^READER_URL(=|$)")) else false end)] | join(" ")' - < "$f" 2>/dev/null)
   case $has in
-    "true "*) say "compose.yaml already has the file reader."; return 0 ;;
-    "false true") ;;
+    "true true "*" true") say "compose.yaml already has the file reader."; return 0 ;;
+    "true "*) reader_name_taken "$f" 'a service called "reader"' \
+      "If yours is the file reader, add READER_URL: http://reader:8882 to the backend's environment instead."; return 1 ;;
+    "false true true "*) reader_name_taken "$f" 'a network called "files"'; return 1 ;;
+    "false true false "*) ;;
     *) reader_by_hand "$f"; return 1 ;;
   esac
   new=$f.reader-new

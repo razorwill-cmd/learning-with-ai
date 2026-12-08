@@ -168,7 +168,7 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
   - **Topic of the Day**: Daily micro-explainer with an interactive 4-option teaser question, **New topic** button, and **Build this plan**.
   - **Further Reading**: On-demand web search (**Find articles / Refresh**) tailored to your current lesson.
   - **Best Quiz Score for Each Module**: Bar chart (appears once you pass ≥3 modules).
-  - **Plan of the Week**: Community-featured course from the Forum with 1-click **Build this plan**.
+  - **Plan of the Week**: Community-featured course from the Forum with 1-click **Copy this course** (a free copy of its lessons; older shares offer **Build this plan**).
 
 ---
 
@@ -216,7 +216,7 @@ Click **Course book** (`/plans/:planId/book`) to open a full-screen distraction-
 
 ### 3.6 Sharing, Cloning, Inviting & Exporting Courses
 In the Course Overview toolbar:
-- **Share link** *(owner)*: Generates a public read-only link (`/shared/:token`). Anyone opening it can preview the curriculum and click **Clone to my library** at **zero AI cost**. Click **Revoke** anytime to disable the link.
+- **Share link** *(owner)*: Generates a public read-only link (`/shared/:token`). Anyone opening it can preview the curriculum and click **Clone to my library** at **zero AI cost**. Click **Revoke** anytime to disable the link. Sharing the course in the Forum turns this link on too, and revoking it stops Forum copies.
 - **Invite someone** *(owner)*: Share the course directly with another user on your server.
 - **Export course**: Downloads a portable `.course.json` backup file (re-importable on the Dashboard).
 - **Export SCORM 1.2**: Downloads a self-contained **SCORM 1.2 `.zip`** package ready for Moodle, Canvas, Cornerstone, Workday, or TalentLMS.
@@ -405,7 +405,7 @@ Before entering a live call, participants check their setup in a dedicated Green
 ### 7.4 Community Forum, FAQ & Plan of the Week (`/forum`)
 - **3 Pinned Resources**: *Request a feature*, *Questions and answers* (searchable, categorized FAQ accordion), and *Share a plan*.
 - **Discussions**: Filter by category (*Discussion*, *Question*, *Showcase*, *Study Tip*, *Feature Idea*), sort (*Newest*, *Top voted*, *Most discussed*, *Unanswered*), search, upvote/downvote, quote replies, and write in Markdown with live preview & voice dictation.
-- **Share a Plan & Plan of the Week**: Share any of your courses with a recommendation note; others can click **Build this plan**. Admins can click **Feature** on any shared plan to pin it as **★ Plan of the week** on every learner's Dashboard.
+- **Share a Plan & Plan of the Week**: Share any of your courses with a recommendation note. A course you own is shared as a copy: its **Share link** turns on, and others click **Copy this course** to get the lessons already written at **no AI cost**. The copy starts fresh, so its lessons and modules open one by one as usual. While you have the Share link off (or after you delete the course), the reply says *This course is no longer shared.* and offers **Build with AI from its topic**. Courses you don't own, and shares from before copies, offer **Build this plan** (the AI writes a new course from the topic). Admins can click **Feature** on any shared plan to pin it as **★ Plan of the week** on every learner's Dashboard.
 
 ### 7.5 Real-Time Notifications & Course Invitations
 - Connected via live Server-Sent Events (`/api/notifications/stream`) for instant push notifications on **Meetings**, **Feature changes**, **Direct Messages**, and **Cohort updates/nudges**.

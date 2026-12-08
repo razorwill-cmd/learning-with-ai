@@ -59,6 +59,20 @@ test('a course shared in the Forum is copied, not rebuilt', async ({ page, brows
     await page.goto(`/plans/${copy.id}/lessons/${copy.modules[1].lessons[0].id}`);
     await expect(page.getByText('This lesson is locked')).toBeVisible();
 
+    // Featured as Plan of the week, it is copied from the dashboard too (the learner has a course now, so the
+    // everyday dashboard, where the card is).
+    const replies = await (await learner.api.get(`/api/forum/posts/${SHARE_POST}/comments`)).json();
+    const reply = replies.find(c => c.sharedPlanTitle === title && c.sharedAsCopy);
+    expect(reply, 'the shared reply').toBeTruthy();
+    expect((await admin.api.post('/api/admin/plan-of-the-week', { data: { commentId: reply.id } })).ok(), 'featured').toBeTruthy();
+    await page.goto('/');
+    const featured = page.locator('article', { has: page.getByRole('heading', { name: 'Plan of the week' }) });
+    await expect(featured).toContainText(title);
+    await featured.getByRole('button', { name: 'Copy this course' }).click();
+    await expect(page.getByText('Course copied to your library.').first()).toBeVisible();
+    await expect(page).toHaveURL(/\/plans\/[^/]+$/);
+    expect((await mine(learner)).length, 'a second copy').toBe(2);
+
     // Share link off: the reply says so and offers the AI build instead.
     expect((await admin.api.delete(`/api/plans/${original.id}/share`)).status(), 'share link off').toBe(204);
     await page.goto(`/forum/${SHARE_POST}`);

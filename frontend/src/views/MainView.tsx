@@ -69,7 +69,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
   const home = user.isAdmin && setup.needsKey && !setup.later ? <Navigate to={paths.setup} replace />
     : !learning.isLoaded || (user.isAdmin && setup.needsKey === null && !setup.later) ? <div className="page"><LoadingSpinner /></div>
     : learning.loadError && !learning.plans.length ? <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />
-    : <WelcomeScreen user={user} review={review.review} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} onStartQuiz={learning.startQuiz}
+    : <WelcomeScreen user={user} review={review.review} learningPlans={learning.plans} onCreatePlan={learning.setUpPlan} onCopyCourse={learning.copySharedCourse} onSelectPlan={learning.openPlan} onGenerateLessons={learning.writeLessons} onResumeLesson={learning.startLesson} onStartQuiz={learning.startQuiz}
       onImportCourse={async file => {
         try {
           const data = JSON.parse(await file.text());

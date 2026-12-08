@@ -15,6 +15,7 @@ import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, Pl
 import { AppUser, LearningPlan, Lesson, Module, FurtherReadingResource, ForumComment } from '../types';
 import { getFurtherReading } from '../services/aiService';
 import { TopicCard } from './TopicCard';
+import { SharedCourseAction } from './SharedCourseAction';
 import { paths } from '../lib/paths';
 import { isSample } from '../lib/sample';
 import { NewspaperIcon } from './icons/NewspaperIcon';
@@ -32,6 +33,7 @@ interface WelcomeScreenProps {
   onResumeLesson: (lesson: Lesson, plan: LearningPlan) => void;
   onStartQuiz: (module: Module, plan: LearningPlan) => void;
   onImportCourse?: (file: File) => void;
+  onCopyCourse: (token: string) => Promise<void>; // a course shared in the Forum (Plan of the week)
   notice?: React.ReactNode; // shown above everything, e.g. "Finish setting up" for an admin
 }
 
@@ -39,7 +41,7 @@ interface WelcomeScreenProps {
 const greeting = (name: string, hour = new Date().getHours()) =>
   `Good ${hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'evening'}, ${name.trim().split(/\s+/)[0] || name}`;
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, onImportCourse, notice }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, onImportCourse, onCopyCourse, notice }) => {
   const [topic, setTopic] = useState('');
   const [furtherReading, setFurtherReading] = useState<{ summary: string, resources: FurtherReadingResource[] } | null>(null);
   const [isLoadingReading, setIsLoadingReading] = useState(false);
@@ -353,7 +355,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             {furtherReading && furtherReading.resources.length > 0 && <ul className="mt-4 grid grid-cols-1 gap-2">{furtherReading.resources.map(r => <li key={r.web.uri} className="min-w-0"><a href={r.web.uri} target="_blank" rel="noopener noreferrer" className="inset-card block h-full min-w-0 hover:bg-brand-text/10"><span className="line-clamp-2 break-words font-medium leading-snug">{r.web.title}</span><span className="mt-1 block truncate text-sm text-brand-text-muted">{r.web.uri.replace(/^https?:\/\//, '')}</span></a></li>)}</ul>}
           </article>
           {scores.length >= 3 && <article className="card p-5"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><ScoreBars scores={scores} /></div></article>}
-          {planOfTheWeek?.sharedPlanTitle && <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold-text" />Plan of the week</h2><h3 className="mt-2 text-lg font-semibold">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p>{planOfTheWeek.sharedPlanTopic && <button onClick={() => onCreatePlan(planOfTheWeek.sharedPlanTopic!)} className="btn-quiet mt-4">Build this plan</button>}</article>}
+          {planOfTheWeek?.sharedPlanTitle && <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold-text" />Plan of the week</h2><h3 className="mt-2 text-lg font-semibold">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p><SharedCourseAction comment={planOfTheWeek} onCopy={onCopyCourse} onBuild={onCreatePlan} className="mt-4" /></article>}
         </div>
       </section>
     </div>

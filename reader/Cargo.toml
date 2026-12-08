@@ -1,0 +1,19 @@
+[package]
+name = "lwa-reader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "reader"
+path = "src/main.rs"
+
+[dependencies]
+pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
+
+[profile.release]
+lto = "thin"
+
+[dev-dependencies]
+serde_json = "1"
+unicode-normalization = "0.1"

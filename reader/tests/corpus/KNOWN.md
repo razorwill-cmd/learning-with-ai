@@ -1,0 +1,7 @@
+# Known differences from pdf.js (checked by hand)
+
+- us-constitution.pdf page 1: the title page's spaced-out "U N U M / E P L U R I B U S" — pdf.js gives single
+  letters, PDFium gives the words "UNUM" and "E PLURIBUS". PDFium is the better of the two.
+- wiki-ar-photosynthesis.pdf (every page): pdf.js gives Arabic as presentation forms with letters reversed and words
+  split; PDFium gives normal Arabic letters, mostly in the right order. Scored instead against the article's own
+  text (`<file>.truth.txt`, fetched by fetch.sh): PDFium must find at least as much of it as pdf.js does.

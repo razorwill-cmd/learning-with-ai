@@ -5,3 +5,5 @@
 - wiki-ar-photosynthesis.pdf (every page): pdf.js gives Arabic as presentation forms with letters reversed and words
   split; PDFium gives normal Arabic letters, mostly in the right order. Scored instead against the article's own
   text (`<file>.truth.txt`, fetched by fetch.sh): PDFium must find at least as much of it as pdf.js does.
+- gen-docx-breaks.docx, gen-docx-code.docx: Word line breaks (`w:br`) — mammoth drops them and runs the lines
+  together ("First linesecond line"); the reader keeps them as new lines. Same words otherwise.

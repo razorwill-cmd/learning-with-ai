@@ -80,12 +80,12 @@ fn pdf_text_matches_todays_reader() {
         let ms = start.elapsed().as_millis();
         let Some(want) = exp["pages"].as_array() else {
             // pdf.js refused it (the encrypted one): so must we, with the same message.
-            assert_eq!(got, Err(ReadError::Bad(PROTECTED)), "{name}");
+            assert_eq!(got, Err(ReadError::bad(PROTECTED)), "{name}");
             println!("{name:<36} refused, as pdf.js did");
             continue;
         };
         if want.len() > 1000 {
-            assert_eq!(got, Err(ReadError::Bad("That PDF has too many pages (limit is 1000).")), "{name}");
+            assert_eq!(got, Err(ReadError::bad("That PDF has too many pages (limit is 1000).")), "{name}");
             println!("{name:<36} refused: over 1000 pages");
             continue;
         }
@@ -129,8 +129,8 @@ fn garbage_is_could_not_read() {
     if std::env::var_os("PDFIUM_DIR").is_none() {
         return eprintln!("skipped: set PDFIUM_DIR");
     }
-    assert_eq!(pdf::pages(b"%PDF-1.7 this is not really a pdf"), Err(ReadError::Bad(PROTECTED)));
-    assert_eq!(pdf::pages(b""), Err(ReadError::Bad(PROTECTED)));
+    assert_eq!(pdf::pages(b"%PDF-1.7 this is not really a pdf"), Err(ReadError::bad(PROTECTED)));
+    assert_eq!(pdf::pages(b""), Err(ReadError::bad(PROTECTED)));
 }
 
 #[test]

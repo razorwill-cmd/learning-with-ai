@@ -1,0 +1,138 @@
+[
+ {
+  "raw": "index.html",
+  "out": "index.html"
+ },
+ {
+  "raw": "course/index.html",
+  "out": "course/index.html"
+ },
+ {
+  "raw": "/abs/path.js",
+  "out": "abs/path.js"
+ },
+ {
+  "raw": "\\win\\style.css",
+  "out": "win/style.css"
+ },
+ {
+  "raw": "a\\b/c.txt",
+  "out": "a/b/c.txt"
+ },
+ {
+  "raw": "./a/./b.js",
+  "out": null
+ },
+ {
+  "raw": "a/../b.js",
+  "out": null
+ },
+ {
+  "raw": "../escape.html",
+  "out": null
+ },
+ {
+  "raw": "dir/",
+  "out": null
+ },
+ {
+  "raw": "",
+  "out": null
+ },
+ {
+  "raw": "   ",
+  "out": null
+ },
+ {
+  "raw": " spaced name.html ",
+  "out": "spaced name.html"
+ },
+ {
+  "raw": "a//b///c.js",
+  "out": "a/b/c.js"
+ },
+ {
+  "raw": "__MACOSX/x.js",
+  "out": null
+ },
+ {
+  "raw": "__MACOSX/",
+  "out": null
+ },
+ {
+  "raw": "deep/.DS_Store",
+  "out": null
+ },
+ {
+  "raw": ".DS_Store",
+  "out": null
+ },
+ {
+  "raw": "x/__MACOSX/y",
+  "out": "x/__MACOSX/y"
+ },
+ {
+  "raw": "nul\u0000byte.js",
+  "out": null
+ },
+ {
+  "raw": "emoji/😀.png",
+  "out": "emoji/😀.png"
+ },
+ {
+  "raw": "Ünïcode/fïle.HTML",
+  "out": "Ünïcode/fïle.HTML"
+ },
+ {
+  "raw": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ {
+  "raw": "d/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.js",
+  "out": "d/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+ },
+ {
+  "raw": ".hidden",
+  "out": ".hidden"
+ },
+ {
+  "raw": "a/.",
+  "out": null
+ },
+ {
+  "raw": "a/..",
+  "out": null
+ },
+ {
+  "raw": "..",
+  "out": null
+ },
+ {
+  "raw": ".",
+  "out": null
+ },
+ {
+  "raw": "///",
+  "out": null
+ },
+ {
+  "raw": "imsmanifest.xml",
+  "out": "imsmanifest.xml"
+ },
+ {
+  "raw": "Course/IMSMANIFEST.XML",
+  "out": "Course/IMSMANIFEST.XML"
+ },
+ {
+  "raw": "x/y/z/",
+  "out": null
+ },
+ {
+  "raw": "a b/c d.html",
+  "out": "a b/c d.html"
+ },
+ {
+  "raw": "ok.DS_Store.txt",
+  "out": "ok.DS_Store.txt"
+ }
+]

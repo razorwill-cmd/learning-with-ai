@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub const MAX_PAGES: i32 = 1000;
-const UNREADABLE: ReadError = ReadError::Bad("That PDF could not be read. It may be protected or damaged.");
-const TOO_MANY: ReadError = ReadError::Bad("That PDF has too many pages (limit is 1000).");
+const UNREADABLE: ReadError = ReadError::bad("That PDF could not be read. It may be protected or damaged.");
+const TOO_MANY: ReadError = ReadError::bad("That PDF has too many pages (limit is 1000).");
 
 /// Where libpdfium.so is: $PDFIUM_DIR, else beside this program.
 fn library_dir() -> PathBuf {

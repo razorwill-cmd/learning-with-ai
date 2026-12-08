@@ -61,6 +61,8 @@ const rowToComment = (row: any): ForumComment => ({
   sharedPlanTitle: row.sharedPlanTitle,
   sharedPlanDescription: row.sharedPlanDescription,
   sharedPlanTopic: row.sharedPlanTopic,
+  sharedAsCopy: Boolean(row.sharedPlanId), // the course id itself is not sent
+  sharedPlanToken: row.sharedPlanToken ?? null,
   isPlanOfTheWeek: Boolean(row.isPlanOfTheWeek),
 });
 
@@ -377,7 +379,7 @@ export const getForumPost = async (postId: string) => {
     return rows.length > 0 ? rowToPost(rows[0]) : null;
 };
 export const getCommentsForPost = async (postId: string) => {
-    const [rows]: any[] = await pool.query(`SELECT c.*, COALESCE(NULLIF(u.username, ''), c.userName) AS userName FROM forum_comments c LEFT JOIN users u ON u.id = c.userId WHERE c.postId = ? ORDER BY c.createdAt ASC`, [postId]);
+    const [rows]: any[] = await pool.query(`SELECT c.*, COALESCE(NULLIF(u.username, ''), c.userName) AS userName, s.token AS sharedPlanToken FROM forum_comments c LEFT JOIN users u ON u.id = c.userId LEFT JOIN course_shares s ON s.planId = c.sharedPlanId WHERE c.postId = ? ORDER BY c.createdAt ASC`, [postId]);
     return rows.map(rowToComment);
 };
 export const addForumPost = async (postData: any) => {
@@ -386,10 +388,10 @@ export const addForumPost = async (postData: any) => {
     return rowToPost(newPost);
 };
 export const addCommentToPost = async (commentData: any) => {
-    const newComment = { id: `comment-${uuidv4()}`, postId: commentData.postId, userId: commentData.userId, userName: commentData.userName, userAvatar: commentData.userAvatar, content: commentData.content, createdAt: Date.now(), upvotes: 0, downvotes: 0, userVotes: '{}', sharedPlanTitle: commentData.sharedPlanTitle, sharedPlanDescription: commentData.sharedPlanDescription, sharedPlanTopic: commentData.sharedPlanTopic };
+    const newComment = { id: `comment-${uuidv4()}`, postId: commentData.postId, userId: commentData.userId, userName: commentData.userName, userAvatar: commentData.userAvatar, content: commentData.content, createdAt: Date.now(), upvotes: 0, downvotes: 0, userVotes: '{}', sharedPlanTitle: commentData.sharedPlanTitle, sharedPlanDescription: commentData.sharedPlanDescription, sharedPlanTopic: commentData.sharedPlanTopic, sharedPlanId: commentData.sharedPlan?.planId ?? null };
     await pool.query('INSERT INTO forum_comments SET ?', [newComment]);
     await pool.query('UPDATE forum_posts SET commentCount = commentCount + 1 WHERE id = ?', [commentData.postId]);
-    return rowToComment(newComment);
+    return rowToComment({ ...newComment, sharedPlanToken: commentData.sharedPlan?.token ?? null });
 };
 export const handleVote = async (collectionName: 'forumPosts' | 'forumComments', docId: string, userId: string, voteType: 'up' | 'down') => {
     const tableName = collectionName === 'forumPosts' ? 'forum_posts' : 'forum_comments';
@@ -427,7 +429,7 @@ export const handleVote = async (collectionName: 'forumPosts' | 'forumComments',
 };
 
 export const getPlanOfTheWeek = async (): Promise<ForumComment | null> => {
-    const [rows]: any[] = await pool.query('SELECT * FROM forum_comments WHERE isPlanOfTheWeek = TRUE LIMIT 1');
+    const [rows]: any[] = await pool.query('SELECT c.*, s.token AS sharedPlanToken FROM forum_comments c LEFT JOIN course_shares s ON s.planId = c.sharedPlanId WHERE c.isPlanOfTheWeek = TRUE LIMIT 1');
     return rows.length > 0 ? rowToComment(rows[0]) : null;
 };
 

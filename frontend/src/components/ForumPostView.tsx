@@ -14,6 +14,7 @@ import { ShareIcon } from './icons/ShareIcon';
 import { StarIcon } from './icons/StarIcon';
 import { VoiceInputButton } from './VoiceInputButton';
 import { notify } from './Toast';
+import { SharedCourseAction } from './SharedCourseAction';
 import { parseForumTitle, categoryBadgeClass, categoryLabel, relativeTime } from './ForumView';
 
 interface ForumPostViewProps {
@@ -26,6 +27,7 @@ interface ForumPostViewProps {
   onVoteOnComment: (commentId: string, voteType: 'up' | 'down') => void;
   onBack: () => void;
   onCreatePlan: (topic: string) => void;
+  onCopyCourse: (token: string) => Promise<void>;
   onSetPlanOfTheWeek: (commentId: string) => void;
 }
 
@@ -75,9 +77,10 @@ const CommentCard: React.FC<{
   onVote: (commentId: string, voteType: 'up' | 'down') => void;
   onQuote: (comment: ForumComment) => void;
   onCreatePlan: (topic: string) => void;
+  onCopyCourse: (token: string) => Promise<void>;
   isSharePlanPost: boolean;
   onSetPlanOfTheWeek: (commentId: string) => void;
-}> = ({ comment, user, isOp, isTopReply, onVote, onQuote, onCreatePlan, isSharePlanPost, onSetPlanOfTheWeek }) => {
+}> = ({ comment, user, isOp, isTopReply, onVote, onQuote, onCreatePlan, onCopyCourse, isSharePlanPost, onSetPlanOfTheWeek }) => {
   const voteScore = (comment.upvotes || 0) - (comment.downvotes || 0);
   const userVote = comment.userVotes?.[user.id];
 
@@ -121,21 +124,11 @@ const CommentCard: React.FC<{
         )}
 
         {comment.sharedPlanTitle && comment.sharedPlanDescription && (
-          <div className="mt-3 rounded-xl border border-brand-border bg-brand-surface-light/40 p-4">
+          <div data-shared-course={comment.sharedPlanTitle} className="mt-3 rounded-xl border border-brand-border bg-brand-surface-light/40 p-4">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-accent">Shared course</p>
             <h4 className="mt-1 font-semibold text-brand-text">{comment.sharedPlanTitle}</h4>
             <p className="mt-1 text-sm text-brand-text-muted">{comment.sharedPlanDescription}</p>
-            {comment.sharedPlanTopic && (
-              <div className="mt-3">
-                <button
-                  type="button"
-                  onClick={() => onCreatePlan(comment.sharedPlanTopic!)}
-                  className="btn-primary px-4 py-1.5 text-xs"
-                >
-                  Build this plan
-                </button>
-              </div>
-            )}
+            <SharedCourseAction comment={comment} onCopy={onCopyCourse} onBuild={onCreatePlan} className="mt-3" />
           </div>
         )}
 
@@ -184,6 +177,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
   onVoteOnComment,
   onBack,
   onCreatePlan,
+  onCopyCourse,
   onSetPlanOfTheWeek,
 }) => {
   const [newComment, setNewComment] = useState('');
@@ -702,6 +696,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                       onVote={onVoteOnComment}
                       onQuote={handleQuote}
                       onCreatePlan={onCreatePlan}
+                      onCopyCourse={onCopyCourse}
                       isSharePlanPost={isSharePlanPost}
                       onSetPlanOfTheWeek={onSetPlanOfTheWeek}
                     />

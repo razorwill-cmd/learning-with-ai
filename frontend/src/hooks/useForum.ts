@@ -59,7 +59,7 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
       const shared = target.id === SHARE_PLAN_POST_ID ? plans.find(p => p.id === sharedPlanId) : undefined;
       await db.addCommentToPost({
         postId: target.id, userId: user.id, userName: user.name, userAvatar: user.avatar, content,
-        ...(shared ? { sharedPlanTitle: shared.title, sharedPlanTopic: shared.topic, sharedPlanDescription: await summarizeLearningPlan(shared, user.model) } : {}),
+        ...(shared ? { sharedPlanTitle: shared.title, sharedPlanTopic: shared.topic, sharedPlanDescription: await summarizeLearningPlan(shared, user.model), sharedPlanId: shared.id } : {}),
       });
       await loadComments(target.id);
       const fresh = await db.getForumPost(target.id);

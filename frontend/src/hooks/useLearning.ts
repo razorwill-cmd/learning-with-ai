@@ -6,6 +6,7 @@ import { attempt, messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import { useConfirm } from '../components/Confirm';
+import { notify } from '../components/Toast';
 import { exportBackup } from '../lib/backup';
 import { useJobs } from './useJobs';
 
@@ -148,8 +149,18 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     navigate(paths.plan(planId));
   };
 
+  // A course shared in the Forum: copy it (the lessons already written, no AI, no one's progress), then open the copy.
+  const copySharedCourse = async (token: string) => {
+    await attempt('Copying the course', async () => {
+      const { planId } = await db.cloneSharedCourse(token);
+      await refreshPlans();
+      notify('Course copied to your library.', 'info');
+      navigate(paths.plan(planId));
+    });
+  };
+
   return {
-    plans, jobs, isLoaded, loadError, answers, refreshPlans, addSample,
+    plans, jobs, isLoaded, loadError, answers, refreshPlans, addSample, copySharedCourse,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans,
     startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };

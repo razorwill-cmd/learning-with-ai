@@ -1,6 +1,9 @@
 import express from 'express';
 import crypto from 'crypto';
 import * as mysql from '../services/mysqlService';
+import * as plans from '../services/planService';
+import * as courseShares from '../services/courseShares';
+import { SHARE_PLAN_POST_ID } from '../constants';
 import { pool } from '../services/database';
 import { isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
@@ -167,8 +170,14 @@ export const mountCommunityRoutes = (app: express.Express) => {
     if (!content && !sharedPlanTitle) return res.status(400).json({ message: 'A comment cannot be empty.' });
     if (!(await mysql.getForumPost(req.params.postId))) return res.status(404).json({ message: 'Post not found.' });
     const u = req.user!;
+    // A course the sharer owns is shared as a copy: its Share link goes on, and learners copy it through that link.
+    // Any other course (a class course, one shared with them) is shared as before: title, topic and summary.
+    const planId = text(req.body.sharedPlanId, 255);
+    const sharedPlan = planId && req.params.postId === SHARE_PLAN_POST_ID && (await plans.getPlanMeta(planId))?.ownerId === u.id
+      ? { planId, token: (await courseShares.createShare(planId, u.id)).token }
+      : undefined;
     return res.status(201).json(await mysql.addCommentToPost({
-      postId: req.params.postId, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar, sharedPlanTitle,
+      postId: req.params.postId, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar, sharedPlanTitle, sharedPlan,
       sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined,
       sharedPlanTopic: (text(req.body.sharedPlanTopic, 300) === SAMPLE_TOPIC ? sharedPlanTitle || SAMPLE_COURSE.title : text(req.body.sharedPlanTopic, 300)) || undefined,
     }));

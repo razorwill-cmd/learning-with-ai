@@ -140,6 +140,8 @@ export interface ForumComment {
   sharedPlanTitle?: string;
   sharedPlanDescription?: string;
   sharedPlanTopic?: string;
+  sharedAsCopy?: boolean; // shared as a copy of the course (not only its topic)
+  sharedPlanToken?: string | null; // that course's Share link now; null while it is off
   isPlanOfTheWeek?: boolean;
 }
 

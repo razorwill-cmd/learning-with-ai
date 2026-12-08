@@ -623,6 +623,14 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    // A Forum reply that shared a course as a copy remembers which course; it is copied through that course's Share link.
+    id: '041-forum-shared-plan',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'forum_comments' AND column_name = 'sharedPlanId'");
+      if (!has.length) await c.query('ALTER TABLE forum_comments ADD COLUMN sharedPlanId VARCHAR(255) NULL');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

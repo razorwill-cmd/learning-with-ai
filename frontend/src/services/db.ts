@@ -244,7 +244,7 @@ export const addForumPost = (postData: { userId: string, userName: string, userA
     });
 };
 
-export const addCommentToPost = (commentData: { postId: string, userId: string, userName: string, userAvatar: UserAvatar, content: string, sharedPlanTitle?: string, sharedPlanDescription?: string, sharedPlanTopic?: string }): Promise<ForumComment> => {
+export const addCommentToPost = (commentData: { postId: string, userId: string, userName: string, userAvatar: UserAvatar, content: string, sharedPlanTitle?: string, sharedPlanDescription?: string, sharedPlanTopic?: string, sharedPlanId?: string }): Promise<ForumComment> => {
     return apiFetch(`/forum/posts/${commentData.postId}/comments`, {
         method: 'POST',
         body: JSON.stringify(commentData),

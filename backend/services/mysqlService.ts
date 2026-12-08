@@ -105,11 +105,12 @@ export const createUserWithEmailAndPassword = async (name: string, email: string
         defaultTheme: 'system' as DefaultTheme,
         model: 'claude-sonnet-5-5',
         isAdmin, // only through the setup code on a new site, or scripts/make-admin.sh
+        createdAt: Date.now(),
     };
     
     await pool.query('INSERT INTO users SET ?', [userForDb]);
     
-    const { passwordHash: _, ...userToReturn } = userForDb;
+    const { passwordHash: _, createdAt: _made, ...userToReturn } = userForDb;
     
     const token = jwt.sign({ id: userToReturn.id, isAdmin: userToReturn.isAdmin, tv: 0 }, JWT_SECRET, { expiresIn: '7d' });
 
@@ -370,16 +371,21 @@ export const updateNote = async (noteId: string, updates: Partial<Note>) => {
 export const deleteNote = async (noteId: string) => { await pool.query('DELETE FROM notes WHERE id = ?', [noteId]); };
 
 // --- Forum CRUD ---
+// A post, reply or chat message shows its author's avatar as it is now (u is the author, joined on userId), not the
+// one stored when it was written. The pinned threads are written by the app itself (userId 'system', signed
+// "Admin") and show the first admin's avatar.
+const FIRST_ADMIN_AVATAR = '(SELECT a.avatar FROM users a WHERE a.isAdmin = TRUE ORDER BY a.createdAt IS NULL, a.createdAt, a.id LIMIT 1)';
+const currentAvatar = (t: string) => `COALESCE(u.avatar, IF(${t}.userId = 'system', ${FIRST_ADMIN_AVATAR}, NULL), ${t}.userAvatar) AS userAvatar`;
 export const getForumPosts = async () => {
-    const [rows]: any[] = await pool.query(`SELECT p.*, COALESCE(NULLIF(u.username, ''), p.userName) AS userName FROM forum_posts p LEFT JOIN users u ON u.id = p.userId ORDER BY p.createdAt DESC`);
+    const [rows]: any[] = await pool.query(`SELECT p.*, COALESCE(NULLIF(u.username, ''), p.userName) AS userName, ${currentAvatar('p')} FROM forum_posts p LEFT JOIN users u ON u.id = p.userId ORDER BY p.createdAt DESC`);
     return rows.map(rowToPost);
 };
 export const getForumPost = async (postId: string) => {
-    const [rows]: any[] = await pool.query(`SELECT p.*, COALESCE(NULLIF(u.username, ''), p.userName) AS userName FROM forum_posts p LEFT JOIN users u ON u.id = p.userId WHERE p.id = ?`, [postId]);
+    const [rows]: any[] = await pool.query(`SELECT p.*, COALESCE(NULLIF(u.username, ''), p.userName) AS userName, ${currentAvatar('p')} FROM forum_posts p LEFT JOIN users u ON u.id = p.userId WHERE p.id = ?`, [postId]);
     return rows.length > 0 ? rowToPost(rows[0]) : null;
 };
 export const getCommentsForPost = async (postId: string) => {
-    const [rows]: any[] = await pool.query(`SELECT c.*, COALESCE(NULLIF(u.username, ''), c.userName) AS userName, s.token AS sharedPlanToken FROM forum_comments c LEFT JOIN users u ON u.id = c.userId LEFT JOIN course_shares s ON s.planId = c.sharedPlanId WHERE c.postId = ? ORDER BY c.createdAt ASC`, [postId]);
+    const [rows]: any[] = await pool.query(`SELECT c.*, COALESCE(NULLIF(u.username, ''), c.userName) AS userName, ${currentAvatar('c')}, s.token AS sharedPlanToken FROM forum_comments c LEFT JOIN users u ON u.id = c.userId LEFT JOIN course_shares s ON s.planId = c.sharedPlanId WHERE c.postId = ? ORDER BY c.createdAt ASC`, [postId]);
     return rows.map(rowToComment);
 };
 export const addForumPost = async (postData: any) => {
@@ -429,7 +435,7 @@ export const handleVote = async (collectionName: 'forumPosts' | 'forumComments',
 };
 
 export const getPlanOfTheWeek = async (): Promise<ForumComment | null> => {
-    const [rows]: any[] = await pool.query('SELECT c.*, s.token AS sharedPlanToken FROM forum_comments c LEFT JOIN course_shares s ON s.planId = c.sharedPlanId WHERE c.isPlanOfTheWeek = TRUE LIMIT 1');
+    const [rows]: any[] = await pool.query(`SELECT c.*, COALESCE(NULLIF(u.username, ''), c.userName) AS userName, ${currentAvatar('c')}, s.token AS sharedPlanToken FROM forum_comments c LEFT JOIN users u ON u.id = c.userId LEFT JOIN course_shares s ON s.planId = c.sharedPlanId WHERE c.isPlanOfTheWeek = TRUE LIMIT 1`);
     return rows.length > 0 ? rowToComment(rows[0]) : null;
 };
 
@@ -458,11 +464,11 @@ export const normalizeChannel = (ch?: string): string => (ch && VALID_CHANNELS.h
 export const getLiveChatMessages = async (since: number = 0, channel: string = 'general'): Promise<LiveChatMessage[]> => {
     const ch = normalizeChannel(channel);
     const query = since > 0
-        ? `SELECT l.id, l.channel, l.userId, COALESCE(NULLIF(u.username, ''), l.userName) AS userName, l.userAvatar, l.content, l.createdAt
+        ? `SELECT l.id, l.channel, l.userId, COALESCE(NULLIF(u.username, ''), l.userName) AS userName, ${currentAvatar('l')}, l.content, l.createdAt
            FROM live_chat_messages l LEFT JOIN users u ON u.id = l.userId
            WHERE l.channel = ? AND l.createdAt > ? ORDER BY l.createdAt ASC LIMIT 200`
         : `SELECT * FROM (
-             SELECT l.id, l.channel, l.userId, COALESCE(NULLIF(u.username, ''), l.userName) AS userName, l.userAvatar, l.content, l.createdAt
+             SELECT l.id, l.channel, l.userId, COALESCE(NULLIF(u.username, ''), l.userName) AS userName, ${currentAvatar('l')}, l.content, l.createdAt
              FROM live_chat_messages l LEFT JOIN users u ON u.id = l.userId
              WHERE l.channel = ? ORDER BY l.createdAt DESC LIMIT 100
            ) AS sub ORDER BY createdAt ASC`;

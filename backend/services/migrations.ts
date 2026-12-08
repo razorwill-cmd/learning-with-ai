@@ -631,6 +631,22 @@ const migrations: Migration[] = [
       if (!has.length) await c.query('ALTER TABLE forum_comments ADD COLUMN sharedPlanId VARCHAR(255) NULL');
     },
   },
+  {
+    // When each account was made, so the first admin can be found (the Forum's pinned threads wear their avatar).
+    // Accounts from before this column get the time of their earliest recorded activity; one with none stays NULL.
+    id: '042-user-created-at',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'createdAt'");
+      if (!has.length) await c.query('ALTER TABLE users ADD COLUMN createdAt BIGINT NULL');
+      const [tables]: any[] = await c.query(`SELECT a.table_name AS t FROM information_schema.columns a
+        JOIN information_schema.columns b ON b.table_schema = a.table_schema AND b.table_name = a.table_name AND b.column_name = 'createdAt' AND b.data_type = 'bigint'
+        WHERE a.table_schema = DATABASE() AND a.column_name = 'userId' AND a.table_name <> 'users'`);
+      if (!tables.length) return;
+      const seen = tables.map((r: any) => `SELECT userId, MIN(createdAt) AS at FROM \`${String(r.t).replace(/`/g, '')}\` GROUP BY userId`).join(' UNION ALL ');
+      await c.query(`UPDATE users u JOIN (SELECT userId, MIN(at) AS at FROM (${seen}) s GROUP BY userId) f ON f.userId = u.id
+        SET u.createdAt = f.at WHERE u.createdAt IS NULL`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

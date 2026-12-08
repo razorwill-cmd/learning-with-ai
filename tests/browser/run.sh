@@ -21,12 +21,18 @@ signup() { curl -sf -o /dev/null -H 'Content-Type: application/json' -d "{\"name
 if ! { signup 'Test Admin' "$LWA_ADMIN_EMAIL" "$LWA_ADMIN_PASSWORD" "$code" && signup 'Test Learner' "$LWA_LEARNER_EMAIL" "$LWA_LEARNER_PASSWORD"; }; then
   echo "could not sign up the test admin and learner"; exit 1
 fi
-# The specs sign up ten more (the limit): a restart clears the count, as in tests/e2e/run.sh.
-dc restart backend >/dev/null 2>&1; up
+# Sign-ups and sign-ins are limited (10 per 15 minutes) and every spec signs in again at each screen size, so each
+# size runs on its own after a restart, which clears the counts (as in tests/e2e/run.sh).
 if command -v npx >/dev/null && npx --no-install playwright --version >/dev/null 2>&1; then
-  npx --no-install playwright test "$@"
+  pw() { npx --no-install playwright test "$@"; }
 else
   inside() { docker run --rm --network host --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp -e LWA_TEST_PORT -e PW_CHANNEL=chromium -e LWA_ADMIN_EMAIL -e LWA_ADMIN_PASSWORD -e LWA_LEARNER_EMAIL -e LWA_LEARNER_PASSWORD -v "$PWD":/app -w /app "$IMAGE" "$@"; }
   [ -d node_modules/@playwright/test ] || inside npm ci --no-audit --no-fund >/dev/null || { echo "could not install the test tools"; exit 1; }
-  inside npx --no-install playwright test "$@"
+  pw() { inside npx --no-install playwright test "$@"; }
 fi
+failed=0
+for size in desktop laptop phone; do
+  dc restart backend >/dev/null 2>&1; up
+  pw --project "$size" "$@" || failed=1
+done
+exit "$failed"

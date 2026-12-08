@@ -151,7 +151,7 @@ export const Avatar: React.FC<{ avatar: UserAvatar; className?: string }> = ({ a
   const glowId = `${id}-g`;
   const a = ART[avatar] || ART.avatar01;
   return (
-    <svg viewBox="0 0 64 64" className={`rounded-full ${className || ''}`} aria-hidden="true">
+    <svg viewBox="0 0 64 64" className={`rounded-full ${className || ''}`} aria-hidden="true" data-avatar={avatar}>
       <defs>
         <radialGradient id={glowId} cx="35%" cy="30%" r="70%">
           <stop offset="0%" stopColor={c(0.2)} />

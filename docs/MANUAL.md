@@ -88,6 +88,7 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
   - **Current plan** (`/plans/:planId`) — Jumps straight to your active course.
   - **SCORM Courses** (`/scorm-courses`) — Interactive SCORM 1.2 & 2004 modules your admin uploaded, kept apart from the courses the AI builds. Shown once there is at least one; its badge counts the ones a class assigned you that aren't done yet.
   - **Review** (`/review`) — Unified spaced-repetition queue with a live due-count badge.
+  - **Inbox** (`/inbox`) — Conversations and notices from the app, with a badge counting the threads you haven't read.
 - **Study tools** *(collapsible, open by default)*:
   - **Study planner** (`/planner`) — Deadlines, daily budgets, and `.ics` calendar export.
   - **Notes** (`/notes`) — Markdown notebook & lesson highlights library.
@@ -96,7 +97,7 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
 - **Insights** *(collapsible, collapsed by default)*:
   - **Analytics** (`/analytics`) — Retention, 8-week velocity, forgetting-curve forecast.
   - **Knowledge map** (`/knowledge-map`) — Interactive memory constellation & cross-course bridges.
-  - **Weak spots** (`/weak-spots`) — Missed quiz questions & adaptive mini-lessons.
+  - **Weak spots** (`/weak-spots`) — Missed quiz questions & adaptive mini-lessons, with a badge counting the questions still to work on (like Review's). A closed group shows the total of its badges on its heading.
 - **Community** *(collapsible, open by default)*:
   - **Forum** (`/forum`) — Discussions, Q&A, FAQ, Feature Requests, and Plan of the Week.
   - **Live Meet** (`/live-chat`) — WebRTC video rooms & live chat *(always visible to Admins; visible to Learners whenever a Live Meet or Live Chat session is open)*.
@@ -124,7 +125,7 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
 
 ## 2. Dashboard & Daily Learning Hub
 
-The Dashboard (`/`) adapts automatically: brand-new users see a welcoming course-builder hero, 3 randomized topic chips, **Topic of the day**, and a line for any **SCORM courses due soon**. Once you have at least one course, it becomes your daily command center.
+The Dashboard (`/`) adapts automatically: brand-new users see a welcoming course-builder hero, 3 randomized topic chips, and a line for any **SCORM courses due soon**. Once you have at least one course, it becomes your daily command center.
 
 ### 2.1 Streaks & Streak Freezes
 - Click the **Streak pill** (`N days in a row` or `Start a streak today`) next to your greeting to open the Streak popover:
@@ -164,8 +165,7 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
   - Order: not done with a due date first (soonest first, so overdue lead), then not done without one, then done.
   - Each card shows the SCORM version (`1.2` or `2004`), your live status (`not attempted`, `incomplete`, `completed`, `passed`, `failed`), your percentage score, the class and its due date, and **▶ Launch / ▶ Resume / ▶ Review**.
   - With none yet, the page says *No SCORM courses yet.* (admins get **Upload one in Admin**).
-- **Discover**:
-  - **Topic of the Day**: Daily micro-explainer with an interactive 4-option teaser question, **New topic** button, and **Build this plan**.
+- **Discover** *(shown only when the Forum has a Plan of the Week)*:
   - **Plan of the Week**: Community-featured course from the Forum with 1-click **Copy this course** (a free copy of its lessons; older shares offer **Build this plan**).
 
 ---

@@ -412,6 +412,9 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       // The dashboard has no Up next list and no Further reading card, and no quiz chart before three quizzes are passed.
       if (doc().querySelector('section[aria-label="Up next"]') || /Further reading|Find articles/.test(text())) throw new Error('Up next or Further reading is still on the dashboard');
       if (chart()) throw new Error('quiz chart shown with no passed quizzes');
+      // Topic of the day is gone: no card, and no route behind it.
+      if (/Topic of the day/i.test(text())) throw new Error('Topic of the day is still on the dashboard');
+      if ((await fetch('/api/topic-of-the-day', { headers: H })).status !== 404) throw new Error('the topic of the day route still answers');
       // Three passed quizzes: the chart sits under the continue card, not down in Discover.
       await imp([scored]);
       await visit('/'); await until('quiz chart', chart);
@@ -466,23 +469,6 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     } finally { F.contentWindow.localStorage.setItem('authToken', old); await visit('/'); }
   });
   await step('home shows finished plan', async () => { await click('Home'); await see('Dashboard'); await see('Finished'); });
-  await step('topic of the day: a taste and a quick question', async () => {
-    const uid = (await (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('authToken') } })).json()).id;
-    localStorage.setItem(`topic-answer:${uid}:2099-01-01`, '1'); localStorage.setItem(`topic-answer:${uid}:2000-01-01`, '1');
-    await visit('/');
-    const card = await until('the card', () => [...doc().querySelectorAll('article, section')].find(e => e.querySelector('h2')?.textContent.trim() === 'Topic of the day'));
-    await until('the taste', () => card.textContent.includes('A short explainer.'));
-    await soft('earlier answers only are forgotten', async () => { if (localStorage.getItem(`topic-answer:${uid}:2000-01-01`) !== null || localStorage.getItem(`topic-answer:${uid}:2099-01-01`) === null) throw new Error('kept: ' + Object.keys(localStorage).filter(k => k.startsWith('topic-answer:'))); });
-    localStorage.removeItem(`topic-answer:${uid}:2099-01-01`);
-    const right = await until('its question', () => [...card.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Right')));
-    right.click(); await until('answered', () => card.textContent.includes('Correct') && card.textContent.includes('Because.'));
-    await soft('words, not colour', async () => { if (!right.textContent.includes('Correct answer')) throw new Error('the right answer is shown by colour only'); });
-    if (![...card.querySelectorAll('button')].some(b => b.textContent.includes('Build this plan'))) throw new Error('no Build this plan');
-    const again = await (await fetch('/api/topic-of-the-day', { headers: { Authorization: 'Bearer ' + localStorage.getItem('authToken'), 'X-Timezone-Offset': String(new Date().getTimezoneOffset()) } })).json();
-    if (!again.topic || !again.teaser || again.teaser.options.length !== 4) throw new Error('the topic route: ' + JSON.stringify(again).slice(0, 120));
-    await soft('the day', async () => { if (!again.day || !Object.keys(localStorage).some(k => k.startsWith('topic-answer:') && k.endsWith(':' + again.day))) throw new Error('the answer is not remembered under the person\'s day: ' + again.day + ' ' + Object.keys(localStorage).filter(k => k.startsWith('topic-answer:'))); });
-    flush();
-  });
   await step('setup answers shape the course', async () => { await fill('#topic', 'Chess'); await click('Build plan'); await see('How much do you know'); if (doc().querySelector('#plan-topic').value !== 'Chess') throw new Error('topic'); for (const x of ['Experienced', 'In depth', '40 minutes']) { [...doc().querySelectorAll('label')].find(l => l.textContent.startsWith(x)).click(); await sleep(60); } await fill('#plan-goal', 'win games'); await click('Create my course'); await see('Tailored plan'); await until('chips', () => text().includes('40 minute lessons') && text().includes('Goal: win games')); await visit('/start'); await see('Dashboard'); await visit('/start?topic=Go%20%26%20Rust%3F'); await until('odd topic', () => doc().querySelector('#plan-topic').value === 'Go & Rust?'); await until('remembered', () => [...doc().querySelectorAll('input[name=level]')][2].checked); await click('Back'); await click('Home'); await see('Dashboard'); });
   await step('refresh while building keeps going, billed once', async () => { await fill('#topic', 'Refreshed'); await click('Build plan'); await see('How much do you know'); const n = Number(await (await fetch('/count')).text()); await click('Create my course'); await see('Building your learning plan'); const p = at(); await visit(p); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Invite someone')); const m = Number(await (await fetch('/count')).text()); if (m - n !== 2) throw new Error('AI calls: ' + (m - n)); });
   await step('refresh while writing a lesson, double click billed once', async () => { const n = Number(await (await fetch('/count')).text()); const b = await until('start', () => btn('Start')); b.click(); b.click(); await see('Preparing'); await visit(at()); await see('hello'); await sleep(1500); await until('quiz ready', () => !btn('Building your quiz')); const m = Number(await (await fetch('/count')).text()); if (m - n !== 5 /* research, video search, lesson, review, quiz */) throw new Error('AI calls: ' + (m - n)); await click('Home'); await see('Dashboard'); });
@@ -501,7 +487,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     }
     look.disconnect(); if (waits) throw new Error('wait screens: ' + waits); for (const l of ['Finding sources…', 'Writing the lesson…']) if (!labels.has(l)) throw new Error('never showed ' + l + ': ' + [...labels]); await click('Continue'); await until('finished', () => text().includes('2 of 2')); });
   await step('going back to written lessons creates nothing', async () => { const n = Number(await (await fetch('/count')).text()); let seen = 0; for (const name of ['Lesson One', 'Lesson Two', 'Lesson Three']) { if (!btn(name)) await click('CHAINMOD A'); await click(name); await until('open ' + name, () => doc().querySelector('article h1')?.textContent === name); await see('hello'); if (/You can leave this page/.test(text())) throw new Error('wait screen'); await sleep(1600); seen++; F.contentWindow.history.back(); await until('back on plan', () => /^\/plans\/[^/]+$/.test(at())); await sleep(200); } const m = Number(await (await fetch('/count')).text()); if (seen !== 3 || m !== n) throw new Error('AI calls: ' + (m - n)); await click('Home'); await see('Dashboard'); });
-  await step('practice: the dashboard fits', async () => { await fill('#topic', 'Reading'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await until('plan page', () => btn('Invite someone')); await click('Home'); await see('Discover'); fits(); for (const w of [2200, 1300, 800, 390]) { F.style.width = w + 'px'; await sleep(250); fits(); } F.style.width = ''; await sleep(250); });
+  await step('practice: the dashboard fits', async () => { await fill('#topic', 'Reading'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await until('plan page', () => btn('Invite someone')); await click('Home'); await see('Your plans'); fits(); for (const w of [2200, 1300, 800, 390]) { F.style.width = w + 'px'; await sleep(250); fits(); } F.style.width = ''; await sleep(250); });
   if (location.search.includes('stop')) { out.push('DONE'); document.getElementById('r').textContent = out.join('\n'); doc().querySelector('main .page')?.scrollTo(0, 9999); await sleep(400); return; }
   await step('AI failure is shown and recoverable', async () => { await fill('#topic', 'RATELIMIT'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('AI service is busy'); await click('Continue'); await see('Dashboard'); });
   await step('leaving during generation does not pull you back', async () => { await fill('#topic', 'Second'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('Building your learning plan'); await click('Notes'); await see('kept private'); await sleep(6000); await see('kept private'); await click('Home'); await until('four plans', () => /Plans\s*8/.test(text())); });
@@ -1064,7 +1050,15 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       // Answered right at once, before they are due: practice, which must not count towards leaving the list.
       for (const k of [2, 3]) await fetch(`/api/review/${mod.id}/${k}`, { method: 'POST', headers: lee.H, body: JSON.stringify({ answer: `Right ${k + 1}` }) });
       await visit('/'); await until('the dashboard card', () => [...doc().querySelectorAll('main section')].find(x => x.textContent.includes('Weak spots') && x.textContent.includes('2 questions')));
-      if (![...doc().querySelectorAll('nav a')].some(a => a.textContent.trim().startsWith('Weak spots'))) throw new Error('no Weak spots in the sidebar');
+      // The menu counts them like Review: on the closed Insights heading, then on the item once it is open.
+      const nav = doc().querySelector('nav[aria-label="Main"]');
+      const insights = [...nav.querySelectorAll('button[aria-expanded]')].find(b => /^Insights/i.test(b.textContent.trim()));
+      if (!insights) throw new Error('no Insights heading in the menu');
+      if (insights.getAttribute('aria-expanded') === 'true') insights.click();
+      await until('the count on the closed heading', () => insights.getAttribute('aria-expanded') === 'false' && insights.getAttribute('aria-label') === 'Insights, 2 waiting' && /2$/.test(insights.textContent.trim()));
+      insights.click();
+      const link = await until('Weak spots in the menu', () => [...nav.querySelectorAll('a')].find(a => a.textContent.trim().startsWith('Weak spots')));
+      if (link.getAttribute('aria-label') !== 'Weak spots, 2 to work on' || !/2$/.test(link.textContent.trim())) throw new Error('the Weak spots item reads: ' + link.getAttribute('aria-label') + ' / ' + link.textContent.trim());
       const items = () => [...doc().querySelectorAll('main li[data-weak]')];
       await visit('/weak-spots'); await until('two weak spots', () => items().length === 2);
       if (!items().every(li => /Right [34]/.test(li.textContent)) || !text().includes('Memory Course')) throw new Error('weak spots: ' + items().map(li => li.textContent.slice(0, 60)).join(' | '));
@@ -1209,7 +1203,6 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     await click('Add the key'); await on(/^\/setup$/);
     await fill('#setup-key', 'sk-ant-test-' + '0'.repeat(24)); await click('Save key'); await see('all set'); await settle(); looks(); fits();
     await click('Start your first plan'); await on(/^\/$/); await gone('Finish setting up');
-    await soft('topic of the day once the key is saved', async () => { await until('the topic, though the dashboard was opened before the key', () => text().includes('A short explainer.')); });
     flush();
   });
   await step('sample course from Help', async () => {

@@ -120,7 +120,7 @@ const App: React.FC = () => {
         <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
       ) : (
         <div className="flex h-full w-full">
-          <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
+          <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}

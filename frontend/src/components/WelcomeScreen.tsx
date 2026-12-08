@@ -11,7 +11,6 @@ import { useScormCourses } from '../hooks/useScormCourses';
 import { scormDueSoon } from '../lib/scormCourses';
 import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
 import { AppUser, LearningPlan, Lesson, Module, ForumComment } from '../types';
-import { TopicCard } from './TopicCard';
 import { SharedCourseAction } from './SharedCourseAction';
 import { paths } from '../lib/paths';
 import { isSample } from '../lib/sample';
@@ -121,8 +120,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
     </div>
   );
 
-  const topicCard = <TopicCard userId={user.id} onBuild={onCreatePlan} />;
-
   const scormDue = scormDueSoon(scormCourses, Date.now());
   const scormLine = scormDue.count > 0 ? (
     <section aria-label="SCORM courses due soon" className="card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5">
@@ -137,17 +134,16 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   if (!focus) {
     return (
       <div className="page space-y-8">
-        {notice && <div className="mx-auto max-w-5xl">{notice}</div>}
-        <div className={`mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1.6fr_1fr] ${notice ? 'pt-5' : 'pt-[6vh]'}`}>
+        {notice && <div className="mx-auto max-w-3xl">{notice}</div>}
+        <div className={`mx-auto max-w-3xl ${notice ? 'pt-5' : 'pt-[6vh]'}`}>
           <section className="card p-8 sm:p-10">
             <h1 className="text-4xl font-semibold leading-tight tracking-tight">Welcome, {user.username || user.name}. What do you want to learn?</h1>
             <p className="mt-3 text-brand-text-muted">Name any subject and your course appears here as a route with lessons and quizzes.</p>
             <div className="mt-7">{builder}</div>
             <div className="mt-5 flex flex-wrap gap-2">{suggestions.map(x => <button key={x} onClick={() => handleSuggestionClick(x)} className="btn-quiet px-4 py-2">{x}</button>)}</div>
           </section>
-          {topicCard}
         </div>
-        {scormLine && <div className="mx-auto max-w-5xl">{scormLine}</div>}
+        {scormLine && <div className="mx-auto max-w-3xl">{scormLine}</div>}
       </div>
     );
   }
@@ -297,14 +293,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
 
       {scormLine}
 
-      {/* Discover */}
-      <section aria-label="Discover">
+      {/* Discover: the Forum's Plan of the week, when there is one */}
+      {planOfTheWeek?.sharedPlanTitle && <section aria-label="Discover">
         <h2 className="text-lg font-semibold">Discover</h2>
-        <div className={`mt-4 grid gap-4 ${planOfTheWeek?.sharedPlanTitle ? 'md:grid-cols-2' : ''}`}>
-          {topicCard}
-          {planOfTheWeek?.sharedPlanTitle && <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold-text" />Plan of the week</h2><h3 className="mt-2 text-lg font-semibold">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p><SharedCourseAction comment={planOfTheWeek} onCopy={onCopyCourse} onBuild={onCreatePlan} className="mt-4" /></article>}
+        <div className="mt-4">
+          <article className="card p-5"><h2 className={`flex items-center gap-2 ${label}`}><StarIcon className="h-4 w-4 text-brand-gold-text" />Plan of the week</h2><h3 className="mt-2 text-lg font-semibold">{planOfTheWeek.sharedPlanTitle}</h3><p className="mt-2 text-sm text-brand-text-muted">{planOfTheWeek.sharedPlanDescription}</p><p className="mt-3 flex items-center gap-2 text-sm text-brand-text-muted"><Avatar avatar={planOfTheWeek.userAvatar} className="h-5 w-5" />Shared by {planOfTheWeek.userName}</p><SharedCourseAction comment={planOfTheWeek} onCopy={onCopyCourse} onBuild={onCreatePlan} className="mt-4" /></article>
         </div>
-      </section>
+      </section>}
     </div>
   );
 };

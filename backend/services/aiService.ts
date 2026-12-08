@@ -8,7 +8,7 @@ import { deleteSetting, getSecret, setSecret } from './settings';
 import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './media';
 import { fromAi } from './explainerScene';
 
-// Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks, topic of the day.
+// Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks.
 // (Sonnet research was tried: similar sources at about 6 times the cost.)
 const ENV_PROVIDER = (process.env.AI_PROVIDER || 'anthropic').trim().toLowerCase() === 'openai-compatible' ? 'openai-compatible' : 'anthropic';
 const ENV_OPENAI_BASE = (process.env.OPENAI_BASE_URL || '').trim().replace(/\/+$/, '');
@@ -187,10 +187,6 @@ const SCHEMAS = {
   review: obj({ issues: list(obj({ part: { type: 'integer', description: 'The part number.' }, problem: str(), fix: str('The exact correction.') }), 'Real errors only. Empty if none.') }),
   fixes: obj({ parts: list(obj({ part: { type: 'integer', description: 'The part number being replaced.' }, header: str(), content: str(), language: str(), caption: str() }, ['header', 'language', 'caption'])) }),
   explain: obj({ explanation: str('Markdown.') }),
-  daily: obj({
-    topic: str('2 to 6 words.'), explainer: str('80 to 110 words, plain text.'),
-    teaser: obj({ question: str(), options: list(str(), 'Exactly 4 options.'), correctOptionIndex: { type: 'integer', description: '0-based.' }, explanation: str('One sentence.') }),
-  }),
   teach: obj({
     verdict: { type: 'string', enum: ['spot-on', 'mostly', 'not-yet'] },
     right: list(str(), '1 to 3 points.'), missing: list(str(), '0 to 3 points.'), tip: str('One sentence.'),
@@ -198,7 +194,6 @@ const SCHEMAS = {
   project: obj({ title: str(), brief: str('Markdown: a short scenario and the goal.'), steps: list(str(), '3 to 6 steps.'), deliverable: str('Exactly what to paste back.'), criteria: list(str(), '3 to 5 checks.') }),
   feedback: obj({ verdict: { type: 'string', enum: ['great', 'good', 'not-yet'] }, summary: str('One or two sentences.'), strengths: list(str()), improvements: list(obj({ point: str(), how: str('Markdown.') })), nextStep: str('One concrete next step.') }),
   check: obj({ isCorrect: { type: 'boolean' }, explanation: str('One sentence.') }),
-  topic: obj({ topic: str(), funFact: str() }),
   faq: obj({ faqs: list(obj({ question: str(), answer: str() })) }),
   summary: obj({ description: str('2-3 sentences.') }),
   placement: obj({
@@ -681,31 +676,6 @@ const WAYS: Record<string, string> = {
   visual: 'Visually: include one clean, concise Mermaid diagram (flowchart TD, flowchart LR, sequenceDiagram, or stateDiagram-v2) inside a ```mermaid fenced code block with short quoted node labels (e.g. A["Label"]), followed by 2–3 short sentences walking through it.',
 };
 
-// Topic of the day, for one person: picked with their courses in mind, with a short taste and a quick question.
-// Made once a day per person (the fast model); if that fails, the day's shared topic stands in.
-export type DailyTopic = { topic: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null };
-// One person's topic for their day, from Claude. The question is kept only when it is well formed. Throws on failure.
-// (Course titles are other people's words too: they stay inside their tags.)
-export const makeDailyTopic = async (courses: string[], day: string): Promise<DailyTopic> => {
-  const titles = courses.slice(0, 12).map(c => `- ${s(c, 200).replace(/[<>\r\n]+/g, ' ')}`).join('\n') || '(none yet)';
-  const r = await askJson('topic', FAST, 'low', SCHEMAS.daily, P.DAILY_TOPIC_PROMPT,
-    `Today is ${new Date(day + 'T12:00:00Z').toDateString()}.\n<courses>\n${titles}\n</courses>\n\nChoose their topic of the day.`, 2000);
-  if (!s(r?.topic, 120).trim()) throw new AiError(502, 'No topic came back.');
-  return { topic: s(r.topic, 120).trim(), explainer: s(r?.explainer, 1500), teaser: teaserOf(r?.teaser) };
-};
-const teaserOf = (t: any): DailyTopic['teaser'] => {
-  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const options: string[] = Array.isArray(t?.options) ? t.options.map((o: unknown) => text(o, 200)) : [];
-  const ok = options.length === 4 && options.every(Boolean) && new Set(options.map(o => o.toLowerCase())).size === 4
-    && Number.isInteger(t?.correctOptionIndex) && t.correctOptionIndex >= 0 && t.correctOptionIndex < 4 && text(t?.question, 400) && text(t?.explanation, 400);
-  return ok ? { question: text(t.question, 400), options, correctOptionIndex: t.correctOptionIndex, explanation: text(t.explanation, 400) } : null;
-};
-// The topic everyone shares (cached for the day), used when one person's topic can't be made.
-export const sharedTopic = async (): Promise<DailyTopic> => {
-  const shared = await TASKS.topic({});
-  return { topic: s(shared?.topic, 120), explainer: s(shared?.funFact, 1500), teaser: null };
-};
-
 // Teach it back: the learner's own explanation, checked against the lesson (which the server looked up itself).
 export const teachBack = async (lesson: { title: string; moduleTitle: string; text: string }, courseTitle: string, explanation: string) => {
   const r = await askJson('teach', MAIN, 'low', SCHEMAS.teach, P.TEACH_BACK_PROMPT,
@@ -1100,8 +1070,6 @@ export const TASKS: Record<string, (i: any) => Promise<any>> = {
     `Course: "${s(i.planTitle, 300)}"\nLesson: "${s(i.lessonTitle, 300)}"\nSection: "${s(i.header, 300)}"\n\n<section>\n${s(i.content, 8000)}\n</section>\n\nExplain it again: ${WAYS[i.way] ?? WAYS.simpler}`),
   check: i => askJson('check', FAST, 'low', SCHEMAS.check, undefined,
     P.EXERCISE_CHECK_PROMPT.replace(/\{question\}|\{userAnswer\}/g, k => k === '{question}' ? s(i.question) : s(i.userAnswer))),
-  topic: () => cached(`topic:${new Date().toISOString().slice(0, 10)}`, DAY,
-    () => askJson('topic', FAST, 'low', SCHEMAS.topic, P.TOPIC_OF_THE_DAY_PROMPT, `Generate a topic of the day for ${new Date().toDateString()}.`)),
   summary: i => askJson('summary', FAST, 'low', SCHEMAS.summary, P.PLAN_SUMMARY_PROMPT,
     `The learning plan is titled "${s(i.title)}" and includes the following modules: ${sl(i.modules).map(x => s(x, 200)).join(', ')}. Please generate a summary.`),
 };

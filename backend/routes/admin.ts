@@ -13,8 +13,6 @@ import { getBranding, isLiveChatEnabled, learnerConversationsAllowed, setBrandin
 import { pushUserEvent } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
-import { forgetTopicFailures, newTopic, storedTopic } from '../services/dailyTopic';
-import { localDay, tzOf } from '../services/activity';
 import { pool } from '../services/database';
 import { parseBody, v } from '../lib/validate';
 import { adminMiddleware, authMiddleware, text } from './shared';
@@ -40,18 +38,16 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req, res) => {
     try {
       await saveApiKey(String(req.body?.key ?? '').slice(0, 400));
-      forgetTopicFailures();
       res.json(aiStatus());
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
     }
   });
-  app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (_req, res) => { await removeApiKey(); forgetTopicFailures(); res.json(aiStatus()); });
+  app.delete('/api/admin/ai/key', authMiddleware, adminMiddleware, async (_req, res) => { await removeApiKey(); res.json(aiStatus()); });
   app.put('/api/admin/ai/provider', authMiddleware, adminMiddleware, async (req, res) => {
     try {
       const next = await saveProviderConfig(req.body || {});
-      forgetTopicFailures();
       res.json(next);
     } catch (error) {
       const e = toAiError(error);
@@ -364,23 +360,6 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.get('/api/admin/help/:id', authMiddleware, adminMiddleware, async (req, res) => found(res, await help.anyReport(req.params.id)));
   app.post('/api/admin/help/:id/messages', authMiddleware, adminMiddleware, async (req, res) => found(res, await help.replyToReport(req.user!.id, req.params.id, req.body)));
   app.put('/api/admin/help/:id', authMiddleware, adminMiddleware, async (req, res) => found(res, await help.setReportStatus(req.params.id, req.body?.status)));
-
-  // --- Topic of the day ---
-  app.get('/api/topic-of-the-day', authMiddleware, async (req, res) => {
-    try {
-      const day = localDay(tzOf(req.get('x-timezone-offset')));
-      const force = req.query.refresh === '1';
-      const kept = force ? null : await storedTopic(req.user!.id, day);
-      if (kept) return res.json(kept);
-      try { await assertBudget(req.user!.id); }
-      catch (e) { const old = await storedTopic(req.user!.id, day, true); if (old) return res.json(old); throw e; }
-      const [rows]: any[] = await pool.query('SELECT title FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON)) LIMIT 12', [req.user!.id, JSON.stringify(req.user!.id)]);
-      res.json(await runAs(req.user!.id, () => newTopic(req.user!.id, day, rows.map((r: any) => String(r.title)))));
-    } catch (error) {
-      const e = toAiError(error);
-      res.status(e.status).json({ message: e.message });
-    }
-  });
 
   // --- AI Routes ---
   app.post('/api/ai/chat', authMiddleware, async (req, res) => {

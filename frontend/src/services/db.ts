@@ -586,10 +586,6 @@ export interface Voice { id: string; name: string; accent: string }
 export const getVoices = (): Promise<{ voices: Voice[] }> => apiFetch('/tts/voices');
 export const speakAloud = (text: string, voice: string, signal?: AbortSignal): Promise<Blob> => apiFetch('/tts', { method: 'POST', body: JSON.stringify({ text, voice }), signal });
 
-// --- Topic of the day, picked for you ---
-export interface DailyTopic { topic: string; day: string; explainer: string; teaser: { question: string; options: string[]; correctOptionIndex: number; explanation: string } | null }
-export const getTopicOfTheDay = (refresh = false): Promise<DailyTopic> =>
-    apiFetch(refresh ? '/topic-of-the-day?refresh=1' : '/topic-of-the-day');
 
 // --- Teach it back ---
 export interface TeachBackResult { verdict: 'spot-on' | 'mostly' | 'not-yet'; right: string[]; missing: string[]; tip: string }

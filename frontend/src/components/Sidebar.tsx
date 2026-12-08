@@ -34,6 +34,7 @@ import { scormToDo } from '../lib/scormCourses';
 interface SidebarProps {
   reviewsDue: number;
   inboxUnread?: number;
+  weakSpots?: number; // questions you keep missing (the review summary counts them)
   isOpen: boolean;
   onClose: () => void;
   user: AppUser;
@@ -67,7 +68,7 @@ const loadOpenGroups = (): Record<GroupId, boolean> => {
   return defaults;
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, weakSpots = 0, isOpen, onClose, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(wasCollapsed);
@@ -163,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
       items: [
         ['Analytics', TargetIcon, paths.analytics, pathname === paths.analytics],
         ['Knowledge map', LightBulbIcon, paths.knowledgeMap, pathname === paths.knowledgeMap],
-        ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots],
+        ['Weak spots', TargetIcon, paths.weakSpots, pathname === paths.weakSpots, weakSpots],
       ],
     },
     {
@@ -218,9 +219,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
       </span>
     );
 
-  // "Inbox, 2 unread", "SCORM Courses, 4 to do", "Review, 5 ready": the same in both menus.
+  // "Inbox, 2 unread", "SCORM Courses, 4 to do", "Weak spots, 3 to work on", "Review, 5 ready": the same in both menus.
   const named = (label: string, count: number) =>
-    count ? `${label}, ${count} ${label === 'Inbox' ? 'unread' : label === SCORM ? 'to do' : 'ready'}` : label;
+    count ? `${label}, ${count} ${label === 'Inbox' ? 'unread' : label === SCORM ? 'to do' : label === 'Weak spots' ? 'to work on' : 'ready'}` : label;
 
   // Desktop item
   const item = ([label, Icon, to, active, count = 0]: Item) =>
@@ -271,18 +272,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
       </Link>
     );
 
-  const sectionHeader = (id: GroupId, title: string, hasActive: boolean) => {
+  // A closed group shows the total of its items' counts, so a count is never hidden behind it.
+  const sectionHeader = (id: GroupId, title: string, hasActive: boolean, count = 0) => {
     const open = openGroups[id];
+    const waiting = !open && count > 0;
     return (
       <button
         type="button"
         onClick={() => toggleGroup(id)}
         aria-expanded={open}
+        aria-label={waiting ? `${title}, ${count} waiting` : undefined}
         className="mt-3 flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-brand-text-muted/80 transition hover:bg-brand-text/[.04] hover:text-brand-text"
       >
         <span className="flex items-center gap-1.5">
           <span>{title}</span>
           {!open && hasActive && <span className="h-1.5 w-1.5 rounded-full bg-brand-gold" aria-hidden="true" />}
+          {waiting && badge(count, 'ml-0.5 tracking-normal')}
         </span>
         <ChevronDownIcon className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
       </button>
@@ -329,13 +334,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
           {/* Collapsible Categories */}
           {sections.map(sec => {
             const hasActive = sec.items.some(([, , , active]) => active);
+            const waiting = sec.items.reduce((n, [, , , , count = 0]) => n + count, 0);
             const open = collapsed || openGroups[sec.id];
             return (
               <div key={sec.id} className={`flex flex-col gap-0.5 ${collapsed ? 'items-center' : ''}`}>
                 {collapsed ? (
                   <span className="my-2.5 h-px w-7 bg-brand-border/80" aria-hidden="true" />
                 ) : (
-                  sectionHeader(sec.id, sec.title, hasActive)
+                  sectionHeader(sec.id, sec.title, hasActive, waiting)
                 )}
                 {open && sec.items.map(item)}
               </div>
@@ -436,9 +442,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
           {primaryItems.map(row)}
           {sections.map(sec => {
             const hasActive = sec.items.some(([, , , active]) => active);
+            const waiting = sec.items.reduce((n, [, , , , count = 0]) => n + count, 0);
             return (
               <div key={sec.id}>
-                {sectionHeader(sec.id, sec.title, hasActive)}
+                {sectionHeader(sec.id, sec.title, hasActive, waiting)}
                 {openGroups[sec.id] && <div className="mt-0.5 space-y-0.5">{sec.items.map(row)}</div>}
               </div>
             );

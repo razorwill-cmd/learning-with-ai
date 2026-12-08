@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { AudioOverviewModal } from './AudioOverviewModal';
+import { useConfirm } from './Confirm';
+import { attempt } from '../lib/attempt';
 import * as db from '../services/db';
 import { LearningPlan } from '../types';
 
@@ -73,6 +75,8 @@ export const PodcastsLibraryView: React.FC<{
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'longest' | 'course'>('newest');
   const [showProducer, setShowProducer] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   // Episode producer state
   const [prodPlanId, setProdPlanId] = useState<string>('');
@@ -124,6 +128,30 @@ export const PodcastsLibraryView: React.FC<{
       style: ep.style,
       cacheKey: ep.cacheKey,
     });
+  };
+
+  const removeEpisode = async (ep: db.PodcastLibraryItem) => {
+    const ok = await confirm({
+      title: 'Delete this episode?',
+      body: `“${ep.title}” is deleted for good, for everyone in ${ep.planTitle}. This can’t be undone.`,
+      action: 'Delete episode',
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(ep.cacheKey);
+    const done = await attempt('Deleting the episode', () => db.deletePodcast(ep.cacheKey));
+    setDeleting(null);
+    if (!done) return;
+    setItems(list => list.filter(i => i.cacheKey !== ep.cacheKey));
+    if (lastPlayedKey === ep.cacheKey) {
+      try {
+        localStorage.removeItem(LAST_PLAYED_KEY);
+      } catch {
+        /* ignore */
+      }
+      setLastPlayedKey('');
+    }
+    db.getPodcastsLibrary().then(setItems).catch(() => undefined); // pick up anything else that changed
   };
 
   const handleProduce = () => {
@@ -514,13 +542,15 @@ export const PodcastsLibraryView: React.FC<{
             const meta = STYLE_META[ep.style] || STYLE_META.deep_dive;
             const isRecent = ep.cacheKey === lastPlayedKey;
             return (
-              <button
+              <div
                 key={ep.cacheKey}
-                type="button"
-                onClick={() => openEpisode(ep)}
-                className="card group flex flex-col justify-between gap-4 p-5 text-left transition hover:-translate-y-0.5 hover:border-brand-gold/60 hover:shadow-md"
+                className="card group flex flex-col justify-between transition hover:-translate-y-0.5 hover:border-brand-gold/60 hover:shadow-md"
               >
-                <div>
+                <button
+                  type="button"
+                  onClick={() => openEpisode(ep)}
+                  className="flex-1 rounded-[inherit] p-5 pb-4 text-left"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <MiniWave barClass={meta.bar} />
@@ -544,10 +574,10 @@ export const PodcastsLibraryView: React.FC<{
                   <p className="mt-1 text-xs text-brand-text-muted">
                     {ep.moduleId ? `Module: ${ep.moduleTitle}` : 'Full-Course Master Recap'}
                   </p>
-                </div>
+                </button>
 
-                <div className="flex items-center justify-between border-t border-brand-border/60 pt-3 text-xs text-brand-text-muted">
-                  <span className="flex items-center gap-2 tabular-nums">
+                <div className="mx-5 mb-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-brand-border/60 pt-3 text-xs text-brand-text-muted">
+                  <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
                     <span>~{estMinutes(ep.turnCount)} min</span>
                     <span>·</span>
                     <span>{ep.turnCount} turns</span>
@@ -559,11 +589,29 @@ export const PodcastsLibraryView: React.FC<{
                       </span>
                     )}
                   </span>
-                  <span className="font-semibold text-brand-gold-text transition group-hover:translate-x-0.5">
-                    ▶ Studio →
+                  <span className="flex flex-shrink-0 items-center gap-3">
+                    {ep.canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => removeEpisode(ep)}
+                        disabled={deleting === ep.cacheKey}
+                        aria-label={`Delete episode: ${ep.title}`}
+                        className="rounded-md px-1.5 py-0.5 font-medium text-brand-text-muted transition hover:text-red-500 disabled:opacity-50"
+                      >
+                        {deleting === ep.cacheKey ? 'Deleting…' : 'Delete'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => openEpisode(ep)}
+                      className="font-semibold text-brand-gold-text transition group-hover:translate-x-0.5"
+                    >
+                      ▶ Studio →
+                    </button>
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

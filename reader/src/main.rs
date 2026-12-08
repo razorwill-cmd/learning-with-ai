@@ -14,6 +14,8 @@ const READ_LIMIT: Duration = Duration::from_secs(30);
 /// How long a request may wait for its turn.
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const BUSY: &str = "Busy: try again in a moment.";
+/// How long to wait after a connection could not be taken.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 /// `reader --one <kind>`: read stdin as that kind, answer on stdout (exit 0), or "<status> <message>" (exit 3).
 fn one(kind: Kind) -> ! {
@@ -161,9 +163,24 @@ fn main() {
         std::process::exit(1);
     });
     println!("Reader ready on {port} (pdf, docx, zip; {jobs} at once, {waiting} may wait)");
-    for stream in listener.incoming().flatten() {
-        let service = Arc::clone(&service);
-        // A thread that can't be made (the system is out of them) drops that one connection, not the service.
-        let _ = std::thread::Builder::new().spawn(move || service.handle(stream));
+    let mut failing = false;
+    for conn in listener.incoming() {
+        match conn {
+            Ok(stream) => {
+                if std::mem::take(&mut failing) {
+                    eprintln!("[reader] taking connections again");
+                }
+                let service = Arc::clone(&service);
+                // A thread that can't be made (the system is out of them) drops that one connection, not the service.
+                let _ = std::thread::Builder::new().spawn(move || service.handle(stream));
+            }
+            Err(e) => {
+                // Out of file handles, say: trying again at once would fail again at once, so wait a little.
+                if !std::mem::replace(&mut failing, true) {
+                    eprintln!("[reader] could not take a connection ({e}); trying again every 0.1 s");
+                }
+                std::thread::sleep(ACCEPT_PAUSE);
+            }
+        }
     }
 }

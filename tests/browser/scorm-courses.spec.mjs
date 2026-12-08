@@ -41,6 +41,31 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
     expect(passed.ok(), 'Done saved as passed').toBeTruthy();
     await page.addInitScript(t => localStorage.setItem('authToken', t), learner.token);
 
+    // The dashboard keeps only a line for what is due within a week (Overdue and Soon: Later is 30 days out, NoDate has
+    // no date, Done is done), with a link to the page. The first-run dashboard while the learner has no course (the
+    // first screen size; the test copy gives no sample course), then the everyday one once they have.
+    const dueLine = async () => {
+      await page.goto('/');
+      const line = page.getByRole('region', { name: 'SCORM courses due soon' });
+      await expect(line).toContainText('2 SCORM courses due soon · 1 overdue');
+      await expect(page.getByRole('heading', { name: 'SCORM courses', exact: true })).toHaveCount(0); // the old list
+      return line;
+    };
+    const plans = await (await learner.api.get(`/api/users/${learner.user.id}/plans`)).json();
+    if (!plans.length) {
+      await dueLine();
+      await expect(page.getByRole('heading', { name: /What do you want to learn\?/ })).toBeVisible();
+      const lessons = [{ title: 'Lesson 1', concepts: ['A'], contentParts: [{ type: 'explanation', header: 'Step', content: 'Text.' }] }];
+      const res = await learner.api.post(`/api/users/${learner.user.id}/import`, { data: { plans: [{ topic: 'A course of my own', title: 'A course of my own', autoWrite: false, modules: [{ title: 'One', lessons }] }] } });
+      expect(res.ok(), 'plan imported').toBeTruthy();
+    }
+    const line = await dueLine();
+    await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
+    await line.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('dashboard.png') });
+    await line.getByRole('link', { name: 'Open SCORM Courses' }).click();
+    await expect(page).toHaveURL(/\/scorm-courses$/);
+
     // Arrive by the sidebar link (in the phone menu on a phone), which counts what a class assigned and isn't done.
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -75,6 +100,9 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
   await expect(page.getByText('No SCORM courses yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Upload one in Admin' })).toHaveCount(0);
   if (width >= 1024) await expect(page.getByRole('link', { name: /^SCORM Courses/ })).toHaveCount(0);
+  await page.goto('/'); // and the dashboard has no due-soon line
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'SCORM courses due soon' })).toHaveCount(0);
   const adminView = await browser.newContext({ baseURL, viewport: page.viewportSize() });
   const adminPage = await adminView.newPage();
   await adminPage.addInitScript(t => localStorage.setItem('authToken', t), admin.token);

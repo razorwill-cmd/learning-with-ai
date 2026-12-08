@@ -15,7 +15,7 @@
    - [5-Minute Study Sprint](#22-5-minute-study-sprint)
    - [Continue Learning, Up Next, Review & Weak Spots](#23-continue-learning-up-next-review--weak-spots)
    - [52-Week Study Heatmap & Daily Goal Ring](#24-52-week-study-heatmap--daily-goal-ring)
-   - [Your Plans, SCORM Courses & Discover](#25-your-plans-scorm-courses--discover)
+   - [Your Plans, SCORM Courses Due Soon & Discover](#25-your-plans-scorm-courses-due-soon--discover)
 3. [Creating & Managing Courses](#3-creating--managing-courses)
    - [4-Step Course Creation Wizard (`/start`)](#31-4-step-course-creation-wizard-start)
    - [Course Overview, Outline & Interactive Route Map](#32-course-overview-outline--interactive-route-map)
@@ -86,6 +86,7 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
 - **Learn** *(always pinned)*:
   - **Home** (`/`) — Daily learning dashboard.
   - **Current plan** (`/plans/:planId`) — Jumps straight to your active course.
+  - **SCORM Courses** (`/scorm-courses`) — Interactive SCORM 1.2 & 2004 modules your admin uploaded, kept apart from the courses the AI builds. Shown once there is at least one; its badge counts the ones a class assigned you that aren't done yet.
   - **Review** (`/review`) — Unified spaced-repetition queue with a live due-count badge.
 - **Study tools** *(collapsible, open by default)*:
   - **Study planner** (`/planner`) — Deadlines, daily budgets, and `.ics` calendar export.
@@ -123,7 +124,7 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
 
 ## 2. Dashboard & Daily Learning Hub
 
-The Dashboard (`/`) adapts automatically: brand-new users see a welcoming course-builder hero, 3 randomized topic chips, **Topic of the day**, and any assigned **SCORM courses**. Once you have at least one course, it becomes your daily command center.
+The Dashboard (`/`) adapts automatically: brand-new users see a welcoming course-builder hero, 3 randomized topic chips, **Topic of the day**, and a line for any **SCORM courses due soon**. Once you have at least one course, it becomes your daily command center.
 
 ### 2.1 Streaks & Streak Freezes
 - Click the **Streak pill** (`N days in a row` or `Start a streak today`) next to your greeting to open the Streak popover:
@@ -151,14 +152,18 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 - **Quick Goal Switcher**: Toggle `1/day`, `3/day`, or `5/day` right on the card (or set any custom goal `1–10/day` in **Settings → General & Reading**).
 - **52-Week Grid**: GitHub-style Sunday–Saturday calendar with hover tooltips per day, weekly total, active days, and all-time total.
 
-### 2.5 Your Plans, SCORM Courses & Discover
+### 2.5 Your Plans, SCORM Courses Due Soon & Discover
 - **Your Plans**:
   - **Status Filter** (`All`, `In progress`, `New`, `Finished`) + **Import course** (`.json` course file upload).
   - **4-KPI Strip**: *Plans*, *Lessons finished*, *Modules passed*, and *Quiz average*.
   - **Course Cards**: Progress ring, `Current` badge, lesson/module counts, `Sample` badge, and **Cohort badge + Due/Overdue countdown** when assigned by an admin.
   - **+ Start a new course** card scrolls to and focuses the course builder.
-- **SCORM Courses** *(shown automatically when an admin has uploaded SCORM 1.2 / 2004 packages)*:
-  - Displays each package's SCORM version (`1.2` or `2004`), your live status (`not attempted`, `incomplete`, `completed`, `passed`, `failed`), your percentage score, and **▶ Launch / ▶ Resume / ▶ Review**.
+- **SCORM courses due soon** *(shown only when a class has assigned you a SCORM course that is due within 7 days or overdue, and isn't done)*:
+  - One line, e.g. *2 SCORM courses due soon · 1 overdue*, with **Open SCORM Courses**.
+- **SCORM Courses page** (`/scorm-courses`, sidebar **SCORM Courses**): every SCORM 1.2 / 2004 package your admin uploaded, apart from the courses the AI builds.
+  - Order: not done with a due date first (soonest first, so overdue lead), then not done without one, then done.
+  - Each card shows the SCORM version (`1.2` or `2004`), your live status (`not attempted`, `incomplete`, `completed`, `passed`, `failed`), your percentage score, the class and its due date, and **▶ Launch / ▶ Resume / ▶ Review**.
+  - With none yet, the page says *No SCORM courses yet.* (admins get **Upload one in Admin**).
 - **Discover**:
   - **Topic of the Day**: Daily micro-explainer with an interactive 4-option teaser question, **New topic** button, and **Build this plan**.
   - **Further Reading**: On-demand web search (**Find articles / Refresh**) tailored to your current lesson.
@@ -537,7 +542,7 @@ flowchart LR
 ### Workflow 2 — Corporate Compliance Training (SCORM + xAPI)
 ```mermaid
 flowchart LR
-  A["1. Admin Uploads SCORM 1.2/2004 .zip"] --> B["2. Learners Launch from Dashboard"]
+  A["1. Admin Uploads SCORM 1.2/2004 .zip"] --> B["2. Learners Launch from SCORM Courses"]
   B --> C["3. Live CMI Progress + xAPI Emission"]
   C --> D["4. Admin Opens SCORM Results & CMI Inspector"]
   D --> E["5. Nudge Incomplete / Reset Retakes"]

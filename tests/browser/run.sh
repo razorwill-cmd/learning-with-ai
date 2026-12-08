@@ -10,7 +10,8 @@ export LWA_TEST_PORT="${LWA_TEST_PORT:-8091}" LWA_TEST_KEY="${LWA_TEST_KEY:-sk-a
 dc() { docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
 trap 'dc down -v >/dev/null 2>&1' EXIT
 dc up -d --build >/dev/null 2>&1 || { echo "could not start"; exit 1; }
-for _ in $(seq 60); do curl -sf "http://127.0.0.1:$LWA_TEST_PORT/api" >/dev/null && break; sleep 2; done
+up() { for _ in $(seq 60); do curl -sf "http://127.0.0.1:$LWA_TEST_PORT/api" >/dev/null && return; sleep 2; done; }
+up
 # An admin (signed up with the one-time setup code the empty copy prints) and a learner, made once for every spec
 # and screen size: sign-ups are limited to 10 per 15 minutes. Throwaway, like the copy.
 code=$(dc logs backend 2>/dev/null | sed -n 's/.*Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -1)
@@ -20,6 +21,8 @@ signup() { curl -sf -o /dev/null -H 'Content-Type: application/json' -d "{\"name
 if ! { signup 'Test Admin' "$LWA_ADMIN_EMAIL" "$LWA_ADMIN_PASSWORD" "$code" && signup 'Test Learner' "$LWA_LEARNER_EMAIL" "$LWA_LEARNER_PASSWORD"; }; then
   echo "could not sign up the test admin and learner"; exit 1
 fi
+# The specs sign up ten more (the limit): a restart clears the count, as in tests/e2e/run.sh.
+dc restart backend >/dev/null 2>&1; up
 if command -v npx >/dev/null && npx --no-install playwright --version >/dev/null 2>&1; then
   npx --no-install playwright test "$@"
 else

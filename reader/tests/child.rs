@@ -18,7 +18,7 @@ fn with_misbehave<T>(how: &str, f: impl FnOnce() -> T) -> T {
 }
 
 fn no_children_left() -> bool {
-    // Any process still running our binary as `--one`, other than the ones a parallel test may own, would show here.
+    // Any process still running our binary as `--one` shows here (call it while holding the lock in with_misbehave).
     let me = std::process::id().to_string();
     std::fs::read_dir("/proc").unwrap().flatten().all(|e| {
         let status = std::fs::read_to_string(e.path().join("status")).unwrap_or_default();
@@ -31,10 +31,14 @@ fn no_children_left() -> bool {
 #[cfg_attr(not(debug_assertions), ignore = "the misbehaving hook is in debug builds only")]
 fn hang_is_killed_at_limit() {
     let start = Instant::now();
-    let r = with_misbehave("hang", || run_with(Path::new(PROGRAM), Kind::Pdf, SMALL_PDF, Duration::from_secs(1)));
+    // Checked while still holding the lock: once it's let go, the next test may start a child of its own.
+    let (r, none_left) = with_misbehave("hang", || {
+        let r = run_with(Path::new(PROGRAM), Kind::Pdf, SMALL_PDF, Duration::from_secs(1));
+        (r, no_children_left())
+    });
     assert_eq!(r, Err(TOO_SLOW));
     assert!(start.elapsed() < Duration::from_secs(3), "took {:?}", start.elapsed());
-    assert!(no_children_left());
+    assert!(none_left, "the killed child is gone");
 }
 
 #[test]

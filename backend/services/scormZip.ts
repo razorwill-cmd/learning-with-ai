@@ -8,5 +8,7 @@ export const normalizeZipPath = (raw: string): string | null => {
   if (parts.some(p => p === '..' || p === '.' || p.includes('\0'))) return null;
   const joined = parts.join('/');
   if (joined.startsWith('__MACOSX/') || joined.endsWith('.DS_Store')) return null;
-  return joined.slice(0, 500);
+  // At most 500 UTF-16 units; a character the cut would split in half is left out whole (as the reader does).
+  const cut = joined.slice(0, 500);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 };

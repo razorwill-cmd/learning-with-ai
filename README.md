@@ -377,14 +377,6 @@ tests/tts/run.sh     # real Kokoro speech service test (offline container)
 tests/reader/run.sh  # real file reader test: PDFs, Word, SCORM, hostile files, a full queue (offline container)
 ```
 
-### Front end with live reload
-
-```bash
-scripts/dev.sh       # http://127.0.0.1:5173: saved changes show at once, no build
-```
-
-The front end runs from `frontend/` in a `node:22` container (no Node needed on your machine) and passes `/api` calls to a copy of the app that is already running: by default a test copy on port 8093 (`tests/e2e/compose.test.yaml` with `LWA_TEST_PORT=8093`), or whichever copy `LWA_DEV_API` names, such as `http://127.0.0.1:8095` (then what you do in the page changes that copy's real data). Style changes update in place; changes to a component reload the page. The production build is unaffected.
-
 ---
 
 ## License

@@ -30,9 +30,14 @@ else
   [ -d node_modules/@playwright/test ] || inside npm ci --no-audit --no-fund >/dev/null || { echo "could not install the test tools"; exit 1; }
   pw() { inside npx --no-install playwright test "$@"; }
 fi
+# Each size keeps its own results (a run clears its output folder), and Ctrl+C stops them all. Asked for a size
+# with --project, it runs just as asked.
+trap 'exit 130' INT
+sizes="desktop laptop phone" # the projects in playwright.config.mjs
+case " $* " in *" --project"*) sizes=asked ;; esac
 failed=0
-for size in desktop laptop phone; do
+for size in $sizes; do
   dc restart backend >/dev/null 2>&1; up
-  pw --project "$size" "$@" || failed=1
+  if [ "$size" = asked ]; then pw "$@" || failed=1; else pw --project "$size" --output "test-results/$size" "$@" || failed=1; fi
 done
 exit "$failed"

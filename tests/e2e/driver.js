@@ -1286,6 +1286,45 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     await click('Anyone'); await until('confirm', () => doc().querySelector('[role=alertdialog]')); await answer('Open sign-up');
     ok = false; for (let i = 0; i < 20 && !ok; i++) { ok = await open(); if (!ok) await sleep(200); } if (!ok) throw new Error('sign-up did not open again');
   });
+  await step('admin: branding logo upload', async () => {
+    const W = F.contentWindow;
+    const put = async (slot, file) => {  // as if the admin chose the file
+      const input = await until('the ' + slot + ' file input', () => doc().querySelector(`input[data-slot=${slot}]`));
+      const dt = new W.DataTransfer(); dt.items.add(file); input.files = dt.files;
+      input.dispatchEvent(new W.Event('change', { bubbles: true }));
+    };
+    const previews = () => doc().querySelectorAll('[data-preview] img').length;
+    const signIn = () => doc().querySelector('[data-preview=sign-in] img')?.getAttribute('src') || '';
+    const darkInput = () => doc().querySelector('input[data-slot=logo-dark]');
+    await visit('/admin'); await settingsTab('Branding & Features'); await see('White-label branding');
+    // Over 10 MB is refused in plain words, before any decoding.
+    await put('logo', new W.File([new Uint8Array(10 * 1024 * 1024 + 1)], 'huge.png', { type: 'image/png' }));
+    await until('the over-10 MB message', () => (doc().querySelector('form [role=alert]')?.textContent || '').includes('over 10 MB'));
+    // A big phone photo (a JPEG: the same image as a PNG is over 10 MB): decoded, cropped and previewed within 10 s.
+    const big = doc().createElement('canvas'); big.width = 4000; big.height = 3000;
+    const g = big.getContext('2d'), grad = g.createLinearGradient(0, 0, 4000, 3000);
+    grad.addColorStop(0, '#0a6'); grad.addColorStop(1, '#fc3'); g.fillStyle = grad; g.fillRect(0, 0, 4000, 3000);
+    const photo = await new Promise(r => big.toBlob(r, 'image/jpeg', 0.9));
+    await put('logo', new W.File([photo], 'photo.jpg', { type: 'image/jpeg' }));
+    await until('five preview tiles', () => previews() >= 5);
+    if (doc().querySelector('form [role=alert]')) throw new Error('the message stayed after a good file');
+    const first = signIn();
+    // An SVG with only a viewBox (no width or height) still loads.
+    await put('logo', new W.File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="400" height="100" rx="20" fill="#0a6"/></svg>'], 'wordmark.svg', { type: 'image/svg+xml' }));
+    await until('the SVG preview', () => signIn() && signIn() !== first);
+    // The dark version needs a main logo.
+    if (darkInput().disabled) throw new Error('the dark slot is locked with a logo chosen');
+    await click('Remove');
+    await until('the dark slot locks without a main logo', () => darkInput().disabled);
+    await put('logo', new W.File([photo], 'photo.jpg', { type: 'image/jpeg' }));
+    await until('five preview tiles again', () => previews() >= 5);
+    await click('Save branding');
+    await until('the sidebar shows the saved logo', () => doc().querySelector('[data-shell=sidebar] img[src^="/api/branding/logo.png?v="]'));
+    await until('the tab icon follows', () => (doc().querySelector('link[rel=icon]')?.getAttribute('href') || '').includes('/api/branding/favicon.png?v='));
+    // Back to no logo, so later steps see the unbranded app.
+    await click('Remove'); await click('Save branding');
+    await until('the default logo is back', () => !doc().querySelector('[data-shell=sidebar] img'));
+  });
   await step('help desk: report a problem, and the admin replies', async () => {
     const tester = (await login(mail)).token;
     const menuLink = () => [...doc().querySelectorAll('a')].find(a => a.textContent.includes('Help desk') && a.getClientRects().length);

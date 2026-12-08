@@ -476,6 +476,11 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-border/60">
                 <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pickedPct}%` }} />
               </div>
+              {pickedPlan.ownerId === user.id && (
+                <p className="mt-2 text-brand-text-muted">
+                  Others can copy this course as it's written. Sharing turns on its Share link; turn that off from the course's Share link menu to stop copies.
+                </p>
+              )}
             </div>
           )}
 

@@ -36,6 +36,8 @@ test('a course shared in the Forum is copied, not rebuilt', async ({ page, brows
     await adminPage.addInitScript(t => localStorage.setItem('authToken', t), admin.token);
     await adminPage.goto(`/forum/${SHARE_POST}`);
     await adminPage.locator('#plan-select').selectOption({ label: title });
+    // The sharer is told that sharing turns the course's Share link on, and how to stop copies.
+    await expect(adminPage.getByText("Others can copy this course as it's written. Sharing turns on its Share link; turn that off from the course's Share link menu to stop copies.")).toBeVisible();
     await adminPage.getByRole('button', { name: 'Share course with community' }).click();
     await expect(adminPage.getByRole('heading', { name: title })).toBeVisible();
     // An older share, from before copies: a topic only.

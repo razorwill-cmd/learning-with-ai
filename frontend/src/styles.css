@@ -10,21 +10,23 @@
    Every pair passes 4.5:1 (checked by the click-through). */
 :root, :root[data-theme='light'] {
   color-scheme: light;
-  --bg: 245 244 241; --well: 249 248 245; --surface: 255 255 255; --surface-2: 237 235 230; --border: 218 215 208;
-  --sidebar: 239 237 232; --bar: 255 255 255; --key: 255 255 255;
-  --text: 28 27 25; --muted: 96 93 88;
-  --accent: 0 113 237; --accent-2: 0 102 213; --ink: 255 255 255; --accent-text: 0 91 190;
-  --good: 24 106 46; --bad: 177 0 12; --amber: 169 41 0;
-  --shadow: 28 25 23;
+  --bg: 255 255 255; --well: 255 255 255; --surface: 255 255 255; --surface-2: 245 245 245; --border: 229 229 229;
+  --sidebar: 250 250 250; --bar: 255 255 255; --key: 255 255 255; --ring: 10 10 10;
+  --text: 10 10 10; --muted: 115 115 115;
+  --accent: 37 99 235; --accent-2: 29 78 216; --ink: 255 255 255; --accent-text: 29 78 216;
+  --good: 22 101 52; --bad: 220 38 38; --amber: 180 83 9;
+  --shadow: 0 0 0; --radius: 0.5rem;
+  --chart-1: 12 76% 61%; --chart-2: 173 58% 39%; --chart-3: 197 37% 24%; --chart-4: 43 74% 66%; --chart-5: 27 87% 67%;
 }
 :root[data-theme='dark'], :root[data-theme='mixed'] [data-shell], [data-dark-preview] {
   color-scheme: dark;
-  --bg: 30 30 30; --well: 30 30 30; --surface: 44 44 46; --surface-2: 58 58 60; --border: 61 61 64;
-  --sidebar: 42 42 44; --bar: 38 38 40; --key: 99 99 102;
-  --text: 245 245 247; --muted: 163 163 168;
-  --accent: 9 117 227; --accent-2: 8 108 209; --ink: 255 255 255; --accent-text: 78 166 255;
-  --good: 48 209 88; --bad: 255 152 146; --amber: 255 159 10;
+  --bg: 10 10 10; --well: 10 10 10; --surface: 10 10 10; --surface-2: 38 38 38; --border: 38 38 38;
+  --sidebar: 23 23 23; --bar: 10 10 10; --key: 10 10 10; --ring: 212 212 212;
+  --text: 250 250 250; --muted: 163 163 163;
+  --accent: 59 130 246; --accent-2: 96 165 250; --ink: 255 255 255; --accent-text: 96 165 250;
+  --good: 74 222 128; --bad: 248 113 113; --amber: 251 191 36;
   --shadow: 0 0 0;
+  --chart-1: 220 70% 50%; --chart-2: 160 60% 45%; --chart-3: 30 80% 55%; --chart-4: 280 65% 60%; --chart-5: 340 75% 55%;
 }
 :root[data-theme='mixed'] [data-shell], [data-dark-preview] { color: rgb(var(--text)); } /* its text follows the dark set, not the page's */
 :root[data-accent='indigo'] { --accent: 88 86 214; --accent-2: 79 77 193; --ink: 255 255 255; --accent-text: 79 78 193; }
@@ -35,7 +37,7 @@
 :root[data-accent='yellow'] { --accent: 240 190 0; --accent-2: 216 171 0; --ink: 29 29 31; --accent-text: 128 100 0; }
 :root[data-accent='green'] { --accent: 98 186 70; --accent-2: 88 167 63; --ink: 29 29 31; --accent-text: 61 114 43; }
 :root[data-accent='teal'] { --accent: 0 128 145; --accent-2: 0 115 131; --ink: 255 255 255; --accent-text: 0 104 119; }
-:root[data-accent='graphite'] { --accent: 118 118 118; --accent-2: 106 106 106; --ink: 255 255 255; --accent-text: 96 96 96; }
+:root[data-accent='graphite'] { --accent: 23 23 23; --accent-2: 64 64 64; --ink: 250 250 250; --accent-text: 23 23 23; }
 :root[data-theme='dark'][data-accent='indigo'], :root[data-theme='mixed'][data-accent='indigo'] [data-shell] { --accent: 94 92 230; --accent-2: 82 80 206; --ink: 255 255 255; --accent-text: 168 166 243; }
 :root[data-theme='dark'][data-accent='purple'], :root[data-theme='mixed'][data-accent='purple'] [data-shell] { --accent: 166 78 211; --accent-2: 153 72 194; --ink: 255 255 255; --accent-text: 207 132 245; }
 :root[data-theme='dark'][data-accent='pink'], :root[data-theme='mixed'][data-accent='pink'] [data-shell] { --accent: 255 106 181; --accent-2: 255 124 190; --ink: 29 29 31; --accent-text: 255 141 200; }
@@ -44,13 +46,14 @@
 :root[data-theme='dark'][data-accent='yellow'], :root[data-theme='mixed'][data-accent='yellow'] [data-shell] { --accent: 255 214 10; --accent-2: 255 218 34; --ink: 29 29 31; --accent-text: 255 214 10; }
 :root[data-theme='dark'][data-accent='green'], :root[data-theme='mixed'][data-accent='green'] [data-shell] { --accent: 50 215 75; --accent-2: 75 220 97; --ink: 29 29 31; --accent-text: 50 215 75; }
 :root[data-theme='dark'][data-accent='teal'], :root[data-theme='mixed'][data-accent='teal'] [data-shell] { --accent: 64 200 224; --accent-2: 83 206 227; --ink: 29 29 31; --accent-text: 64 200 224; }
-:root[data-theme='dark'][data-accent='graphite'], :root[data-theme='mixed'][data-accent='graphite'] [data-shell] { --accent: 117 117 121; --accent-2: 108 108 111; --ink: 255 255 255; --accent-text: 164 164 169; }
+:root[data-theme='dark'][data-accent='graphite'], :root[data-theme='mixed'][data-accent='graphite'] [data-shell] { --accent: 250 250 250; --accent-2: 212 212 212; --ink: 23 23 23; --accent-text: 250 250 250; }
 
 @layer base {
   html, body, #root { height: 100%; }
   body { @apply bg-brand-bg text-brand-text font-sans antialiased; }
   h1, h2, h3 { @apply font-display; text-wrap: balance; }
-  *:focus-visible { outline: 2px solid rgb(var(--accent-text)); outline-offset: 2px; } /* the text shade reaches 3:1 in every accent */
+  * { @apply border-border; }
+  *:focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
   select { color-scheme: inherit; background-color: rgb(var(--surface)); }
   ::selection { background: rgb(var(--accent) / .3); }
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--border)) transparent; }
@@ -58,13 +61,12 @@
 
 @layer components {
   /* Corners (Mac): 10px cards and panels, 6px buttons and inputs; fully round only for tags, badges, avatars and swatches. */
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed; }
-  .btn-primary { @apply btn bg-brand-gold text-brand-ink hover:bg-brand-gold-light active:translate-y-px; }
-  .btn-quiet { @apply btn border border-brand-border bg-brand-surface/75 text-brand-text hover:bg-brand-surface-light; }
+  .btn { @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50; }
+  .btn-primary { @apply btn bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-quiet { @apply btn border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground; }
   /* Soft diagonal sheen: a see-through fade from the top-left corner, so cards with their own tint keep it.
      A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
-  .card { @apply min-w-0 rounded-[10px] border border-brand-border/80 bg-brand-surface; }
-  .card, .sheen { background-image: linear-gradient(to bottom right, rgb(var(--surface-2) / .8), transparent 50%); }
+  .card { @apply min-w-0 rounded-xl border bg-card text-card-foreground shadow-sm; }
   /* An uploaded logo's dark version shows on dark surfaces (the whole page in Dark, the sidebar and headers in Mixed). */
   .brand-logo-dark { display: none; }
   :root[data-theme='dark'] .brand-logo-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-dark { display: inline-block; }
@@ -73,20 +75,22 @@
   .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   /* The chosen item of a segmented control or tab row: a raised key on a grey track (bg-brand-text/[.06]), as on a Mac.
      The accent fill is kept for the one main action on a screen. */
-  .seg-on { @apply bg-brand-key !font-semibold text-brand-text shadow-card; } /* bolder than the buttons' own weight */
+  .seg-on { @apply bg-background !font-medium text-foreground shadow; } /* shadcn Tabs: the chosen trigger */
   /* A chosen chip or toggle with no track: tinted, not filled. */
   .chip-on { @apply border-brand-gold/50 bg-brand-gold/15 text-brand-gold-text; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-brand-text/10 px-2.5 py-0.5 text-xs; }
-  .field { @apply block w-full rounded-md border border-brand-border bg-brand-well px-4 py-3 text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none focus:ring-2 focus:ring-brand-gold-text/25; }
+  .field { @apply flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50; }
+  textarea.field { @apply h-auto min-h-[60px] py-2; }
   .notice-bad { @apply rounded-md border border-brand-bad/40 bg-brand-bad/10 p-3 text-sm text-brand-bad; }
   .notice-good { @apply rounded-md border border-brand-good/40 bg-brand-good/10 p-3 text-sm text-brand-good; }
   .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-5 sm:px-6; }
   .gutter { @apply px-4 sm:px-6; }
-  .icon-btn { @apply grid h-10 w-10 place-items-center rounded-md bg-brand-surface text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text; }
+  .icon-btn { @apply grid h-9 w-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground; }
   .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-5 sm:px-6; }
-  .field-sm { @apply block w-full rounded-md border border-brand-border bg-brand-well px-3.5 py-2.5 text-sm text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none focus:ring-2 focus:ring-brand-gold-text/25; }
+  .field-sm { @apply flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring; }
+  textarea.field-sm { @apply h-auto py-2; }
   .btn-danger { @apply btn bg-brand-bad/15 text-brand-bad hover:bg-brand-bad/25; }
-  .row { @apply flex items-center justify-between gap-4 rounded-md bg-brand-text/[.045] px-4 py-3; }
+  .row { @apply flex items-center justify-between gap-4 rounded-lg border px-4 py-3 shadow-sm; }
   .send { @apply grid h-11 w-11 flex-shrink-0 place-items-center rounded-md bg-brand-gold text-brand-ink transition hover:bg-brand-gold-light disabled:opacity-40; }
   .composer { @apply min-w-0 flex-1 rounded-md border border-brand-border bg-brand-well px-4 py-2.5 placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none; }
   /* Last in this layer, so it wins over each class's own small-screen padding. Wide windows: the sidebar and top bar reach the edges; the padding grows so content stays within 1400px. */
@@ -95,10 +99,6 @@
 }
 
 /* Light & Mixed pages: crisp hairline border + soft elevation so white cards stand out cleanly from the canvas. */
-:root:not([data-theme='dark']) .card {
-  border-color: rgb(var(--border));
-  box-shadow: 0 1px 2px rgb(var(--shadow) / .06), 0 2px 6px rgb(var(--shadow) / .035);
-}
 :root:not([data-theme='dark']) .inset-card {
   background-color: rgb(var(--well));
   border: 1px solid rgb(var(--border) / .75);

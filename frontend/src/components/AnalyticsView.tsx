@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { VelocityChart } from './AreaCharts';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -71,7 +72,6 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   }
 
   const { overview, velocity, atRisk, courseBreakdown, quizHistory } = data;
-  const maxVel = Math.max(1, ...velocity.map(v => v.lessons + v.quizzes));
 
   return (
     <div className="page space-y-6">
@@ -139,43 +139,9 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <h2 className="text-base font-semibold">Learning velocity · last 8 weeks</h2>
                 <p className="text-xs text-brand-text-muted">Lessons finished and module quizzes graded each week.</p>
               </div>
-              <div className="flex items-center gap-3 text-[11px] text-brand-text-muted">
-                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-brand-accent" /> Lessons</span>
-                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Quizzes</span>
-              </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-8 items-end gap-2.5 h-44 pt-4">
-              {velocity.map((w, i) => {
-                const total = w.lessons + w.quizzes;
-                const lPct = Math.round((w.lessons / maxVel) * 100);
-                const qPct = Math.round((w.quizzes / maxVel) * 100);
-                return (
-                  <div key={i} className="flex h-full flex-col items-center justify-end gap-1.5">
-                    <span className="text-[11px] tabular-nums text-brand-text-muted">{total > 0 ? total : ''}</span>
-                    <div className="flex w-full max-w-[34px] flex-1 flex-col justify-end gap-0.5">
-                      {qPct > 0 && (
-                        <div
-                          className="w-full rounded-t bg-amber-400 transition-all"
-                          style={{ height: `${Math.max(8, qPct)}%` }}
-                          title={`${w.quizzes} quizzes`}
-                        />
-                      )}
-                      {lPct > 0 ? (
-                        <div
-                          className={`w-full bg-brand-accent transition-all ${qPct > 0 ? 'rounded-b' : 'rounded'}`}
-                          style={{ height: `${Math.max(8, lPct)}%` }}
-                          title={`${w.lessons} lessons`}
-                        />
-                      ) : qPct === 0 ? (
-                        <div className="h-1.5 w-full rounded bg-brand-text/10" />
-                      ) : null}
-                    </div>
-                    <span className="truncate text-[10px] text-brand-text-muted">{w.weekLabel}</span>
-                  </div>
-                );
-              })}
-            </div>
+            <VelocityChart weeks={velocity} />
           </div>
 
           {quizHistory.length > 0 && (

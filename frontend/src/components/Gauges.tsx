@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { ScoreArea } from './AreaCharts';
 
 const polar = (deg: number, r: number) => { const a = ((deg - 90) * Math.PI) / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; };
 const arc = (from: number, to: number, r: number) => {
@@ -41,16 +42,7 @@ export const FillGauge: React.FC<{ percent: number; caption: string }> = ({ perc
 // Passed quizzes only: one hue, pass line marked, value on hover or focus, names in the table below.
 export const ScoreBars: React.FC<{ scores: { label: string; score: number }[] }> = ({ scores }) => (
   <div>
-    <div className="relative flex h-40 items-end gap-[2px] border-b border-brand-border pl-8">
-      {[0, 25, 50, 75, 100].map(n => <span key={n} className="absolute left-0 translate-y-1/2 text-xs text-brand-text-muted" style={{ bottom: `${n}%` }}>{n}</span>)}
-      <span className="pointer-events-none absolute left-8 right-0 border-t border-dashed border-brand-text-muted/60" style={{ bottom: '70%' }}><span className="absolute -top-4 right-0 text-xs text-brand-text-muted">Pass 70</span></span>
-      {scores.map((s, i) => (
-        <button key={i} type="button" className="group relative flex h-full max-w-[26px] flex-1 items-end" aria-label={`${s.label}: ${s.score}%`}>
-          <span className="block w-full rounded-t bg-brand-gold transition group-hover:brightness-125" style={{ height: `${Math.max(2, s.score)}%` }} />
-          <span className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 hidden w-max max-w-[200px] rounded-xl bg-brand-text px-3 py-2 text-left text-xs text-brand-bg group-hover:block group-focus-visible:block">{s.label}<br /><b>{s.score}%</b></span>
-        </button>
-      ))}
-    </div>
+    <ScoreArea scores={scores} />
     <details className="mt-3 text-sm"><summary className="cursor-pointer text-brand-text-muted">Show as a table</summary>
       <table className="mt-2 w-full"><tbody>{scores.map((s, i) => <tr key={i} className="border-t border-brand-border"><td className="py-1.5">{s.label}</td><td className="py-1.5 text-right tabular-nums">{s.score}%</td></tr>)}</tbody></table>
     </details>

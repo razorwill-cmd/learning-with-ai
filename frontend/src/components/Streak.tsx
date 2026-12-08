@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Switch } from '@/src/components/ui/switch';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -169,7 +170,7 @@ export const ReminderSettings: React.FC = () => {
 
   return (
     <div>
-      <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" role="switch" className="mt-1 h-4 w-4 accent-[rgb(var(--accent))]" checked={state.on} disabled={busy} onChange={e => (e.target.checked ? turnOn(state.hour) : turnOff())} />
+      <label className="flex cursor-pointer items-start gap-3"><Switch className="mt-0.5" checked={state.on} disabled={busy} onCheckedChange={on => (on ? turnOn(state.hour) : turnOff())} />
         <span><span className="block font-medium">Daily reminder in this browser</span><span className="block text-sm text-brand-text-muted">Only on days you have not learned anything yet.</span></span></label>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <label htmlFor="reminder-hour" className="text-brand-text-muted">At</label>

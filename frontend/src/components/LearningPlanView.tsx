@@ -1,4 +1,5 @@
 import { BookOpenIcon } from './icons/BookOpenIcon';
+import { Switch } from '@/src/components/ui/switch';
 import { paths } from '../lib/paths';
 import { Link } from 'react-router-dom';
 import { LESSON_MINUTES } from '../lib/progress';
@@ -176,7 +177,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     };
     const tabButton = (t: Tab, label: string) => <button role="tab" id={`tab-${t}`} data-tab={t} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} aria-controls="plan-view" onClick={() => choose(t)} onKeyDown={tabKeys} className={`rounded-md px-4 py-1 text-sm transition ${tab === t ? 'border border-brand-border bg-brand-surface font-semibold text-brand-text shadow-sm' : 'border border-transparent text-brand-text-muted hover:text-brand-text'}`}>{label}</button>;
     const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm hover:bg-brand-surface-light"><input type="checkbox" role="switch" className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]" checked={checked} onChange={e => onChange(e.target.checked)} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-md p-2 text-sm hover:bg-accent"><Switch className="mt-0.5" checked={checked} onCheckedChange={onChange} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
     );
 
     return (

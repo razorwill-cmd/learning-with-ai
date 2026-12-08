@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Switch } from '@/src/components/ui/switch';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { shortTitle, planPercent, LESSON_MINUTES } from '../lib/progress';
@@ -325,24 +326,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <p className="text-sm font-medium text-brand-text">Dyslexia-friendly font</p>
                       <p className="text-xs text-brand-text-muted">Increases letter &amp; word spacing for easier scanning</p>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={comfort.dyslexia}
-                      onChange={e => updateComfort({ dyslexia: e.target.checked })}
-                      className="h-4 w-4 accent-brand-gold"
-                    />
+                    <Switch checked={comfort.dyslexia} onCheckedChange={v => updateComfort({ dyslexia: v })} />
                   </label>
                   <label className="row cursor-pointer">
                     <div>
                       <p className="text-sm font-medium text-brand-text">High-contrast borders</p>
                       <p className="text-xs text-brand-text-muted">Sharper card outlines and stronger contrast</p>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={comfort.highContrast}
-                      onChange={e => updateComfort({ highContrast: e.target.checked })}
-                      className="h-4 w-4 accent-brand-gold"
-                    />
+                    <Switch checked={comfort.highContrast} onCheckedChange={v => updateComfort({ highContrast: v })} />
                   </label>
                 </div>
 
@@ -617,12 +608,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <p className="text-sm font-medium text-brand-text">{item.label}</p>
                     <p className="text-xs text-brand-text-muted">{item.desc}</p>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={notifPrefs[item.key]}
-                    onChange={() => toggleNotif(item.key)}
-                    className="h-4 w-4 flex-shrink-0 accent-brand-gold"
-                  />
+                  <Switch checked={notifPrefs[item.key]} onCheckedChange={() => toggleNotif(item.key)} className="flex-shrink-0" />
                 </label>
               ))}
             </div>

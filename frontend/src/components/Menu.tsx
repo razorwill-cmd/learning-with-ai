@@ -1,10 +1,14 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
+import { cn } from '@/src/lib/utils';
 
 type Place = 'below-start' | 'below-end' | 'above-start';
-const PLACE: Record<Place, string> = { 'below-start': 'left-0 top-full mt-2', 'below-end': 'right-0 top-full mt-2', 'above-start': 'left-0 bottom-full mb-2' };
+const PLACE: Record<Place, { side: 'top' | 'bottom'; align: 'start' | 'end' }> = {
+  'below-start': { side: 'bottom', align: 'start' }, 'below-end': { side: 'bottom', align: 'end' }, 'above-start': { side: 'top', align: 'start' },
+};
 
-// Shared look for a link or button inside a Menu.
-export const menuItem = 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-surface-light';
+// Shared look for a link or button inside a Menu: shadcn/ui's menu item.
+export const menuItem = 'relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0';
 
 interface MenuProps {
   label: React.ReactNode;
@@ -15,43 +19,25 @@ interface MenuProps {
   children: React.ReactNode;
 }
 
-// A button that shows a small panel below or above it. Escape or a click outside closes it
-// and puts focus back on the button; choosing a link or button inside closes it too.
-// The panel never runs off the side of the window: it slides back in, and is never wider than the window.
+// A button that shows a small panel (shadcn/ui Popover) below or above it. Escape or a click outside closes it
+// and puts focus back on the button; choosing a link or button inside closes it too. A menu that opens from the
+// app's frame (sidebar, top bar) takes the frame's colours in Mixed, as the frame does.
 export const Menu: React.FC<MenuProps> = ({ label, ariaLabel, place = 'below-end', buttonClassName = 'btn-quiet', panelClassName = 'w-60', children }) => {
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
+  const [inShell, setInShell] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const id = useId();
-
-  // Before it paints: slide the panel back inside the window if it would cross an edge.
-  useLayoutEffect(() => {
-    const p = panel.current;
-    if (!open || !p) return;
-    p.style.transform = '';
-    const r = p.getBoundingClientRect(), edge = 8, width = document.documentElement.clientWidth;
-    const dx = r.right > width - edge ? Math.max(edge - r.left, width - edge - r.right) : r.left < edge ? edge - r.left : 0;
-    if (dx) p.style.transform = `translateX(${dx}px)`;
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
-  }, [open]);
-
   return (
-    <div ref={root} className="relative" onBlur={e => { if (open && e.relatedTarget && !root.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
-      <button ref={button} type="button" className={buttonClassName} aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
-      {open && (
-        <div ref={panel} id={id} className={`card absolute z-40 max-w-[calc(100vw-1rem)] p-2 shadow-float ${PLACE[place]} ${panelClassName}`} onClick={e => { if ((e.target as HTMLElement).closest('a, button')) { setOpen(false); requestAnimationFrame(() => button.current?.focus()); } }}>
-          {children}
-        </div>
-      )}
-    </div>
+    <Popover open={open} onOpenChange={o => { if (o) setInShell(Boolean(button.current?.closest('[data-shell]'))); setOpen(o); }}>
+      <PopoverTrigger ref={button} type="button" className={buttonClassName} aria-label={ariaLabel}>{label}</PopoverTrigger>
+      <PopoverContent
+        data-shell={inShell ? 'menu' : undefined}
+        side={PLACE[place].side}
+        align={PLACE[place].align}
+        className={cn('max-w-[calc(100vw-1rem)] p-1', panelClassName)}
+        onClick={e => { const hit = (e.target as HTMLElement).closest('a, button'); if (hit && hit.getAttribute('role') !== 'switch') setOpen(false); }}
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 };

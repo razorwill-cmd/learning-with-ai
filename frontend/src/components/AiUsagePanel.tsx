@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { SpendArea } from './AreaCharts';
 import { Panel } from './Page';
 import * as db from '../services/db';
 
@@ -21,7 +22,6 @@ export const AiUsagePanel: React.FC = () => {
   const monthTotal = report.days.reduce((s, d) => s + d.cost, 0);
   const monthCalls = report.days.reduce((s, d) => s + d.calls, 0);
   const recent = report.days.slice(-14);
-  const maxDay = Math.max(0.01, ...recent.map(d => d.cost));
 
   return (
     <Panel title="AI spending" intro={`Today: ${usd(report.today.cost)} of ${usd(report.today.limit)} daily limit (${report.today.calls} calls) · Last 30 days: ${usd(monthTotal)} (${monthCalls} calls)`}>
@@ -35,13 +35,7 @@ export const AiUsagePanel: React.FC = () => {
       {recent.length > 0 && (
         <div className="mb-5">
           <p className="mb-2 text-xs text-brand-text-muted">Recent daily spend</p>
-          <div className="flex h-20 items-end gap-1.5 rounded-lg bg-brand-well/60 p-2">
-            {recent.map(d => (
-              <div key={d.day} className="group relative flex flex-1 flex-col items-center justify-end h-full" title={`${d.day}: ${usd(d.cost)} (${d.calls} calls)`}>
-                <div className="w-full rounded-t bg-brand-gold/80 transition-opacity group-hover:bg-brand-gold" style={{ height: `${Math.max(8, Math.round((d.cost / maxDay) * 100))}%` }} />
-              </div>
-            ))}
-          </div>
+          <SpendArea days={recent} usd={usd} />
         </div>
       )}
 

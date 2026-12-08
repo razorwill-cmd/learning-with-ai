@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { Checkbox } from '@/src/components/ui/checkbox';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { Field } from './AuthLayout';
@@ -415,11 +416,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
               </div>
               <div className="space-y-4">
                 <label className="flex cursor-pointer items-center gap-3 text-sm">
-                  <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={showCertificates} onChange={e => setShowCertificates(e.target.checked)} />
+                  <Checkbox checked={showCertificates} onCheckedChange={v => setShowCertificates(v === true)} />
                   <span>Show verified certificates</span>
                 </label>
                 <label className="flex cursor-pointer items-center gap-3 text-sm">
-                  <input type="checkbox" className="h-4 w-4 accent-[rgb(var(--accent))]" checked={showProjects} onChange={e => setShowProjects(e.target.checked)} />
+                  <Checkbox checked={showProjects} onCheckedChange={v => setShowProjects(v === true)} />
                   <span>Show graded module projects</span>
                 </label>
                 {portfolio && (

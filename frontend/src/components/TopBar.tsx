@@ -1,20 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useState } from 'react';
+import { LogOut, MessageSquare, MessagesSquare, Settings, ShieldCheck, User } from 'lucide-react';
+import { SidebarTrigger } from '@/src/components/ui/sidebar';
+import { Separator } from '@/src/components/ui/separator';
+import { Button } from '@/src/components/ui/button';
+import { Badge, badgeVariants } from '@/src/components/ui/badge';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/src/components/ui/breadcrumb';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import { AppUser, LearningPlan, Lesson } from '../types';
 import { CurrentPlanDropdown } from './CurrentPlanDropdown';
 import { AppearanceButton } from './Appearance';
-import { LogoutIcon } from './icons/LogoutIcon';
-import { ChatBubbleIcon } from './icons/ChatBubbleIcon';
-import { ChatBubbleLeftRightIcon } from './icons/ChatBubbleLeftRightIcon';
-import { UserCircleIcon } from './icons/UserCircleIcon';
-import { SettingsIcon } from './icons/SettingsIcon';
 import { Link } from 'react-router-dom';
 import { Job } from '../services/db';
 import { jobPath, jobTitle } from '../hooks/useJobs';
 import { Avatar } from './Avatar';
-import { ShieldCheckIcon } from './icons/ShieldCheckIcon';
-import { MenuIcon } from './icons/MenuIcon';
 import { NotificationCenter } from './NotificationCenter';
-import { Menu, menuItem } from './Menu';
 
 export interface Crumb { label: string; to?: string }
 
@@ -22,7 +21,6 @@ interface TopBarProps {
   user: AppUser;
   crumbs: Crumb[];
   onLogout: () => void;
-  onOpenSidebar: () => void;
   onToggleChat: () => void;
   onToggleDm?: () => void;
   dmUnread?: number;
@@ -43,7 +41,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   user,
   crumbs,
   onLogout,
-  onOpenSidebar,
   onToggleChat,
   onToggleDm,
   dmUnread = 0,
@@ -93,71 +90,76 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header data-shell="bar" className="sheen z-20 flex flex-shrink-0 items-center justify-between gap-3 border-b border-brand-border bg-brand-bar px-3 py-2.5 sm:px-6 lg:px-5">
-      <div className="flex min-w-0 items-center gap-3">
-        <button onClick={onOpenSidebar} className="icon-btn lg:hidden" aria-label="Open menu"><MenuIcon className="h-5 w-5" /></button>
+    <header data-shell="bar" className="z-20 flex h-14 flex-shrink-0 items-center justify-between gap-3 border-b bg-brand-bar px-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <SidebarTrigger aria-label="Show or hide the menu" />
+        <Separator orientation="vertical" className="mr-1 h-4" />
         {picker && <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}
         {crumbs.length > 0 && (
-          <nav aria-label="You are here" className={`min-w-0 ${picker ? 'hidden xl:block' : 'hidden sm:block'}`}>
-            <ol className="flex min-w-0 items-center gap-2 text-sm">
+          <Breadcrumb aria-label="You are here" className={`min-w-0 ${picker ? 'hidden xl:block' : 'hidden sm:block'}`}>
+            <BreadcrumbList className="flex-nowrap">
               {crumbs.map((c, i) => (
-                <li key={i} className="flex min-w-0 items-center gap-2">
-                  {i > 0 && <span className="text-brand-text-muted" aria-hidden="true">/</span>}
-                  {c.to ? <Link to={c.to} className="truncate text-brand-text-muted hover:text-brand-text">{c.label}</Link> : <span className="truncate font-medium" aria-current="page">{c.label}</span>}
-                </li>
+                <Fragment key={i}>
+                  {i > 0 && <BreadcrumbSeparator />}
+                  <BreadcrumbItem className="min-w-0">
+                    {c.to ? <BreadcrumbLink asChild><Link to={c.to} className="truncate">{c.label}</Link></BreadcrumbLink> : <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>}
+                  </BreadcrumbItem>
+                </Fragment>
               ))}
-            </ol>
-          </nav>
+            </BreadcrumbList>
+          </Breadcrumb>
         )}
-        {job && <Link to={jobPath(job)} className="pill min-w-0 max-w-[260px] px-3.5 py-2 hover:text-brand-text"><span className="h-2.5 w-2.5 flex-shrink-0 animate-pulse rounded-full bg-brand-gold" /><span className="truncate">{jobTitle(job)}</span></Link>}
+        {job && <Link to={jobPath(job)} className={badgeVariants({ variant: 'outline', className: 'min-w-0 max-w-[260px] gap-2 py-1 font-normal' })}><span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-primary" /><span className="truncate">{jobTitle(job)}</span></Link>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
         {offline && (
-          <span className="rounded-full border border-brand-gold/40 bg-brand-gold/15 px-2.5 py-1 text-xs font-medium text-brand-gold-text" title="You are offline — cached courses, lessons, flashcards, and notes remain available.">
-            Offline mode
-          </span>
+          <Badge variant="secondary" title="You are offline — cached courses, lessons, flashcards, and notes remain available.">Offline mode</Badge>
         )}
         {installPrompt && (
-          <button type="button" onClick={handleInstall} className="btn-quiet px-3 text-xs" title="Install as an offline-ready app">
-            Install app
-          </button>
+          <Button type="button" variant="outline" size="sm" onClick={handleInstall} title="Install as an offline-ready app">Install app</Button>
         )}
         {search}
         {showDmButton && onToggleDm && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onToggleDm}
-            className="btn-quiet relative px-3 sm:px-3.5"
             aria-label={dmUnread > 0 ? `Messages, ${dmUnread} unread` : 'Messages'}
             title="Private Admin ↔ Learner messages"
           >
-            <ChatBubbleLeftRightIcon className="h-4 w-4" />
+            <MessagesSquare />
             <span className="hidden sm:inline">Messages</span>
-            {dmUnread > 0 && (
-              <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand-gold px-1 text-[10px] font-bold text-brand-ink">
-                {dmUnread > 9 ? '9+' : dmUnread}
-              </span>
-            )}
-          </button>
+            {dmUnread > 0 && <Badge className="h-5 min-w-5 justify-center rounded-full px-1 tabular-nums">{dmUnread > 9 ? '9+' : dmUnread}</Badge>}
+          </Button>
         )}
-        <button onClick={onToggleChat} className="btn-quiet px-3 sm:px-4" aria-label="Ask the tutor"><ChatBubbleIcon className="h-4 w-4" /><span className="hidden sm:inline">Ask the tutor</span></button>
+        <Button type="button" variant="outline" size="sm" onClick={onToggleChat} aria-label="Ask the tutor"><MessageSquare /><span className="hidden sm:inline">Ask the tutor</span></Button>
         <NotificationCenter
           pendingInvitationCount={pendingInvitationCount}
           onViewInvitations={onViewInvitations}
           onViewSettings={onViewSettings}
         />
         <div className="hidden sm:block"><AppearanceButton variant="icon" /></div>
-        <Menu
-          ariaLabel="Account menu"
-          buttonClassName="flex items-center gap-2 rounded-full p-1 hover:bg-brand-surface-light"
-          label={<><Avatar avatar={user.avatar} className="h-9 w-9 rounded-full" /><span className="hidden max-w-[130px] truncate pr-2 text-sm md:block">{user.username || user.name}</span></>}
-        >
-          <p className="truncate px-3 pb-2 pt-1 font-semibold">{user.username || user.name}</p>
-          <button className={menuItem} onClick={onViewProfile}><UserCircleIcon className="h-5 w-5" />Profile</button>
-          <button className={menuItem} onClick={onViewSettings}><SettingsIcon className="h-5 w-5" />Settings</button>
-          {user.isAdmin && <button className={menuItem} onClick={onViewAdmin}><ShieldCheckIcon className="h-5 w-5" />Admin</button>}
-          <button className={`${menuItem} text-brand-bad`} onClick={onLogout}><LogoutIcon className="h-5 w-5" />Sign out</button>
-        </Menu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" className="h-auto gap-2 rounded-full p-1 pr-1 md:pr-3" aria-label="Account menu">
+              <Avatar avatar={user.avatar} className="h-8 w-8 rounded-full" />
+              <span className="hidden max-w-[130px] truncate text-sm font-medium md:block">{user.username || user.name}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent data-shell="menu" align="end" className="w-56">
+            <DropdownMenuLabel className="font-normal">
+              <span className="block truncate text-sm font-medium">{user.name || user.username}</span>
+              {user.username && user.name && <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onViewProfile}><User />Profile</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onViewSettings}><Settings />Settings</DropdownMenuItem>
+            {user.isAdmin && <DropdownMenuItem onSelect={onViewAdmin}><ShieldCheck />Admin</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onLogout} className="text-destructive focus:text-destructive"><LogOut />Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

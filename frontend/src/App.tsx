@@ -4,6 +4,7 @@ import { ChatWidget } from './components/ChatWidget';
 import { DirectMessageDrawer } from './components/DirectMessageDrawer';
 import { ResetApplication } from './components/ResetApplication';
 import { Sidebar } from './components/Sidebar';
+import { SidebarProvider } from '@/src/components/ui/sidebar';
 import { TopBar } from './components/TopBar';
 import { useAiSetup } from './hooks/useAiSetup';
 import { useAuth } from './hooks/useAuth';
@@ -47,7 +48,8 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
   const learning = useLearning(user, review.refresh);
-  const [isMenuOpen, setMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem('sidebar') !== 'collapsed'; } catch { return true; } });
+  const keepSidebar = (open: boolean) => { setSidebarOpen(open); try { localStorage.setItem('sidebar', open ? 'open' : 'collapsed'); } catch { /* private window */ } };
   const [dmOpen, setDmOpen] = useState(false);
   const [dmPeerId, setDmPeerId] = useState<string | null>(null);
   const [inboxUnread, setInboxUnread] = useState(0);
@@ -83,7 +85,6 @@ const App: React.FC = () => {
   useEffect(() => {
     if (planInUrl) { setLastPlan(planInUrl); setLastLesson(lessonId); }
     else if (pathname === paths.home) { setLastPlan(undefined); setLastLesson(undefined); }
-    setMenuOpen(false);
   }, [planInUrl, lessonId, pathname]);
   const plan = learning.plans.find(p => p.id === (planInUrl || lastPlan)) || null;
   const lesson = (plan && lessonsOf(plan).find(l => l.id === lessonId)) || null;
@@ -119,11 +120,11 @@ const App: React.FC = () => {
       {!user ? <AuthScreens auth={auth} /> : pathname === paths.reset && user.isAdmin ? (
         <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
       ) : (
-        <div className="flex h-full w-full">
-          <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} isOpen={isMenuOpen} onClose={() => setMenuOpen(false)} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
-          <div className="flex min-w-0 flex-1 flex-col">
+        <SidebarProvider open={sidebarOpen} onOpenChange={keepSidebar} className="h-full min-h-0">
+          <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
+          <div className="flex min-w-0 flex-1 flex-col bg-background">
             <TopBar
-              user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onOpenSidebar={() => setMenuOpen(true)} onToggleChat={() => tutor.setOpen(v => !v)}
+              user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onToggleChat={() => tutor.setOpen(v => !v)}
               onToggleDm={() => setDmOpen(v => !v)} dmUnread={convoUnread} showDmButton
               job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
               onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
@@ -144,7 +145,7 @@ const App: React.FC = () => {
             initialPeerId={dmPeerId}
             onClose={closeDm}
           />
-        </div>
+        </SidebarProvider>
       )}
     </div>
   );

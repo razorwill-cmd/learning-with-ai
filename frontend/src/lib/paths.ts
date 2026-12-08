@@ -20,6 +20,7 @@ export const paths = {
   inboxThread: (id: string) => `/inbox/${encodeURIComponent(id)}`,
   projects: '/projects',
   podcasts: '/podcasts',
+  scormCourses: '/scorm-courses',
   marketplace: '/marketplace',
   knowledgeMap: '/knowledge-map',
   analytics: '/analytics',

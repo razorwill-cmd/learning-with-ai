@@ -21,6 +21,7 @@ import { AnalyticsView } from '../components/AnalyticsView';
 import { StudyPlannerView } from '../components/StudyPlannerView';
 import { ProjectsLibraryView } from '../components/ProjectsLibraryView';
 import { PodcastsLibraryView } from '../components/PodcastsLibraryView';
+import { ScormCoursesView } from '../components/ScormCoursesView';
 import { WelcomeScreen } from '../components/WelcomeScreen';
 import { FinishSetup, SetupView } from '../components/SetupView';
 import { SampleCourseView } from '../components/SampleCourseView';
@@ -101,6 +102,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
       <Route path={paths.projects} element={<ProjectsLibraryView onBack={goBack} />} />
       <Route path={paths.podcasts} element={<PodcastsLibraryView plans={learning.plans} onBack={goBack} />} />
+      <Route path={paths.scormCourses} element={<ScormCoursesView user={user} onBack={goBack} />} />
       <Route path={paths.marketplace} element={<Navigate to={paths.home} replace />} />
       <Route path={paths.inbox} element={<InboxView user={user} learningPlans={learning.plans} onBack={goBack} />} />
       <Route path="/inbox/:id" element={<InboxView user={user} learningPlans={learning.plans} onBack={goBack} />} />

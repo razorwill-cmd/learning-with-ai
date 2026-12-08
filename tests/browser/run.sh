@@ -11,10 +11,19 @@ dc() { docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f test
 trap 'dc down -v >/dev/null 2>&1' EXIT
 dc up -d --build >/dev/null 2>&1 || { echo "could not start"; exit 1; }
 for _ in $(seq 60); do curl -sf "http://127.0.0.1:$LWA_TEST_PORT/api" >/dev/null && break; sleep 2; done
+# An admin (signed up with the one-time setup code the empty copy prints) and a learner, made once for every spec
+# and screen size: sign-ups are limited to 10 per 15 minutes. Throwaway, like the copy.
+code=$(dc logs backend 2>/dev/null | sed -n 's/.*Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -1)
+export LWA_ADMIN_EMAIL="pw-admin-$RANDOM$RANDOM@example.invalid" LWA_ADMIN_PASSWORD="Pw-admin-$RANDOM$RANDOM!x"
+export LWA_LEARNER_EMAIL="pw-learner-$RANDOM$RANDOM@example.invalid" LWA_LEARNER_PASSWORD="Pw-learner-$RANDOM$RANDOM!x"
+signup() { curl -sf -o /dev/null -H 'Content-Type: application/json' -d "{\"name\":\"$1\",\"email\":\"$2\",\"password\":\"$3\",\"setupCode\":\"${4:-}\"}" "http://127.0.0.1:$LWA_TEST_PORT/api/auth/register"; }
+if ! { signup 'Test Admin' "$LWA_ADMIN_EMAIL" "$LWA_ADMIN_PASSWORD" "$code" && signup 'Test Learner' "$LWA_LEARNER_EMAIL" "$LWA_LEARNER_PASSWORD"; }; then
+  echo "could not sign up the test admin and learner"; exit 1
+fi
 if command -v npx >/dev/null && npx --no-install playwright --version >/dev/null 2>&1; then
   npx --no-install playwright test "$@"
 else
-  inside() { docker run --rm --network host --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp -e LWA_TEST_PORT -e PW_CHANNEL=chromium -v "$PWD":/app -w /app "$IMAGE" "$@"; }
+  inside() { docker run --rm --network host --ipc=host -u "$(id -u):$(id -g)" -e HOME=/tmp -e LWA_TEST_PORT -e PW_CHANNEL=chromium -e LWA_ADMIN_EMAIL -e LWA_ADMIN_PASSWORD -e LWA_LEARNER_EMAIL -e LWA_LEARNER_PASSWORD -v "$PWD":/app -w /app "$IMAGE" "$@"; }
   [ -d node_modules/@playwright/test ] || inside npm ci --no-audit --no-fund >/dev/null || { echo "could not install the test tools"; exit 1; }
   inside npx --no-install playwright test "$@"
 fi

@@ -1,0 +1,59 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { AppUser } from '../types';
+import type { ScormPackageSummary } from '../services/db';
+import { paths } from '../lib/paths';
+import { orderScormCourses } from '../lib/scormCourses';
+import { notifyScormChanged, useScormCourses } from '../hooks/useScormCourses';
+import { PageHeader } from './Page';
+import { ScormCourseCard } from './ScormCourseCard';
+import { ScormPlayerModal } from './ScormPlayerModal';
+
+// SCORM courses, apart from the courses the AI builds: training an admin uploaded, often assigned by a class with a
+// due date. What needs doing comes first.
+export const ScormCoursesView: React.FC<{ user: AppUser; onBack?: () => void }> = ({ user, onBack }) => {
+  const { courses, loaded, reload } = useScormCourses(user.id);
+  const [active, setActive] = useState<ScormPackageSummary | null>(null);
+  useEffect(() => reload(), [user.id]); // eslint-disable-line react-hooks/exhaustive-deps -- fresh each time the page opens
+  const ordered = useMemo(() => orderScormCourses(courses), [courses]);
+
+  return (
+    <div className="page">
+      {active && (
+        <ScormPlayerModal
+          pkg={active}
+          onClose={() => {
+            setActive(null);
+            notifyScormChanged();
+          }}
+        />
+      )}
+      <PageHeader title="SCORM Courses" intro="Interactive SCORM 1.2 & 2004 modules assigned by your admin" onBack={onBack}>
+        {loaded && courses.length > 0 && (
+          <span className="rounded-full bg-brand-well px-2.5 py-0.5 text-xs font-medium text-brand-text-muted">
+            {courses.length} {courses.length === 1 ? 'course' : 'courses'}
+          </span>
+        )}
+      </PageHeader>
+      {loaded && ordered.length === 0 && (
+        <div className="card p-8 text-center">
+          <p className="font-medium">No SCORM courses yet.</p>
+          {user.isAdmin && (
+            <Link to={paths.admin} className="btn-quiet mt-4 inline-block px-3 py-1.5 text-sm">
+              Upload one in Admin
+            </Link>
+          )}
+        </div>
+      )}
+      {ordered.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {ordered.map(pkg => (
+            <li key={pkg.id} data-scorm-title={pkg.title}>
+              <ScormCourseCard pkg={pkg} onOpen={setActive} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};

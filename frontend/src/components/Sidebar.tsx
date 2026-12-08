@@ -23,9 +23,12 @@ import { ShareIcon } from './icons/ShareIcon';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { UsersIcon } from './icons/UsersIcon';
 import { XIcon } from './icons/XIcon';
+import { PlayIcon } from './icons/PlayIcon';
 import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllipsisIcon';
 import { HELP_READ } from './HelpDesk';
 import * as db from '../services/db';
+import { useScormCourses } from '../hooks/useScormCourses';
+import { scormToDo } from '../lib/scormCourses';
 
 interface SidebarProps {
   reviewsDue: number;
@@ -46,6 +49,7 @@ const wasCollapsed = () => { try { return localStorage.getItem(KEY) === 'collaps
 type GroupId = 'study' | 'insights' | 'community';
 type Icon = React.FC<{ className?: string }>;
 type Item = [label: string, icon: Icon, to: string | undefined, active: boolean, count?: number];
+const SCORM = 'SCORM Courses';
 
 const loadOpenGroups = (): Record<GroupId, boolean> => {
   const defaults: Record<GroupId, boolean> = { study: true, insights: false, community: true };
@@ -127,12 +131,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
   }, []);
 
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
+  const scorm = useScormCourses(user.id);
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
 
   // Core always-visible items at the top
   const primaryItems: Item[] = [
     ['Home', HomeIcon, paths.home, pathname === paths.home || pathname.startsWith('/new/') || pathname === '/start'],
     ['Current plan', BookOpenIcon, current && paths.plan(current.id), pathname.startsWith('/plans/')],
+    // Only when the site has any: SCORM courses an admin uploaded, counting what a class assigned you and isn't done.
+    ...(scorm.courses.length ? [[SCORM, PlayIcon, paths.scormCourses, pathname === paths.scormCourses, scormToDo(scorm.courses)] as Item] : []),
     ['Review', RepeatIcon, paths.review, pathname === paths.review, reviewsDue],
     ['Inbox', ChatBubbleLeftRightIcon, paths.inbox, pathname.startsWith(paths.inbox), inboxUnread],
   ];
@@ -210,13 +217,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
       </span>
     );
 
+  // "Inbox, 2 unread", "SCORM Courses, 4 to do", "Review, 5 ready": the same in both menus.
+  const named = (label: string, count: number) =>
+    count ? `${label}, ${count} ${label === 'Inbox' ? 'unread' : label === SCORM ? 'to do' : 'ready'}` : label;
+
   // Desktop item
   const item = ([label, Icon, to, active, count = 0]: Item) =>
     to ? (
       <Link
         key={label}
         to={to}
-        aria-label={count ? `${label}, ${count} ${label === 'Inbox' ? 'unread' : 'ready'}` : label}
+        aria-label={named(label, count)}
         aria-current={active ? 'page' : undefined}
         className={shape(active)}
       >
@@ -247,6 +258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
         to={to}
         state={to === paths.helpDesk ? from : undefined}
         onClick={onClose}
+        aria-label={named(label, count)}
         aria-current={active ? 'page' : undefined}
         className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
           active ? 'bg-brand-gold font-semibold text-brand-ink shadow-sm' : 'text-brand-text hover:bg-brand-text/[.06]'

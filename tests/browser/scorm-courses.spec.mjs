@@ -1,0 +1,87 @@
+import fs from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+// SCORM courses have a page of their own (/scorm-courses): what needs doing comes first, and the sidebar link counts
+// what a class assigned that isn't done yet. Uses the admin and learner tests/browser/run.sh signs up (sign-ups are
+// limited, so not one per screen size). Each run uploads its own courses and deletes them again.
+const DAY = 24 * 60 * 60 * 1000;
+
+// One API client per person: the session cookie a sign-in sets would win over another person's token.
+const signIn = async (playwright, baseURL, email, password) => {
+  const api = await playwright.request.newContext({ baseURL });
+  const res = await api.post('/api/auth/login', { data: { email, password } });
+  expect(res.ok(), `sign-in as ${email}`).toBeTruthy();
+  const { token, user } = await res.json();
+  return { api, token, user };
+};
+
+test('SCORM courses have a page of their own', async ({ page, browser, playwright, baseURL }, info) => {
+  const env = process.env;
+  expect(env.LWA_ADMIN_EMAIL && env.LWA_LEARNER_EMAIL, 'run it through tests/browser/run.sh').toBeTruthy();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const { width } = page.viewportSize();
+  const admin = await signIn(playwright, baseURL, env.LWA_ADMIN_EMAIL, env.LWA_ADMIN_PASSWORD);
+  const learner = await signIn(playwright, baseURL, env.LWA_LEARNER_EMAIL, env.LWA_LEARNER_PASSWORD);
+  const zip = fs.readFileSync('reader/tests/small.zip'); // its manifest has no title, so the file name becomes it
+  const run = Date.now();
+  const ids = {};
+  try {
+    for (const k of ['Overdue', 'Soon', 'Later', 'NoDate', 'Free', 'Done']) {
+      const res = await admin.api.post('/api/admin/scorm/upload', { headers: { 'Content-Type': 'application/zip', 'X-File-Name': `PW-${run}-${k}.zip` }, data: zip });
+      expect(res.status(), `upload ${k}`).toBe(201);
+      ids[k] = (await res.json()).id;
+    }
+    const now = Date.now();
+    for (const [k, dueAt] of [['Overdue', now - 2 * DAY], ['Soon', now + 3 * DAY], ['Later', now + 30 * DAY], ['Done', now + 2 * DAY], ['NoDate', null]]) {
+      const res = await admin.api.post('/api/admin/cohorts', { data: { name: `PW ${run} ${k} class`, scormPackageId: ids[k], dueAt, memberIds: [learner.user.id] } });
+      expect(res.status(), `class for ${k}`).toBe(201);
+    }
+    const passed = await learner.api.put(`/api/scorm/${ids.Done}/cmi`, { data: { cmi: { 'cmi.core.lesson_status': 'passed', 'cmi.core.score.raw': '90' } } });
+    expect(passed.ok(), 'Done saved as passed').toBeTruthy();
+    await page.addInitScript(t => localStorage.setItem('authToken', t), learner.token);
+
+    // Arrive by the sidebar link (in the phone menu on a phone), which counts what a class assigned and isn't done.
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    if (width >= 1024) {
+      await page.getByRole('link', { name: 'SCORM Courses, 4 to do' }).click();
+    } else {
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await page.getByRole('navigation', { name: 'Mobile' }).getByRole('link', { name: 'SCORM Courses, 4 to do' }).click();
+    }
+    await expect(page).toHaveURL(/\/scorm-courses$/);
+    await expect(page.getByRole('heading', { name: 'SCORM Courses', level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle('SCORM Courses · Learning with AI');
+    await expect(page.getByText('Interactive SCORM 1.2 & 2004 modules assigned by your admin')).toBeVisible();
+    await expect(page.locator(`[data-scorm-title="PW ${run} Done"]`)).toBeVisible();
+    const titles = await page.locator('[data-scorm-title]').evaluateAll((els, prefix) => els.map(e => e.dataset.scormTitle).filter(t => t.startsWith(prefix)), `PW ${run} `);
+    expect(titles.slice(0, 3)).toEqual([`PW ${run} Overdue`, `PW ${run} Soon`, `PW ${run} Later`]);
+    expect(new Set(titles.slice(3, 5))).toEqual(new Set([`PW ${run} NoDate`, `PW ${run} Free`]));
+    expect(titles[5]).toBe(`PW ${run} Done`);
+    await expect(page.locator(`[data-scorm-title="PW ${run} Overdue"]`)).toContainText('Overdue (');
+    await expect(page.locator(`[data-scorm-title="PW ${run} Done"]`)).toContainText('90%');
+    await page.locator(`[data-scorm-title="PW ${run} Free"] button`).click(); // opens the player
+    await page.getByRole('button', { name: /Exit/ }).click(); // and back to the page
+    await expect(page.getByRole('heading', { name: 'SCORM Courses', level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath('scorm-courses.png'), fullPage: true });
+  } finally {
+    for (const id of Object.values(ids)) await admin.api.delete(`/api/admin/scorm/${id}`);
+  }
+
+  // With no SCORM courses at all (this copy has no others): the page says so, and the sidebar has no link.
+  await page.reload();
+  await expect(page.getByText('No SCORM courses yet.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Upload one in Admin' })).toHaveCount(0);
+  if (width >= 1024) await expect(page.getByRole('link', { name: /^SCORM Courses/ })).toHaveCount(0);
+  const adminView = await browser.newContext({ baseURL, viewport: page.viewportSize() });
+  const adminPage = await adminView.newPage();
+  await adminPage.addInitScript(t => localStorage.setItem('authToken', t), admin.token);
+  await adminPage.goto('/scorm-courses');
+  await expect(adminPage.getByRole('link', { name: 'Upload one in Admin' })).toHaveAttribute('href', '/admin');
+  await adminView.close();
+  await admin.api.dispose();
+  await learner.api.dispose();
+  expect(errors).toEqual([]);
+});

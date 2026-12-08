@@ -5,7 +5,7 @@ import { shortTitle } from '../lib/progress';
 
 const NAMES: Record<string, string> = {
   [paths.home]: 'Dashboard', '/start': 'New course', [paths.review]: 'Review', [paths.notes]: 'Notes', [paths.planner]: 'Study planner',
-  [paths.podcasts]: 'Podcasts', [paths.projects]: 'Projects', [paths.analytics]: 'Analytics', [paths.knowledgeMap]: 'Knowledge map',
+  [paths.podcasts]: 'Podcasts', [paths.scormCourses]: 'SCORM Courses', [paths.projects]: 'Projects', [paths.analytics]: 'Analytics', [paths.knowledgeMap]: 'Knowledge map',
   [paths.weakSpots]: 'Weak spots', [paths.forum]: 'Forum', [paths.liveChat]: 'Live Meet', [paths.tutor]: 'Tutor',
   [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin',
   [paths.issueTranscript]: 'Transcript', [paths.setup]: 'Add your Claude key', [paths.sample]: 'Sample course', [paths.helpDesk]: 'Help desk',

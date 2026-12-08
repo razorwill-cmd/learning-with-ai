@@ -12,7 +12,7 @@ import { ScormPlayerModal } from './ScormPlayerModal';
 // SCORM courses, apart from the courses the AI builds: training an admin uploaded, often assigned by a class with a
 // due date. What needs doing comes first.
 export const ScormCoursesView: React.FC<{ user: AppUser; onBack?: () => void }> = ({ user, onBack }) => {
-  const { courses, loaded, reload } = useScormCourses(user.id);
+  const { courses, loaded, failed, reload } = useScormCourses(user.id);
   const [active, setActive] = useState<ScormPackageSummary | null>(null);
   useEffect(() => reload(), [user.id]); // eslint-disable-line react-hooks/exhaustive-deps -- fresh each time the page opens
   const ordered = useMemo(() => orderScormCourses(courses), [courses]);
@@ -35,6 +35,14 @@ export const ScormCoursesView: React.FC<{ user: AppUser; onBack?: () => void }> 
           </span>
         )}
       </PageHeader>
+      {!loaded && failed && (
+        <div className="card p-8 text-center">
+          <p className="font-medium">Couldn't load your SCORM courses.</p>
+          <button type="button" onClick={reload} className="btn-quiet mt-4 px-3 py-1.5 text-sm">
+            Try again
+          </button>
+        </div>
+      )}
       {loaded && ordered.length === 0 && (
         <div className="card p-8 text-center">
           <p className="font-medium">No SCORM courses yet.</p>

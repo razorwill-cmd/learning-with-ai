@@ -1242,7 +1242,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 <div>
                   <p className="font-semibold text-brand-text">Assign the course as a Cohort</p>
                   <p className="mt-0.5">
-                    Click <strong className="text-brand-text">+ New cohort</strong>, pick any installed course from the dropdown, set an optional due date, and select your learners. The course appears on their Dashboard immediately with the Cohort badge and due date.
+                    Click <strong className="text-brand-text">+ New cohort</strong>, pick any installed course from the dropdown, set an optional due date, and select your learners. The course appears for them immediately with the Cohort badge and due date: AI courses on their Dashboard, SCORM ones under SCORM Courses.
                   </p>
                 </div>
               </li>

@@ -488,7 +488,7 @@ export const nudgeScormLearners = async (
   const customMsg = typeof input.message === 'string' ? input.message.trim().slice(0, 800) : '';
   const text =
     customMsg ||
-    `Friendly reminder: please complete the SCORM training "${res.package.title}" from your Dashboard.`;
+    `Friendly reminder: please complete the SCORM training "${res.package.title}". You'll find it in SCORM Courses.`;
 
   for (const t of filtered) {
     await inbox.postNotice(t.userId, { noticeType: 'cohort', subject: `Reminder: ${res.package.title}`, body: text, senderId: actor.id })

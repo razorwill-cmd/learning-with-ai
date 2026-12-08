@@ -86,6 +86,20 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
     expect(titles[5]).toBe(`PW ${run} Done`);
     await expect(page.locator(`[data-scorm-title="PW ${run} Overdue"]`)).toContainText('Overdue (');
     await expect(page.locator(`[data-scorm-title="PW ${run} Done"]`)).toContainText('90%');
+
+    // A class assigned while the page is open: the toast says where to find the course (not "your Dashboard"), and the
+    // sidebar count goes up. An admin's reminder says the same.
+    const freeClass = await admin.api.post('/api/admin/cohorts', { data: { name: `PW ${run} Free class`, scormPackageId: ids.Free, dueAt: null, memberIds: [learner.user.id] } });
+    expect(freeClass.status(), 'class for Free').toBe(201);
+    await expect(page.getByText(`"PW ${run} Free" is ready in SCORM Courses.`)).toBeVisible();
+    if (width >= 1024) await expect(page.getByRole('link', { name: 'SCORM Courses, 5 to do' })).toBeVisible();
+    const nudge = await admin.api.post(`/api/admin/scorm/${ids.Overdue}/nudge`, { data: { userId: learner.user.id } });
+    expect((await nudge.json()).sent, 'reminder sent').toBe(1);
+    const threads = await (await learner.api.get('/api/inbox/threads')).json();
+    const reminder = threads.find(t => t.subject === `Reminder: PW ${run} Overdue`);
+    expect(reminder?.snippet).toContain('in SCORM Courses');
+    expect(reminder?.snippet).not.toContain('Dashboard');
+
     await page.locator(`[data-scorm-title="PW ${run} Free"] button`).click(); // opens the player
     await page.getByRole('button', { name: /Exit/ }).click(); // and back to the page
     await expect(page.getByRole('heading', { name: 'SCORM Courses', level: 1 })).toBeVisible();
@@ -95,8 +109,16 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
     for (const id of Object.values(ids)) await admin.api.delete(`/api/admin/scorm/${id}`);
   }
 
-  // With no SCORM courses at all (this copy has no others): the page says so, and the sidebar has no link.
+  // A list that never loaded is not an empty one: the page says so and can try again.
+  const scormList = /\/api\/scorm(\?|$)/;
+  await page.route(scormList, r => r.abort());
   await page.reload();
+  await expect(page.getByText("Couldn't load your SCORM courses.")).toBeVisible();
+  await expect(page.getByText('No SCORM courses yet.')).toHaveCount(0);
+  await page.unroute(scormList);
+  await page.getByRole('button', { name: 'Try again' }).click();
+
+  // With no SCORM courses at all (this copy has no others): the page says so, and the sidebar has no link.
   await expect(page.getByText('No SCORM courses yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Upload one in Admin' })).toHaveCount(0);
   if (width >= 1024) await expect(page.getByRole('link', { name: /^SCORM Courses/ })).toHaveCount(0);
@@ -108,6 +130,14 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
   await adminPage.addInitScript(t => localStorage.setItem('authToken', t), admin.token);
   await adminPage.goto('/scorm-courses');
   await expect(adminPage.getByRole('link', { name: 'Upload one in Admin' })).toHaveAttribute('href', '/admin');
+  // The admin's own help says where learners find SCORM courses now.
+  await adminPage.goto('/admin');
+  await adminPage.getByRole('tab', { name: 'Gradebook & LMS' }).click();
+  await adminPage.getByRole('button', { name: 'SCORM 1.2 / 2004' }).click();
+  await expect(adminPage.getByText(/Learners launch it from SCORM Courses/)).toBeVisible();
+  await adminPage.getByRole('tab', { name: 'Cohorts' }).click();
+  await adminPage.getByRole('button', { name: /How it works/ }).click();
+  await expect(adminPage.getByText(/SCORM ones under SCORM Courses/)).toBeVisible();
   await adminView.close();
   await admin.api.dispose();
   await learner.api.dispose();

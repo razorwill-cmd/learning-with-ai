@@ -555,7 +555,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
           <Panel title={`Uploaded SCORM 1.2 / 2004 Courses (${scormPkgs.length})`}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-xl text-sm text-brand-text-muted">
-                Upload any external <strong>SCORM 1.2 or SCORM 2004 (.zip)</strong> package (up to 25 MB). Learners can launch it right from their Dashboard, and scores/completion save automatically and emit xAPI statements.
+                Upload any external <strong>SCORM 1.2 or SCORM 2004 (.zip)</strong> package (up to 25 MB). Learners launch it from SCORM Courses in their sidebar, and scores/completion save automatically and emit xAPI statements.
               </p>
               <div>
                 <input

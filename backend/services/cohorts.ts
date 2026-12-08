@@ -234,7 +234,7 @@ export const createCohort = async (
         {
           cohortId: id,
           scormPackageId,
-          toast: `📦 Added to SCORM cohort "${name}" — "${pkg.title}" is ready on your Dashboard.`,
+          toast: `📦 Added to SCORM cohort "${name}" — "${pkg.title}" is ready in SCORM Courses.`,
         },
         createdBy,
       );
@@ -390,7 +390,7 @@ export const addCohortMembers = async (
         planId: c.planId || undefined,
         scormPackageId: c.scormPackageId || undefined,
         toast: isScorm
-          ? `📦 Added to SCORM cohort "${c.name}" — "${c.planTitle}" is ready on your Dashboard.`
+          ? `📦 Added to SCORM cohort "${c.name}" — "${c.planTitle}" is ready in SCORM Courses.`
           : `📚 Added to cohort "${c.name}" — "${c.planTitle}" is now in your courses.`,
       },
       actorId,

@@ -174,7 +174,7 @@ if st == 200 and adm.get('token'):
     check(st == 200, 'user can log in with reset password')
 
 # 6. PWA manifest & sandboxed code runner assets
-st, mf, _ = req('GET', '/manifest.webmanifest')
+st, mf, _ = req('GET', '/api/branding/manifest.webmanifest')
 check(st == 200 and isinstance(mf, dict) and mf.get('display') == 'standalone', 'PWA manifest served')
 st, sb, sb_hdrs = req('GET', '/runner/sandbox.html')
 check(st == 200 and 'sandbox.js' in str(sb) and "frame-ancestors 'self'" in sb_hdrs.get('Content-Security-Policy', ''), 'sandboxed iframe runner served with CSP')

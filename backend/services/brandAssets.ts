@@ -1,5 +1,6 @@
 // The uploaded logo, as fixed-size PNGs the admin's browser draws from their crop (see the logo upload spec).
 // The server never decodes images: it checks the PNG signature and size, stores the bytes, and serves them.
+import { pool } from './database';
 
 export const ASSET_SIZES = { logo: 512, 'logo-dark': 512, favicon: 64, 'icon-192': 192, 'icon-512': 512 } as const;
 export type AssetName = keyof typeof ASSET_SIZES;
@@ -60,4 +61,50 @@ export const buildManifest = (appName: string, versions: Partial<Record<AssetNam
     theme_color: '#1e1f22',
     icons,
   };
+};
+
+// updatedAt of each stored asset: the version in its address.
+export const assetVersions = async (): Promise<Partial<Record<AssetName, number>>> => {
+  const [rows]: any[] = await pool.query('SELECT name, updatedAt FROM brand_assets');
+  const out: Partial<Record<AssetName, number>> = {};
+  for (const r of rows) if (r.name in ASSET_SIZES) out[r.name as AssetName] = Number(r.updatedAt);
+  return out;
+};
+
+export const readAsset = async (name: AssetName): Promise<{ data: Buffer; updatedAt: number } | null> => {
+  const [rows]: any[] = await pool.query('SELECT data, updatedAt FROM brand_assets WHERE name = ?', [name]);
+  return rows.length ? { data: rows[0].data as Buffer, updatedAt: Number(rows[0].updatedAt) } : null;
+};
+
+// One transaction: every image of an upload lands together, or none does. null deletes that image.
+// The version only ever goes up, so a new upload always gets a new address even if the clock steps back.
+export const saveAssets = async (assets: Partial<Record<AssetName, Buffer | null>>, bg: IconBackground): Promise<void> => {
+  const now = Date.now();
+  const c = await pool.getConnection();
+  try {
+    await c.beginTransaction();
+    for (const [name, buf] of Object.entries(assets) as [AssetName, Buffer | null | undefined][]) {
+      if (buf === null) await c.query('DELETE FROM brand_assets WHERE name = ?', [name]);
+      else if (buf) {
+        const size = pngSize(buf);
+        if (!size) throw new AssetError(`The ${name} image isn’t a PNG.`);
+        await c.query(`INSERT INTO brand_assets (name, data, width, height, updatedAt) VALUES (?, ?, ?, ?, ?)
+          ON DUPLICATE KEY UPDATE data = VALUES(data), width = VALUES(width), height = VALUES(height), updatedAt = GREATEST(VALUES(updatedAt), updatedAt + 1)`,
+        [name, buf, size.width, size.height, now]);
+      }
+    }
+    await c.query('INSERT INTO app_settings (name, value, updatedAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updatedAt = VALUES(updatedAt)', ['brand_icon_bg', bg, now]);
+    await c.commit();
+  } catch (error) {
+    await c.rollback();
+    throw error;
+  } finally {
+    c.release();
+  }
+};
+
+// Remove the logo: every image, the phone background choice and any old logo address.
+export const deleteAllAssets = async (): Promise<void> => {
+  await pool.query('DELETE FROM brand_assets');
+  await pool.query("DELETE FROM app_settings WHERE name IN ('brand_logo_url', 'brand_icon_bg')");
 };

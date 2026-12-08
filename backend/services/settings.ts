@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { pool } from './database';
+import { IconBackground, assetUrl, assetVersions, parseIconBackground } from './brandAssets';
 
 // App settings an admin changes from the Admin page. Secret values (API keys) are encrypted with a
 // key derived from JWT_SECRET, so a database dump alone does not reveal them. If JWT_SECRET
@@ -65,16 +66,15 @@ export const setLearnerConversationsAllowed = async (on: boolean): Promise<void>
 
 export interface BrandingConfig {
   appName: string;
-  logoUrl: string;
   tagline: string;
+  logoUrl: string;
+  logoDarkUrl: string;
+  iconBackground: IconBackground;
 }
 
-const DEFAULT_BRANDING: BrandingConfig = {
-  appName: 'Learning with AI',
-  logoUrl: '',
-  tagline: '',
-};
+const DEFAULT_APP_NAME = 'Learning with AI';
 
+// An old Logo URL setting (from before uploads), still honoured until a logo is uploaded.
 const safeLogoUrl = (raw: unknown): string => {
   const s = typeof raw === 'string' ? raw.trim().slice(0, 500) : '';
   if (!s) return '';
@@ -87,27 +87,40 @@ const safeLogoUrl = (raw: unknown): string => {
   }
 };
 
+const iconBackgroundOrWhite = (raw: string | null): IconBackground => {
+  try {
+    return parseIconBackground(raw);
+  } catch {
+    return 'white';
+  }
+};
+
 export const getBranding = async (): Promise<BrandingConfig> => {
-  const [name, logo, tagline] = await Promise.all([
+  const [name, legacyLogo, tagline, bg, versions] = await Promise.all([
     getSetting('brand_name'),
     getSetting('brand_logo_url'),
     getSetting('brand_tagline'),
+    getSetting('brand_icon_bg'),
+    assetVersions(),
   ]);
+  const logo = versions.logo, dark = versions['logo-dark'];
   return {
-    appName: (name || '').trim() || DEFAULT_BRANDING.appName,
-    logoUrl: safeLogoUrl(logo),
+    appName: (name || '').trim() || DEFAULT_APP_NAME,
     tagline: (tagline || '').trim(),
+    logoUrl: logo ? assetUrl('logo', logo) : safeLogoUrl(legacyLogo),
+    logoDarkUrl: logo && dark ? assetUrl('logo-dark', dark) : '',
+    iconBackground: iconBackgroundOrWhite(bg),
   };
 };
 
-export const setBranding = async (input: Partial<BrandingConfig>): Promise<BrandingConfig> => {
-  const appName = (typeof input.appName === 'string' ? input.appName.trim().slice(0, 80) : '') || DEFAULT_BRANDING.appName;
-  const logoUrl = safeLogoUrl(input.logoUrl);
+// Name and tagline. The logo has its own routes; an old client that still sends logoUrl sets the legacy address.
+export const setBranding = async (input: { appName?: unknown; tagline?: unknown; logoUrl?: unknown }): Promise<BrandingConfig> => {
+  const appName = (typeof input.appName === 'string' ? input.appName.trim().slice(0, 80) : '') || DEFAULT_APP_NAME;
   const tagline = typeof input.tagline === 'string' ? input.tagline.trim().slice(0, 160) : '';
   await Promise.all([
     setSetting('brand_name', appName),
-    setSetting('brand_logo_url', logoUrl),
     setSetting('brand_tagline', tagline),
+    ...(typeof input.logoUrl === 'string' ? [setSetting('brand_logo_url', safeLogoUrl(input.logoUrl))] : []),
   ]);
-  return { appName, logoUrl, tagline };
+  return getBranding();
 };

@@ -647,6 +647,18 @@ const migrations: Migration[] = [
         SET u.createdAt = f.at WHERE u.createdAt IS NULL`);
     },
   },
+  {
+    // The uploaded logo, as PNGs (logo, logo-dark, favicon, icon-192, icon-512), so backups and updates keep it.
+    id: '043-brand-assets',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS brand_assets (
+        name VARCHAR(32) PRIMARY KEY,
+        data MEDIUMBLOB NOT NULL,
+        width INT NOT NULL, height INT NOT NULL,
+        updatedAt BIGINT NOT NULL
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

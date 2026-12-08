@@ -9,7 +9,7 @@ import * as xapi from '../services/xapi';
 import { buildScorm12Package } from '../services/scormExport';
 import * as scormPlayer from '../services/scormPlayer';
 import { isDemoMode } from '../services/demo';
-import { getBranding, isLiveChatEnabled, learnerConversationsAllowed, setBranding, setLearnerConversationsAllowed, setLiveChatEnabled } from '../services/settings';
+import { isLiveChatEnabled, learnerConversationsAllowed, setLearnerConversationsAllowed, setLiveChatEnabled } from '../services/settings';
 import { pushUserEvent } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
@@ -53,11 +53,6 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
     }
-  });
-
-  app.get('/api/branding', async (_req, res) => res.json(await getBranding()));
-  app.put('/api/admin/branding', authMiddleware, adminMiddleware, async (req, res) => {
-    res.json(await setBranding(req.body || {}));
   });
 
   app.get('/api/admin/cohorts', authMiddleware, adminMiddleware, async (_req, res) => res.json(await cohorts.listCohorts()));

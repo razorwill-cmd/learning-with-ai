@@ -28,6 +28,8 @@ python3 -I tests/e2e/inbox.py "${DC[@]}" | tee -a "$prof/sec"
 python3 -I tests/e2e/podcasts.py "${DC[@]}" | tee -a "$prof/sec"
 dc restart backend >/dev/null 2>&1; up  # clears the sign-up count (10 per 15 minutes) before new-features and security.py sign up more
 BASE=$base python3 -I tests/e2e/new-features.py | tee -a "$prof/sec"
+dc restart backend >/dev/null 2>&1; up  # new-features uses most of the sign-up count; branding-logo and security.py share a fresh one
+python3 -I tests/e2e/branding-logo.py "${DC[@]}" | tee -a "$prof/sec"
 BASE=$base python3 -I tests/security.py | grep -v '^PASS' | tee -a "$prof/sec"
 # Back to "no admin yet", so the click-through can set the site up through the pages. The restart prints a new code.
 demote; dc restart backend >/dev/null 2>&1; up

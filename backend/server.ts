@@ -11,6 +11,7 @@ import { mountAuthRoutes } from './routes/auth';
 import { mountLearningRoutes } from './routes/learning';
 import { mountCommunityRoutes } from './routes/community';
 import { mountAdminAndAiRoutes } from './routes/admin';
+import { mountBrandingRoutes } from './routes/branding';
 import { mountInboxRoutes } from './routes/inbox';
 import { ensureDemoUser, isDemoMode } from './services/demo';
 import { AppUser } from './types';
@@ -69,6 +70,7 @@ mountLearningRoutes(app);
 mountCommunityRoutes(app);
 mountInboxRoutes(app);
 mountAdminAndAiRoutes(app);
+mountBrandingRoutes(app);  // after the admin routes, so their demo-mode guard on /api/admin runs first
 
 // --- Errors ---
 app.use('/api', (_req, res) => res.status(404).json({ message: 'Not found.' }));

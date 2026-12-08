@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { ForumPost, LearningPlan, Lesson } from '../types';
 import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
@@ -25,7 +25,23 @@ export const modulePageName = (pathname: string, plan: LearningPlan | null): str
 export const pageName = (pathname: string, plan: LearningPlan | null, lesson: Lesson | null, post: ForumPost | null): string | undefined =>
   lesson?.title || modulePageName(pathname, plan) || (pathname.startsWith('/plans/') && plan ? shortTitle(plan.title) : pathname.startsWith('/forum/') ? post?.title : pathname.startsWith('/new/') ? 'New course' : pathname.startsWith('/help-desk/') ? 'Your report' : NAMES[pathname]);
 
+// The app's name after the page's in the tab: Learning with AI, or the name an admin set in Branding (white label).
+const DEFAULT_APP_NAME = 'Learning with AI';
+let appName = DEFAULT_APP_NAME;
+const appNameListeners = new Set<() => void>();
+export const setAppName = (name?: string): void => {
+  const next = name?.trim() || DEFAULT_APP_NAME;
+  if (next === appName) return;
+  appName = next;
+  appNameListeners.forEach(l => l());
+};
+const onAppName = (l: () => void) => {
+  appNameListeners.add(l);
+  return () => { appNameListeners.delete(l); };
+};
+
 export const usePageTitle = (pathname: string, plan: LearningPlan | null, lesson: Lesson | null, post: ForumPost | null) => {
   const name = pageName(pathname, plan, lesson, post);
-  useEffect(() => { document.title = name ? `${name} · Learning with AI` : 'Learning with AI'; }, [name]);
+  const app = useSyncExternalStore(onAppName, () => appName);
+  useEffect(() => { document.title = name ? `${name} · ${app}` : app; }, [name, app]);
 };

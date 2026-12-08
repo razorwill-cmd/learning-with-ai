@@ -28,6 +28,7 @@ import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllips
 import { HELP_READ } from './HelpDesk';
 import * as db from '../services/db';
 import { useScormCourses } from '../hooks/useScormCourses';
+import { setAppName } from '../hooks/usePageTitle';
 import { scormToDo } from '../lib/scormCourses';
 
 interface SidebarProps {
@@ -118,7 +119,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, i
     const apply = (b: db.BrandingConfig) => {
       if (!live) return;
       setBranding(b);
-      if (b.appName) document.title = b.appName;
+      setAppName(b.appName); // the tab keeps the page's name: "Notes · <app name>"
     };
     db.getBranding().then(apply).catch(() => undefined);
     const onChange = (e: Event) => {

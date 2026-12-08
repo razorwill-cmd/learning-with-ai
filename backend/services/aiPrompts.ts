@@ -69,10 +69,6 @@ export const TOPIC_OF_THE_DAY_PROMPT = `You are a creative AI assistant for a le
 The topic should be something interesting and generally accessible, not overly niche or technical.
 The fun fact should be a single sentence that makes the user want to learn more.`;
 
-export const FURTHER_READING_PROMPT = `You are an AI research assistant. A user has been studying the topic: "{topic}".
-Using your knowledge and search capabilities, provide a brief, encouraging summary (2-3 sentences) introducing some high-quality external resources they could explore to deepen their understanding. Mention the types of resources you found (e.g., articles, tutorials, official documentation).
-Do NOT include any URLs in this text response. The URLs are shown separately. Your response should just be the introductory summary text.`;
-
 export const FAQ_GENERATION_PROMPT = `You are a helpful AI assistant for a learning platform called "Learning with AI". Your task is to generate a list of Frequently Asked Questions (FAQs) that a new user might have about the site's features.
 
 Generate 5-7 common questions and provide clear, helpful answers.

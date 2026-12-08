@@ -66,7 +66,7 @@ export const TopicCard: React.FC<{ userId: string; onBuild: (topic: string) => v
       {failed ? <p className="mt-2 text-sm text-brand-text-muted">Today’s topic isn’t available right now. Try again later.</p>
         : !t ? <div className="mt-4"><LoadingSpinner /></div> : <>
           <h3 className="mt-2 text-lg font-semibold leading-snug">{t.topic}</h3>
-          <p className="mt-2 text-sm leading-relaxed text-brand-text-muted">{t.explainer}</p>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-brand-text-muted">{t.explainer}</p>
           {q && (
             <div className="mt-4 rounded-lg bg-brand-text/[.045] p-4">
               <p id={`${id}-q`} className="text-sm font-medium">{q.question}</p>

@@ -13,7 +13,7 @@
 2. [Dashboard & Daily Learning Hub](#2-dashboard--daily-learning-hub)
    - [Streaks & Streak Freezes](#21-streaks--streak-freezes)
    - [5-Minute Study Sprint](#22-5-minute-study-sprint)
-   - [Continue Learning, Up Next, Review & Weak Spots](#23-continue-learning-up-next-review--weak-spots)
+   - [Continue Learning, Quiz Scores, Review & Weak Spots](#23-continue-learning-quiz-scores-review--weak-spots)
    - [52-Week Study Heatmap & Daily Goal Ring](#24-52-week-study-heatmap--daily-goal-ring)
    - [Your Plans, SCORM Courses Due Soon & Discover](#25-your-plans-scorm-courses-due-soon--discover)
 3. [Creating & Managing Courses](#3-creating--managing-courses)
@@ -141,9 +141,9 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 3. Keyboard-driven controls: `Space` to flip/reveal, `1` (*Need review / Still tricky*) or `2` (*Got it / Nailed it*), `Enter` to advance, `Esc` to exit.
 4. Completing a sprint credits your daily study streak and shows your accuracy & elapsed time.
 
-### 2.3 Continue Learning, Up Next, Review & Weak Spots
+### 2.3 Continue Learning, Quiz Scores, Review & Weak Spots
 - **Continue Card**: Automatically tracks your most recently opened unfinished course (`lwa:last-activity`), displays a progress bar and module/lesson breadcrumb, and offers a 1-click primary CTA (*Write the lessons*, *Start first lesson*, *Continue learning*, or *Go to the quiz*) plus **View full plan**.
-- **Up Next**: Lists your previous, current, and upcoming steps with estimated reading minutes or quiz question counts.
+- **Best Quiz Score for Each Module**: Bar chart under the Continue Card (appears once you pass ≥3 modules), with **Show as a table**.
 - **Review Card**: Shows due item count, estimated minutes, and **Start review** (`/review`).
 - **Weak Spots Card**: Shows missed questions awaiting mastery and links to `/weak-spots`.
 
@@ -166,8 +166,6 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
   - With none yet, the page says *No SCORM courses yet.* (admins get **Upload one in Admin**).
 - **Discover**:
   - **Topic of the Day**: Daily micro-explainer with an interactive 4-option teaser question, **New topic** button, and **Build this plan**.
-  - **Further Reading**: On-demand web search (**Find articles / Refresh**) tailored to your current lesson.
-  - **Best Quiz Score for Each Module**: Bar chart (appears once you pass ≥3 modules).
   - **Plan of the Week**: Community-featured course from the Forum with 1-click **Copy this course** (a free copy of its lessons; older shares offer **Build this plan**).
 
 ---

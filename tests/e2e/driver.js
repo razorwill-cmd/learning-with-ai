@@ -73,7 +73,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
 (async () => {
   localStorage.clear();
   F.src = '/';
-  await until('load', () => doc() && btn('Create your first plan'));
+  await until('load', () => doc() && btn('Create your first course'));
   F.contentWindow.addEventListener('error', e => errors.push(e.message));
   F.contentWindow.addEventListener('unhandledrejection', e => errors.push('unhandled: ' + (e.reason && e.reason.message)));
   F.contentWindow.alert = m => errors.push('alert: ' + m);
@@ -94,10 +94,10 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         for (const img of doc().querySelectorAll('img[data-shot]')) { img.scrollIntoView(); await until('picture loads: ' + img.alt, () => img.complete && img.naturalWidth > 0); if (!/-(720|480)\.webp$/.test(img.currentSrc)) throw new Error('a phone does not load the small copy: ' + img.currentSrc); }
       });
     } finally { F.style.width = ''; await sleep(300); }
-    doc().querySelector('#root')?.scrollIntoView(); if (!btn('Create your first plan')) throw new Error('no way to sign up from the front page');
+    doc().querySelector('#root')?.scrollIntoView(); if (!btn('Create your first course')) throw new Error('no way to sign up from the front page');
     flush();
   });
-  await step('register', async () => { await click('Create your first plan'); await fill('#name', 'Tester'); await fill('#email-register', mail); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your account is ready'); });
+  await step('register', async () => { await click('Create your first course'); await fill('#name', 'Tester'); await fill('#email-register', mail); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your account is ready'); });
   await step('wrong password message', async () => { await fill('#email', mail); await fill('#password', 'nope12345'); doc().querySelector('form').requestSubmit(); await see('Invalid credentials'); });
   await step('sign in', async () => { await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Welcome, Tester'); });
   await step('the look survives a reload', async () => {
@@ -402,25 +402,27 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     const L = t => ({ title: t, concepts: ['c'], contentParts: [{ type: 'explanation', header: 'h', content: 'x' }] });
     const imp = plans => fetch(`/api/users/${r.user.id}/import`, { method: 'POST', headers: H, body: JSON.stringify({ plans }) }); // replaces the account's plans
     const empty = { topic: 'e', title: 'Empty Start', autoWrite: false, modules: [{ title: 'Nothing yet', description: 'd' }] };
-    const rows = () => [...doc().querySelectorAll('section[aria-label="Up next"] li')].map(li => li.innerText.replace(/\s+/g, ' ').trim());
-    const current = () => doc().querySelector('section[aria-label="Up next"] [aria-current="step"]')?.closest('li');
-    const want = exp => { if (rows().join(' | ') !== exp.join(' | ')) throw new Error('Up next reads: ' + rows().join(' | ')); };
+    const chart = () => doc().querySelector('[aria-label="Best quiz scores"]');
+    const scored = { topic: 's', title: 'Scored Plan', autoWrite: false, modules: ['One', 'Two', 'Three'].map(t => ({ title: t, quizPassed: true, quizScore: 80, lessons: [{ ...L(t + ' lesson'), completed: true }] })) };
     await imp([empty]);
     F.contentWindow.localStorage.setItem('authToken', r.token);
     try {
-      // A course whose first module has no lessons yet: the card says to write them, and there is no Up next list.
-      await visit('/'); await see('Write the lessons'); if (doc().querySelector('section[aria-label="Up next"]')) throw new Error('Up next shown with no lessons');
-      // The list stops before a module whose lessons aren't written yet (no "Quiz: Later" row).
+      // A course whose first module has no lessons yet: the card says to write them.
+      await visit('/'); await see('Write the lessons');
+      // The dashboard has no Up next list and no Further reading card, and no quiz chart before three quizzes are passed.
+      if (doc().querySelector('section[aria-label="Up next"]') || /Further reading|Find articles/.test(text())) throw new Error('Up next or Further reading is still on the dashboard');
+      if (chart()) throw new Error('quiz chart shown with no passed quizzes');
+      // Three passed quizzes: the chart sits under the continue card, not down in Discover.
+      await imp([scored]);
+      await visit('/'); await until('quiz chart', chart);
+      const cont = doc().querySelector('section[aria-label="Current plan"]');
+      if (!cont || chart().parentElement !== cont.parentElement) throw new Error('the quiz chart is not under the continue card');
+      if (chart().closest('section[aria-label="Discover"]')) throw new Error('the quiz chart is still in Discover');
       const prefs = { level: 'new', minutes: 10, depth: 'standard', goal: '' };
-      await imp([{ topic: 'h', title: 'Half Written', autoWrite: false, modules: [{ title: 'Start', lessons: [L('X')] }, { title: 'Later', description: 'not written yet' }] }]);
-      await visit('/'); await until('Up next', () => rows().length); want(['X', 'Quiz: Start']); // no lesson-time setting: no time shown
       await imp([empty, { topic: 'q', title: 'Quiz Plan', autoWrite: false, preferences: prefs, modules: [{ title: 'First', lessons: [L('A'), L('B')] }, { title: 'Second', lessons: [L('C')] }] }]);
       const p = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(x => x.title === 'Quiz Plan');
-      // Up next: the current lesson, then what follows (later steps are locked, so they are not buttons).
-      await visit('/'); await until('Up next', () => rows().length); want(['A 20 min', 'B 20 min', 'Quiz: First']);
-      if (!current() || !current().innerText.startsWith('A')) throw new Error('current row is not A');
-      if (doc().querySelectorAll('section[aria-label="Up next"] li button').length !== 1) throw new Error('locked steps can be clicked');
-      current().querySelector('button').click(); await on(/\/lessons\//);
+      // The continue card opens the first lesson.
+      await visit('/'); await click('Start first lesson'); await on(/\/lessons\//);
       // Locks say how to open them: the second lesson, the second module, and its map stop.
       await visit('/plans/' + p.id); await see('Opens after the lesson before'); await see("Opens when you pass Module 1's quiz");
       F.style.width = '360px'; await sleep(300);
@@ -499,7 +501,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     }
     look.disconnect(); if (waits) throw new Error('wait screens: ' + waits); for (const l of ['Finding sources…', 'Writing the lesson…']) if (!labels.has(l)) throw new Error('never showed ' + l + ': ' + [...labels]); await click('Continue'); await until('finished', () => text().includes('2 of 2')); });
   await step('going back to written lessons creates nothing', async () => { const n = Number(await (await fetch('/count')).text()); let seen = 0; for (const name of ['Lesson One', 'Lesson Two', 'Lesson Three']) { if (!btn(name)) await click('CHAINMOD A'); await click(name); await until('open ' + name, () => doc().querySelector('article h1')?.textContent === name); await see('hello'); if (/You can leave this page/.test(text())) throw new Error('wait screen'); await sleep(1600); seen++; F.contentWindow.history.back(); await until('back on plan', () => /^\/plans\/[^/]+$/.test(at())); await sleep(200); } const m = Number(await (await fetch('/count')).text()); if (seen !== 3 || m !== n) throw new Error('AI calls: ' + (m - n)); await click('Home'); await see('Dashboard'); });
-  await step('practice: long articles fit', async () => { await fill('#topic', 'Reading'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await until('plan page', () => btn('Invite someone')); await click('Home'); await click('Find articles'); await see('Article 5'); fits(); for (const w of [2200, 1300, 800, 390]) { F.style.width = w + 'px'; await sleep(250); fits(); } F.style.width = ''; await sleep(250); });
+  await step('practice: the dashboard fits', async () => { await fill('#topic', 'Reading'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await until('plan page', () => btn('Invite someone')); await click('Home'); await see('Discover'); fits(); for (const w of [2200, 1300, 800, 390]) { F.style.width = w + 'px'; await sleep(250); fits(); } F.style.width = ''; await sleep(250); });
   if (location.search.includes('stop')) { out.push('DONE'); document.getElementById('r').textContent = out.join('\n'); doc().querySelector('main .page')?.scrollTo(0, 9999); await sleep(400); return; }
   await step('AI failure is shown and recoverable', async () => { await fill('#topic', 'RATELIMIT'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('AI service is busy'); await click('Continue'); await see('Dashboard'); });
   await step('leaving during generation does not pull you back', async () => { await fill('#topic', 'Second'); await click('Build plan'); await see('How much do you know'); await click('Create my course'); await see('Building your learning plan'); await click('Notes'); await see('kept private'); await sleep(6000); await see('kept private'); await click('Home'); await until('four plans', () => /Plans\s*8/.test(text())); });
@@ -562,7 +564,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       await until('Tester look again', () => root().dataset.theme === 'dark' && root().dataset.accent === 'green');
       // An account with only an accent saved: signing out and in inside the app applies just that.
       await fetch('/api/users/' + r.user.id, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.token }, body: JSON.stringify({ accent: 'orange' }) });
-      await click('Account menu'); await click('Sign out'); await until('signed out', () => btn('Create your first plan'));
+      await click('Account menu'); await click('Sign out'); await until('signed out', () => btn('Create your first course'));
       await visit('/login'); await fill('#email', r.user.email); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit();
       await until('Robin in, orange accent, the mode left alone', () => btn('Account menu') && root().dataset.accent === 'orange' && root().dataset.theme === 'dark');
       // Arrowing through the accents saves once, not once per step.
@@ -1179,7 +1181,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
   await step('live chat', async () => { await click('Live chat'); await fill('input[placeholder="Type a message..."]', 'hey'); doc().querySelector('input[placeholder="Type a message..."]').form.requestSubmit(); await see('hey'); await sleep(7000); const n = [...doc().querySelectorAll('main p')].filter(p => p.textContent === 'hey').length; if (n !== 1) throw new Error('shown ' + n + ' times'); });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await see('hey'); F.contentWindow.confirm = noConfirm; });
   await step('expired session signs out', async () => { await click('Notes'); await see('kept private'); localStorage.setItem('authToken', 'bad'); await fill('input[placeholder="New note"]', 'x'); F.contentWindow.alert = () => 0; await click('Add note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('kept private'); });
-  await step('sign out', async () => { await click('Account menu'); await click('Sign out'); await until('landing', () => btn('Create your first plan')); if (at() !== '/') throw new Error(at()); });
+  await step('sign out', async () => { await click('Account menu'); await click('Sign out'); await until('landing', () => btn('Create your first course')); if (at() !== '/') throw new Error(at()); });
   await step('transcript public signed out', async () => { if (!tr) throw new Error('no transcript issued'); await visit(tr); await see('Verified record — issued by Learning with AI on'); await see('100%'); await see('<b>Tester</b>'); if (btn('Withdraw')) throw new Error('withdraw shown to the public'); if (!doc().querySelector('meta[name=robots][content*=noindex]')) throw new Error('indexable'); });
   await step('transcript check failing is not called withdrawn', async () => { if (!tr) throw new Error('no transcript issued'); await visit(tr); await see('Verified record'); F.contentWindow.fetch = () => Promise.resolve(new F.contentWindow.Response('', { status: 503 })); F.contentWindow.history.pushState({}, '', '/transcripts/ZZZZZZZZZZZZ'); F.contentWindow.dispatchEvent(new F.contentWindow.PopStateEvent('popstate')); await see('Could not check this transcript right now'); if (text().includes('withdrawn')) throw new Error('called withdrawn'); });
   await step('transcript withdraw', async () => { if (!tr) throw new Error('no transcript issued'); await visit('/login'); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await until('signed in', () => btn('Account menu')); await visit(tr); await click('Withdraw'); await until('dialog', () => doc().querySelector('[role=alertdialog]')); if (!doc().querySelector('.book').closest('[inert]')) throw new Error('the transcript page behind the dialog is reachable'); await answer('Withdraw transcript'); await on(/^\/settings/); await visit(tr); await see('No transcript has this code. It may have been withdrawn by its owner.'); });

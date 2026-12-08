@@ -216,9 +216,3 @@ export interface ProgressStep {
   status: 'pending' | 'in-progress' | 'complete' | 'error';
 }
 
-export interface FurtherReadingResource {
-  web: {
-    uri: string;
-    title: string;
-  }
-}

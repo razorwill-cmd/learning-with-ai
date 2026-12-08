@@ -124,7 +124,7 @@ A fresh install has no admin yet. Until one is created, the server prints a one-
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/screenshots/dashboard.png" alt="Dashboard with continue learning, up next, review, weak spots, study heatmap, and organized sidebar"><br><b>Pick up where you left off.</b> Your current lesson, what's up next, due reviews, weak spots, 52-week study heatmap, and daily streak — all on one calm dashboard.</td>
+<td width="50%" valign="top"><img src="docs/screenshots/dashboard.png" alt="Dashboard with continue learning, review, weak spots, study heatmap, and organized sidebar"><br><b>Pick up where you left off.</b> Your current lesson, your best quiz scores, due reviews, weak spots, 52-week study heatmap, and daily streak — all on one calm dashboard.</td>
 <td width="50%" valign="top"><img src="docs/screenshots/setup-wizard.webp" alt="4-step course setup wizard with visual step map and file, text, or URL/YouTube import"><br><b>Set up a course in four steps.</b> Start from any topic, or import a PDF, Word doc, Markdown note, web article, or YouTube link — then pick your level and pace.</td>
 </tr>
 <tr>

@@ -40,31 +40,6 @@ export const shortTitle = (title: string): string => {
 // Lesson length choices are stored as 10, 20 or 40; this is how long each now takes to work through.
 export const LESSON_MINUTES: Record<number, number> = { 10: 20, 20: 40, 40: 60 };
 
-// The course as steps in order: each module's lessons, then its quiz. It stops at the first module whose
-// lessons aren't written yet, since nothing past that point is known.
-export interface CourseStep { kind: 'lesson' | 'quiz'; module: Module; lesson?: Lesson; done: boolean }
-export const courseSteps = (plan: LearningPlan): CourseStep[] => {
-  const steps: CourseStep[] = [];
-  for (const module of plan.modules) {
-    const lessons = module.lessons || [];
-    if (!lessons.length) break;
-    // A passed module is done as far as "what's next" goes, even with a lesson left unread.
-    for (const lesson of lessons) steps.push({ kind: 'lesson', module, lesson, done: Boolean(lesson.completed || module.quizPassed) });
-    steps.push({ kind: 'quiz', module, done: Boolean(module.quizPassed) });
-  }
-  return steps;
-};
-
-// Dashboard "Up next": the step before the current one, the current one (the first not done) and the two after it.
-// Null when there is no current step: the course is finished, or its next lessons aren't written yet.
-export const upNext = (plan: LearningPlan): { steps: CourseStep[]; current: number } | null => {
-  const all = courseSteps(plan);
-  const i = all.findIndex(s => !s.done);
-  if (i < 0) return null;
-  const from = Math.max(0, i - 1);
-  return { steps: all.slice(from, i + 3), current: i - from };
-};
-
 // The course page's rule: the module opens when the one before passes its quiz; a lesson opens when it is the
 // first, the one before is finished, or it was finished itself.
 export const lessonLock = (plan: LearningPlan, moduleIndex: number, lessonIndex: number): string | null => {

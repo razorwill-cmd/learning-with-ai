@@ -375,35 +375,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const s = (v: unknown, max = 2000): string => String(v ?? '').slice(0, max);
 const sl = (v: unknown, max = 40): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
 
-const furtherReading = async (topic: string) => {
-  const c = requireClient();
-  const params: any = {
-    model: MAIN, max_tokens: 8000,
-    messages: [{ role: 'user', content: P.FURTHER_READING_PROMPT.replace('{topic}', () => topic) + '\n\nYou must call the web_search tool at least once before answering, because the links shown to the user come from its results. Cite the pages you recommend.' }],
-    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 2 }],
-    output_config: { effort: 'low' },
-    ...withFallback(MAIN),
-  };
-  const m = await c.beta.messages.stream(params).finalMessage();
-  logUsage('furtherReading', m.model, m.usage);
-  checkStop(m);
-  const seen = new Set<string>();
-  const resources: { web: { uri: string; title: string } }[] = [];
-  const add = (uri?: string, title?: string) => {
-    if (!uri || !title || !/^https?:\/\//i.test(uri) || seen.has(uri) || resources.length >= 6) return;
-    seen.add(uri); resources.push({ web: { uri, title } });
-  };
-  for (const b of m.content as any[]) {
-    if (b.type === 'text') for (const x of b.citations || []) add(x.url, x.title);
-    // On a search error, content is an object rather than a list.
-    if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content) add(r.url, r.title);
-  }
-  const blocks = (m.content as any[]);
-  const lastTool = blocks.map(b => b.type !== 'text').lastIndexOf(true);
-  const summary = textOf({ content: blocks.slice(lastTool + 1) }).trim() || textOf(m).trim();
-  return { summary, resources };
-};
-
 const validQuestion = (q: any) => Array.isArray(q?.options) && q.options.length >= 2 && Number.isInteger(q.correctOptionIndex) && q.correctOptionIndex >= 0 && q.correctOptionIndex < q.options.length;
 // Models favor one position for the right answer, so shuffle. Order-dependent options ("All of the above") stay put.
 const shuffleOptions = (q: any) => {
@@ -1131,11 +1102,6 @@ export const TASKS: Record<string, (i: any) => Promise<any>> = {
     P.EXERCISE_CHECK_PROMPT.replace(/\{question\}|\{userAnswer\}/g, k => k === '{question}' ? s(i.question) : s(i.userAnswer))),
   topic: () => cached(`topic:${new Date().toISOString().slice(0, 10)}`, DAY,
     () => askJson('topic', FAST, 'low', SCHEMAS.topic, P.TOPIC_OF_THE_DAY_PROMPT, `Generate a topic of the day for ${new Date().toDateString()}.`)),
-  reading: i => cached(`reading:${s(i.topic).toLowerCase()}`, DAY, async () => {
-    const r = await furtherReading(s(i.topic));
-    if (!r.resources.length) throw new AiError(502, 'No articles were found. Please try again.'); // do not cache an empty result
-    return r;
-  }),
   summary: i => askJson('summary', FAST, 'low', SCHEMAS.summary, P.PLAN_SUMMARY_PROMPT,
     `The learning plan is titled "${s(i.title)}" and includes the following modules: ${sl(i.modules).map(x => s(x, 200)).join(', ')}. Please generate a summary.`),
 };

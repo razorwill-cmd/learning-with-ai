@@ -751,7 +751,7 @@ export const mountLearningRoutes = (app: express.Express) => {
       const userId = req.user!.id;
       const userJson = JSON.stringify(userId);
       const [rows]: any[] = await pool.query(
-        `SELECT pe.cacheKey, pe.planId, p.title AS planTitle, pe.script, pe.createdAt
+        `SELECT pe.cacheKey, pe.planId, p.title AS planTitle, p.ownerId, pe.script, pe.createdAt
          FROM podcast_episodes pe
          JOIN learning_plans p ON p.id = pe.planId
          WHERE p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON))
@@ -792,9 +792,34 @@ export const mountLearningRoutes = (app: express.Express) => {
           title: script?.title || (moduleId ? modMap.get(moduleId) : r.planTitle) || 'Podcast',
           turnCount: Array.isArray(script?.turns) ? script.turns.length : 0,
           createdAt: Number(r.createdAt),
+          canDelete: r.ownerId === userId, // episodes belong to the course: only its owner deletes them
         };
       });
       res.json(list);
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  // Delete one saved episode. Only the course's owner may; anyone else (a collaborator, a stranger) gets the same
+  // 404 as for an episode that doesn't exist. Audio is made on demand and never stored, so the script is all there is
+  // (plus the older per-module copy in audio_overviews, so it can't come back).
+  app.delete('/api/podcasts/:cacheKey', authMiddleware, async (req, res) => {
+    try {
+      const cacheKey = String(req.params.cacheKey || '');
+      const [rows]: any[] = await pool.query(
+        `SELECT pe.planId FROM podcast_episodes pe JOIN learning_plans p ON p.id = pe.planId
+         WHERE pe.cacheKey = ? AND p.ownerId = ? LIMIT 1`,
+        [cacheKey, req.user!.id],
+      );
+      if (!rows.length) return res.status(404).json({ message: 'Episode not found.' });
+      const planId = rows[0].planId;
+      await pool.query('DELETE FROM podcast_episodes WHERE cacheKey = ? AND planId = ?', [cacheKey, planId]);
+      await pool.query(
+        'DELETE a FROM audio_overviews a JOIN plan_modules m ON m.id = a.moduleId WHERE a.moduleId = ? AND m.planId = ?',
+        [cacheKey, planId],
+      );
+      res.status(204).send();
     } catch (error) {
       sendError(res, error);
     }

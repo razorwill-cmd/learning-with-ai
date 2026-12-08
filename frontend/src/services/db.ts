@@ -777,8 +777,11 @@ export interface PodcastLibraryItem {
     title: string;
     turnCount: number;
     createdAt: number;
+    canDelete?: boolean;
 }
 export const getPodcastsLibrary = (): Promise<PodcastLibraryItem[]> => apiFetch('/podcasts');
+export const deletePodcast = (cacheKey: string): Promise<void> =>
+    apiFetch(`/podcasts/${encodeURIComponent(cacheKey)}`, { method: 'DELETE' });
 
 export interface MarketplaceCourse {
     id: string;

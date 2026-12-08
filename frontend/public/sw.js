@@ -35,8 +35,7 @@ const isCacheableApi = (url) =>
 const isStaticAsset = (url) =>
   url.pathname.startsWith('/assets/') ||
   url.pathname === '/icon.svg' ||
-  url.pathname === '/theme.js' ||
-  url.pathname === '/manifest.webmanifest';
+  url.pathname === '/theme.js';
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

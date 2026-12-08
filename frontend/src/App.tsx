@@ -108,7 +108,7 @@ const App: React.FC = () => {
   const certificate = matchPath('/certificates/:code', pathname)?.params.code;
   if (certificate) return <PublicCertificate code={certificate} />; // public, signed in or not
   const transcript = matchPath('/transcripts/:code', pathname)?.params.code;
-  if (transcript) return <PublicTranscript code={transcript} />; // public; the owner also gets Copy link and Withdraw
+  if (transcript) return <PublicTranscript code={transcript} signedIn={Boolean(user)} />; // public; the owner also gets Copy link and Withdraw
   const shared = matchPath('/shared/:token', pathname)?.params.token;
   if (shared) return <SharedCourseView token={shared} user={user} onCloned={async () => { await learning.refreshPlans(); }} />;
   const portfolio = matchPath('/portfolio/:code', pathname)?.params.code;

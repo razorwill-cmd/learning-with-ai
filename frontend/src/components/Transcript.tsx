@@ -271,7 +271,8 @@ export const TranscriptDocument: React.FC<{ t: db.Transcript }> = ({ t }) => {
 };
 
 // The link anyone can open, signed in or not. Its owner also gets Copy link, Export JSON, and Withdraw.
-export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
+// signedIn comes from the app: on a fresh page load the page shows before the app knows who is signed in.
+export const PublicTranscript: React.FC<{ code: string; signedIn: boolean }> = ({ code, signedIn }) => {
   const confirm = useConfirm();
   const navigate = useNavigate();
   const [t, setT] = useState<db.Transcript | null | undefined>(undefined);
@@ -284,7 +285,6 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
     let live = true;
     setT(undefined);
     setUnreachable(false);
-    setMine(false);
     setError('');
     db.getTranscript(code)
       .then(v => {
@@ -298,7 +298,16 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
           setT(null);
         }
       });
-    if (db.isSignedIn()) {
+    return () => {
+      live = false;
+    };
+  }, [code]);
+
+  // Is it the viewer's own? Asked again once the app knows who is signed in.
+  useEffect(() => {
+    let live = true;
+    setMine(false);
+    if (signedIn) {
       db.myTranscripts()
         .then(list => {
           if (live) setMine(list.some(x => x.code === code));
@@ -310,7 +319,7 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
     return () => {
       live = false;
     };
-  }, [code]);
+  }, [code, signedIn]);
 
   useEffect(() => {
     const m = document.createElement('meta');
@@ -360,7 +369,7 @@ export const PublicTranscript: React.FC<{ code: string }> = ({ code }) => {
     <div className="book fixed inset-0 z-50 overflow-auto bg-brand-bg">
       <div className="book-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-brand-border bg-brand-surface/95 px-4 py-3 backdrop-blur-md print:hidden sm:px-8">
         <div className="flex items-center gap-2.5">
-          {db.isSignedIn() ? (
+          {signedIn ? (
             <button onClick={() => navigate(paths.settings)} className="btn-quiet px-3 py-1.5 text-xs">
               <ArrowLeftIcon className="h-4 w-4" />
               Settings

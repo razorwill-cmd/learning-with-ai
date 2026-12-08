@@ -83,7 +83,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [pinned, setPinned] = useState<Set<string>>(() => loadPinned());
   const [selectedId, setSelectedId] = useState<string | null>(() => want || notes[0]?.id || null);
   const [mode, setMode] = useState<EditorMode>('write');
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [creating, setCreating] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
 
@@ -96,13 +95,27 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const saveTimerRef = useRef<number | null>(null);
   const loadedIdRef = useRef<string | null>(null);
 
-  // Sync URL ?note=<id> deep-link from global search
+  // A link from search (?note=<id>) opens that note once per visit (not again on every save), then its entry in the
+  // list is brought into view and given focus.
+  const handledVisit = useRef<string | null>(null);
+  const focusEntry = useRef<string | null>(null);
   useEffect(() => {
-    if (want && notes.some(n => n.id === want)) {
+    if (want && handledVisit.current !== location.key && notes.some(n => n.id === want)) {
+      handledVisit.current = location.key;
       setTab('notes');
       setSelectedId(want);
+      focusEntry.current = want;
     }
   }, [want, notes, location.key]);
+  useEffect(() => {
+    const id = focusEntry.current;
+    if (!id || tab !== 'notes' || selectedId !== id) return;
+    const entry = document.getElementById(`note-${id}`)?.querySelector<HTMLElement>('[role=button]');
+    if (!entry) return;
+    focusEntry.current = null;
+    entry.scrollIntoView({ block: 'nearest' });
+    entry.focus();
+  });
 
   // Keep a valid note selected when notes list changes (e.g. after create/delete)
   useEffect(() => {
@@ -147,7 +160,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
       setDraftTitle(activeNote.title);
       setDraftContent(activeNote.content);
       setSaveState('saved');
-      setConfirmDelete(false);
     } else if (!activeNote) {
       loadedIdRef.current = null;
       setDraftTitle('');
@@ -268,18 +280,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
     }
   };
 
+  // The app's own dialog asks before anything is deleted (see useNotes), so one click here is enough.
   const handleDelete = () => {
     if (!activeNote) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
     onDeleteNote(activeNote.id);
-    setConfirmDelete(false);
   };
 
   const q = query.trim().toLowerCase();
@@ -458,6 +466,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           <div
                             role="button"
                             tabIndex={0}
+                            aria-current={isSel || undefined}
                             onClick={() => selectNote(note.id)}
                             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNote(note.id); } }}
                             className={`group flex cursor-pointer items-start justify-between gap-2 px-3.5 py-3 transition ${
@@ -636,30 +645,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {confirmDelete ? (
-                          <>
-                            <button type="button" onClick={() => setConfirmDelete(false)} className="btn-quiet px-2.5 py-1 text-xs">
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleDelete}
-                              className="rounded-lg bg-brand-bad px-3 py-1 text-xs font-semibold text-white transition hover:opacity-90"
-                            >
-                              Confirm delete
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={handleDelete}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-brand-text-muted transition hover:bg-brand-bad/10 hover:text-brand-bad"
-                            aria-label="Delete note"
-                          >
-                            <TrashIcon className="h-4 w-4" />
-                            <span>Delete</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={handleDelete}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-brand-text-muted transition hover:bg-brand-bad/10 hover:text-brand-bad"
+                          aria-label="Delete note"
+                        >
+                          <TrashIcon className="h-4 w-4" />
+                          <span>Delete</span>
+                        </button>
                       </div>
                     </div>
                   </>

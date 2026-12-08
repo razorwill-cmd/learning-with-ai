@@ -181,6 +181,7 @@ ck 'the app answers after the rollback' answers
 ck 'no rows lost after the rollback' [ "$(counts)" = "$BEFORE" ]
 
 echo '--- (d) rollback.sh goes back one version, even with the database stopped'
+echo '# my own line, added after the update' >> "$APP/compose.yaml"
 dca stop db >/dev/null 2>&1
 out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'rollback succeeds' [ "$code" = 0 ]
@@ -192,11 +193,18 @@ ck 'it says the database was not changed' has "$out" 'database was not changed'
 no_reader() { [ -z "$(docker ps -aq --filter label=com.docker.compose.project=lwa-uptest --filter label=com.docker.compose.service=reader)" ]; }
 ck 'the reader is gone' no_reader
 ck 'compose.yaml is the old one again' cmp -s "$APP/compose.yaml" "$T/compose.orig"
+ck 'it says where the compose.yaml it replaced is kept' has "$out" "kept as $BACKUP_DIR/compose.yaml.with-reader-for-"
+ck 'and that one has the change made after the update' grep -q '^# my own line, added after the update$' "$BACKUP_DIR"/compose.yaml.with-reader-for-*
 
 echo '--- (d2) forward again, then a release that leaves the explainer alone'
 dca up -d --wait db >/dev/null 2>&1
+echo '# my own line, added while back' >> "$APP/compose.yaml"
 out=$(scripts/rollback.sh --app-dir "$APP" --yes 2>&1); code=$?; all+=$out; show "$code" 0 "$out"
 ck 'rollback again goes forward' [ "$(running_id backend)" = "$NEW_ID" ]
+ck 'with the compose.yaml it had, changes and all' grep -q '^# my own line, added after the update$' "$APP/compose.yaml"
+ck 'it says where the compose.yaml it replaced is kept' has "$out" "kept as $BACKUP_DIR/compose.yaml.before-reader-"
+kept_while_back() { grep -lx '# my own line, added while back' "$BACKUP_DIR"/compose.yaml.before-reader-* | grep -q .; }
+ck 'and that one has the change made while back' kept_while_back
 ck 'with the explainer' [ "$(running_id explainer)" = "$NEW_EX" ]
 ck 'and the reader again' [ "$(running_id reader)" = "$READER_ID" ]
 ck 'and a PDF upload works again' [ "$(upload)" = 2 ]

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Goes back to the version that ran before the last update (the images tagged :previous), and checks the app
 # answers. Run it again to go forward again. The database is not changed. Going back from the version that added the
-# file reader takes it out again (and its compose.yaml lines); going forward again puts it back.
+# file reader takes it out again (and its compose.yaml lines); going forward again puts it back. Either way, the
+# compose.yaml it replaces is kept in the backups folder, with any changes made to it.
 #
 #   scripts/rollback.sh                    in the folder you installed from GitHub
 #   scripts/rollback.sh --app-dir DIR      the app runs from another folder
@@ -46,6 +47,8 @@ describe() {
 }
 say "Running now:   $(describe "${ID_[backend]}")"
 say "Going back to: $(describe "${PREV_[backend]}")"
+[ -n "$READER_OUT" ] && say "This takes the file reader out too: compose.yaml goes back to the one from before it (yours is kept)."
+[ -n "$READER_IN" ] && say "This puts the file reader back too, with the compose.yaml it had (yours is kept)."
 confirm "Go back to that version now?"
 # The switch below leaves the database alone (--no-deps), so a stopped one is started first, as it is.
 dca up -d --no-recreate --wait db > /dev/null 2>&1 || stop "the database is not running and did not start. Look at: docker compose --project-directory $APP_DIR logs db"
@@ -62,11 +65,18 @@ for s in "${SERVICES[@]}"; do
   fi
   tagged+=("$s")
 done
+KEPT=""
 if [ -n "$READER_OUT" ]; then
-  cp "$APP_DIR/compose.yaml" "$BACKUP_DIR/compose.yaml.with-reader-for-${ID_[backend]#sha256:}" # for going forward again
+  KEPT=$BACKUP_DIR/compose.yaml.with-reader-for-${ID_[backend]#sha256:} # for going forward again
+  KEPT_SINCE="since the update; it comes back if you run this again"
+  cp "$APP_DIR/compose.yaml" "$KEPT"
   cid=$(container_of reader) && docker rm -f "$cid" > /dev/null 2>&1
   cp "$READER_OUT" "$APP_DIR/compose.yaml"
 elif [ -n "$READER_IN" ]; then
+  # For going back again, changes and all: the newest of these is the one used (copied, so it is the newest).
+  KEPT=$BACKUP_DIR/compose.yaml.before-reader-$(date +%Y%m%d-%H%M%S)
+  KEPT_SINCE="since going back"
+  cp "$APP_DIR/compose.yaml" "$KEPT"
   cp "$READER_IN" "$APP_DIR/compose.yaml"
   SERVICES+=(reader)
 fi
@@ -76,9 +86,11 @@ if [ -n "$URL" ] && wait_for_app "$URL" 180; then
   say "Back on the previous version, and the app answers. The version you left is now :previous (run this again to"
   say "return to it). The database was not changed."
   [ -n "$READER_OUT" ] && say "The file reader is taken out again: that version doesn't use it, and compose.yaml is as it was before it."
-  [ -n "$READER_IN" ] && say "The file reader is back too, with its compose.yaml lines."
+  [ -n "$READER_IN" ] && say "The file reader is back too, with the compose.yaml it had."
+  [ -n "$KEPT" ] && say "The compose.yaml you had (with any changes made to it $KEPT_SINCE) is kept as $KEPT."
   backup_restore_hint
   exit 0
 fi
 say "The previous version did not answer. Look at: docker compose --project-directory $APP_DIR logs backend"
+[ -n "$KEPT" ] && say "The compose.yaml you had (with any changes made to it $KEPT_SINCE) is kept as $KEPT."
 exit 3

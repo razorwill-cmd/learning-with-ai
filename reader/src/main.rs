@@ -1,5 +1,19 @@
-use lwa_reader::child::Kind;
+//! The file reader: POST /pdf, /docx and /zip → the text of a PDF's pages, a Word file's text, or a SCORM
+//! package's files; GET /health. Each read runs in its own limited child process (`reader --one <kind>`); a few run
+//! at once and a few more may wait. No file contents or extracted text are ever logged.
+use lwa_reader::child::{self, Kind};
+use lwa_reader::http::{self, Request};
+use lwa_reader::queue::Queue;
 use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long one read may take before its process is killed.
+const READ_LIMIT: Duration = Duration::from_secs(30);
+/// How long a request may wait for its turn.
+const WAIT_LIMIT: Duration = Duration::from_secs(10);
+const BUSY: &str = "Busy: try again in a moment.";
 
 /// `reader --one <kind>`: read stdin as that kind, answer on stdout (exit 0), or "<status> <message>" (exit 3).
 fn one(kind: Kind) -> ! {
@@ -51,6 +65,73 @@ fn misbehave() {
     }
 }
 
+struct Service {
+    queue: Queue,
+}
+
+impl Service {
+    fn read(&self, stream: &mut TcpStream, kind: Kind, body: &[u8]) {
+        let Some(place) = self.queue.admit() else { return http::write_error(stream, 503, BUSY) };
+        let Some(_turn) = place.turn() else { return http::write_error(stream, 503, BUSY) };
+        if http::gone(stream) {
+            return; // the asker left while waiting: don't spend the time
+        }
+        match child::run(kind, body, READ_LIMIT) {
+            Ok(out) => {
+                let mime = if kind == Kind::Zip { "application/octet-stream" } else { "application/json" };
+                http::write_response(stream, 200, mime, &[], &out);
+            }
+            Err(e) => {
+                eprintln!("[reader] a {} was refused ({})", kind.word(), e.status()); // the kind only, never the message
+                http::write_error(stream, e.status(), e.message());
+            }
+        }
+    }
+
+    fn handle(&self, mut stream: TcpStream) {
+        let Request { method, path, body } = match http::read_request(&mut stream) {
+            Ok(r) => r,
+            Err((status, message)) => return http::write_error(&mut stream, status, message),
+        };
+        match (method.as_str(), path.as_str()) {
+            ("GET", "/health") => http::write_response(&mut stream, 200, "application/json", &[], br#"{"ok":true}"#),
+            ("POST", "/pdf") => self.read(&mut stream, Kind::Pdf, &body),
+            ("POST", "/docx") => self.read(&mut stream, Kind::Docx, &body),
+            ("POST", "/zip") => self.read(&mut stream, Kind::Zip, &body),
+            _ => http::write_error(&mut stream, 404, "Not found."),
+        }
+    }
+}
+
+/// `reader --smoke`: a small PDF, Word file and SCORM package read through child processes, as the service would.
+fn smoke() -> ! {
+    let checks: [(Kind, &[u8]); 3] =
+        [(Kind::Pdf, include_bytes!("../tests/small.pdf")), (Kind::Docx, include_bytes!("../tests/small.docx")), (Kind::Zip, include_bytes!("../tests/small.zip"))];
+    for (kind, bytes) in checks {
+        let start = std::time::Instant::now();
+        let out = child::run(kind, bytes, READ_LIMIT).unwrap_or_else(|e| {
+            eprintln!("[reader] smoke test: the {} was refused: {}", kind.word(), e.message());
+            std::process::exit(1);
+        });
+        let what = match kind {
+            Kind::Zip => lwa_reader::frame::read(&out).map(|f| format!("{} files", f.len())).unwrap_or_default(),
+            Kind::Pdf => serde_json::from_slice::<serde_json::Value>(&out).map(|v| format!("{} pages", v["pages"].as_array().map_or(0, |p| p.len()))).unwrap_or_default(),
+            Kind::Docx => serde_json::from_slice::<serde_json::Value>(&out).map(|v| format!("{} characters", v["text"].as_str().map_or(0, str::len))).unwrap_or_default(),
+        };
+        let ok = matches!((kind, what.as_str()), (Kind::Pdf, "3 pages") | (Kind::Zip, "2 files")) || (kind == Kind::Docx && what != "0 characters" && !what.is_empty());
+        if !ok {
+            eprintln!("[reader] smoke test: the {} gave {what:?}", kind.word());
+            std::process::exit(1);
+        }
+        println!("{}: {what} in {} ms", kind.word(), start.elapsed().as_millis());
+    }
+    std::process::exit(0)
+}
+
+fn env_or(name: &str, default: usize) -> usize {
+    std::env::var(name).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 3 && args[1] == "--one" {
@@ -58,5 +139,19 @@ fn main() {
             Some(k) => one(k),
             None => std::process::exit(2),
         }
+    }
+    if args.len() == 2 && args[1] == "--smoke" {
+        smoke();
+    }
+    let (jobs, waiting, port) = (env_or("READER_JOBS", 2).max(1), env_or("READER_QUEUE", 8), env_or("PORT", 8882));
+    let service = Arc::new(Service { queue: Queue::new(jobs, waiting, WAIT_LIMIT) });
+    let listener = TcpListener::bind(("0.0.0.0", port as u16)).unwrap_or_else(|e| {
+        eprintln!("[reader] could not listen on {port}: {e}");
+        std::process::exit(1);
+    });
+    println!("Reader ready on {port} (pdf, docx, zip; {jobs} at once, {waiting} may wait)");
+    for stream in listener.incoming().flatten() {
+        let service = Arc::clone(&service);
+        std::thread::spawn(move || service.handle(stream));
     }
 }

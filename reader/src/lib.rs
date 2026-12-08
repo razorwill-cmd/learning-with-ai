@@ -3,7 +3,9 @@ pub mod child;
 pub mod docx;
 pub mod frame;
 pub mod paths;
+pub mod http;
 pub mod pdf;
+pub mod queue;
 pub mod zipread;
 
 use std::borrow::Cow;

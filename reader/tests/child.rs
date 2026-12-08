@@ -28,6 +28,7 @@ fn no_children_left() -> bool {
 }
 
 #[test]
+#[cfg_attr(not(debug_assertions), ignore = "the misbehaving hook is in debug builds only")]
 fn hang_is_killed_at_limit() {
     let start = Instant::now();
     let r = with_misbehave("hang", || run_with(Path::new(PROGRAM), Kind::Pdf, SMALL_PDF, Duration::from_secs(1)));
@@ -37,18 +38,21 @@ fn hang_is_killed_at_limit() {
 }
 
 #[test]
+#[cfg_attr(not(debug_assertions), ignore = "the misbehaving hook is in debug builds only")]
 fn crash_is_could_not_read() {
     let r = with_misbehave("crash", || run_with(Path::new(PROGRAM), Kind::Docx, b"x", Duration::from_secs(10)));
     assert_eq!(r, Err(failed(Kind::Docx)));
 }
 
 #[test]
+#[cfg_attr(not(debug_assertions), ignore = "the misbehaving hook is in debug builds only")]
 fn oom_is_refused() {
     let r = with_misbehave("oom", || run_with(Path::new(PROGRAM), Kind::Zip, b"x", Duration::from_secs(20)));
     assert_eq!(r, Err(failed(Kind::Zip)));
 }
 
 #[test]
+#[cfg_attr(not(debug_assertions), ignore = "the misbehaving hook is in debug builds only")]
 fn partial_output_is_rejected() {
     let r = with_misbehave("partial", || run_with(Path::new(PROGRAM), Kind::Pdf, SMALL_PDF, Duration::from_secs(10)));
     assert_eq!(r, Err(failed(Kind::Pdf)));

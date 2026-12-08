@@ -95,7 +95,7 @@ const App: React.FC = () => {
   const forum = useForum(user, learning.plans);
   const invitations = useInvitations(user?.id, learning.refreshPlans);
   useAutoUpdate(pathname, tutor.messages.length === 0 && !/^\/start|\/results$|^\/review$/.test(pathname));
-  usePageTitle(pathname, plan, lesson, forum.post);
+  usePageTitle(user ? pathname : '', plan, lesson, forum.post);  // signed out: just the app name
   // Top bar trail: on a lesson page, just the course title (the lesson title is already the H1 below); elsewhere the page's name.
   const name = pageName(pathname, plan, lesson, forum.post);
   const crumbs: Crumb[] = planInUrl && plan

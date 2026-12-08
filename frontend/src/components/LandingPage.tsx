@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckIcon } from './icons/CheckIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { Ring } from './Ring';
-import * as db from '../services/db';
+import { useBranding } from '../hooks/useBranding';
 
 interface Props { onNavigate: (view: 'LOGIN' | 'REGISTER') => void }
 
@@ -252,17 +252,7 @@ const STEPS = [
 ];
 
 export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
-  const [branding, setBranding] = useState<db.BrandingConfig>({ appName: 'Learning with AI', logoUrl: '', tagline: '' });
-
-  useEffect(() => {
-    let live = true;
-    db.getBranding().then(b => {
-      if (!live) return;
-      setBranding(b);
-      if (b.appName) document.title = b.appName;
-    }).catch(() => undefined);
-    return () => { live = false; };
-  }, []);
+  const branding = useBranding();
 
   return (
     <div className="h-full overflow-y-auto scroll-smooth pt-16">

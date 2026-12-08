@@ -65,6 +65,10 @@
      A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
   .card { @apply min-w-0 rounded-[10px] border border-brand-border/80 bg-brand-surface; }
   .card, .sheen { background-image: linear-gradient(to bottom right, rgb(var(--surface-2) / .8), transparent 50%); }
+  /* An uploaded logo's dark version shows on dark surfaces (the whole page in Dark, the sidebar and headers in Mixed). */
+  .brand-logo-dark { display: none; }
+  :root[data-theme='dark'] .brand-logo-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-dark { display: inline-block; }
+  :root[data-theme='dark'] .brand-logo-light.has-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-light.has-dark { display: none; }
   .inset-card { @apply rounded-md bg-brand-text/[.055] p-4; }
   .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   /* The chosen item of a segmented control or tab row: a raised key on a grey track (bg-brand-text/[.06]), as on a Mac.

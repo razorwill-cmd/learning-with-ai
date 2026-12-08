@@ -6,6 +6,8 @@
 import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage, ChatMember, DirectMessage } from '../types';
 
 // --- Configuration ---
+import type { IconBackground } from '../lib/logoGeometry';
+
 const API_BASE_URL = '/api'; // proxied to the backend by nginx
 
 // --- Types ---
@@ -859,16 +861,31 @@ export const downloadModulePodcast = async (
 
 export interface BrandingConfig {
     appName: string;
-    logoUrl: string;
     tagline: string;
+    logoUrl: string;      // versioned address of the uploaded logo, an old Logo URL setting, or ''
+    logoDarkUrl: string;  // the dark-background version, or ''
+    iconBackground: IconBackground;
 }
+export const DEFAULT_BRANDING: BrandingConfig = { appName: 'Learning with AI', tagline: '', logoUrl: '', logoDarkUrl: '', iconBackground: 'white' };
 export const getBranding = async (): Promise<BrandingConfig> => {
     const res = await fetch(`${API_BASE_URL}/branding`, { credentials: 'same-origin' });
-    if (!res.ok) return { appName: 'Learning with AI', logoUrl: '', tagline: '' };
-    return res.json();
+    if (!res.ok) return { ...DEFAULT_BRANDING };
+    return { ...DEFAULT_BRANDING, ...(await res.json()) };
 };
-export const saveBranding = (input: Partial<BrandingConfig>): Promise<BrandingConfig> =>
+export const saveBranding = (input: { appName: string; tagline: string }): Promise<BrandingConfig> =>
     apiFetch('/admin/branding', { method: 'PUT', body: JSON.stringify(input) });
+// PNG data URLs the browser drew from the admin's crop, at the sizes the server checks.
+export interface BrandLogoUpload {
+    logo: string;               // 512×512
+    favicon: string;            // 64×64
+    icon192: string;            // 192×192, background drawn in
+    icon512: string;            // 512×512, background drawn in
+    logoDark?: string | null;   // 512×512; left out keeps the stored one, null removes it
+    iconBackground: IconBackground;
+}
+export const saveBrandLogo = (input: BrandLogoUpload): Promise<BrandingConfig> =>
+    apiFetch('/admin/branding/logo', { method: 'PUT', body: JSON.stringify(input) });
+export const deleteBrandLogo = (): Promise<BrandingConfig> => apiFetch('/admin/branding/logo', { method: 'DELETE' });
 
 export interface CohortMemberProgress {
     userId: string;

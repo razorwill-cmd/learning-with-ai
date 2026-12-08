@@ -23,7 +23,6 @@ export const BrandingPanel: React.FC = () => {
     try {
       const saved = await db.saveBranding({
         appName: appName.trim() || 'Learning with AI',
-        logoUrl: logoUrl.trim(),
         tagline: tagline.trim(),
       });
       setAppName(saved.appName);

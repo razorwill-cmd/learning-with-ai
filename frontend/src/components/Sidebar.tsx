@@ -20,7 +20,6 @@ import { QuestionMarkCircleIcon } from './icons/QuestionMarkCircleIcon';
 import { TargetIcon } from './icons/TargetIcon';
 import { RepeatIcon } from './icons/RepeatIcon';
 import { ShareIcon } from './icons/ShareIcon';
-import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { UsersIcon } from './icons/UsersIcon';
 import { XIcon } from './icons/XIcon';
 import { PlayIcon } from './icons/PlayIcon';
@@ -28,7 +27,8 @@ import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllips
 import { HELP_READ } from './HelpDesk';
 import * as db from '../services/db';
 import { useScormCourses } from '../hooks/useScormCourses';
-import { setAppName } from '../hooks/usePageTitle';
+import { useBranding } from '../hooks/useBranding';
+import { BrandLogo } from './BrandLogo';
 import { scormToDo } from '../lib/scormCourses';
 
 interface SidebarProps {
@@ -98,7 +98,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
   };
 
   const [liveMeetVisible, setLiveMeetVisible] = useState(Boolean(user?.isAdmin));
-  const [branding, setBranding] = useState<db.BrandingConfig>({ appName: 'Learning with AI', logoUrl: '', tagline: '' });
+  const branding = useBranding();  // also keeps the tab's name: "Notes · <app name>"
   useEffect(() => {
     let live = true;
     const load = () => {
@@ -114,23 +114,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
     window.addEventListener('lwa:features-changed', load);
     return () => { live = false; window.removeEventListener('lwa:features-changed', load); };
   }, [user?.isAdmin, pathname]);
-
-  useEffect(() => {
-    let live = true;
-    const apply = (b: db.BrandingConfig) => {
-      if (!live) return;
-      setBranding(b);
-      setAppName(b.appName); // the tab keeps the page's name: "Notes · <app name>"
-    };
-    db.getBranding().then(apply).catch(() => undefined);
-    const onChange = (e: Event) => {
-      const detail = (e as CustomEvent<db.BrandingConfig>).detail;
-      if (detail) apply(detail);
-      else db.getBranding().then(apply).catch(() => undefined);
-    };
-    window.addEventListener('lwa:branding-changed', onChange);
-    return () => { live = false; window.removeEventListener('lwa:branding-changed', onChange); };
-  }, []);
 
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
   const scorm = useScormCourses(user.id);
@@ -308,11 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
           aria-label={`${branding.appName || 'Learning with AI'}, home`}
           className={`flex items-center gap-2.5 font-semibold tracking-tight ${collapsed ? '' : 'px-1.5'}`}
         >
-          {branding.logoUrl ? (
-            <img src={branding.logoUrl} alt="" className="h-8 w-8 flex-shrink-0 rounded-lg object-contain" />
-          ) : (
-            <SiteLogoIcon className="h-8 w-8 flex-shrink-0 text-brand-gold" />
-          )}
+          <BrandLogo branding={branding} className="h-8 w-8 flex-shrink-0 rounded-lg" />
           {!collapsed && <span className="truncate text-[15px]">{branding.appName || 'Learning with AI'}</span>}
         </Link>
 
@@ -427,11 +406,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
       >
         <div className="flex h-16 flex-shrink-0 items-center justify-between px-5">
           <span className="flex items-center gap-2.5 font-semibold">
-            {branding.logoUrl ? (
-              <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded-lg object-contain" />
-            ) : (
-              <SiteLogoIcon className="h-8 w-8 text-brand-gold" />
-            )}
+            <BrandLogo branding={branding} className="h-8 w-8 rounded-lg" />
             {branding.appName || 'Learning with AI'}
           </span>
           <button onClick={onClose} className="icon-btn" aria-label="Close menu">

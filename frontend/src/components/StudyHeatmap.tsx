@@ -96,7 +96,7 @@ export const StudyHeatmap: React.FC = React.memo(() => {
   const goalMet = data.todayCount >= goal;
 
   const levelClass = (count: number) => {
-    if (count <= 0) return 'bg-brand-text/[.07]';
+    if (count <= 0) return 'bg-brand-text/[.10] dark:bg-brand-text/[.08]';
     if (count === 1) return 'bg-brand-accent/35';
     if (count <= 3) return 'bg-brand-accent/65';
     return 'bg-brand-accent';
@@ -228,7 +228,7 @@ export const StudyHeatmap: React.FC = React.memo(() => {
         <span>Lessons finished, quizzes taken, and reviews completed count toward your daily goal.</span>
         <div className="flex items-center gap-1.5">
           <span>Less</span>
-          <span className="h-3 w-3 rounded-[3px] bg-brand-text/[.07]" />
+          <span className="h-3 w-3 rounded-[3px] bg-brand-text/[.10] dark:bg-brand-text/[.08]" />
           <span className="h-3 w-3 rounded-[3px] bg-brand-accent/35" />
           <span className="h-3 w-3 rounded-[3px] bg-brand-accent/65" />
           <span className="h-3 w-3 rounded-[3px] bg-brand-accent" />

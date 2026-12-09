@@ -10,12 +10,12 @@
    Every pair passes 4.5:1 (checked by the click-through). */
 :root, :root[data-theme='light'] {
   color-scheme: light;
-  --bg: 255 255 255; --well: 255 255 255; --surface: 255 255 255; --surface-2: 245 245 245; --border: 229 229 229;
-  --sidebar: 250 250 250; --bar: 255 255 255; --key: 255 255 255; --ring: 10 10 10;
-  --text: 10 10 10; --muted: 115 115 115;
+  --bg: 243 244 246; --well: 237 239 243; --surface: 255 255 255; --surface-2: 232 235 240; --border: 203 210 219;
+  --sidebar: 248 249 251; --bar: 255 255 255; --key: 255 255 255; --ring: 15 23 42;
+  --text: 15 23 42; --muted: 71 85 105;
   --accent: 37 99 235; --accent-2: 29 78 216; --ink: 255 255 255; --accent-text: 29 78 216;
-  --good: 22 101 52; --bad: 220 38 38; --amber: 180 83 9;
-  --shadow: 0 0 0; --radius: 0.5rem;
+  --good: 21 128 61; --bad: 220 38 38; --amber: 180 83 9;
+  --shadow: 15 23 42; --radius: 0.5rem;
   --chart-1: 12 76% 61%; --chart-2: 173 58% 39%; --chart-3: 197 37% 24%; --chart-4: 43 74% 66%; --chart-5: 27 87% 67%;
 }
 :root[data-theme='dark'], :root[data-theme='mixed'] [data-shell], [data-dark-preview] {
@@ -36,7 +36,7 @@
 :root[data-accent='orange'] { --accent: 247 130 27; --accent-2: 222 117 24; --ink: 29 29 31; --accent-text: 152 81 14; }
 :root[data-accent='yellow'] { --accent: 240 190 0; --accent-2: 216 171 0; --ink: 29 29 31; --accent-text: 128 100 0; }
 :root[data-accent='green'] { --accent: 98 186 70; --accent-2: 88 167 63; --ink: 29 29 31; --accent-text: 61 114 43; }
-:root[data-accent='teal'] { --accent: 0 128 145; --accent-2: 0 115 131; --ink: 255 255 255; --accent-text: 0 104 119; }
+:root[data-accent='teal'] { --accent: 0 118 134; --accent-2: 0 102 117; --ink: 255 255 255; --accent-text: 0 96 110; }
 :root[data-accent='graphite'] { --accent: 23 23 23; --accent-2: 64 64 64; --ink: 250 250 250; --accent-text: 23 23 23; }
 :root[data-theme='dark'][data-accent='indigo'], :root[data-theme='mixed'][data-accent='indigo'] [data-shell] { --accent: 94 92 230; --accent-2: 82 80 206; --ink: 255 255 255; --accent-text: 168 166 243; }
 :root[data-theme='dark'][data-accent='purple'], :root[data-theme='mixed'][data-accent='purple'] [data-shell] { --accent: 166 78 211; --accent-2: 153 72 194; --ink: 255 255 255; --accent-text: 207 132 245; }
@@ -71,7 +71,7 @@
   .inset-card { @apply rounded-md bg-brand-text/[.055] p-4; }
   /* The chosen item of a segmented control or tab row: a raised key on a grey track (bg-brand-text/[.06]), as on a Mac.
      The accent fill is kept for the one main action on a screen. */
-  .seg-on { @apply bg-background !font-medium text-foreground shadow; } /* shadcn Tabs: the chosen trigger */
+  .seg-on { @apply bg-card !font-medium text-foreground shadow; } /* shadcn Tabs: the chosen trigger */
   /* A chosen chip or toggle with no track: tinted, not filled. */
   .chip-on { @apply border-brand-gold/50 bg-brand-gold/15 text-brand-gold-text; }
   .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-5 sm:px-6; }
@@ -83,10 +83,20 @@
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
 }
 
-/* Light & Mixed pages: crisp hairline border + soft elevation so white cards stand out cleanly from the canvas. */
+/* Light & Mixed pages: crisp borders + soft elevation so white cards stand out cleanly from the calm canvas. */
+:root:not([data-theme='dark']) .card,
+:root:not([data-theme='dark']) [data-slot='card'] {
+  --tw-ring-color: rgb(15 23 42 / 0.14);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.04);
+}
+:root[data-theme='mixed'] [data-shell] .card,
+:root[data-theme='mixed'] [data-shell] [data-slot='card'] {
+  --tw-ring-color: rgb(250 250 250 / 0.10);
+  box-shadow: none;
+}
 :root:not([data-theme='dark']) .inset-card {
   background-color: rgb(var(--well));
-  border: 1px solid rgb(var(--border) / .75);
+  border: 1px solid rgb(var(--border) / .85);
 }
 
 .rise { animation: rise .5s cubic-bezier(.2, .7, .2, 1) both; }
@@ -180,6 +190,11 @@ html.lwa-dyslexia .prose {
   word-spacing: 0.16em;
 }
 html.lwa-high-contrast {
+  --border: 100 116 139;
+  --muted: 30 41 59;
+}
+html.lwa-high-contrast[data-theme='dark'],
+html.lwa-high-contrast[data-theme='mixed'] [data-shell] {
   --border: 130 138 152;
   --muted: 205 212 224;
 }

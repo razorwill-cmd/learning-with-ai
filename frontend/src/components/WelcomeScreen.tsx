@@ -231,8 +231,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {stats.map(([l, v]) => (
-            <div key={l} className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-              <dt className="text-xs text-brand-text-muted">{l}</dt>
+            <div key={l} className="card px-4 py-3">
+              <dt className="text-xs font-medium text-brand-text-muted">{l}</dt>
               <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{v}</dd>
             </div>
           ))}

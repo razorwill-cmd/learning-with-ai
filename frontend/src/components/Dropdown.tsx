@@ -64,7 +64,7 @@ export const Dropdown: React.FC<DropdownProps> = React.memo(({ value, onChange, 
   return (
     <Select value={inner(String(value))} onValueChange={v => onChange?.({ target: { value: outer(v) } })} disabled={disabled} required={required}>
       <SelectTrigger ref={trigger} id={id} title={title} onMouseDown={onMouseDown} {...aria}
-        className={cn('gap-2 bg-background text-left aria-[invalid=true]:border-destructive', small ? 'h-8' : 'h-9', full ? 'w-full' : 'w-auto', layout(className))}>
+        className={cn('gap-2 bg-card text-left aria-[invalid=true]:border-destructive', small ? 'h-8' : 'h-9', full ? 'w-full' : 'w-auto', layout(className))}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent data-shell={shell ? 'menu' : undefined} className="max-h-80">

@@ -14,7 +14,7 @@ const toggleVariants = cva(
           "border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground",
         // This app's own: a key on a grey track (the track is the group), as shadcn Tabs draws its list.
         segmented:
-          "bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow",
+          "bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow",
         // This app's own: a chosen chip is tinted with the accent, not filled.
         chip:
           "border border-input bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground data-[state=on]:border-primary/50 data-[state=on]:bg-primary/15 data-[state=on]:text-brand-gold-text",

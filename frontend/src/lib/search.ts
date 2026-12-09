@@ -64,7 +64,7 @@ export const buildIndex = (plans: LearningPlan[], notes: Note[]): Entry[] => {
   const out: Entry[] = [];
   for (const plan of plans) out.push(entry({ kind: 'course', key: plan.id, title: plan.title, text: plan.topic || '', sub: `${planPercent(plan)}% complete`, lock: null, plan }));
   for (const plan of plans) plan.modules.forEach((m, mi) => (m.lessons || []).forEach((lesson, li) =>
-    out.push(entry({ kind: 'lesson', key: lesson.id, title: str(lesson.title), text: safeText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}${lesson.contentParts?.length ? '' : ' · Not written yet'}`, lock: lessonLock(plan, mi, li), plan, lesson }, `${plan.title}\n${m.title}`))));
+    out.push(entry({ kind: 'lesson', key: lesson.id, title: str(lesson.title), text: safeText(lesson), sub: `${shortTitle(plan.title)} · Module ${mi + 1}${lesson.contentParts?.length || lesson.hasContent ? '' : ' · Not written yet'}`, lock: lessonLock(plan, mi, li), plan, lesson }, `${plan.title}\n${m.title}`))));
   for (const note of [...notes].sort((a, b) => b.createdAt - a.createdAt))
     out.push(entry({ kind: 'note', key: note.id, title: str(note.title), text: str(note.content), sub: new Date(note.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), lock: null, note }));
   return out;

@@ -74,13 +74,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   const refresh = () => {
     db.getNotifications()
-      .then(setItems)
+      .then(next => {
+        setItems(prev => {
+          if (prev.length === next.length && prev.every((p, i) => p.id === next[i].id && p.createdAt === next[i].createdAt && p.title === next[i].title)) {
+            return prev;
+          }
+          return next;
+        });
+      })
       .catch(() => undefined);
   };
 
   useEffect(() => {
     refresh();
-    const id = window.setInterval(refresh, 30_000);
+    const id = window.setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
 
     // Real-time SSE push for instant meeting, Live Chat, and DM notifications
     let es: EventSource | null = null;

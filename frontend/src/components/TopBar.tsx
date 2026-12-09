@@ -38,7 +38,7 @@ interface TopBarProps {
   search?: React.ReactNode; // the Search button
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+export const TopBar: React.FC<TopBarProps> = React.memo(({
   user,
   crumbs,
   onLogout,
@@ -164,4 +164,4 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
     </header>
   );
-};
+});

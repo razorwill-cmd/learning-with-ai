@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LandingPage } from '../components/LandingPage';
-import { Login } from '../components/Login';
 import { PublicHeader } from '../components/PublicHeader';
-import { Register } from '../components/Register';
-import { ResetPassword } from '../components/ResetPassword';
 import { useAuth } from '../hooks/useAuth';
 import { paths } from '../lib/paths';
+
+const Login = React.lazy(() => import('../components/Login').then(m => ({ default: m.Login })));
+const Register = React.lazy(() => import('../components/Register').then(m => ({ default: m.Register })));
+const ResetPassword = React.lazy(() => import('../components/ResetPassword').then(m => ({ default: m.ResetPassword })));
 
 const PATH = { LANDING: paths.home, LOGIN: paths.login, REGISTER: paths.register } as const;
 
@@ -21,16 +22,20 @@ export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ au
     return (
       <div className="h-full w-full">
         <PublicHeader currentView="LOGIN" onNavigate={go} />
-        <ResetPassword code={resetMatch[1]} onDone={() => navigate(paths.login, { replace: true })} />
+        <Suspense fallback={null}>
+          <ResetPassword code={resetMatch[1]} onDone={() => navigate(paths.login, { replace: true })} />
+        </Suspense>
       </div>
     );
   }
   return (
     <div className="h-full w-full">
       <PublicHeader currentView={screen} onNavigate={go} />
-      {screen === 'LOGIN' ? <Login onLogin={auth.login} successMessage={auth.notice} />
-        : screen === 'REGISTER' ? <Register invite={new URLSearchParams(search).get('invite') ?? ''} onSignIn={() => go('LOGIN')} onRegister={async (...a) => { const r = await auth.register(...a); if (r.success) navigate(paths.login, { replace: true }); return r; }} />
-        : <LandingPage onNavigate={go} />}
+      <Suspense fallback={null}>
+        {screen === 'LOGIN' ? <Login onLogin={auth.login} successMessage={auth.notice} />
+          : screen === 'REGISTER' ? <Register invite={new URLSearchParams(search).get('invite') ?? ''} onSignIn={() => go('LOGIN')} onRegister={async (...a) => { const r = await auth.register(...a); if (r.success) navigate(paths.login, { replace: true }); return r; }} />
+          : <LandingPage onNavigate={go} />}
+      </Suspense>
     </div>
   );
 };

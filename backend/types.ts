@@ -48,6 +48,7 @@ export interface Lesson {
   completed: boolean;
   contentParts?: FormattedCodePart[];
   exercises?: FormattedCodePart[];
+  hasContent?: boolean; // present on summary plan payloads where contentParts is omitted
 }
 
 export interface Module {
@@ -56,6 +57,7 @@ export interface Module {
   description: string;
   lessons: Lesson[];
   quiz?: QuizQuestion[];
+  quizCount?: number; // present on summary plan payloads where quiz is omitted
   quizPassed?: boolean;
   quizScore?: number;
 }
@@ -88,6 +90,7 @@ export interface LearningPlan {
   autoWrite: boolean; // write one lesson ahead in the background
   isCollaborative: boolean;
   collaborators: string[]; // Array of user IDs
+  summary?: boolean; // true when lesson bodies and quizzes were omitted
   cohort?: PlanCohortInfo;
 }
 

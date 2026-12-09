@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import { gzip } from 'zlib';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
 import { drainJobs, recoverJobs } from './services/jobs';
@@ -44,6 +45,29 @@ for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
 app.set('trust proxy', 1); // nginx is the only client
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
+
+// Compress JSON API responses >= 1 KB when the client accepts gzip (never touches SSE or binary streams).
+app.use('/api', (req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!/\bgzip\b/i.test(accept)) return next();
+  const origJson = res.json.bind(res);
+  (res as any).json = (body: unknown) => {
+    if (res.headersSent) return origJson(body);
+    const json = JSON.stringify(body);
+    if (!json || json.length < 1024) return origJson(body);
+    const buf = Buffer.from(json, 'utf8');
+    gzip(buf, { level: 5 }, (err, compressed) => {
+      if (err || res.headersSent) return origJson(body);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(compressed.length));
+      res.end(compressed);
+    });
+    return res;
+  };
+  next();
+});
 
 app.get('/api', (_req, res) => {
   res.json({ message: 'Hello from the Learning AI Backend!' });

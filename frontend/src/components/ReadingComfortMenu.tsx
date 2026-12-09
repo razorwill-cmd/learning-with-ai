@@ -11,7 +11,7 @@ import { Button } from '@/src/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
-export const ReadingComfortMenu: React.FC = () => {
+export const ReadingComfortMenu: React.FC = React.memo(() => {
   const [open, setOpen] = useState(false);
   const [prefs, setPrefs] = useState<ReadingComfortPrefs>(() => loadReadingComfort());
 
@@ -111,4 +111,4 @@ export const ReadingComfortMenu: React.FC = () => {
         </PopoverContent>
     </Popover>
   );
-};
+});

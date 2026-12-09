@@ -56,7 +56,7 @@ const shown = (n: number) => (n > 99 ? '99+' : String(n));
 
 // The app's sidebar, built from shadcn/ui's Sidebar: names and icons, or icons only (the top bar's toggle, the rail
 // along its edge, or Ctrl/Cmd+B); a slide-in sheet on phones and tablets.
-export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, weakSpots = 0, user, learningPlans, activePlan, onSelectPlan }) => {
+export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUnread = 0, weakSpots = 0, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { isMobile, setOpenMobile, state } = useSidebar();
@@ -64,7 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
   const close = () => { if (isMobile) setOpenMobile(false); };
   const [openGroups, setOpenGroups] = useState<Record<GroupId, boolean>>(loadOpenGroups);
 
-  // Replies on the help desk you haven't read: fetched again on each page, and when a report is opened.
+  // Replies on the help desk you haven't read: fetched on mount and whenever a help report is read.
   const [helpUnread, setHelpUnread] = useState(0);
   useEffect(() => {
     let live = true;
@@ -72,7 +72,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
     fetchCount();
     window.addEventListener(HELP_READ, fetchCount);
     return () => { live = false; window.removeEventListener(HELP_READ, fetchCount); };
-  }, [pathname]);
+  }, [user.id]);
 
   const toggleGroup = (id: GroupId) => {
     setOpenGroups(prev => {
@@ -98,7 +98,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
     load();
     window.addEventListener('lwa:features-changed', load);
     return () => { live = false; window.removeEventListener('lwa:features-changed', load); };
-  }, [user?.isAdmin, pathname]);
+  }, [user?.isAdmin]);
 
   const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
   const scorm = useScormCourses(user.id);
@@ -296,4 +296,4 @@ export const Sidebar: React.FC<SidebarProps> = ({ reviewsDue, inboxUnread = 0, w
       <SidebarRail />
     </Frame>
   );
-};
+});

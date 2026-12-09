@@ -12,7 +12,7 @@ const WRAP = /^(|bash|sh|shell|zsh|fish|console|terminal|shellsession|powershell
 type Line = { kind: 'out' | 'err'; text: string } | { kind: 'image'; data: string };
 
 // In lessons, Python and JavaScript can be edited and run right here (see lib/runner.ts).
-export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boolean }> = ({ code, lang, runnable = false }) => {
+export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boolean }> = React.memo(({ code, lang, runnable = false }) => {
   const runLang = runnable ? runnableLanguage(lang) : null;
   const [text, setText] = useState(code);
   const [editing, setEditing] = useState(false);
@@ -24,7 +24,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
   useEffect(() => () => stop.current?.(), []);
   useEffect(() => { if (editing && area.current) { area.current.style.height = '0'; area.current.style.height = area.current.scrollHeight + 'px'; } }, [editing, text]);
 
-  const highlighted = useHighlightedCode(text, lang || ''); // shadcn's Shiki highlighting, one node per line
+  const highlighted = useHighlightedCode(text, lang || '', !editing); // skip Shiki while editing in <textarea>
   const run = () => {
     if (!runLang) return;
     stop.current?.();
@@ -78,4 +78,4 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
       )}
     </Block>
   );
-};
+});

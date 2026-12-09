@@ -38,12 +38,24 @@ const cleanSources = (v: unknown): Source[] => list(v).filter(x => {
 export { getPlanMeta } from './planMeta';
 
 // --- Reading ---
-const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]> => {
+const assemble = async (planRows: any[], userId: string, summary = false): Promise<LearningPlan[]> => {
   if (!planRows.length) return [];
   const planIds = planRows.map(p => p.id);
-  const [modules]: any[] = await pool.query('SELECT * FROM plan_modules WHERE planId IN (?) ORDER BY position', [planIds]);
+  const [modules]: any[] = await pool.query(
+    summary
+      ? 'SELECT id, planId, title, description, position, COALESCE(JSON_LENGTH(quiz), 0) AS quizCount FROM plan_modules WHERE planId IN (?) ORDER BY position'
+      : 'SELECT * FROM plan_modules WHERE planId IN (?) ORDER BY position',
+    [planIds]
+  );
   const moduleIds = modules.map((m: any) => m.id);
-  const [lessons]: any[] = moduleIds.length ? await pool.query('SELECT * FROM plan_lessons WHERE moduleId IN (?) ORDER BY position', [moduleIds]) : [[]];
+  const [lessons]: any[] = moduleIds.length
+    ? await pool.query(
+        summary
+          ? 'SELECT id, moduleId, title, description, concepts, (contentParts IS NOT NULL AND JSON_LENGTH(contentParts) > 0) AS hasContent, (previousContent IS NOT NULL) AS hasPrevious FROM plan_lessons WHERE moduleId IN (?) ORDER BY position'
+          : 'SELECT * FROM plan_lessons WHERE moduleId IN (?) ORDER BY position',
+        [moduleIds]
+      )
+    : [[]];
   const [done]: any[] = moduleIds.length ? await pool.query('SELECT lp.lessonId FROM lesson_progress lp JOIN plan_lessons l ON l.id = lp.lessonId WHERE lp.userId = ? AND l.moduleId IN (?)', [userId, moduleIds]) : [[]];
   const [quizzes]: any[] = moduleIds.length ? await pool.query('SELECT * FROM quiz_progress WHERE userId = ? AND moduleId IN (?)', [userId, moduleIds]) : [[]];
   const finished = new Set(done.map((r: any) => r.lessonId));
@@ -52,22 +64,36 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   const byModule = new Map<string, Lesson[]>();
   for (const l of lessons) {
     const lesson: Lesson = { id: l.id, title: l.title, description: l.description || '', concepts: parse(l.concepts, []), completed: finished.has(l.id) };
-    const content = cleanParts(parse(l.contentParts, null)), exercises = cleanParts(parse(l.exercises, null), true);
-    if (content.length) lesson.contentParts = content;
-    if (exercises.length) lesson.exercises = exercises;
-    const sources = cleanSources(parse(l.sources, []));
-    if (sources.length) { lesson.sources = sources; lesson.checkedAt = Number(l.checkedAt) || undefined; }
-    if (l.previousContent) lesson.canRestore = true;
-    byModule.set(l.moduleId, [...(byModule.get(l.moduleId) || []), lesson]);
+    if (summary) {
+      lesson.hasContent = Boolean(l.hasContent);
+      if (l.hasPrevious) lesson.canRestore = true;
+    } else {
+      const content = cleanParts(parse(l.contentParts, null)), exercises = cleanParts(parse(l.exercises, null), true);
+      if (content.length) lesson.contentParts = content;
+      if (exercises.length) lesson.exercises = exercises;
+      const sources = cleanSources(parse(l.sources, []));
+      if (sources.length) { lesson.sources = sources; lesson.checkedAt = Number(l.checkedAt) || undefined; }
+      if (l.previousContent) lesson.canRestore = true;
+    }
+    let arr = byModule.get(l.moduleId);
+    if (!arr) { arr = []; byModule.set(l.moduleId, arr); }
+    arr.push(lesson);
   }
   const byPlan = new Map<string, Module[]>();
   for (const m of modules) {
     const r = results.get(m.id);
     const module: Module = { id: m.id, title: m.title, description: m.description || '', lessons: byModule.get(m.id) || [], quizPassed: Boolean(r?.passed) };
-    const quiz = parse(m.quiz, null);
-    if (quiz) module.quiz = quiz;
+    if (summary) {
+      const qCount = Number(m.quizCount) || 0;
+      if (qCount > 0) module.quizCount = qCount;
+    } else {
+      const quiz = parse(m.quiz, null);
+      if (quiz) module.quiz = quiz;
+    }
     if (r) module.quizScore = r.bestScore;
-    byPlan.set(m.planId, [...(byPlan.get(m.planId) || []), module]);
+    let arr = byPlan.get(m.planId);
+    if (!arr) { arr = []; byPlan.set(m.planId, arr); }
+    arr.push(module);
   }
   const [mats]: any[] = planRows.length ? await pool.query('SELECT planId, name FROM plan_materials WHERE planId IN (?)', [planRows.map(p => p.id)]) : [[]];
   const material = new Map<string, string>(mats.map((m: any) => [m.planId, m.name]));
@@ -104,6 +130,7 @@ const assemble = async (planRows: any[], userId: string): Promise<LearningPlan[]
   return planRows.map(p => ({
     ...(material.has(p.id) ? { material: material.get(p.id) } : {}),
     ...(cohortByPlan.has(p.id) ? { cohort: cohortByPlan.get(p.id) } : {}),
+    ...(summary ? { summary: true } : {}),
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,
     ...(cleanPreferences(parse(p.preferences, null)) ? { preferences: cleanPreferences(parse(p.preferences, null))! } : {}),
     useSources: Boolean(p.useSources), autoWrite: Boolean(p.autoWrite), modules: byPlan.get(p.id) || [], isCollaborative: Boolean(p.isCollaborative), collaborators: parse(p.collaborators, []),
@@ -115,9 +142,9 @@ export const getPlan = async (planId: string, userId: string): Promise<LearningP
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE id = ?`, [planId]);
   return (await assemble(rows, userId))[0] || null;
 };
-export const getPlansForUser = async (userId: string): Promise<LearningPlan[]> => {
+export const getPlansForUser = async (userId: string, summary = false): Promise<LearningPlan[]> => {
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans WHERE ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON))`, [userId, JSON.stringify(userId)]);
-  return assemble(rows, userId);
+  return assemble(rows, userId, summary);
 };
 export const getAllPlans = async () => {
   const [rows]: any[] = await pool.query(`SELECT ${COLUMNS} FROM learning_plans`);

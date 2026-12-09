@@ -1,10 +1,8 @@
 
 import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
-import React, { useCallback, useState, useEffect, useRef } from 'react';
+import React, { Suspense, useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { SourceList } from './SourceList';
 import { shortTitle } from '../lib/progress';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { LearningPlan, Lesson } from '../types';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
@@ -22,8 +20,6 @@ import { RailDot, RailLine } from './Rail';
 import { TeachBack } from './TeachBack';
 import { HighlightLayer } from './HighlightLayer';
 import { ListenPlayer } from './ListenPlayer';
-import { InteractiveLabModal } from './InteractiveLabModal';
-import { ExplainerVideoModal } from './ExplainerVideoModal';
 import { explainerAvailable } from '../lib/explainer';
 import { ReadingComfortMenu } from './ReadingComfortMenu';
 import { SpeakerIcon } from './icons/SpeakerIcon';
@@ -36,7 +32,9 @@ import { Spinner } from '@/src/components/ui/spinner';
 import { Alert, AlertDescription } from '@/src/components/ui/alert';
 import { CircleAlert } from 'lucide-react';
 import { Toggle } from '@/src/components/ui/toggle';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+
+const InteractiveLabModal = React.lazy(() => import('./InteractiveLabModal').then(m => ({ default: m.InteractiveLabModal })));
+const ExplainerVideoModal = React.lazy(() => import('./ExplainerVideoModal').then(m => ({ default: m.ExplainerVideoModal })));
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -165,6 +163,10 @@ export const LessonView: React.FC<LessonViewProps> = ({
     }
 
     try {
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
       const canvas = await html2canvas(elementToCapture, {
         scale: 2, // Higher scale for better quality
         useCORS: true,
@@ -225,6 +227,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
     );
   }
 
+  const about = useMemo(() => ({ planTitle: plan.title, lessonTitle: lesson.title }), [plan.title, lesson.title]);
+
   const renderContent = () => {
     const hasContent = lesson.contentParts && lesson.contentParts.length > 0;
 
@@ -234,7 +238,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     
     return (
         <>
-            <FormattedCode parts={lesson.contentParts!} sources={lesson.sources} about={{ planTitle: plan.title, lessonTitle: lesson.title }} />
+            <FormattedCode parts={lesson.contentParts!} sources={lesson.sources} about={about} />
             {renderKnowledgeCheck()}
         </>
     );
@@ -303,7 +307,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
-                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><Tooltip><TooltipTrigger asChild><button type="button" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></TooltipTrigger><TooltipContent>Click to save as a flashcard</TooltipContent></Tooltip></li>)}</ul></div>}
+                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><button type="button" title="Click to save as a flashcard" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></li>)}</ul></div>}
               </div>
               <hr className="my-7 border-brand-border" />
               <div ref={textRoot} data-lesson-body className="max-w-[70ch]">{renderContent()}</div>
@@ -322,8 +326,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
       </div>
 
       {listening && <ListenPlayer root={textRoot} onClose={() => setListening(false)} />}
-      {labOpen && <InteractiveLabModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setLabOpen(false)} />}
-      {explainerOpen && <ExplainerVideoModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setExplainerOpen(false)} />}
+      {labOpen && <Suspense fallback={null}><InteractiveLabModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setLabOpen(false)} /></Suspense>}
+      {explainerOpen && <Suspense fallback={null}><ExplainerVideoModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setExplainerOpen(false)} /></Suspense>}
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
       <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">

@@ -1,14 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { ChatWidget } from './components/ChatWidget';
-import { DirectMessageDrawer } from './components/DirectMessageDrawer';
-import { ResetApplication } from './components/ResetApplication';
 import { Sidebar } from './components/Sidebar';
 import { SidebarProvider } from '@/src/components/ui/sidebar';
-import { TopBar } from './components/TopBar';
+import { TopBar, Crumb } from './components/TopBar';
+import { FloatingTutor, TutorProvider, useTutorActions } from './components/TutorContext';
+import { LoadingSpinner } from './components/LoadingSpinner';
 import { useAiSetup } from './hooks/useAiSetup';
 import { useAuth } from './hooks/useAuth';
-import { useAutoUpdate } from './hooks/useAutoUpdate';
 import { useForum } from './hooks/useForum';
 import { useInvitations } from './hooks/useInvitations';
 import { useLearning } from './hooks/useLearning';
@@ -16,19 +14,65 @@ import { jobPath } from './hooks/useJobs';
 import { useNotes } from './hooks/useNotes';
 import { modulePageName, pageName, usePageTitle } from './hooks/usePageTitle';
 import { useReview } from './hooks/useReview';
-import { useTutor } from './hooks/useTutor';
 import { paths } from './lib/paths';
 import { applyAccountLook, saveLookWith } from './lib/theme';
 import { lessonsOf, shortTitle } from './lib/progress';
-import { Crumb } from './components/TopBar';
 import * as db from './services/db';
+import { AppUser } from './types';
 import { AuthScreens } from './views/AuthScreens';
-import { MainView } from './views/MainView';
-import { PublicCertificate } from './components/Certificate';
-import { PublicTranscript } from './components/Transcript';
-import { SharedCourseView } from './components/SharedCourseView';
-import { PortfolioView } from './components/PortfolioView';
 import { Search } from './components/Search';
+
+const MainView = React.lazy(() => import('./views/MainView').then(m => ({ default: m.MainView })));
+const DirectMessageDrawer = React.lazy(() => import('./components/DirectMessageDrawer').then(m => ({ default: m.DirectMessageDrawer })));
+const ResetApplication = React.lazy(() => import('./components/ResetApplication').then(m => ({ default: m.ResetApplication })));
+const PublicCertificate = React.lazy(() => import('./components/Certificate').then(m => ({ default: m.PublicCertificate })));
+const PublicTranscript = React.lazy(() => import('./components/Transcript').then(m => ({ default: m.PublicTranscript })));
+const SharedCourseView = React.lazy(() => import('./components/SharedCourseView').then(m => ({ default: m.SharedCourseView })));
+const PortfolioView = React.lazy(() => import('./components/PortfolioView').then(m => ({ default: m.PortfolioView })));
+
+const readInitialSidebar = () => {
+  try { return localStorage.getItem('sidebar') !== 'collapsed'; } catch { return true; }
+};
+const persistSidebar = (open: boolean) => {
+  try { localStorage.setItem('sidebar', open ? 'open' : 'collapsed'); } catch { /* private window */ }
+};
+const toggleDmEvent = () => { window.dispatchEvent(new Event('lwa:toggle-dm')); };
+
+// Isolates DM drawer open/peer state from App so toggling Messages never re-renders Sidebar, TopBar, or MainView.
+const DmHost: React.FC<{ user: AppUser }> = React.memo(({ user }) => {
+  const [dmOpen, setDmOpen] = useState(false);
+  const [dmPeerId, setDmPeerId] = useState<string | null>(null);
+  const closeDm = useCallback(() => { setDmOpen(false); setDmPeerId(null); }, []);
+
+  useEffect(() => {
+    const onOpenDm = (e: Event) => {
+      const peerId = (e as CustomEvent<{ peerId?: string }>).detail?.peerId || null;
+      if (peerId) setDmPeerId(peerId);
+      setDmOpen(true);
+    };
+    const onToggleDm = () => setDmOpen(v => !v);
+    window.addEventListener('lwa:open-dm', onOpenDm);
+    window.addEventListener('lwa:toggle-dm', onToggleDm);
+    return () => {
+      window.removeEventListener('lwa:open-dm', onOpenDm);
+      window.removeEventListener('lwa:toggle-dm', onToggleDm);
+    };
+  }, []);
+
+  if (!dmOpen) return null;
+  return (
+    <Suspense fallback={null}>
+      <DirectMessageDrawer user={user} open={dmOpen} initialPeerId={dmPeerId} onClose={closeDm} />
+    </Suspense>
+  );
+});
+
+const TopBarWithTutor: React.FC<Omit<React.ComponentProps<typeof TopBar>, 'onToggleChat'>> = React.memo(props => {
+  const { toggleOpen } = useTutorActions();
+  return <TopBar {...props} onToggleChat={toggleOpen} />;
+});
+
+const PageFallback = <div className="page"><LoadingSpinner /></div>;
 
 const App: React.FC = () => {
   const { pathname, key } = useLocation();
@@ -48,13 +92,9 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
   const learning = useLearning(user, review.refresh);
-  const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem('sidebar') !== 'collapsed'; } catch { return true; } });
-  const keepSidebar = (open: boolean) => { setSidebarOpen(open); try { localStorage.setItem('sidebar', open ? 'open' : 'collapsed'); } catch { /* private window */ } };
-  const [dmOpen, setDmOpen] = useState(false);
-  const [dmPeerId, setDmPeerId] = useState<string | null>(null);
+  const [initialSidebarOpen] = useState(readInitialSidebar);
   const [inboxUnread, setInboxUnread] = useState(0);
   const [convoUnread, setConvoUnread] = useState(0);
-  const closeDm = useCallback(() => { setDmOpen(false); setDmPeerId(null); }, []);
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -67,15 +107,6 @@ const App: React.FC = () => {
     window.addEventListener('lwa:inbox-pushed', load);
     return () => { live = false; window.removeEventListener('lwa:inbox-changed', load); window.removeEventListener('lwa:inbox-pushed', load); };
   }, [user?.id]);
-  useEffect(() => {
-    const onOpenDm = (e: Event) => {
-      const peerId = (e as CustomEvent<{ peerId?: string }>).detail?.peerId || null;
-      if (peerId) setDmPeerId(peerId);
-      setDmOpen(true);
-    };
-    window.addEventListener('lwa:open-dm', onOpenDm);
-    return () => window.removeEventListener('lwa:open-dm', onOpenDm);
-  }, []);
 
   // The plan in the address, or the one last opened, so the tutor keeps its subject while you visit other pages.
   const planInUrl = matchPath('/plans/:planId/*', pathname)?.params.planId;
@@ -91,61 +122,89 @@ const App: React.FC = () => {
 
   const tutorLesson = lesson || (!planInUrl && plan && lessonsOf(plan).find(l => l.id === lastLesson)) || null;
 
-  const tutor = useTutor(user, plan, tutorLesson);
-  const notes = useNotes(user?.id);
-  const forum = useForum(user, learning.plans);
+  const onNotesRoute = pathname.startsWith(paths.notes);
+  const onForumRoute = pathname.startsWith(paths.forum);
+  const notes = useNotes(user?.id, onNotesRoute);
+  const forum = useForum(user, learning.plans, onForumRoute);
   const invitations = useInvitations(user?.id, learning.refreshPlans);
-  useAutoUpdate(pathname, tutor.messages.length === 0 && !/^\/start|\/results$|^\/review$/.test(pathname));
+  // Hydrate full lesson bodies when visiting Notes (for HighlightsPanel excerpts).
+  useEffect(() => {
+    if (onNotesRoute && learning.plans.some(p => p.summary)) void learning.ensureAllFull();
+  }, [onNotesRoute, learning.plans, learning.ensureAllFull]);
   usePageTitle(user ? pathname : '', plan, lesson, forum.post);  // signed out: just the app name
   // Top bar trail: on a lesson page, just the course title (the lesson title is already the H1 below); elsewhere the page's name.
   const name = pageName(pathname, plan, lesson, forum.post);
-  const crumbs: Crumb[] = planInUrl && plan
-    ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(!lesson && modulePageName(pathname, plan) ? [{ label: modulePageName(pathname, plan)! }] : [])]
-    : name ? [{ label: name }] : [];
+  const crumbs = useMemo<Crumb[]>(() => (
+    planInUrl && plan
+      ? [{ label: shortTitle(plan.title), to: pathname === paths.plan(plan.id) ? undefined : paths.plan(plan.id) }, ...(!lesson && modulePageName(pathname, plan) ? [{ label: modulePageName(pathname, plan)! }] : [])]
+      : name ? [{ label: name }] : []
+  ), [planInUrl, plan, pathname, lesson, name]);
 
-  const go = (path: string) => () => navigate(path);
-  const goBack = () => (key === 'default' ? navigate(paths.home) : navigate(-1));
+  const goBack = useCallback(() => (key === 'default' ? navigate(paths.home) : navigate(-1)), [key, navigate]);
+  const onLogout = useCallback(async () => { await auth.logout(); navigate(paths.home); }, [auth.logout, navigate]);
+  const onViewProfile = useCallback(() => navigate(paths.profile), [navigate]);
+  const onViewSettings = useCallback(() => navigate(paths.settings), [navigate]);
+  const onViewAdmin = useCallback(() => navigate(paths.admin), [navigate]);
+  const onViewInvitations = useCallback(() => navigate(paths.invitations), [navigate]);
+  const onOpenNote = useCallback((n: { id: string }) => navigate(`${paths.notes}?note=${encodeURIComponent(n.id)}`), [navigate]);
+
+  const onOpenSearch = useCallback(() => {
+    notes.ensureLoaded();
+    if (learning.plans.some(p => p.summary)) void learning.ensureAllFull();
+  }, [notes.ensureLoaded, learning.plans, learning.ensureAllFull]);
+
+  const searchNode = useMemo(
+    () => (
+      <Search
+        plans={learning.plans}
+        notes={notes.notes}
+        onOpen={onOpenSearch}
+        onOpenCourse={learning.openPlan}
+        onOpenLesson={learning.startLesson}
+        onOpenNote={onOpenNote}
+      />
+    ),
+    [learning.plans, notes.notes, onOpenSearch, learning.openPlan, learning.startLesson, onOpenNote]
+  );
 
   const certificate = matchPath('/certificates/:code', pathname)?.params.code;
-  if (certificate) return <PublicCertificate code={certificate} />; // public, signed in or not
+  if (certificate) return <Suspense fallback={PageFallback}><PublicCertificate code={certificate} /></Suspense>; // public, signed in or not
   const transcript = matchPath('/transcripts/:code', pathname)?.params.code;
-  if (transcript) return <PublicTranscript code={transcript} signedIn={Boolean(user)} />; // public; the owner also gets Copy link and Withdraw
+  if (transcript) return <Suspense fallback={PageFallback}><PublicTranscript code={transcript} signedIn={Boolean(user)} /></Suspense>; // public; the owner also gets Copy link and Withdraw
   const shared = matchPath('/shared/:token', pathname)?.params.token;
-  if (shared) return <SharedCourseView token={shared} user={user} onCloned={async () => { await learning.refreshPlans(); }} />;
+  if (shared) return <Suspense fallback={PageFallback}><SharedCourseView token={shared} user={user} onCloned={async () => { await learning.refreshPlans(); }} /></Suspense>;
   const portfolio = matchPath('/portfolio/:code', pathname)?.params.code;
-  if (portfolio) return <PortfolioView code={portfolio} />;
+  if (portfolio) return <Suspense fallback={PageFallback}><PortfolioView code={portfolio} /></Suspense>;
   if (!auth.isReady) return <div className="h-dvh" />;
   return (
     <div className="relative h-dvh w-full overflow-hidden">
       {!user ? <AuthScreens auth={auth} /> : pathname === paths.reset && user.isAdmin ? (
-        <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={go(paths.settings)} />
+        <Suspense fallback={PageFallback}>
+          <ResetApplication onConfirmReset={async () => { await db.clearEntireDatabase(); window.location.href = '/'; }} onCancel={onViewSettings} />
+        </Suspense>
       ) : (
-        <SidebarProvider open={sidebarOpen} onOpenChange={keepSidebar} className="h-full min-h-0">
-          <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
-          <div className="flex min-w-0 flex-1 flex-col bg-background">
-            <TopBar
-              user={user} crumbs={crumbs} onLogout={async () => { await auth.logout(); navigate(paths.home); }} onToggleChat={() => tutor.setOpen(v => !v)}
-              onToggleDm={() => setDmOpen(v => !v)} dmUnread={convoUnread} showDmButton
-              job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
-              onViewProfile={go(paths.profile)} onViewSettings={go(paths.settings)} onViewAdmin={go(paths.admin)}
-              pendingInvitationCount={invitations.invitations.length} onViewInvitations={go(paths.invitations)}
-              search={<Search plans={learning.plans} notes={notes.notes} onOpenCourse={learning.openPlan} onOpenLesson={learning.startLesson} onOpenNote={n => navigate(`${paths.notes}?note=${encodeURIComponent(n.id)}`)} />}
-            />
-            <main className="relative min-h-0 flex-1">
-              <MainView {...{ user, auth, learning, tutor, notes, forum, invitations, review, setup, plan, goBack }} />
-            </main>
-          </div>
-          <ChatWidget
-            isOpen={tutor.isOpen} onClose={() => tutor.setOpen(false)} subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending}
-            onSendMessage={tutor.send} onReset={tutor.reset} onViewFullChat={() => { navigate(paths.tutor); tutor.setOpen(false); }}
-          />
-          <DirectMessageDrawer
-            user={user}
-            open={dmOpen}
-            initialPeerId={dmPeerId}
-            onClose={closeDm}
-          />
-        </SidebarProvider>
+        <TutorProvider user={user} plan={plan} lesson={tutorLesson} pathname={pathname}>
+          <SidebarProvider defaultOpen={initialSidebarOpen} onOpenChange={persistSidebar} className="h-full min-h-0">
+            <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
+            <div className="flex min-w-0 flex-1 flex-col bg-background">
+              <TopBarWithTutor
+                user={user} crumbs={crumbs} onLogout={onLogout}
+                onToggleDm={toggleDmEvent} dmUnread={convoUnread} showDmButton
+                job={learning.jobs.jobs.find(j => j.status === 'running' && jobPath(j) !== pathname)} plan={plan} lesson={lesson} onSelectLesson={plan && lesson ? l => learning.startLesson(l, plan) : undefined}
+                onViewProfile={onViewProfile} onViewSettings={onViewSettings} onViewAdmin={onViewAdmin}
+                pendingInvitationCount={invitations.invitations.length} onViewInvitations={onViewInvitations}
+                search={searchNode}
+              />
+              <main className="relative min-h-0 flex-1">
+                <Suspense fallback={PageFallback}>
+                  <MainView {...{ user, auth, learning, notes, forum, invitations, review, setup, plan, goBack }} />
+                </Suspense>
+              </main>
+            </div>
+            <FloatingTutor />
+            <DmHost user={user} />
+          </SidebarProvider>
+        </TutorProvider>
       )}
     </div>
   );

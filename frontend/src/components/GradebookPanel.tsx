@@ -494,16 +494,16 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                             <div className="text-[11px] text-brand-text-muted">{e.userEmail}</div>
                           </TableCell>
                           <TableCell>
-                            <Tooltip><TooltipTrigger asChild><div className="max-w-[240px] truncate font-medium text-brand-text">{e.planTitle}</div></TooltipTrigger><TooltipContent>{e.planTitle}</TooltipContent></Tooltip>
+                            <div title={e.planTitle} className="max-w-[240px] truncate font-medium text-brand-text">{e.planTitle}</div>
                             {e.cohortName && (
                               <Badge variant="secondary" className="mt-0.5 border border-brand-gold/40 bg-brand-gold/10 text-[10px] font-semibold text-brand-gold-text">
                                 {e.cohortName}
                               </Badge>
                             )}
                             {e.feedback && (
-                              <Tooltip><TooltipTrigger asChild><div className="mt-0.5 max-w-[240px] truncate text-[11px] italic text-brand-text-muted">
+                              <div title={e.feedback} className="mt-0.5 max-w-[240px] truncate text-[11px] italic text-brand-text-muted">
                                 Note: {e.feedback}
-                              </div></TooltipTrigger><TooltipContent>{e.feedback}</TooltipContent></Tooltip>
+                              </div>
                             )}
                           </TableCell>
                           <TableCell className="tabular-nums">
@@ -520,9 +520,9 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                               </span>
                               <span className="font-semibold text-brand-text">{e.finalScore}%</span>
                               {e.overrideScore !== null && (
-                                <Tooltip><TooltipTrigger asChild><span className="rounded bg-brand-well px-1.5 py-0.5 text-[10px] text-brand-text-muted">
+                                <span title={`Auto score: ${e.autoScore}%`} className="rounded bg-brand-well px-1.5 py-0.5 text-[10px] text-brand-text-muted">
                                   override
-                                </span></TooltipTrigger><TooltipContent>{`Auto score: ${e.autoScore}%`}</TooltipContent></Tooltip>
+                                </span>
                               )}
                             </span>
                           </TableCell>
@@ -844,11 +844,11 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                                       </p>
                                       <div className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border border-brand-border bg-brand-surface p-2 font-mono text-[11px] sm:grid-cols-2">
                                         {cmiKeys.sort().map(k => (
-                                          <Tooltip key={k}><TooltipTrigger asChild><div className="truncate">
+                                          <div key={k} title={`${k} = ${l.cmi[k]}`} className="truncate">
                                             <span className="text-brand-gold-text">{k}</span>
                                             <span className="text-brand-text-muted"> = </span>
                                             <span className="text-brand-text">{l.cmi[k] || '""'}</span>
-                                          </div></TooltipTrigger><TooltipContent>{`${k} = ${l.cmi[k]}`}</TooltipContent></Tooltip>
+                                          </div>
                                         ))}
                                       </div>
                                     </TableCell>

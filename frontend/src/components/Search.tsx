@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/too
 interface SearchProps {
   plans: LearningPlan[];
   notes: Note[];
+  onOpen?: () => void;
   onOpenCourse: (plan: LearningPlan) => void;
   onOpenLesson: (lesson: Lesson, plan: LearningPlan) => void;
   onOpenNote: (note: Note) => void;
@@ -99,12 +100,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 // The top bar's Search button, and Ctrl+K (⌘K on a Mac) anywhere in the signed-in app. Focus goes back to
 // where it was when search closes without opening anything.
-export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOpenLesson, onOpenNote }) => {
+export const Search: React.FC<SearchProps> = React.memo(({ plans, notes, onOpen, onOpenCourse, onOpenLesson, onOpenNote }) => {
   const [open, setOpen] = useState(false);
   const isOpen = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLElement | null>(null);
-  const show = useCallback((from: HTMLElement | null) => { back.current = from; isOpen.current = true; setOpen(true); }, []);
+  const show = useCallback((from: HTMLElement | null) => { back.current = from; isOpen.current = true; setOpen(true); onOpen?.(); }, [onOpen]);
   const close = useCallback((restore = true) => {
     isOpen.current = false; setOpen(false);
     if (!restore) return;
@@ -143,4 +144,4 @@ export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOp
       {open && <Finder plans={plans} notes={notes} onClose={onClose} onPick={pick} />}
     </>
   );
-};
+});

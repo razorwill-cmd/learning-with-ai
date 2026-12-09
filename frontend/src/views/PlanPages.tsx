@@ -1,18 +1,21 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { Navigate, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { AppUser, LearningPlan, Module } from '../types';
-import { LearningPlanView } from '../components/LearningPlanView';
-import { LessonView } from '../components/LessonView';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { QuizResultsView } from '../components/QuizResultsView';
-import { QuizView } from '../components/QuizView';
-import { ProjectView } from '../components/ProjectView';
-import { CourseBook } from '../components/CourseBook';
-import { CertificatePage } from '../components/Certificate';
 import { Learning } from '../hooks/useLearning';
 import { isUnlocked, lessonsOf } from '../lib/progress';
 import { paths } from '../lib/paths';
 import { Notice } from './Notice';
+
+const LearningPlanView = React.lazy(() => import('../components/LearningPlanView').then(m => ({ default: m.LearningPlanView })));
+const LessonView = React.lazy(() => import('../components/LessonView').then(m => ({ default: m.LessonView })));
+const QuizResultsView = React.lazy(() => import('../components/QuizResultsView').then(m => ({ default: m.QuizResultsView })));
+const QuizView = React.lazy(() => import('../components/QuizView').then(m => ({ default: m.QuizView })));
+const ProjectView = React.lazy(() => import('../components/ProjectView').then(m => ({ default: m.ProjectView })));
+const CourseBook = React.lazy(() => import('../components/CourseBook').then(m => ({ default: m.CourseBook })));
+const CertificatePage = React.lazy(() => import('../components/Certificate').then(m => ({ default: m.CertificatePage })));
+
+const PlanFallback = <div className="page"><LoadingSpinner /></div>;
 
 interface Context { plan: LearningPlan; user: AppUser; learning: Learning }
 
@@ -20,6 +23,10 @@ interface Context { plan: LearningPlan; user: AppUser; learning: Learning }
 export const PlanLayout: React.FC<{ user: AppUser; learning: Learning }> = ({ user, learning }) => {
   const { planId } = useParams();
   const plan = learning.plans.find(p => p.id === planId);
+  const { ensurePlan } = learning;
+  useEffect(() => {
+    if (plan?.summary) void ensurePlan(plan.id);
+  }, [plan?.id, plan?.summary, ensurePlan]);
   if (plan) return <Outlet context={{ plan, user, learning } satisfies Context} />;
   if (!learning.isLoaded) return <div className="page"><LoadingSpinner /></div>;
   if (learning.loadError) return <Notice title="Your plans could not be loaded" text={learning.loadError} action="Try again" onAction={learning.refreshPlans} />;
@@ -43,13 +50,14 @@ const PrepareAhead: React.FC<{ learning: Learning; plan: LearningPlan; lessonId?
 export const MyCertificatePage: React.FC = () => {
   const { plan } = useOutletContext<Context>();
   const navigate = useNavigate();
-  return <CertificatePage planId={plan.id} eligible={plan.modules.length > 0 && plan.modules.every(m => m.quizPassed)} onBack={() => navigate(paths.plan(plan.id))} />;
+  return <Suspense fallback={PlanFallback}><CertificatePage planId={plan.id} eligible={plan.modules.length > 0 && plan.modules.every(m => m.quizPassed)} onBack={() => navigate(paths.plan(plan.id))} /></Suspense>;
 };
 
 export const BookPage: React.FC = () => {
   const { plan, user } = useOutletContext<Context>();
   const navigate = useNavigate();
-  return <CourseBook plan={plan} user={user} onBack={() => navigate(paths.plan(plan.id))} />;
+  if (plan.summary) return PlanFallback;
+  return <Suspense fallback={PlanFallback}><CourseBook plan={plan} user={user} onBack={() => navigate(paths.plan(plan.id))} /></Suspense>;
 };
 
 export const ProjectPage: React.FC = () => {
@@ -58,12 +66,12 @@ export const ProjectPage: React.FC = () => {
   const toPlan = () => navigate(paths.plan(plan.id));
   if (!module) return <Notice title="Module not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
   if (!open) return <Notice title="This module is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
-  return <ProjectView planId={plan.id} moduleId={module.id} moduleTitle={module.title} onBack={toPlan} />;
+  return <Suspense fallback={PlanFallback}><ProjectView planId={plan.id} moduleId={module.id} moduleTitle={module.title} onBack={toPlan} /></Suspense>;
 };
 
 export const PlanPage: React.FC = () => {
   const { plan, user, learning } = useOutletContext<Context>();
-  return <LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onSettings={s => learning.saveSettings(plan, s)} onRefresh={() => learning.refreshPlans()} />;
+  return <Suspense fallback={PlanFallback}><LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onSettings={s => learning.saveSettings(plan, s)} onRefresh={() => learning.refreshPlans()} /></Suspense>;
 };
 
 export const LessonPage: React.FC = () => {
@@ -75,13 +83,14 @@ export const LessonPage: React.FC = () => {
   const toPlan = () => navigate(paths.plan(plan.id));
   if (!lesson) return <Notice title="Lesson not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
   if (!isUnlocked(plan, i)) return <Notice title="This lesson is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
+  if (plan.summary && lesson.hasContent) return PlanFallback;
   if (!lesson.contentParts?.length) return <Notice title={lesson.title} text="This lesson hasn't been written yet." action="Write the lesson" onAction={() => learning.startLesson(lesson, plan)} />;
   const siblings = plan.modules[i].lessons;
   const next = siblings[siblings.findIndex(l => l.id === lesson.id) + 1];
   const { jobs } = learning;
   const waitingFor = next ? jobs.doing('content', next.id) : jobs.doing('quiz', plan.modules[i].id);
   const checkJob = jobs.jobs.find(j => j.kind === 'exercises' && j.targetId === lesson.id);
-  return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} checkJob={checkJob && { step: jobs.doing('exercises', lesson.id), error: checkJob.error }} onRetryCheck={() => { learning.writeExercises(lesson, plan); }} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} onTakeQuiz={() => { const m = plan.modules.find(x => x.lessons?.some(l => l.id === lesson.id)); if (m) learning.startQuiz(m, plan); }} /></>;
+  return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><Suspense fallback={PlanFallback}><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} checkJob={checkJob && { step: jobs.doing('exercises', lesson.id), error: checkJob.error }} onRetryCheck={() => { learning.writeExercises(lesson, plan); }} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} onTakeQuiz={() => { const m = plan.modules.find(x => x.lessons?.some(l => l.id === lesson.id)); if (m) learning.startQuiz(m, plan); }} /></Suspense></>;
 };
 
 export const QuizPage: React.FC = () => {
@@ -91,8 +100,9 @@ export const QuizPage: React.FC = () => {
   if (!module) return <Notice title="Quiz not found" text="This module is not part of the plan." action="Open the plan" onAction={toPlan} />;
   const ready = open && module.lessons.length > 0 && module.lessons.every(l => l.completed);
   if (!ready) return <Notice title="This quiz is locked" text="Finish every lesson in the module first." action="Open the plan" onAction={toPlan} />;
+  if (plan.summary && (module.quizCount ?? 0) > 0) return PlanFallback;
   if (!module.quiz?.length) return <Notice title={module.title} text="This quiz hasn't been written yet." action="Write the quiz" onAction={() => learning.startQuiz(module, plan)} />;
-  return <><PrepareAhead learning={learning} plan={plan} moduleId={module.id} /><QuizView key={module.id} module={module} onQuizComplete={async (_score, _passed, answers) => { await learning.finishQuiz(module, plan, answers); }} onBackToPlan={toPlan} /></>;
+  return <><PrepareAhead learning={learning} plan={plan} moduleId={module.id} /><Suspense fallback={PlanFallback}><QuizView key={module.id} module={module} onQuizComplete={async (_score, _passed, answers) => { await learning.finishQuiz(module, plan, answers); }} onBackToPlan={toPlan} /></Suspense></>;
 };
 
 export const ResultsPage: React.FC = () => {
@@ -103,5 +113,5 @@ export const ResultsPage: React.FC = () => {
   if (!module || !given) return <Navigate to={paths.plan(plan.id)} replace />;
   const after = plan.modules[plan.modules.findIndex(m => m.id === module.id) + 1];
   const waitingFor = learning.jobs.doing('lessons', after?.id) || learning.jobs.doing('content', after?.lessons[0]?.id);
-  return <QuizResultsView waitingFor={waitingFor} module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} />;
+  return <Suspense fallback={PlanFallback}><QuizResultsView waitingFor={waitingFor} module={module} userAnswers={given} onContinue={() => learning.continueAfterQuiz(module, plan)} onRetakeQuiz={() => navigate(paths.quiz(plan.id, module.id), { replace: true })} onBackToPlan={() => navigate(paths.plan(plan.id))} /></Suspense>;
 };

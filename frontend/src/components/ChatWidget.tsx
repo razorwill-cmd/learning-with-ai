@@ -23,7 +23,7 @@ interface ChatWidgetProps {
 }
 
 // The tutor pop-up: the shadcn chat demo's Card, floating over the page and dragged by its header.
-export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject, messages, isSending, onSendMessage, onReset, onViewFullChat }) => {
+export const ChatWidget: React.FC<ChatWidgetProps> = React.memo(({ isOpen, onClose, subject, messages, isSending, onSendMessage, onReset, onViewFullChat }) => {
     const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
     const [tutorLang, setTutorLang] = useState<string>(() => db.getTutorLanguage());
     const [voiceReplies, toggleVoiceReplies] = useVoiceReplies(messages, isSending, isOpen);
@@ -62,7 +62,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
 
     // Back to its corner once closed (after the exit has started).
     useEffect(() => {
-        if (!isOpen) setTimeout(() => setPosition({ x: 0, y: 0 }), 300);
+        if (isOpen) return;
+        const id = window.setTimeout(() => setPosition(p => (p.x === 0 && p.y === 0 ? p : { x: 0, y: 0 })), 300);
+        return () => window.clearTimeout(id);
     }, [isOpen]);
 
     const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -145,4 +147,4 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, onClose, subject
             </CardFooter>
         </Card>
     );
-};
+});

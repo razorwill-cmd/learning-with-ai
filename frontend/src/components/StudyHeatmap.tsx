@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import * as db from '../services/db';
 import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const GOAL_KEY = 'lwa-daily-goal';
 const GOALS = [1, 3, 5] as const;
@@ -20,7 +19,7 @@ const formatDay = (iso: string) => {
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 };
 
-export const StudyHeatmap: React.FC = () => {
+export const StudyHeatmap: React.FC = React.memo(() => {
   const [data, setData] = useState<db.HeatmapData | null>(null);
   const [goal, setGoal] = useState<number>(() => {
     try {
@@ -204,15 +203,17 @@ export const StudyHeatmap: React.FC = () => {
                       return <div key={cell.day} className="aspect-square w-full" aria-hidden="true" />;
                     }
                     const isToday = cell.day === data.today;
+                    const label = `${formatDay(cell.day)}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}${isToday ? ' (Today)' : ''}`;
                     return (
-                      <Tooltip key={cell.day}><TooltipTrigger asChild><div
-                       
+                      <div
+                        key={cell.day}
                         role="gridcell"
-                       
-                        className={`aspect-square w-full rounded-[3px] transition ${levelClass(cell.count)} ${
+                        title={label}
+                        aria-label={label}
+                        className={`aspect-square w-full rounded-[3px] transition-colors ${levelClass(cell.count)} ${
                           isToday ? 'ring-1 ring-brand-text/60 ring-offset-1 ring-offset-brand-surface' : ''
                         }`}
-                      /></TooltipTrigger><TooltipContent>{`${formatDay(cell.day)}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}${isToday ? ' (Today)' : ''}`}</TooltipContent></Tooltip>
+                      />
                     );
                   })}
                 </div>
@@ -236,4 +237,4 @@ export const StudyHeatmap: React.FC = () => {
       </div>
     </section>
   );
-};
+});

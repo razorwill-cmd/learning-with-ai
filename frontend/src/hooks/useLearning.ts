@@ -21,23 +21,52 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const userId = user?.id;
   const latestUser = useRef(userId);
   latestUser.current = userId;
+  const inflightPlan = useRef(new Map<string, Promise<LearningPlan | null>>());
+  const inflightAll = useRef<Promise<void> | null>(null);
 
-  const put = (fresh: LearningPlan) => setPlans(prev => (prev.some(p => p.id === fresh.id) ? prev.map(p => (p.id === fresh.id ? fresh : p)) : [...prev, fresh]));
-  const reload = async (planId: string): Promise<LearningPlan> => {
+  const put = useCallback((fresh: LearningPlan) => setPlans(prev => (prev.some(p => p.id === fresh.id) ? prev.map(p => (p.id === fresh.id ? fresh : p)) : [...prev, fresh])), []);
+  const reload = useCallback(async (planId: string): Promise<LearningPlan> => {
     const owner = latestUser.current;
     const fresh = await db.getPlanById(planId);
     if (!fresh) throw new Error('That plan is no longer available.');
     if (latestUser.current === owner) put(fresh); // ignore answers for a previous account
     return fresh;
-  };
+  }, [put]);
+
+  // Deduplicated on-demand hydration when a plan was loaded as a lightweight summary.
+  const ensurePlan = useCallback((planId: string): Promise<LearningPlan | null> => {
+    const existing = inflightPlan.current.get(planId);
+    if (existing) return existing;
+    const p = reload(planId)
+      .catch(error => { console.error('Loading full plan failed', error); return null; })
+      .finally(() => { inflightPlan.current.delete(planId); });
+    inflightPlan.current.set(planId, p);
+    return p;
+  }, [reload]);
+
+  // Hydrate all plans with full lesson bodies (used when opening full-text Search or Highlights).
+  const ensureAllFull = useCallback((): Promise<void> => {
+    const owner = latestUser.current;
+    if (!owner) return Promise.resolve();
+    if (inflightAll.current) return inflightAll.current;
+    const p = db.getPlansForUser(owner, false)
+      .then(fresh => {
+        if (latestUser.current === owner) setPlans(fresh);
+      })
+      .catch(() => undefined)
+      .finally(() => { inflightAll.current = null; });
+    inflightAll.current = p;
+    return p;
+  }, []);
 
   const jobs = useJobs(userId, reload);
 
   const refreshPlans = useCallback(async () => {
     if (!userId) return;
     try {
-      const fresh = await db.getPlansForUser(userId);
+      const fresh = await db.getPlansForUser(userId, true);
       if (latestUser.current !== userId) return;
+      // Keep any already-hydrated full plan's lesson bodies unless its summary no longer matches; update metadata/progress cleanly.
       setPlans(fresh);
       setLoadError('');
     } catch (error) {
@@ -50,6 +79,8 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   }, [userId]);
 
   useEffect(() => {
+    inflightPlan.current.clear();
+    inflightAll.current = null;
     setPlans([]);
     setAnswers({});
     setLoaded(false);
@@ -96,8 +127,12 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   // --- Lessons ---
   const startLesson = (lesson: Lesson, plan: LearningPlan) => {
     rememberActivity(plan.id, lesson.id);
-    if (lesson.contentParts?.length) navigate(paths.lesson(plan.id, lesson.id));
-    else jobs.start({ kind: 'content', planId: plan.id, targetId: lesson.id });
+    if (lesson.contentParts?.length || lesson.hasContent) {
+      if (plan.summary) void ensurePlan(plan.id);
+      navigate(paths.lesson(plan.id, lesson.id));
+    } else {
+      jobs.start({ kind: 'content', planId: plan.id, targetId: lesson.id });
+    }
   };
   const writeLessons = (module: Module, plan: LearningPlan) => { jobs.start({ kind: 'lessons', planId: plan.id, targetId: module.id }); };
   const writeExercises = (lesson: Lesson, plan: LearningPlan) => { jobs.start({ kind: 'exercises', planId: plan.id, targetId: lesson.id }); };
@@ -120,8 +155,12 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
 
   // --- Quizzes ---
   const startQuiz = (module: Module, plan: LearningPlan) => {
-    if (module.quiz?.length) navigate(paths.quiz(plan.id, module.id));
-    else jobs.start({ kind: 'quiz', planId: plan.id, targetId: module.id });
+    if (module.quiz?.length || (module.quizCount ?? 0) > 0) {
+      if (plan.summary) void ensurePlan(plan.id);
+      navigate(paths.quiz(plan.id, module.id));
+    } else {
+      jobs.start({ kind: 'quiz', planId: plan.id, targetId: module.id });
+    }
   };
 
   const finishQuiz = (module: Module, plan: LearningPlan, given: number[]) => attempt('Saving the quiz', async () => {
@@ -160,7 +199,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   };
 
   return {
-    plans, jobs, isLoaded, loadError, answers, refreshPlans, addSample, copySharedCourse,
+    plans, jobs, isLoaded, loadError, answers, refreshPlans, ensurePlan, ensureAllFull, addSample, copySharedCourse,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans,
     startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };

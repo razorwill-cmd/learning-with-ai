@@ -1,14 +1,15 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { WeakSpotsCard } from './WeakSpotsCard';
 import { StudyHeatmap } from './StudyHeatmap';
 import { Link } from 'react-router-dom';
-import { ScoreBars } from './Gauges';
 import { Ring } from './Ring';
 import { ContinueCard } from './ContinueCard';
 import { StreakTag } from './Streak';
-import { MicroSprintModal } from './MicroSprintModal';
+
+const ScoreBars = React.lazy(() => import('./Gauges').then(m => ({ default: m.ScoreBars })));
+const MicroSprintModal = React.lazy(() => import('./MicroSprintModal').then(m => ({ default: m.MicroSprintModal })));
 import { useScormCourses } from '../hooks/useScormCourses';
 import { scormDueSoon } from '../lib/scormCourses';
 import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, PlanStatus } from '../lib/progress';
@@ -39,15 +40,42 @@ interface WelcomeScreenProps {
 const greeting = (name: string, hour = new Date().getHours()) =>
   `Good ${hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'evening'}, ${name.trim().split(/\s+/)[0] || name}`;
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, onImportCourse, onCopyCourse, notice }) => {
+// Isolated so typing into #topic never re-renders StudyHeatmap, ScoreBars, or the course cards.
+const TopicBuilder: React.FC<{
+  hasFocus: boolean;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  onCreatePlan: (topic: string) => void;
+}> = React.memo(({ hasFocus, inputRef, onCreatePlan }) => {
   const [topic, setTopic] = useState('');
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onCreatePlan(topic.trim());
+  };
+  return (
+    <div className="w-full lg:w-[420px]">
+      <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-text/20 bg-brand-surface p-1.5 pl-4 shadow-sm focus-within:border-brand-gold-text">
+        <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
+        <input ref={inputRef} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
+        {/* The course card's button is the main action; this one takes the accent only when there is nothing to continue. */}
+        <Button variant={hasFocus ? 'outline' : 'default'} className="flex-shrink-0" type="submit">Set up course</Button>
+      </form>
+      <div className="mt-1.5 flex justify-end px-1">
+        <Link to={paths.start()} className="text-xs text-brand-text-muted transition-colors hover:text-brand-text hover:underline">
+          Or start from a PDF, notes, or URL →
+        </Link>
+      </div>
+    </div>
+  );
+});
+
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, review, learningPlans, onCreatePlan, onSelectPlan, onGenerateLessons, onResumeLesson, onStartQuiz, onImportCourse, onCopyCourse, notice }) => {
   const [planOfTheWeek, setPlanOfTheWeek] = useState<ForumComment | null>(null);
   const [sprintOpen, setSprintOpen] = useState(false);
   const topicField = useRef<HTMLInputElement>(null);
 
   // SCORM courses have their own page; the dashboard keeps only a line for those due within a week.
-  const { courses: scormCourses, reload: reloadScorm } = useScormCourses(user.id);
-  useEffect(() => reloadScorm(), [user.id]); // eslint-disable-line react-hooks/exhaustive-deps -- fresh each time the dashboard opens
+  // Shared store in useScormCourses already fetches once per user and refreshes on lwa:scorm-changed.
+  const { courses: scormCourses } = useScormCourses(user.id);
 
   const suggestions = useMemo(() => {
     const allTopics = [
@@ -83,46 +111,37 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       || learningPlans.find(unfinished) || learningPlans[learningPlans.length - 1];
   }, [learningPlans, lastActivity.planId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onCreatePlan(topic.trim());
-  };
-
   const handleSuggestionClick = (suggestion: string) => {
-    setTopic(suggestion);
     onCreatePlan(suggestion);
   };
 
   const [filter, setFilter] = useState<'all' | PlanStatus>('all');
-  const counts = (['active', 'new', 'done'] as PlanStatus[]).map(k => ({ key: k, n: learningPlans.filter(p => planStatus(p) === k).length })).filter(c => c.n > 0);
+  const counts = useMemo(
+    () => (['active', 'new', 'done'] as PlanStatus[]).map(k => ({ key: k, n: learningPlans.filter(p => planStatus(p) === k).length })).filter(c => c.n > 0),
+    [learningPlans]
+  );
   const tab = counts.some(c => c.key === filter) ? filter : 'all';
-  const listed = learningPlans.filter(p => tab === 'all' || planStatus(p) === tab);
-  const scores = learningPlans.flatMap(p => p.modules.filter(m => m.quizPassed && typeof m.quizScore === 'number').map(m => ({ label: m.title, score: m.quizScore as number }))).slice(-24);
-  const pct = quizAverage(learningPlans);
-  const allModules = learningPlans.flatMap(p => p.modules);
-  const stats: [string, string | number][] = [
-    ['Plans', learningPlans.length],
-    ['Lessons finished', learningPlans.flatMap(lessonsOf).filter(l => l.completed).length],
-    ['Modules passed', `${allModules.filter(m => m.quizPassed).length} of ${allModules.length}`],
-    ...(pct === null ? [] : [['Quiz average', `${pct}%`] as [string, string]]),
-  ];
+  const listed = useMemo(
+    () => learningPlans.filter(p => tab === 'all' || planStatus(p) === tab),
+    [learningPlans, tab]
+  );
+  const scores = useMemo(
+    () => learningPlans.flatMap(p => p.modules.filter(m => m.quizPassed && typeof m.quizScore === 'number').map(m => ({ label: m.title, score: m.quizScore as number }))).slice(-24),
+    [learningPlans]
+  );
+  const stats = useMemo<[string, string | number][]>(() => {
+    const pct = quizAverage(learningPlans);
+    const allModules = learningPlans.flatMap(p => p.modules);
+    return [
+      ['Plans', learningPlans.length],
+      ['Lessons finished', learningPlans.flatMap(lessonsOf).filter(l => l.completed).length],
+      ['Modules passed', `${allModules.filter(m => m.quizPassed).length} of ${allModules.length}`],
+      ...(pct === null ? [] : [['Quiz average', `${pct}%`] as [string, string]]),
+    ];
+  }, [learningPlans]);
   const label = 'text-sm text-brand-text-muted';
 
-  const builder = (
-    <div className="w-full lg:w-[420px]">
-      <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-text/20 bg-brand-surface p-1.5 pl-4 shadow-sm focus-within:border-brand-gold-text">
-        <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
-        <input ref={topicField} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
-        {/* The course card's button is the main action; this one takes the accent only when there is nothing to continue. */}
-        <Button variant={focus ? 'outline' : 'default'} className="flex-shrink-0" type="submit">Set up course</Button>
-      </form>
-      <div className="mt-1.5 flex justify-end px-1">
-        <Link to={paths.start()} className="text-xs text-brand-text-muted transition hover:text-brand-text hover:underline">
-          Or start from a PDF, notes, or URL →
-        </Link>
-      </div>
-    </div>
-  );
+  const builder = <TopicBuilder hasFocus={Boolean(focus)} inputRef={topicField} onCreatePlan={onCreatePlan} />;
 
   const scormDue = scormDueSoon(scormCourses, Date.now());
   const scormLine = scormDue.count > 0 ? (
@@ -156,7 +175,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
   return (
     <div className="page space-y-8">
       {notice}
-      {sprintOpen && <MicroSprintModal plans={learningPlans} onClose={() => setSprintOpen(false)} />}
+      {sprintOpen && <Suspense fallback={null}><MicroSprintModal plans={learningPlans} onClose={() => setSprintOpen(false)} /></Suspense>}
       <header className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.username || user.name)}</h1>
@@ -176,7 +195,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       <div className={`grid gap-4 ${review && review.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="flex min-w-0 flex-col gap-4">
           <ContinueCard plan={focus} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />
-          {scores.length >= 3 && <section className="card p-5" aria-label="Best quiz scores"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><ScoreBars scores={scores} /></div></section>}
+          {scores.length >= 3 && <section className="card p-5" aria-label="Best quiz scores"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><Suspense fallback={<div className="h-44" />}><ScoreBars scores={scores} /></Suspense></div></section>}
         </div>
         {review && review.total > 0 && (
           <div className="flex flex-col gap-4">
@@ -225,7 +244,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             const meta = allLessons.length > 0 ? `${doneLessons}/${allLessons.length} lessons` : `${p.modules.length} modules`;
             const isFocus = p.id === focus.id;
             return (
-              <li key={p.id}>
+              <li key={p.id} className="[contain-intrinsic-size:auto_84px] [content-visibility:auto]">
                 <button
                   onClick={() => onSelectPlan(p)}
                   aria-current={isFocus ? 'true' : undefined}
@@ -300,4 +319,4 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
       </section>}
     </div>
   );
-};
+});

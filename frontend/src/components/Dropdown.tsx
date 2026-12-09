@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/src/components/ui/select';
 import { cn } from '@/src/lib/utils';
 
@@ -48,16 +48,21 @@ interface DropdownProps {
   children: React.ReactNode;
 }
 
-export const Dropdown: React.FC<DropdownProps> = ({ value, onChange, id, className, disabled, required, placeholder, title, onMouseDown, children, ...aria }) => {
-  const groups: Group[] = [];
-  read(children, groups);
+export const Dropdown: React.FC<DropdownProps> = React.memo(({ value, onChange, id, className, disabled, required, placeholder, title, onMouseDown, children, ...aria }) => {
+  const groups = useMemo(() => {
+    const out: Group[] = [];
+    read(children, out);
+    return out;
+  }, [children]);
   const trigger = useRef<HTMLButtonElement>(null);
   const [shell, setShell] = useState(false); // inside the sidebar or top bar: the list takes their colours in Mixed
+  useLayoutEffect(() => {
+    setShell(Boolean(trigger.current?.closest('[data-shell]')));
+  }, []);
   const small = /\bfield-sm\b|\btext-xs\b/.test(className || '');
   const full = /\bfield(-sm)?\b/.test(className || ''); // the app's field classes were full width; a bare select fits its text
   return (
-    <Select value={inner(String(value))} onValueChange={v => onChange?.({ target: { value: outer(v) } })} disabled={disabled} required={required}
-      onOpenChange={open => { if (open) setShell(Boolean(trigger.current?.closest('[data-shell]'))); }}>
+    <Select value={inner(String(value))} onValueChange={v => onChange?.({ target: { value: outer(v) } })} disabled={disabled} required={required}>
       <SelectTrigger ref={trigger} id={id} title={title} onMouseDown={onMouseDown} {...aria}
         className={cn('gap-2 bg-background text-left aria-[invalid=true]:border-destructive', small ? 'h-8' : 'h-9', full ? 'w-full' : 'w-auto', layout(className))}>
         <SelectValue placeholder={placeholder} />
@@ -72,4 +77,4 @@ export const Dropdown: React.FC<DropdownProps> = ({ value, onChange, id, classNa
       </SelectContent>
     </Select>
   );
-};
+});

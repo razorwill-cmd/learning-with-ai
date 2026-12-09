@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { CheckIcon } from './icons/CheckIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { Ring } from './Ring';
-import { InterviewPreview } from './InterviewPreview';
 import { useBranding } from '../hooks/useBranding';
 import { Button } from '@/src/components/ui/button';
+
+const InterviewPreview = React.lazy(() => import('./InterviewPreview').then(m => ({ default: m.InterviewPreview })));
 
 interface Props { onNavigate: (view: 'LOGIN' | 'REGISTER') => void }
 
@@ -34,7 +35,7 @@ const HEAT_TONE = [
 ];
 
 const panelCls = (active: boolean) =>
-  `absolute inset-0 flex flex-col justify-between p-5 sm:p-6 transition-all duration-300 ease-out ${
+  `absolute inset-0 flex flex-col justify-between p-5 sm:p-6 transition-[opacity,transform] duration-200 ease-out ${
     active ? 'opacity-100 translate-y-0' : 'pointer-events-none opacity-0 translate-y-2'
   }`;
 
@@ -45,6 +46,7 @@ const LiveHeroPreview: React.FC = () => {
   useEffect(() => {
     if (pinned) return;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setTab(cur => {
         const idx = PREVIEW_TABS.findIndex(t => t.id === cur);
         return PREVIEW_TABS[(idx + 1) % PREVIEW_TABS.length].id;
@@ -151,7 +153,7 @@ const LiveHeroPreview: React.FC = () => {
 
         {/* 3. Mock Interview */}
         <div className={panelCls(tab === 'interview')} aria-hidden={tab !== 'interview'}>
-          <InterviewPreview playing={tab === 'interview'} />
+          {tab === 'interview' && <Suspense fallback={null}><InterviewPreview playing /></Suspense>}
         </div>
 
         {/* 4. Mastery & Heatmap */}

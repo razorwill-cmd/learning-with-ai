@@ -18,6 +18,9 @@ export const jobSteps = (j: db.Job) => KINDS[j.kind].steps.map((name, i) => ({ n
 export const jobPath = (j: db.Job) => KINDS[j.kind].path(j);
 const afterPath = (j: db.Job) => (j.kind === 'plan' ? (j.planId ? paths.plan(j.planId) : paths.home) : j.status === 'failed' && j.kind !== 'exercises' && j.kind !== 'refresh' && j.planId ? paths.plan(j.planId) : jobPath(j));
 
+const sameJobs = (a: db.Job[], b: db.Job[]) =>
+  a.length === b.length && a.every((x, i) => x.id === b[i].id && x.status === b[i].status && x.step === b[i].step && x.error === b[i].error && x.planId === b[i].planId);
+
 // Follows AI work running on the server. Closing or refreshing the page does not affect it.
 export const useJobs = (userId: string | undefined, onSaved: (planId: string) => Promise<unknown>) => {
   const [jobs, setJobs] = useState<db.Job[]>([]);
@@ -30,7 +33,11 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
   const saved = useRef(onSaved);
   saved.current = onSaved;
 
-  const show = (next: db.Job[]) => { known.current = next; setJobs(next); };
+  const show = (next: db.Job[]) => {
+    if (sameJobs(known.current, next)) return;
+    known.current = next;
+    setJobs(next);
+  };
 
   // Loads what was saved first, then moves on, so there is always something to show.
   const finish = async (job: db.Job, owner = user.current) => {
@@ -71,15 +78,24 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
     poll().catch(error => { console.error('Loading jobs failed', error); setLoaded(true); });
   }, [userId, poll]);
 
-  // Check often while something runs, and now and then otherwise (it may have been started in another tab).
+  // Check often while something runs, and now and then otherwise (skip polling while tab is hidden).
   const isRunning = jobs.some(j => j.status === 'running');
   useEffect(() => {
     if (!userId) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
-    const again = () => { timer = setTimeout(async () => { await poll().catch(error => console.error('Checking jobs failed', error)); if (!stopped) again(); }, isRunning ? 1200 : 20000); };
+    const again = () => {
+      timer = setTimeout(async () => {
+        if (!document.hidden) await poll().catch(error => console.error('Checking jobs failed', error));
+        if (!stopped) again();
+      }, isRunning ? 1200 : 20000);
+    };
+    const onVisible = () => {
+      if (!document.hidden && !stopped) void poll().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onVisible);
     again();
-    return () => { stopped = true; clearTimeout(timer); };
+    return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [userId, isRunning, poll]);
 
   const start = (request: db.JobRequest) => attempt('Starting', async () => {

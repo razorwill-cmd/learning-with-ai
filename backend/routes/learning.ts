@@ -36,7 +36,7 @@ const projectRoute = (fn: (req: express.Request) => Promise<any>) => async (req:
 
 export const mountLearningRoutes = (app: express.Express) => {
   // --- Plans ---
-  app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => res.json(await plans.getPlansForUser(req.params.userId)));
+  app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => res.json(await plans.getPlansForUser(req.params.userId, req.query.summary === '1')));
   app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => { await plans.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
 
   app.get('/api/plans/:planId', authMiddleware, planMember, async (req, res) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));

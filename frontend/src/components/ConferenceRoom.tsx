@@ -216,12 +216,12 @@ const VideoTile: React.FC<{
           </Badge>
         )}
         {isHost && (
-          <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-surface/90 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text shadow-sm backdrop-blur-md">
+          <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-surface/95 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text shadow-sm">
             Host
           </Badge>
         )}
         {handRaised && (
-          <Badge variant="secondary" className="border border-brand-gold/50 bg-brand-gold/15 px-2.5 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md">
+          <Badge variant="secondary" className="border border-brand-gold/50 bg-brand-surface/95 px-2.5 text-[11px] font-semibold text-brand-gold-text shadow-sm">
             ✋ Hand raised
           </Badge>
         )}
@@ -235,7 +235,7 @@ const VideoTile: React.FC<{
            
             onClick={onTogglePin}
            
-            className="rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md border-brand-border bg-brand-surface/90 text-brand-text hover:border-brand-gold/60"
+            className="rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm border-brand-border bg-brand-surface/95 text-brand-text hover:border-brand-gold/60"
           >
             {pinned ? '📌 Pinned' : '📌 Pin'}
           </Toggle></TooltipTrigger><TooltipContent>{pinned ? 'Unpin from stage' : 'Pin to spotlight'}</TooltipContent></Tooltip>
@@ -245,7 +245,7 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onModMute}
            
-            className="rounded-full border border-brand-border bg-brand-surface/90 px-2.5 py-1 text-[11px] font-semibold text-brand-text shadow-sm backdrop-blur-md transition hover:border-brand-gold/60"
+            className="rounded-full border border-brand-border bg-brand-surface/95 px-2.5 py-1 text-[11px] font-semibold text-brand-text shadow-sm transition-colors hover:border-brand-gold/60"
           >
             🔇 Mute
           </button></TooltipTrigger><TooltipContent>{`Mute ${name}`}</TooltipContent></Tooltip>
@@ -255,7 +255,7 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onModLowerHand}
            
-            className="rounded-full border border-brand-gold/40 bg-brand-surface/90 px-2.5 py-1 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md transition hover:bg-brand-gold/15"
+            className="rounded-full border border-brand-gold/40 bg-brand-surface/95 px-2.5 py-1 text-[11px] font-semibold text-brand-gold-text shadow-sm transition-colors hover:bg-brand-gold/15"
           >
             Lower ✋
           </button></TooltipTrigger><TooltipContent>{`Lower ${name}'s hand`}</TooltipContent></Tooltip>
@@ -265,7 +265,7 @@ const VideoTile: React.FC<{
             type="button"
             onClick={onModKick}
            
-            className="rounded-full border border-brand-bad/40 bg-brand-bad px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm backdrop-blur-md transition hover:opacity-90"
+            className="rounded-full border border-brand-bad/40 bg-brand-bad px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
           >
             Remove
           </button></TooltipTrigger><TooltipContent>{`Remove ${name} from call`}</TooltipContent></Tooltip>
@@ -274,7 +274,7 @@ const VideoTile: React.FC<{
 
       {/* Bottom name, speaking indicator & mic status */}
       <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-        <span className="inline-flex max-w-[78%] items-center gap-2 rounded-full border border-brand-border/80 bg-brand-surface/90 px-3 py-1 text-xs font-medium text-brand-text shadow-sm backdrop-blur-md">
+        <span className="inline-flex max-w-[78%] items-center gap-2 rounded-full border border-brand-border/80 bg-brand-surface/95 px-3 py-1 text-xs font-medium text-brand-text shadow-sm">
           {speaking && (
             <span className="inline-flex h-3 items-end gap-[2px]" aria-label="Speaking">
               <span className="h-1.5 w-[2.5px] animate-pulse rounded-full bg-brand-good" />
@@ -1244,7 +1244,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       {/* Floating Frosted-Glass Control Dock */}
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-3">
         {showReactionTray && (
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 px-2.5 py-1.5 shadow-lg backdrop-blur-xl">
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 px-2.5 py-1.5 shadow-lg">
             {REACTIONS.map(emoji => (
               <Tooltip key={emoji}><TooltipTrigger asChild><button
                
@@ -1259,7 +1259,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           </div>
         )}
 
-        <footer className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-brand-border bg-brand-surface/95 px-3 py-2 shadow-lg backdrop-blur-xl">
+        <footer className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-brand-border bg-brand-surface/95 px-3 py-2 shadow-lg">
           <button
             type="button"
             onClick={toggleMic}

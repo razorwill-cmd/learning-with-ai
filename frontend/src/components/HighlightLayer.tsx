@@ -26,7 +26,7 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const shown = useRef<string | null>(null);
-  const painted = useRef('');
+  const painted = useRef<{ parts: unknown; sig: string }>({ parts: null, sig: '' });
   const noteBox = useRef<HTMLTextAreaElement>(null);
   const pop = useRef<HTMLDivElement>(null);
 
@@ -41,13 +41,14 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
     const el = root.current;
     if (!el) return;
     // Only when the highlights or the lesson's text changed: repainting would drop a selection in progress, or the
-    // focus on a highlight.
-    const sig = JSON.stringify([parts, list.map(h => [h.id, Boolean(h.note)])]);
-    const intact = list.every(h => el.querySelector(`mark[data-highlight="${CSS.escape(h.id)}"]`) || !locate(el, h));
-    if (sig !== painted.current || !intact) {
-      unpaint(el);
+    // focus on a highlight. Avoid JSON.stringify of the whole lesson body on every layout pass.
+    const sig = list.map(h => `${h.id}:${h.note ? 1 : 0}`).join('|');
+    const changed = painted.current.parts !== parts || painted.current.sig !== sig;
+    const intact = !list.length || list.every(h => el.querySelector(`mark[data-highlight="${CSS.escape(h.id)}"]`) || !locate(el, h));
+    if (changed || !intact) {
+      if (list.length || painted.current.sig) unpaint(el);
       for (const h of list) { const r = locate(el, h); if (r) paint(r, h.id, Boolean(h.note)); }
-      painted.current = sig;
+      painted.current = { parts, sig };
     }
     // Arriving from Notes (?highlight=ID): bring it into view once, with a brief flash.
     const want = new URLSearchParams(window.location.search).get('highlight');
@@ -60,7 +61,7 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
   // A selection inside the lesson's text offers the bar.
   const update = useCallback(() => {
     const sel = window.getSelection(), el = root.current;
-    if (!sel || !el || sel.isCollapsed || !sel.rangeCount || !el.contains(sel.anchorNode)) return setBar(null);
+    if (!sel || !el || sel.isCollapsed || !sel.rangeCount || !el.contains(sel.anchorNode)) return setBar(prev => (prev === null ? prev : null));
     const range = sel.getRangeAt(0).cloneRange();
     // A triple-click on a part's last paragraph ends the selection just past its text: keep it to that part.
     const block = (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.closest('[data-part]');
@@ -74,9 +75,18 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
     document.addEventListener('selectionchange', soon);
     const el = root.current;
     el?.addEventListener('mouseup', update); el?.addEventListener('keyup', soon);
-    window.addEventListener('scroll', soon, true); // the bar follows the passage
-    return () => { clearTimeout(t); document.removeEventListener('selectionchange', soon); el?.removeEventListener('mouseup', update); el?.removeEventListener('keyup', soon); window.removeEventListener('scroll', soon, true); };
+    return () => { clearTimeout(t); document.removeEventListener('selectionchange', soon); el?.removeEventListener('mouseup', update); el?.removeEventListener('keyup', soon); };
   }, [update, root]);
+
+  // Only listen to global capture scroll while the selection toolbar is visible.
+  const barVisible = bar !== null;
+  useEffect(() => {
+    if (!barVisible) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { clearTimeout(t); t = setTimeout(update, 120); };
+    window.addEventListener('scroll', soon, true);
+    return () => { clearTimeout(t); window.removeEventListener('scroll', soon, true); };
+  }, [barVisible, update]);
 
   // Clicking (or Enter on) a highlight opens its note.
   useEffect(() => {

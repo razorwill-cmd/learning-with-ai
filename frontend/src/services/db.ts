@@ -165,8 +165,8 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
 
 // --- Learning Plan Management ---
 
-export const getPlansForUser = (userId: string): Promise<LearningPlan[]> => {
-    return apiFetch(`/users/${userId}/plans`);
+export const getPlansForUser = (userId: string, summary = false): Promise<LearningPlan[]> => {
+    return apiFetch(summary ? `/users/${userId}/plans?summary=1` : `/users/${userId}/plans`);
 };
 
 export const getPlanById = (planId: string): Promise<LearningPlan | null> => {

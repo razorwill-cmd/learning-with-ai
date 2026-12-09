@@ -6,17 +6,20 @@ import { SHARE_PLAN_POST_ID } from '../constants';
 import { attempt } from '../lib/attempt';
 import { applyVote } from '../lib/votes';
 
-export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
+export const useForum = (user: AppUser | null, plans: LearningPlan[], active = true) => {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [post, setPost] = useState<ForumPost | null>(null);
   const [comments, setComments] = useState<ForumComment[]>([]);
   const [missing, setMissing] = useState<string | null>(null);
   const openId = useRef<string | null>(null);
+  const loadedFor = useRef<string | null>(null);
   const latestUser = useRef(user?.id);
   latestUser.current = user?.id;
 
   const refresh = () => {
     const owner = latestUser.current;
+    if (!owner) return Promise.resolve();
+    loadedFor.current = owner;
     return db.getForumPosts().then(list => { if (latestUser.current === owner) setPosts(list); }).catch(error => console.error('Loading the forum failed', error));
   };
   const loadComments = async (postId: string) => {
@@ -25,9 +28,11 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[]) => {
   };
 
   useEffect(() => {
-    if (user) refresh(); else setPosts([]);
+    if (!user) { loadedFor.current = null; setPosts([]); return; }
+    if (loadedFor.current && loadedFor.current !== user.id) { loadedFor.current = null; setPosts([]); }
+    if (active && loadedFor.current !== user.id) refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, active]);
 
   const open = async (postId: string) => {
     openId.current = postId;

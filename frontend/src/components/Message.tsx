@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ChatMessage } from '../types';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { CodeBlock } from './CodeBlock';
@@ -21,9 +21,30 @@ export const ThinkingMessage: React.FC<{ label?: string }> = ({ label = 'Thinkin
   </MessageRow>
 );
 
+type Part =
+  | { kind: 'mermaid'; code: string }
+  | { kind: 'code'; code: string; lang: string }
+  | { kind: 'md'; html: string };
+
 // One turn of a tutor conversation (shadcn/ui Message): the learner's on the right in a muted bubble, the tutor's on
 // the left with its mark, in plain text with code blocks and diagrams. `actions` sit under a finished reply.
-export const Message: React.FC<{ message: ChatMessage; actions?: React.ReactNode }> = ({ message, actions }) => {
+export const Message: React.FC<{ message: ChatMessage; actions?: React.ReactNode }> = React.memo(({ message, actions }) => {
+  const parts = useMemo<Part[]>(() => {
+    if (message.role !== 'model' || !message.content) return [];
+    const out: Part[] = [];
+    for (const part of split(message.content)) {
+      const m = part.match(/^```([^\n`]*)\n([\s\S]*?)(?:\n```)?$/);
+      if (m) {
+        const lang = m[1].trim().toLowerCase();
+        if (lang === 'mermaid' && part.endsWith('```')) out.push({ kind: 'mermaid', code: m[2].trim() });
+        else out.push({ kind: 'code', code: m[2], lang: m[1].trim() });
+      } else if (part.trim()) {
+        out.push({ kind: 'md', html: renderMarkdown(part) });
+      }
+    }
+    return out;
+  }, [message.role, message.content]);
+
   if (message.role !== 'model') {
     return (
       <MessageRow align="end">
@@ -42,18 +63,14 @@ export const Message: React.FC<{ message: ChatMessage; actions?: React.ReactNode
       <TutorAvatar />
       <MessageContent className="gap-1">
         <div className="min-w-0">
-          {split(message.content).map((part, i) => {
-            const m = part.match(/^```([^\n`]*)\n([\s\S]*?)(?:\n```)?$/);
-            if (m) {
-              const lang = m[1].trim().toLowerCase();
-              if (lang === 'mermaid' && part.endsWith('```')) return <div key={i} className="my-3"><Diagram code={m[2].trim()} /></div>;
-              return <CodeBlock key={i} code={m[2]} lang={m[1].trim()} />;
-            }
-            return part.trim() ? <div key={i} className="prose prose-sm max-w-none text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(part) }} /> : null;
+          {parts.map((part, i) => {
+            if (part.kind === 'mermaid') return <div key={i} className="my-3"><Diagram code={part.code} /></div>;
+            if (part.kind === 'code') return <CodeBlock key={i} code={part.code} lang={part.lang} />;
+            return <div key={i} className="prose prose-sm max-w-none text-[15px]" dangerouslySetInnerHTML={{ __html: part.html }} />;
           })}
         </div>
         {actions && <MessageFooter className="gap-1 px-0">{actions}</MessageFooter>}
       </MessageContent>
     </MessageRow>
   );
-};
+});

@@ -1,5 +1,4 @@
-import '@fontsource-variable/inter';
-import '@fontsource-variable/geist'; // course book, certificate and transcript
+import '@fontsource-variable/geist'; // app font, course book, certificate and transcript
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import { applyReadingComfort } from './lib/readingComfort';

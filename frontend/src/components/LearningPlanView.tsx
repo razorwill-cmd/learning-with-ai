@@ -5,26 +5,27 @@ import { Switch } from '@/src/components/ui/switch';
 import { paths } from '../lib/paths';
 import { Link } from 'react-router-dom';
 import { LESSON_MINUTES } from '../lib/progress';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LearningPlan, Lesson, Module, AppUser } from '../types';
 import { Menu } from './Menu';
-import { RouteMap } from './RouteMap';
 import { SettingsIcon } from './icons/SettingsIcon';
 import { CheckIcon } from './icons/CheckIcon';
 import { isUnlocked, planPercent, quizAverage, lessonsOf } from '../lib/progress';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
-import { InviteDialog } from './InviteDialog';
-import { PlacementModal } from './PlacementModal';
-import { NextPathsPanel } from './NextPathsPanel';
-import { RoleplayModal } from './RoleplayModal';
-import { AudioOverviewModal } from './AudioOverviewModal';
 import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
 import { notify } from './Toast';
 import { Button } from '@/src/components/ui/button';
 import { Progress } from '@/src/components/ui/progress';
+
+const RouteMap = React.lazy(() => import('./RouteMap').then(m => ({ default: m.RouteMap })));
+const InviteDialog = React.lazy(() => import('./InviteDialog').then(m => ({ default: m.InviteDialog })));
+const PlacementModal = React.lazy(() => import('./PlacementModal').then(m => ({ default: m.PlacementModal })));
+const NextPathsPanel = React.lazy(() => import('./NextPathsPanel').then(m => ({ default: m.NextPathsPanel })));
+const RoleplayModal = React.lazy(() => import('./RoleplayModal').then(m => ({ default: m.RoleplayModal })));
+const AudioOverviewModal = React.lazy(() => import('./AudioOverviewModal').then(m => ({ default: m.AudioOverviewModal })));
 
 interface LearningPlanViewProps {
   plan: LearningPlan;
@@ -68,13 +69,13 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                     {unlocked && <ChevronDownIcon className={`mt-1 h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
                 </button>
                 {open && unlocked && (lessons.length === 0 ? (
-                    module.quiz && module.quiz.length > 0 ? (
+                    (module.quiz?.length ?? module.quizCount ?? 0) > 0 ? (
                         <div className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
                             <div>
                                 <p className="font-semibold text-brand-text">
                                     {module.quizPassed
                                         ? `Assessment passed with ${module.quizScore}%`
-                                        : `Cohort Quiz · ${module.quiz.length} questions`}
+                                        : `Cohort Quiz · ${module.quiz?.length ?? module.quizCount} questions`}
                                 </p>
                                 <p className="mt-0.5 text-sm text-brand-text-muted">
                                     {module.quizPassed
@@ -177,10 +178,10 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
 
     return (
         <>
-            {inviteOpen && <InviteDialog planId={plan.id} onClose={closeInvite} />}
-            {placementOpen && <PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} />}
-            {roleplayOpen && <RoleplayModal planId={plan.id} planTitle={plan.title} onClose={() => setRoleplayOpen(false)} />}
-            {audioModule && <AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} />}
+            {inviteOpen && <Suspense fallback={null}><InviteDialog planId={plan.id} onClose={closeInvite} /></Suspense>}
+            {placementOpen && <Suspense fallback={null}><PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} /></Suspense>}
+            {roleplayOpen && <Suspense fallback={null}><RoleplayModal planId={plan.id} planTitle={plan.title} onClose={() => setRoleplayOpen(false)} /></Suspense>}
+            {audioModule && <Suspense fallback={null}><AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} /></Suspense>}
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2">
                     <h1 className="text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
@@ -299,11 +300,11 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                     <div className="min-w-0">
                         <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
                             {tab === 'map'
-                                ? <RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} />
+                                ? <Suspense fallback={<div className="card h-64" />}><RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} /></Suspense>
                                 : <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} focusAt={focus?.id === m.id ? focus.at : 0} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} onOpenAudio={setAudioModule} />)}</ol></div>}
                         </div>
                         {(finished || percent >= 60) && (
-                            <NextPathsPanel planId={plan.id} planTitle={plan.title} autoLoad={finished} />
+                            <Suspense fallback={null}><NextPathsPanel planId={plan.id} planTitle={plan.title} autoLoad={finished} /></Suspense>
                         )}
                     </div>
                     <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none" aria-label="Progress">
@@ -314,7 +315,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                             <div className="flex justify-between"><dt className="text-brand-text-muted">Lessons finished</dt><dd>{lessonsOf(plan).filter(l => l.completed).length}</dd></div>
                             {avg !== null && <div className="flex justify-between"><dt className="text-brand-text-muted">Quiz average</dt><dd>{avg}%</dd></div>}
                         </dl>
-                        {plan.preferences && <ul className="mt-5 flex flex-wrap gap-1.5 border-t border-brand-border/60 pt-4" aria-label="Course setup">{[{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level], `${LESSON_MINUTES[plan.preferences.minutes]} minute lessons`, plan.preferences.goal && `Goal: ${plan.preferences.goal}`, plan.material && `Built from: ${plan.material}`].filter(Boolean).map(x => <Badge asChild variant="secondary"><li key={String(x)}>{x}</li></Badge>)}</ul>}
+                        {plan.preferences && <ul className="mt-5 flex flex-wrap gap-1.5 border-t border-brand-border/60 pt-4" aria-label="Course setup">{[{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level], `${LESSON_MINUTES[plan.preferences.minutes]} minute lessons`, plan.preferences.goal && `Goal: ${plan.preferences.goal}`, plan.material && `Built from: ${plan.material}`].filter(Boolean).map(x => <Badge key={String(x)} asChild variant="secondary"><li>{x}</li></Badge>)}</ul>}
                     </aside>
                 </div>
             </div>

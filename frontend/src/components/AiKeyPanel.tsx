@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Modal } from './Modal';
 import { Panel } from './Page';
 import { useConfirm } from './Confirm';
@@ -281,7 +282,7 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                 className="field-sm min-w-0 flex-1 font-mono"
               />
               <button type="submit" disabled={busy || !claudeKey.trim()} className="btn-primary px-4 text-xs">
-                {busy ? 'Checking…' : status?.source === 'admin' ? 'Replace key' : 'Save key'}
+                {busy ? <span className="shimmer">Checking…</span> : status?.source === 'admin' ? 'Replace key' : 'Save key'}
               </button>
               {status?.source === 'admin' && status?.provider !== 'openai-compatible' && (
                 <button type="button" onClick={removeClaudeKey} disabled={busy} className="btn-danger px-3 text-xs">Remove</button>
@@ -501,9 +502,9 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-brand-text">Custom (OpenAI-compatible)</span>
-                    <span className="rounded-full border border-brand-border bg-brand-surface-light px-2 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                    <Badge variant="outline" className="text-[10px] font-medium text-brand-text-muted">
                       Groq · OpenRouter · LM Studio
-                    </span>
+                    </Badge>
                   </div>
                   <button
                     type="button"

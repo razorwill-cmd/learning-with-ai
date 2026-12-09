@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardIcon } from './icons/ClipboardIcon';
-import { PlayIcon } from './icons/PlayIcon';
-import { StopIcon } from './icons/StopIcon';
-import { highlight } from '../lib/markdown';
+import React, { useEffect, useRef, useState } from 'react';
+import { FileCode, Play, Square } from 'lucide-react';
+import { Button } from '@/src/components/ui/button';
+import { CodeBlock as Block, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockFooter, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from '@/src/components/ui/code-block';
+import { useHighlightedCode } from '@/src/hooks/use-highlighted-code';
 import { RunEvent, runCode, runnableLanguage } from '../lib/runner';
 
 // Commands and plain text wrap, so a long command is readable without scrolling sideways.
@@ -16,7 +16,6 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
   const runLang = runnable ? runnableLanguage(lang) : null;
   const [text, setText] = useState(code);
   const [editing, setEditing] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'running'>('idle');
   const stop = useRef<(() => void) | null>(null);
@@ -25,10 +24,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
   useEffect(() => () => stop.current?.(), []);
   useEffect(() => { if (editing && area.current) { area.current.style.height = '0'; area.current.style.height = area.current.scrollHeight + 'px'; } }, [editing, text]);
 
-  const html = useMemo(() => highlight(text, lang), [text, lang]);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* clipboard blocked */ }
-  };
+  const highlighted = useHighlightedCode(text, lang || ''); // shadcn's Shiki highlighting, one node per line
   const run = () => {
     if (!runLang) return;
     stop.current?.();
@@ -48,36 +44,38 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
     });
   };
   const changed = text !== code;
-  const button = 'flex items-center gap-1.5 text-xs text-brand-text-muted hover:text-brand-text disabled:opacity-40';
 
+  // shadcn/ui Code Block: the language as its title, Copy (and Edit, Run) in the header, run output in the footer.
   return (
-    <div className="my-4 overflow-hidden rounded-xl border border-brand-border bg-brand-well">
-      <div className="flex items-center justify-between gap-3 border-b border-brand-border px-4 py-2">
-        <span className="font-mono text-xs text-brand-text-muted">{lang || 'code'}</span>
-        <div className="flex items-center gap-4 print:hidden">
+    <Block className="my-4 bg-brand-well/60">
+      <CodeBlockHeader>
+        <CodeBlockTitle className="font-mono text-xs font-normal text-muted-foreground"><FileCode />{lang || 'code'}</CodeBlockTitle>
+        <CodeBlockActions className="print:hidden">
           {runLang && (changed
-            ? <button onClick={() => { setText(code); setEditing(false); }} className={button}>Reset</button>
-            : !editing && <button onClick={() => setEditing(true)} className={button}>Edit</button>)}
-          <button onClick={copy} className={button}><ClipboardIcon className="h-4 w-4" />{copied ? 'Copied' : 'Copy'}</button>
+            ? <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => { setText(code); setEditing(false); }}>Reset</Button>
+            : !editing && <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setEditing(true)}>Edit</Button>)}
+          <CodeBlockCopyButton value={text} />
           {runLang && (state === 'idle'
-            ? <button onClick={run} className="flex items-center gap-1.5 rounded-lg border border-brand-border px-3 py-1 text-xs font-medium text-brand-text hover:bg-brand-surface-light"><PlayIcon className="h-3.5 w-3.5" />Run</button>
-            : <button onClick={() => stop.current?.()} className="flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-surface-light px-3 py-1 text-xs font-medium text-brand-text hover:brightness-110"><StopIcon className="h-3.5 w-3.5" />Stop</button>)}
-        </div>
-      </div>
+            ? <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 [&_svg]:size-3.5" onClick={run}><Play fill="currentColor" />Run</Button>
+            : <Button variant="secondary" size="sm" className="h-7 gap-1.5 px-2.5 [&_svg]:size-3.5" onClick={() => stop.current?.()}><Square fill="currentColor" />Stop</Button>)}
+        </CodeBlockActions>
+      </CodeBlockHeader>
       {editing
         ? <textarea ref={area} value={text} onChange={e => setText(e.target.value)} spellCheck={false} aria-label={`Edit the ${lang} code`}
             onKeyDown={e => { if (e.key === 'Tab') { e.preventDefault(); const t = e.currentTarget, s = t.selectionStart; setText(text.slice(0, s) + '    ' + text.slice(t.selectionEnd)); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; }); } if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } }}
-            className="block w-full resize-none overflow-hidden bg-transparent p-4 font-mono text-[13px] leading-relaxed text-brand-text focus:outline-none" />
-        : <pre onDoubleClick={() => runLang && setEditing(true)} className={`m-0 p-4 font-mono text-[13px] leading-relaxed ${WRAP.test((lang || '').trim()) ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto'}`}><code dangerouslySetInnerHTML={{ __html: html }} /></pre>}
+            className="block w-full resize-none overflow-hidden bg-transparent px-3 pb-3 pt-2 font-mono text-[13px] leading-relaxed text-foreground focus:outline-none" />
+        : <CodeBlockContent wrap={WRAP.test((lang || '').trim())} onDoubleClick={() => runLang && setEditing(true)} className="text-[13px]">
+            {highlighted.map((line, i) => <CodeBlockLine key={i}>{line}</CodeBlockLine>)}
+          </CodeBlockContent>}
       {lines && (
-        <div className="border-t border-brand-border bg-brand-surface/40 px-4 py-3" aria-live="polite">
-          <p className="mb-2 text-xs text-brand-text-muted">{state === 'loading' ? 'Starting Python… the first run downloads it, so this can take a few seconds.' : state === 'running' ? 'Running…' : 'Output'}</p>
+        <CodeBlockFooter className="flex-col items-stretch gap-0 border-t pt-3" aria-live="polite">
+          <p className={`mb-2 text-xs text-brand-text-muted ${state === 'idle' ? '' : 'shimmer'}`}>{state === 'loading' ? 'Starting Python… the first run downloads it, so this can take a few seconds.' : state === 'running' ? 'Running…' : 'Output'}</p>
           {lines.length === 0 && state === 'idle' && <p className="font-mono text-[13px] text-brand-text-muted">(no output)</p>}
           {lines.map((l, i) => l.kind === 'image'
             ? <img key={i} src={`data:image/png;base64,${l.data}`} alt="Chart made by the code" className="my-2 max-w-full rounded-xl bg-white" />
             : <pre key={i} className={`m-0 whitespace-pre-wrap font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere] ${l.kind === 'err' ? 'text-brand-bad' : 'text-brand-text'}`}>{l.text}</pre>)}
-        </div>
+        </CodeBlockFooter>
       )}
-    </div>
+    </Block>
   );
 };

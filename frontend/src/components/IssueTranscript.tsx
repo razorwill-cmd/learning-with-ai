@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -151,9 +152,9 @@ export const IssueTranscript: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="truncate text-sm font-medium">{c.title}</span>
                             {isDone && (
-                              <span className="rounded-full bg-brand-good/15 px-2 py-0.5 text-[10px] font-semibold text-brand-good">
+                              <Badge variant="secondary" className="bg-brand-good/15 text-[10px] font-semibold text-brand-good">
                                 Completed
-                              </span>
+                              </Badge>
                             )}
                           </div>
                           <div className="mt-1.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-brand-border/60">

@@ -73,7 +73,7 @@ export const InvitesPanel: React.FC = () => {
         <Dropdown id="invite-days" value={days} onChange={e => setDays(Number(e.target.value))} className="field-sm w-auto">
           <option value={1}>1 day</option><option value={7}>7 days</option><option value={30}>30 days</option>
         </Dropdown>
-        <button type="submit" disabled={busy} className="btn-quiet">{busy ? 'Making…' : 'Make invite link'}</button>
+        <button type="submit" disabled={busy} className="btn-quiet">{busy ? <span className="shimmer">Making…</span> : 'Make invite link'}</button>
       </form>
       {message && <p role="status" className={`mt-3 text-sm ${message.ok ? 'text-brand-text-muted' : 'text-brand-bad'}`}>{message.text}</p>}
       {data && data.invites.length > 0 && (

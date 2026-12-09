@@ -254,7 +254,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                   Review remaining
                 </button>
                 <button type="button" onClick={submitExam} disabled={submitting} className="btn-primary text-xs">
-                  {submitting ? 'Grading…' : 'Submit anyway'}
+                  {submitting ? <span className="shimmer">Grading…</span> : 'Submit anyway'}
                 </button>
               </div>
             </div>
@@ -287,7 +287,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                   disabled={submitting || (!allAnswered && selectedOption === null && !confirmingSubmit && quiz.length === 1)}
                   className="btn-primary px-7 py-3"
                 >
-                  {submitting ? 'Grading…' : 'Finish quiz'}
+                  {submitting ? <span className="shimmer">Grading…</span> : 'Finish quiz'}
                 </button>
               )}
             </div>
@@ -347,7 +347,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
             disabled={submitting || answeredCount === 0}
             className="btn-quiet mt-4 w-full py-2.5 text-sm"
           >
-            {submitting ? 'Grading…' : allAnswered ? 'Submit test' : `Submit test (${answeredCount}/${quiz.length})`}
+            {submitting ? <span className="shimmer">Grading…</span> : allAnswered ? 'Submit test' : `Submit test (${answeredCount}/${quiz.length})`}
           </button>
 
           <p className="mt-3 text-[11px] text-brand-text-muted/80">

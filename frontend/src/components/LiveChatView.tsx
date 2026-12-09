@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Modal } from './Modal';
 import { Link } from 'react-router-dom';
@@ -751,9 +752,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                       <span className="truncate">{activeChannel.name}</span>
                     </h2>
                     {activeCall && (
-                      <span className="rounded-full border border-brand-border bg-brand-well px-2 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                      <Badge variant="outline" className="bg-brand-well text-[10px] font-medium text-brand-text-muted">
                         Meeting chat
-                      </span>
+                      </Badge>
                     )}
                   </div>
                   {!activeCall && <p className="truncate text-xs text-brand-text-muted">{activeChannel.desc}</p>}
@@ -764,9 +765,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h2 className="truncate text-base font-semibold text-brand-text">{activePeer.displayName}</h2>
-                      <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 text-[10px] font-semibold text-brand-gold-text">
+                      <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/10 text-[10px] font-semibold text-brand-gold-text">
                         Private DM
-                      </span>
+                      </Badge>
                     </div>
                     {!activeCall && <p className="text-xs text-brand-text-muted">Only visible to you and {activePeer.displayName}</p>}
                   </div>
@@ -852,9 +853,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         {showDate && (
                           <div className="my-4 flex items-center gap-3">
                             <div className="h-px flex-1 bg-brand-border/70" />
-                            <span className="rounded-full border border-brand-border/70 bg-brand-surface-light px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
+                            <Badge variant="outline" className="border-brand-border/70 px-2.5 text-[11px] font-medium text-brand-text-muted">
                               {dayLabel(msg.createdAt)}
-                            </span>
+                            </Badge>
                             <div className="h-px flex-1 bg-brand-border/70" />
                           </div>
                         )}

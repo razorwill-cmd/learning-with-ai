@@ -101,7 +101,7 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
             <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-brand-border bg-brand-well text-center p-6">
               <LoadingSpinner />
               <p className="text-sm font-medium text-brand-text">
-                {stage === 'script' ? 'Planning the animation…' : 'Drawing the animation and narration…'}
+                {stage === 'script' ? <span className="shimmer">Planning the animation…</span> : <span className="shimmer">Drawing the animation and narration…</span>}
               </p>
               <p className="max-w-md text-xs text-brand-text-muted">
                 {stage === 'script'

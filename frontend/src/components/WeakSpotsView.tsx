@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Link, useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
@@ -141,7 +142,7 @@ const Item: React.FC<{ w: db.WeakSpot; hideAnswers: boolean; showContext?: boole
       {/* Action Row */}
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <button type="button" onClick={explain} disabled={busy} className="btn-quiet px-3 py-1.5 text-xs">
-          {busy ? 'Thinking…' : text ? 'Explain again' : 'Explain why'}
+          {busy ? <span className="shimmer">Thinking…</span> : text ? 'Explain again' : 'Explain why'}
         </button>
         <button
           type="button"
@@ -304,9 +305,9 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <LoadingSpinner />
       ) : !n ? (
         <div className="card max-w-xl border-emerald-500/30 bg-emerald-500/[.04] p-8">
-          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-400">
+          <Badge variant="secondary" className="bg-emerald-500/15 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-400">
             All clear
-          </span>
+          </Badge>
           <h2 className="mt-2.5 text-lg font-semibold">No weak spots right now</h2>
           <p className="mt-1 text-sm text-brand-text-muted">
             Nothing you’ve missed is waiting. Any question you miss in a module quiz or Review will show up here for targeted practice and adaptive mini-lessons.

@@ -24,7 +24,7 @@ export const Message: React.FC<{ message: ChatMessage }> = ({ message }) => {
     <div className="flex items-start gap-3">
       <SiteLogoIcon className="mt-0.5 h-7 w-7 flex-shrink-0 text-brand-gold" />
       <div className="min-w-0 flex-1 pt-0.5">
-        {!message.content ? <LoadingSpinner /> : split(message.content).map((part, i) => {
+        {!message.content ? <LoadingSpinner label="Thinking…" /> : split(message.content).map((part, i) => {
           const m = part.match(/^```([^\n`]*)\n([\s\S]*?)(?:\n```)?$/);
           if (m) {
             const lang = m[1].trim().toLowerCase();

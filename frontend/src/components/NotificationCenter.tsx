@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
 import { useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
@@ -195,9 +196,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-semibold text-brand-text">Notifications</h2>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-brand-accent/15 px-2 py-0.5 text-[11px] font-semibold text-brand-gold-text">
+                <Badge variant="secondary" className="bg-brand-accent/15 text-[11px] font-semibold text-brand-gold-text">
                   {unreadCount} new
-                </span>
+                </Badge>
               )}
             </div>
             {unreadCount > 0 && (

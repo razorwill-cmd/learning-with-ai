@@ -109,7 +109,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </BreadcrumbList>
           </Breadcrumb>
         )}
-        {job && <Link to={jobPath(job)} className={badgeVariants({ variant: 'outline', className: 'min-w-0 max-w-[260px] gap-2 py-1 font-normal' })}><span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-primary" /><span className="truncate">{jobTitle(job)}</span></Link>}
+        {job && <Link to={jobPath(job)} className={badgeVariants({ variant: 'outline', className: 'min-w-0 max-w-[260px] gap-2 py-1 font-normal' })}><span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-primary" /><span className="shimmer truncate">{jobTitle(job)}</span></Link>}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2">
         {offline && (

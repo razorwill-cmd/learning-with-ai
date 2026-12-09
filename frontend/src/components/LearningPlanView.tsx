@@ -1,4 +1,5 @@
 import { BookOpenIcon } from './icons/BookOpenIcon';
+import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Switch } from '@/src/components/ui/switch';
 import { paths } from '../lib/paths';
@@ -203,10 +204,10 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                                 }`}
                             >
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-gold px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-ink">
+                                    <Badge variant="default" className="gap-1.5 px-2.5 text-[10px] font-bold uppercase tracking-wider">
                                         <UserGroupIcon className="h-3 w-3" />
                                         Cohort
-                                    </span>
+                                    </Badge>
                                     <span className="text-sm font-semibold text-brand-text">{c.name}</span>
                                     <span className="text-brand-text-muted">
                                         Assigned by <strong className="font-medium text-brand-text">{c.assignedByName}</strong> · {assignedDateStr} · {c.memberCount} {c.memberCount === 1 ? 'learner' : 'learners'}
@@ -278,7 +279,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                                             </div>
                                         </>
                                     ) : (
-                                        <button disabled={shareBusy} onClick={enableShare} className="btn-primary w-full py-2 text-xs">{shareBusy ? 'Creating…' : 'Create & copy share link'}</button>
+                                        <button disabled={shareBusy} onClick={enableShare} className="btn-primary w-full py-2 text-xs">{shareBusy ? <span className="shimmer">Creating…</span> : 'Create & copy share link'}</button>
                                     )}
                                 </div>
                             </Menu>

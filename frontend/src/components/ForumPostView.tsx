@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
@@ -97,19 +98,19 @@ const CommentCard: React.FC<{
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-brand-text">{comment.userName}</span>
             {isOp && (
-              <span className="rounded-full bg-brand-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+              <Badge variant="secondary" className="bg-brand-accent/15 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
                 OP
-              </span>
+              </Badge>
             )}
             {comment.isPlanOfTheWeek && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+              <Badge variant="secondary" className="gap-1 bg-brand-gold/15 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
                 <StarIcon className="h-3 w-3" /> Plan of the week
-              </span>
+              </Badge>
             )}
             {!comment.isPlanOfTheWeek && isTopReply && voteScore > 0 && (
-              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
+              <Badge variant="secondary" className="bg-emerald-500/15 text-[10px] font-semibold uppercase tracking-wide text-emerald-400">
                 Top reply
-              </span>
+              </Badge>
             )}
             <span className="text-xs text-brand-text-muted" title={new Date(comment.createdAt).toLocaleString()}>
               {relativeTime(comment.createdAt)}
@@ -395,9 +396,9 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                     >
                       <div className="min-w-0">
                         {item.category && faqCategory === 'All' && (
-                          <span className="mb-1 inline-block rounded-full border border-brand-gold/30 bg-brand-gold/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                          <Badge variant="secondary" className="mb-1 border border-brand-gold/30 bg-brand-gold/10 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
                             {item.category}
-                          </span>
+                          </Badge>
                         )}
                         <h3 className="text-[15px] font-semibold leading-snug text-brand-text">{item.question}</h3>
                       </div>
@@ -625,17 +626,17 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
                         {post.userName === 'Admin' && (
-                          <span className="rounded-full border border-brand-gold/35 bg-brand-gold/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                          <Badge variant="secondary" className="border border-brand-gold/35 bg-brand-gold/15 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
                             Official Thread
-                          </span>
+                          </Badge>
                         )}
                       </div>
                       <p className="text-xs text-brand-text-muted">{new Date(post.createdAt).toLocaleString()}</p>
                     </div>
                   </div>
-                  <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
+                  <Badge variant="outline" className="bg-brand-well px-2.5 text-[11px] font-medium text-brand-text-muted">
                     {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
-                  </span>
+                  </Badge>
                 </div>
               </>
             )}

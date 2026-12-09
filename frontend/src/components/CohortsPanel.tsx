@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
 import { useNavigate } from 'react-router-dom';
@@ -610,7 +611,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
               <div className="flex justify-end">
                 <button type="submit" disabled={qzGenerating} className="btn-primary text-xs">
-                  {qzGenerating ? 'Generating quiz & cheat sheet…' : qzGenerated ? 'Regenerate quiz' : '✨ Generate Quiz & Cheat Sheet'}
+                  {qzGenerating ? <span className="shimmer">Generating quiz & cheat sheet…</span> : qzGenerated ? 'Regenerate quiz' : '✨ Generate Quiz & Cheat Sheet'}
                 </button>
               </div>
             </form>
@@ -621,9 +622,9 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 <div className="sheen rounded-xl border border-brand-good/35 bg-brand-surface p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="inline-flex items-center rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
+                      <Badge variant="secondary" className="bg-brand-good/15 px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
                         Admin Cheat Sheet / Answer Key
-                      </span>
+                      </Badge>
                       <h5 className="mt-1 text-sm font-semibold text-brand-text">{qzGenerated.title}</h5>
                       <p className="text-xs text-brand-text-muted">{qzGenerated.summary}</p>
                     </div>
@@ -821,7 +822,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
             <div className="flex justify-end">
               <button type="submit" disabled={creating} className="btn-primary text-xs">
-                {creating ? 'Creating…' : 'Create cohort'}
+                {creating ? <span className="shimmer">Creating…</span> : 'Create cohort'}
               </button>
             </div>
           </form>
@@ -855,9 +856,9 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-base font-semibold text-brand-text">{c.name}</h4>
                           {c.kind === 'scorm' && (
-                            <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
+                            <Badge variant="secondary" className="bg-brand-gold/15 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
                               SCORM
-                            </span>
+                            </Badge>
                           )}
                           {c.dueAt ? (
                             <span
@@ -871,14 +872,14 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                               {daysLeft !== null && !isPastDue && ` · ${daysLeft <= 0 ? 'today' : `${daysLeft}d left`}`}
                             </span>
                           ) : (
-                            <span className="rounded-full border border-brand-border bg-brand-surface px-2.5 py-0.5 text-[11px] text-brand-text-muted">
+                            <Badge variant="outline" className="px-2.5 text-[11px] text-brand-text-muted">
                               Self-paced
-                            </span>
+                            </Badge>
                           )}
                           {overdueCount > 0 && (
-                            <span className="rounded-full bg-brand-bad/15 px-2 py-0.5 text-[11px] font-semibold text-brand-bad">
+                            <Badge variant="destructive" className="text-[11px] font-semibold">
                               {overdueCount} overdue
-                            </span>
+                            </Badge>
                           )}
                         </div>
                         <p className="mt-1 text-xs text-brand-text-muted">
@@ -1208,9 +1209,9 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
         <Modal label="Admin guide" onClose={() => setShowHelp(false)} className="flex max-h-[88vh] max-w-lg flex-col overflow-hidden">
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
-                <span className="inline-flex rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
+                <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
                   Admin Guide
-                </span>
+                </Badge>
                 <h3 className="mt-1 text-base font-semibold text-brand-text">How Cohorts &amp; AI Quizzes Work</h3>
               </div>
               <button
@@ -1285,9 +1286,9 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
         <Modal label="Admin cheat sheet" onClose={() => setCheatSheetModal(null)} className="flex max-h-[88vh] max-w-2xl flex-col overflow-hidden">
             <div className="flex items-start justify-between gap-3 border-b border-brand-border px-5 py-4">
               <div>
-                <span className="inline-flex rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
+                <Badge variant="secondary" className="bg-brand-good/15 px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
                   Admin Cheat Sheet / Answer Key
-                </span>
+                </Badge>
                 <h3 className="mt-1 text-base font-semibold text-brand-text">{cheatSheetModal.cohortName}</h3>
                 <p className="text-xs text-brand-text-muted">{cheatSheetModal.planTitle}</p>
               </div>

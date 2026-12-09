@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
@@ -62,16 +63,16 @@ const FactCard: React.FC<{ label: string; value: React.ReactNode; sub?: string }
 const resultBadge = (m: db.TranscriptModule) => {
   if (m.passed) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 print:border-neutral-400 print:bg-transparent print:text-neutral-900">
+      <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] font-medium text-emerald-800 print:border-neutral-400 print:bg-transparent print:text-neutral-900">
         ✓ {m.passedAt ? `Passed ${shortDate(m.passedAt)}` : 'Passed'}
-      </span>
+      </Badge>
     );
   }
   if (m.attempts > 0) {
     return (
-      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 print:border-neutral-300 print:bg-transparent print:text-neutral-700">
+      <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[11px] font-medium text-amber-800 print:border-neutral-300 print:bg-transparent print:text-neutral-700">
         In progress
-      </span>
+      </Badge>
     );
   }
   return <span className="text-neutral-400">—</span>;

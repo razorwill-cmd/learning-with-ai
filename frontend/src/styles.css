@@ -66,7 +66,7 @@
   .btn-quiet { @apply btn border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground; }
   /* Soft diagonal sheen: a see-through fade from the top-left corner, so cards with their own tint keep it.
      A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
-  .card { @apply min-w-0 rounded-xl border bg-card text-card-foreground shadow-sm; }
+  .card { @apply min-w-0 rounded-xl border border-transparent bg-card text-card-foreground ring-1 ring-foreground/10; } /* shadcn Card (radix-nova) */
   /* An uploaded logo's dark version shows on dark surfaces (the whole page in Dark, the sidebar and headers in Mixed). */
   .brand-logo-dark { display: none; }
   :root[data-theme='dark'] .brand-logo-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-dark { display: inline-block; }
@@ -247,4 +247,36 @@ html[data-read-width='wide'] [data-lesson-body] { max-width: 92ch !important; }
 
 .lwa-float-reaction {
   animation: lwa-float-reaction 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* shadcn/ui shimmer (from shadcn's tailwind.css, as plain CSS for Tailwind v3): a light sweeps across text that is
+   still being worked on. Built on currentColor; still text under reduced motion or without relative colours. */
+@keyframes tw-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.shimmer {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  --_base: currentColor;
+  --_highlight: var(--shimmer-color, oklch(from currentColor l c h / calc(alpha * 0.2)));
+  background-image: var(--shimmer-image, linear-gradient(calc(90deg + var(--shimmer-angle, 20deg)),
+    var(--_base) calc(50% - var(--_spread)),
+    color-mix(in oklch, var(--_highlight), var(--_base) 50%) calc(50% - var(--_spread) * 0.5),
+    var(--_highlight) 50%,
+    color-mix(in oklch, var(--_highlight), var(--_base) 50%) calc(50% + var(--_spread) * 0.5),
+    var(--_base) calc(50% + var(--_spread))));
+  background-repeat: no-repeat;
+  background-size: calc(200% + var(--_spread) * 2) 100%;
+  background-position: 0 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: var(--shimmer-text-fill, transparent);
+  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+}
+:is([data-theme="dark"], [data-theme="mixed"] [data-shell]) .shimmer {
+  --_highlight: var(--shimmer-color, oklch(from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4)));
+}
+:where([dir="rtl"], [dir="rtl"] *).shimmer { animation-direction: reverse; }
+@supports not (color: oklch(from white l c h)) {
+  .shimmer { background-image: none; -webkit-text-fill-color: currentColor; animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; background-image: none; -webkit-text-fill-color: currentColor; }
 }

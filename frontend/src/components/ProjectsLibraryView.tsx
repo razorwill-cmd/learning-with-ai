@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Link } from 'react-router-dom';
 import { PageHeader } from './Page';
@@ -183,9 +184,9 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-full bg-brand-text/[.06] px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
+                    <Badge variant="secondary" className="bg-brand-text/[.06] px-2.5 text-[11px] font-medium text-brand-text-muted">
                       {shortTitle(item.planTitle)}
-                    </span>
+                    </Badge>
                     <span className={`flex-shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
                       {badge.label}{item.submissionCount > 1 ? ` · ${item.submissionCount}×` : ''}
                     </span>

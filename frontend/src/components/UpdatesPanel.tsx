@@ -113,7 +113,7 @@ export const UpdatesPanel: React.FC = () => {
             onClick={() => void check(true)}
             className="btn-quiet px-3 py-1.5 text-xs"
           >
-            {checking ? 'Checking…' : 'Check for updates'}
+            {checking ? <span className="shimmer">Checking…</span> : 'Check for updates'}
           </button>
           {status?.webhookConfigured && (
             <button

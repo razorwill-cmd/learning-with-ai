@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -384,10 +385,10 @@ export const PodcastsLibraryView: React.FC<{
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
+                <Badge variant="secondary" className="gap-1.5 bg-brand-gold/15 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
                   <MiniWave barClass="bg-brand-gold-text" active />
                   {spotlight.isResume ? 'Continue listening' : 'Latest episode'}
-                </span>
+                </Badge>
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                     STYLE_META[spotlight.ep.style]?.badge || STYLE_META.deep_dive.badge
@@ -561,9 +562,9 @@ export const PodcastsLibraryView: React.FC<{
                     </div>
                     <div className="flex flex-shrink-0 items-center gap-1.5">
                       {!ep.moduleId && (
-                        <span className="rounded-full border border-brand-border bg-brand-surface-light px-2 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                        <Badge variant="outline" className="text-[10px] font-medium text-brand-text-muted">
                           Full Course
-                        </span>
+                        </Badge>
                       )}
                       <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.badge}`}>
                         {meta.label}
@@ -587,9 +588,9 @@ export const PodcastsLibraryView: React.FC<{
                     <span>·</span>
                     <span>{new Date(ep.createdAt).toLocaleDateString()}</span>
                     {isRecent && (
-                      <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-medium text-brand-gold-text">
+                      <Badge variant="secondary" className="bg-brand-gold/15 text-[10px] font-medium text-brand-gold-text">
                         Last played
-                      </span>
+                      </Badge>
                     )}
                   </span>
                   <span className="flex flex-shrink-0 items-center gap-3">

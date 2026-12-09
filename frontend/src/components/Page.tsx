@@ -1,4 +1,6 @@
 import React from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { cn } from '@/src/lib/utils';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 
 export const PageHeader: React.FC<{ title: string; intro?: string; onBack?: () => void; children?: React.ReactNode }> = ({ title, intro, onBack, children }) => (
@@ -12,9 +14,13 @@ export const PageHeader: React.FC<{ title: string; intro?: string; onBack?: () =
 );
 
 export const Panel: React.FC<{ title?: string; intro?: string; className?: string; children: React.ReactNode }> = ({ title, intro, className = '', children }) => (
-  <section className={`card p-5 ${className}`}>
-    {title && <h2 className="text-lg font-semibold">{title}</h2>}
-    {intro && <p className="mt-0.5 text-sm text-brand-text-muted">{intro}</p>}
-    <div className={title || intro ? 'mt-4' : ''}>{children}</div>
-  </section>
+  <Card asSection className={cn('min-w-0 [--card-spacing:1.25rem]', className)}>
+    {(title || intro) && (
+      <CardHeader>
+        {title && <CardTitle role="heading" aria-level={2} className="text-lg font-semibold">{title}</CardTitle>}
+        {intro && <CardDescription>{intro}</CardDescription>}
+      </CardHeader>
+    )}
+    <CardContent className="text-base">{children}</CardContent>
+  </Card>
 );

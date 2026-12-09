@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
 import { messageOf } from '../lib/attempt';
@@ -304,9 +305,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress">
               <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} />
             </div>
-            <span className="rounded-full border border-brand-accent/40 bg-brand-accent/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+            <Badge variant="secondary" className="border border-brand-accent/40 bg-brand-accent/12 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
               Flashcard
-            </span>
+            </Badge>
           </div>
 
           <div className="fc-scene">
@@ -475,9 +476,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
             <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} />
           </div>
           {isRetry && (
-            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
+            <Badge variant="secondary" className="bg-amber-500/15 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
               Retry
-            </span>
+            </Badge>
           )}
         </div>
 
@@ -486,9 +487,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-brand-text-muted">
               {activeUnified && (
-                <span className="rounded-full border border-brand-border bg-brand-text/[.04] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                <Badge variant="outline" className="bg-brand-text/[.04] px-2.5 text-[10px] font-semibold uppercase tracking-wide">
                   Quiz
-                </span>
+                </Badge>
               )}
               <Link to={paths.plan(card.planId)} className="font-medium hover:text-brand-text hover:underline">
                 {shortTitle(card.planTitle)}

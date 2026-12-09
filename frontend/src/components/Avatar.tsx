@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { Avatar as ShadAvatar, AvatarFallback } from '@/src/components/ui/avatar';
 import { UserAvatar } from '../types';
 
 const c = (a = 1) => `rgb(var(--accent) / ${a})`;
@@ -146,12 +147,14 @@ const ART: Record<UserAvatar, { name: string; art: (id: string) => React.ReactNo
 export const AVATARS = Object.keys(ART) as UserAvatar[];
 export const avatarName = (a: UserAvatar) => (ART[a] || ART.avatar01).name;
 
-export const Avatar: React.FC<{ avatar: UserAvatar; className?: string }> = ({ avatar, className }) => {
+export const Avatar: React.FC<{ avatar: UserAvatar; className?: string; size?: 'default' | 'sm' | 'lg' }> = ({ avatar, className, size }) => {
   const id = useId().replace(/:/g, '');
   const glowId = `${id}-g`;
   const a = ART[avatar] || ART.avatar01;
   return (
-    <svg viewBox="0 0 64 64" className={`rounded-full ${className || ''}`} aria-hidden="true" data-avatar={avatar}>
+    <ShadAvatar size={size} className={className} aria-hidden="true">
+    <AvatarFallback className="overflow-hidden bg-transparent">
+    <svg viewBox="0 0 64 64" className="size-full rounded-full" data-avatar={avatar}>
       <defs>
         <radialGradient id={glowId} cx="35%" cy="30%" r="70%">
           <stop offset="0%" stopColor={c(0.2)} />
@@ -171,5 +174,7 @@ export const Avatar: React.FC<{ avatar: UserAvatar; className?: string }> = ({ a
       />
       {a.art(id)}
     </svg>
+    </AvatarFallback>
+    </ShadAvatar>
   );
 };

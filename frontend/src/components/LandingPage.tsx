@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { CheckIcon } from './icons/CheckIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { Ring } from './Ring';
+import { InterviewPreview } from './InterviewPreview';
 import { useBranding } from '../hooks/useBranding';
 
 interface Props { onNavigate: (view: 'LOGIN' | 'REGISTER') => void }
@@ -81,7 +83,7 @@ const LiveHeroPreview: React.FC = () => {
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">2-Host Podcast Studio · Debate</p>
                 <p className="truncate font-display text-lg font-semibold">Stocks on Trial: Do They Build Wealth?</p>
               </div>
-              <span className="flex-shrink-0 rounded-full border border-brand-border px-2.5 py-0.5 text-[11px] text-brand-text-muted">Puck &amp; Bella</span>
+              <Badge variant="outline" className="px-2.5 text-[11px] text-brand-text-muted">Puck &amp; Bella</Badge>
             </div>
             <div className="rounded-xl border border-brand-gold/45 bg-brand-gold/10 p-3.5 text-sm">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
@@ -148,26 +150,7 @@ const LiveHeroPreview: React.FC = () => {
 
         {/* 3. Mock Interview */}
         <div className={panelCls(tab === 'interview')} aria-hidden={tab !== 'interview'}>
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Socratic Mock Interview · Grill Me</p>
-                <p className="truncate font-display text-lg font-semibold">Oral Defense &amp; Readiness Score</p>
-              </div>
-              <span className="flex-shrink-0 rounded-full bg-brand-good/15 px-2.5 py-0.5 text-xs font-semibold text-brand-good">88% Ready</span>
-            </div>
-            <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3.5 text-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-text-muted">Interviewer</p>
-              <p className="mt-1 leading-relaxed">“Your cache hit rate dropped to 20% under a spike. Why wouldn’t a write-through cache save you here?”</p>
-            </div>
-            <div className="ml-5 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-3.5 text-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">You (Voice reply)</p>
-              <p className="mt-1 leading-relaxed">“The bottleneck is read misses — a thundering herd hammering the DB. We need request coalescing or stale-while-revalidate.”</p>
-            </div>
-          </div>
-          <div className="rounded-lg border border-brand-good/30 bg-brand-good/10 px-3.5 py-2.5 text-xs text-brand-text">
-            <span className="font-semibold text-brand-good">Strong defense.</span> Next probe: what if the coalesced leader request times out?
-          </div>
+          <InterviewPreview playing={tab === 'interview'} />
         </div>
 
         {/* 4. Mastery & Heatmap */}
@@ -178,7 +161,7 @@ const LiveHeroPreview: React.FC = () => {
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Memory Engine</p>
                 <p className="truncate font-display text-lg font-semibold">Study Heatmap &amp; Knowledge Map</p>
               </div>
-              <span className="flex-shrink-0 rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-xs font-semibold text-brand-gold-text">14-day streak</span>
+              <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-xs font-semibold text-brand-gold-text">14-day streak</Badge>
             </div>
             <div className="rounded-xl border border-brand-border bg-brand-text/[.02] p-4">
               <div className="mb-2.5 flex items-center justify-between text-xs text-brand-text-muted">
@@ -320,7 +303,7 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
           {SHOWCASE.map((f, i) => (
             <article key={f.title} className="grid items-center gap-8 lg:grid-cols-[.82fr_1.18fr] lg:gap-14">
               <div className={i % 2 ? 'lg:order-2' : ''}>
-                <span className="inline-block rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-xs font-medium text-brand-gold-text">{f.tag}</span>
+                <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-xs font-medium text-brand-gold-text">{f.tag}</Badge>
                 <h3 className="mt-3 font-display text-2xl font-semibold tracking-tight sm:text-3xl">{f.title}</h3>
                 <p className="mt-3 max-w-md leading-relaxed text-brand-text-muted">{f.text}</p>
               </div>

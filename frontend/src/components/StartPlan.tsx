@@ -1,6 +1,12 @@
 import { LESSON_MINUTES } from '../lib/progress';
 import { Dropdown } from './Dropdown';
 import React, { useState } from 'react';
+import * as v from 'valibot';
+import { Form, setInput, useField, useForm } from '@formisch/react';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet, FieldTitle } from '@/src/components/ui/field';
+import { RadioGroup, RadioGroupItem } from '@/src/components/ui/radio-group';
+import { TextAreaField, TextField } from './FormFields';
 import { useSearchParams } from 'react-router-dom';
 import { PlanPreferences } from '../types';
 import { PageHeader } from './Page';
@@ -46,26 +52,42 @@ const remembered = (): PlanPreferences => {
   } catch { return DEFAULTS; }
 };
 
+// A question with three answers, as shadcn choice cards: each answer is a Field inside its FieldLabel, picked with a RadioGroupItem.
 const Choice = <T extends string | number>({ title, name, options, value, onChange }: { title: string; name: string; options: Option<T>[]; value: T; onChange: (v: T) => void }) => (
-  <fieldset>
-    <legend className="text-lg font-medium">{title}</legend>
-    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+  <FieldSet>
+    <FieldLegend className="text-lg">{title}</FieldLegend>
+    <RadioGroup name={name} value={String(value)} onValueChange={picked => { const o = options.find(x => String(x.value) === picked); if (o) onChange(o.value); }} className="grid gap-3 sm:grid-cols-3">
       {options.map(o => (
-        <label key={o.value} className={`cursor-pointer rounded-lg border p-4 transition focus-within:ring-2 focus-within:ring-brand-gold-text ${value === o.value ? 'border-brand-gold-text bg-brand-gold/10' : 'border-brand-border bg-brand-text/[.03] hover:bg-brand-text/[.06]'}`}>
-          <input type="radio" className="sr-only" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
-          <span className="block font-medium">{o.label}</span>
-          <span className="mt-0.5 block text-sm text-brand-text-muted">{o.hint}</span>
-        </label>
+        <FieldLabel key={o.value} htmlFor={`${name}-${o.value}`}>
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldTitle className="text-base">{o.label}</FieldTitle>
+              <FieldDescription>{o.hint}</FieldDescription>
+            </FieldContent>
+            <RadioGroupItem value={String(o.value)} id={`${name}-${o.value}`} />
+          </Field>
+        </FieldLabel>
       ))}
-    </div>
-  </fieldset>
+    </RadioGroup>
+  </FieldSet>
 );
+
+// The typed parts of the course, checked by Valibot through Formisch before each step moves on.
+const CourseText = v.object({
+  topic: v.pipe(v.string(), v.trim(), v.nonEmpty('Name a topic to learn.'), v.maxLength(300, 'Keep the topic under 300 characters.')),
+  goal: v.pipe(v.string(), v.trim(), v.maxLength(300, 'Keep the goal under 300 characters.')),
+});
 
 // showCosts: only the person who pays for the AI (an admin) is told about costs.
 export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => void; onBack: () => void; showCosts: boolean }> = ({ onCreate, onBack, showCosts }) => {
   const [params] = useSearchParams();
   const asked = (params.get('topic') || '').trim().slice(0, 300);
-  const [topic, setTopic] = useState(asked);
+  const form = useForm({ schema: CourseText, initialInput: { topic: asked, goal: '' } });
+  const topicField = useField(form, { path: ['topic'] });
+  const goalField = useField(form, { path: ['goal'] });
+  const topic = topicField.input ?? '';
+  const goal = goalField.input ?? '';
+  const setTopic = (input: string) => setInput(form, { path: ['topic'], input });
   const [prefs, setPrefs] = useState<PlanPreferences>(remembered);
   const [language, setLanguage] = useState<string>(() => {
     try {
@@ -81,7 +103,6 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
   const [furthest, setFurthest] = useState(0);
 
   const set = <K extends keyof PlanPreferences>(k: K) => (v: PlanPreferences[K]) => setPrefs(p => ({ ...p, [k]: v }));
-  const canContinue = step === 0 ? topic.trim().length > 0 : true;
 
   const goTo = (next: number) => {
     const clamped = Math.max(0, Math.min(STEPS.length - 1, next));
@@ -98,14 +119,12 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
     }
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!topic.trim()) { setStep(0); return; }
+  const submit = (out: v.InferOutput<typeof CourseText>) => {
     if (step < STEPS.length - 1) { goTo(step + 1); return; }
     try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '', language })); } catch { /* private window */ }
     const langNote = language !== 'English' ? `Write the entire course (modules, lessons, quizzes, flashcards, and projects) in ${language}.` : '';
-    const combinedGoal = [prefs.goal.trim(), langNote].filter(Boolean).join(' ').slice(0, 300);
-    onCreate(topic.trim(), { ...prefs, goal: combinedGoal }, sources, material?.id);
+    const combinedGoal = [out.goal, langNote].filter(Boolean).join(' ').slice(0, 300);
+    onCreate(out.topic, { ...prefs, goal: combinedGoal }, sources, material?.id);
   };
 
   const levelLabel = LEVELS.find(o => o.value === prefs.level)?.label ?? prefs.level;
@@ -158,23 +177,12 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         </ol>
       </nav>
 
-      <form onSubmit={submit} className="card space-y-8 p-6 sm:p-8">
+      <Form of={form} onSubmit={submit} className="card space-y-8 p-6 sm:p-8">
         {step === 0 && (
           <div className="space-y-8">
-            <div>
-              <label htmlFor="plan-topic" className="text-lg font-medium">What do you want to learn?</label>
-              <p className="mt-0.5 text-sm text-brand-text-muted">Type any subject, skill, or question — or upload material below and we’ll fill it in.</p>
-              <input
-                id="plan-topic"
-                className="field mt-3"
-                required
-                maxLength={300}
-                value={topic}
-                onChange={e => setTopic(e.target.value)}
-                placeholder="e.g. Rust Programming, Sourdough Baking, Personal Finance"
-                autoFocus
-              />
-            </div>
+            <TextField field={topicField} id="plan-topic" label="What do you want to learn?" labelClassName="text-lg"
+              hint="Type any subject, skill, or question — or upload material below and we’ll fill it in."
+              maxLength={300} placeholder="e.g. Rust Programming, Sourdough Baking, Personal Finance" autoFocus className="h-10 text-base" />
             <div className="border-t border-brand-border pt-6">
               <p className="text-lg font-medium">Build it from your own material <span className="font-normal text-brand-text-muted">Optional</span></p>
               <p className="mt-0.5 text-sm text-brand-text-muted">Upload a PDF, Word doc, or Markdown file, paste notes, or import from a web article or YouTube link.</p>
@@ -186,22 +194,16 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         {step === 1 && (
           <div className="space-y-8">
             <Choice title="How much do you know already?" name="level" options={LEVELS} value={prefs.level} onChange={set('level')} />
-            <div>
-              <label htmlFor="plan-lang" className="text-lg font-medium">Course language</label>
-              <p className="mt-0.5 text-sm text-brand-text-muted">Generate all lessons, quizzes, and projects in your preferred language.</p>
-              <Dropdown
-                id="plan-lang"
-                value={language}
-                onChange={e => setLanguage(e.target.value)}
-                className="field mt-2.5 max-w-xs"
-              >
+            <Field className="max-w-xs">
+              <FieldLabel htmlFor="plan-lang" className="text-lg">Course language</FieldLabel>
+              <Dropdown id="plan-lang" value={language} onChange={e => setLanguage(e.target.value)} className="field" aria-describedby="plan-lang-hint">
                 {COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
               </Dropdown>
-            </div>
-            <div>
-              <label htmlFor="plan-goal" className="text-lg font-medium">What do you want to be able to do? <span className="font-normal text-brand-text-muted">Optional</span></label>
-              <textarea id="plan-goal" className="field mt-3" rows={3} maxLength={300} value={prefs.goal} onChange={e => set('goal')(e.target.value)} placeholder="e.g. Build my own CLI tool, pass an exam, or explain the concepts clearly" />
-            </div>
+              <FieldDescription id="plan-lang-hint">Generate all lessons, quizzes, and projects in your preferred language.</FieldDescription>
+            </Field>
+            <TextAreaField field={goalField} id="plan-goal" labelClassName="text-lg" rows={3} maxLength={300}
+              label={<>What do you want to be able to do? <span className="font-normal text-muted-foreground">Optional</span></>}
+              placeholder="e.g. Build my own CLI tool, pass an exam, or explain the concepts clearly" />
           </div>
         )}
 
@@ -214,13 +216,15 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
 
         {step === 3 && (
           <div className="space-y-6">
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-brand-border bg-brand-text/[.02] p-4">
-              <input type="checkbox" className="mt-1 h-5 w-5 accent-[rgb(var(--accent))]" checked={sources} onChange={e => setSources(e.target.checked)} />
-              <span>
-                <span className="block text-base font-medium">Check lessons against the web</span>
-                <span className="block text-sm text-brand-text-muted">Lessons show their sources and stay current. Each one takes {showCosts ? 'longer and costs a few cents more' : 'a little longer'}.</span>
-              </span>
-            </label>
+            <FieldLabel htmlFor="plan-sources">
+              <Field orientation="horizontal">
+                <Checkbox id="plan-sources" checked={sources} onCheckedChange={c => setSources(c === true)} />
+                <FieldContent>
+                  <FieldTitle className="text-base">Check lessons against the web</FieldTitle>
+                  <FieldDescription>Lessons show their sources and stay current. Each one takes {showCosts ? 'longer and costs a few cents more' : 'a little longer'}.</FieldDescription>
+                </FieldContent>
+              </Field>
+            </FieldLabel>
 
             <div className="rounded-xl border border-brand-border bg-brand-surface-light/40 p-5">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-text-muted">Course summary</h2>
@@ -242,7 +246,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
                 <div className="flex items-center justify-between gap-4 py-2.5">
                   <dt className="text-brand-text-muted">Level</dt>
                   <dd className="flex items-center gap-3 text-right font-medium">
-                    <span>{levelLabel}{prefs.goal.trim() ? ` · "${prefs.goal.trim()}"` : ''}</span>
+                    <span>{levelLabel}{goal.trim() ? ` · "${goal.trim()}"` : ''}</span>
                     <button type="button" onClick={() => goTo(1)} className="text-xs text-brand-gold-text hover:underline">Edit</button>
                   </dd>
                 </div>
@@ -268,12 +272,12 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
             <span className="text-sm text-brand-text-muted">Step {step + 1} of {STEPS.length}</span>
           </div>
           {step < STEPS.length - 1 ? (
-            <button type="submit" disabled={!canContinue} className="btn-primary px-6 py-2.5">Next →</button>
+            <button type="submit" className="btn-primary px-6 py-2.5">Next →</button>
           ) : (
-            <button type="submit" disabled={!topic.trim()} className="btn-primary px-8 py-3 text-base">Create my course</button>
+            <button type="submit" className="btn-primary px-8 py-3 text-base">Create my course</button>
           )}
         </div>
-      </form>
+      </Form>
     </div>
   );
 };

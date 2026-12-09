@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
@@ -381,9 +382,9 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
+                    <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
                       Today&apos;s focus
-                    </span>
+                    </Badge>
                     <span className="text-xs text-brand-text-muted">
                       {kpis.todayLessons} {kpis.todayLessons === 1 ? 'lesson' : 'lessons'} · ~{kpis.todayMins} min across{' '}
                       {computed.filter(c => c.days.some(d => d.offset === 0)).length}{' '}
@@ -612,9 +613,9 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                             >
                               {day.dateLabel}
                             </h3>
-                            <span className="rounded-full bg-brand-text/[.06] px-2 py-0.5 text-[11px] tabular-nums text-brand-text-muted">
+                            <Badge variant="secondary" className="bg-brand-text/[.06] text-[11px] tabular-nums text-brand-text-muted">
                               {day.entries.length} {day.entries.length === 1 ? 'lesson' : 'lessons'}
-                            </span>
+                            </Badge>
                           </div>
                           <span className="text-xs font-medium tabular-nums text-brand-text-muted">
                             ~{day.totalMins} min total

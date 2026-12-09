@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Modal } from './Modal';
 import * as db from '../services/db';
 import { LearningPlan } from '../types';
@@ -341,9 +342,9 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
           ) : current ? (
             <div className="space-y-5">
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2.5 py-0.5 text-[11px] font-semibold text-brand-gold-text">
+                <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/10 px-2.5 text-[11px] font-semibold text-brand-gold-text">
                   {current.badge}
-                </span>
+                </Badge>
                 <span className="text-[11px] text-brand-text-muted">
                   {current.kind === 'review' ? 'Pick the best answer' : 'Space to flip · 1 / 2 to rate'}
                 </span>

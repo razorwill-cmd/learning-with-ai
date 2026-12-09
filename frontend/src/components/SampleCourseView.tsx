@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { LearningPlan } from '../types';
 import { isSample } from '../lib/sample';
 import { planPercent, shortTitle } from '../lib/progress';
@@ -74,17 +75,17 @@ export const SampleCourseView: React.FC<Props> = ({ userId, plans, isLoaded, onA
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-brand-gold/40 bg-brand-gold/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">
+              <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/15 px-3 text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">
                 Starter Course · Free
-              </span>
-              <span className="rounded-full border border-brand-good/35 bg-brand-good/10 px-2.5 py-0.5 text-[11px] font-medium text-brand-good">
+              </Badge>
+              <Badge variant="secondary" className="border border-brand-good/35 bg-brand-good/10 px-2.5 text-[11px] font-medium text-brand-good">
                 0 AI credits required
-              </span>
+              </Badge>
               {have && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted">
+                <Badge variant="outline" className="gap-1 bg-brand-well px-2.5 text-[11px] font-medium text-brand-text-muted">
                   <CheckIcon className="h-3 w-3 text-brand-gold-text" />
                   In your library · {progress}% complete
-                </span>
+                </Badge>
               )}
             </div>
 
@@ -164,9 +165,9 @@ export const SampleCourseView: React.FC<Props> = ({ userId, plans, isLoaded, onA
                     <span className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-gold-text">
                       Module {String(i + 1).padStart(2, '0')}
                     </span>
-                    <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[11px] text-brand-text-muted">
+                    <Badge variant="outline" className="bg-brand-well px-2.5 text-[11px] text-brand-text-muted">
                       {m.lessons.length} lessons
-                    </span>
+                    </Badge>
                   </div>
                   <h4 className="mt-1.5 text-base font-semibold">{m.title}</h4>
                   <ol className="mt-3.5 space-y-2">

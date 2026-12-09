@@ -43,6 +43,7 @@ interface DropdownProps {
   title?: string;
   'aria-label'?: string;
   'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
   onMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
   children: React.ReactNode;
 }
@@ -58,7 +59,7 @@ export const Dropdown: React.FC<DropdownProps> = ({ value, onChange, id, classNa
     <Select value={inner(String(value))} onValueChange={v => onChange?.({ target: { value: outer(v) } })} disabled={disabled} required={required}
       onOpenChange={open => { if (open) setShell(Boolean(trigger.current?.closest('[data-shell]'))); }}>
       <SelectTrigger ref={trigger} id={id} title={title} onMouseDown={onMouseDown} {...aria}
-        className={cn('gap-2 bg-background text-left', small ? 'h-8' : 'h-9', full ? 'w-full' : 'w-auto', layout(className))}>
+        className={cn('gap-2 bg-background text-left aria-[invalid=true]:border-destructive', small ? 'h-8' : 'h-9', full ? 'w-full' : 'w-auto', layout(className))}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent data-shell={shell ? 'menu' : undefined} className="max-h-80">

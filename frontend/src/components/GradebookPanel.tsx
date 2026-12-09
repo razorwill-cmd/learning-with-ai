@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
 import { LearningPlan } from '../types';
@@ -497,9 +498,9 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                           <td className="py-2.5 pr-3">
                             <div className="max-w-[240px] truncate font-medium text-brand-text" title={e.planTitle}>{e.planTitle}</div>
                             {e.cohortName && (
-                              <span className="mt-0.5 inline-block rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 text-[10px] font-semibold text-brand-gold-text">
+                              <Badge variant="secondary" className="mt-0.5 border border-brand-gold/40 bg-brand-gold/10 text-[10px] font-semibold text-brand-gold-text">
                                 {e.cohortName}
-                              </span>
+                              </Badge>
                             )}
                             {e.feedback && (
                               <div className="mt-0.5 max-w-[240px] truncate text-[11px] italic text-brand-text-muted" title={e.feedback}>
@@ -595,9 +596,9 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate text-sm font-semibold text-brand-text">{pkg.title}</p>
-                        <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-bold text-brand-gold-text">
+                        <Badge variant="secondary" className="bg-brand-gold/15 text-[10px] font-bold text-brand-gold-text">
                           SCORM {pkg.version}
-                        </span>
+                        </Badge>
                       </div>
                       <p className="mt-0.5 text-xs text-brand-text-muted">
                         {pkg.fileCount} files · {(pkg.sizeBytes / 1024).toFixed(0)} KB · {pkg.completedLearners || 0}/{pkg.startedLearners || 0} completed

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { WeakSpotsCard } from './WeakSpotsCard';
 import { StudyHeatmap } from './StudyHeatmap';
@@ -234,9 +235,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
                     <span className="flex items-start justify-between gap-2">
                       <span className="line-clamp-2 font-medium leading-snug">{shortTitle(p.title)}</span>
                       {isFocus && (
-                        <span className="flex-shrink-0 rounded-full bg-brand-accent/15 px-2 py-0.5 text-[10px] font-semibold text-brand-gold-text">
+                        <Badge variant="secondary" className="bg-brand-accent/15 text-[10px] font-semibold text-brand-gold-text">
                           Current
-                        </span>
+                        </Badge>
                       )}
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-brand-text-muted">

@@ -1,11 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { AuthLayout, Field } from './AuthLayout';
+import * as v from 'valibot';
+import { Field as FormField, Form, useForm } from '@formisch/react';
+import { FieldGroup } from '@/src/components/ui/field';
+import { AuthLayout } from './AuthLayout';
+import { TextField } from './FormFields';
+
+// Formisch checks the form against this Valibot schema before it is sent.
+const SignIn = v.object({
+  email: v.pipe(v.string(), v.trim(), v.nonEmpty('Enter your email.'), v.email('Enter an email address like name@example.com.')),
+  password: v.pipe(v.string(), v.nonEmpty('Enter your password.')),
+});
 
 interface LoginProps { onLogin: (email: string, password: string) => Promise<{ success: boolean; message: string }>; successMessage?: string }
 
 export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const form = useForm({ schema: SignIn, initialInput: { email: '', password: '' } });
   const [error, setError] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('oidcError') || ''; } catch { return ''; }
   });
@@ -40,8 +49,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
     }
   };
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async ({ email, password }: v.InferOutput<typeof SignIn>) => {
     if (busy) return;
     setError(''); setBusy(true);
     const r = await onLogin(email, password);
@@ -50,7 +58,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
 
   return (
     <AuthLayout title="Welcome back" intro="Sign in to pick up where you left off.">
-      <form onSubmit={submit} className="space-y-5">
+      <Form of={form} onSubmit={submit} className="space-y-5">
         {demoEnabled && (
           <div className="rounded-xl border border-brand-accent/40 bg-brand-accent/10 p-4">
             <p className="text-sm font-medium">Just exploring?</p>
@@ -62,9 +70,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
         )}
         {successMessage && !error && <p className="notice-good" role="status">{successMessage}</p>}
         {error && <p className="notice-bad" role="alert">{error}</p>}
-        <Field id="email" label="Email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />
-        <Field id="password" label="Password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
-        <button type="submit" className="btn-primary w-full py-3" disabled={!email || !password || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <FieldGroup>
+          <FormField of={form} path={['email']}>{field => <TextField field={field} id="email" label="Email" type="email" autoComplete="email" />}</FormField>
+          <FormField of={form} path={['password']}>{field => <TextField field={field} id="password" label="Password" type="password" autoComplete="current-password" />}</FormField>
+        </FieldGroup>
+        <button type="submit" className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         {oidc.enabled && (
           <>
             <div className="relative py-1 text-center text-xs text-brand-text-muted">
@@ -76,7 +86,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, successMessage }) => {
             </a>
           </>
         )}
-      </form>
+      </Form>
     </AuthLayout>
   );
 };

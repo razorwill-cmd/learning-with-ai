@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
 import { PageHeader } from './Page';
@@ -205,9 +206,9 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-brand-accent/35 bg-brand-accent/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
+                      <Badge variant="secondary" className="gap-1 border border-brand-accent/35 bg-brand-accent/10 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
                         Pinned
-                      </span>
+                      </Badge>
                       <span className="text-xs text-brand-text-muted">{post.commentCount || 0} replies</span>
                     </div>
                     <h3 className="mt-2 line-clamp-2 text-sm font-semibold leading-snug text-brand-text">
@@ -346,9 +347,9 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                         {categoryLabel(parsed.category)}
                       </span>
                       {(post.commentCount || 0) === 0 && parsed.category === 'Question' && (
-                        <span className="rounded-full bg-brand-text/[.07] px-2 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                        <Badge variant="secondary" className="bg-brand-text/[.07] text-[10px] font-medium text-brand-text-muted">
                           Unanswered
-                        </span>
+                        </Badge>
                       )}
                     </div>
                     <h3 className="mt-1.5 break-words text-base font-semibold leading-snug text-brand-text group-hover:text-brand-gold-text">

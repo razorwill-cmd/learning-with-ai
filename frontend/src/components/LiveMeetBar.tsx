@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
 import { AppUser, ChatMember } from '../types';
@@ -259,18 +260,18 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               {isLive ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-bad">
+                <Badge variant="destructive" className="gap-1.5 px-2.5 text-[10px] font-bold uppercase tracking-wider">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-bad" aria-hidden="true" />
                   Live Now
-                </span>
+                </Badge>
               ) : isEnded ? (
-                <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-text-muted">
+                <Badge variant="outline" className="bg-brand-well px-2.5 text-[10px] font-semibold uppercase tracking-wider text-brand-text-muted">
                   Ended
-                </span>
+                </Badge>
               ) : (
-                <span className="inline-flex items-center rounded-full border border-brand-gold/40 bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/15 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
                   {relativeCountdown(m.scheduledAt, now)}
-                </span>
+                </Badge>
               )}
 
               {m.isPrivate ? (
@@ -281,9 +282,9 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                   🔒 Invite-only{m.invitedNames?.length ? ` (${m.invitedNames.length})` : ''}
                 </span>
               ) : (
-                <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[10px] font-medium text-brand-text-muted">
+                <Badge variant="outline" className="bg-brand-well px-2.5 text-[10px] font-medium text-brand-text-muted">
                   Open to all
-                </span>
+                </Badge>
               )}
 
               <span className="text-xs text-brand-text-muted">

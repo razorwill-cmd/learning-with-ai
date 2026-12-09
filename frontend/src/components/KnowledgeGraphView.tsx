@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
@@ -728,9 +729,9 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                     <section key={group.term} className="card p-5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2.5 py-0.5 text-xs font-semibold text-brand-gold-text">
+                          <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/10 px-2.5 text-xs font-semibold text-brand-gold-text">
                             {group.term}
-                          </span>
+                          </Badge>
                           <span className="text-xs text-brand-text-muted">
                             {group.pairs.length} {group.pairs.length === 1 ? 'connection' : 'connections'}
                           </span>

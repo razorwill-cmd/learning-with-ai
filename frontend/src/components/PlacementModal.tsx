@@ -141,7 +141,7 @@ export const PlacementModal: React.FC<{
                 <button type="button" disabled={answers[current.id] === undefined} onClick={() => setIdx(i => i + 1)} className="btn-primary">Next →</button>
               ) : (
                 <button type="button" disabled={submitting || answers[current.id] === undefined} onClick={submit} className="btn-primary">
-                  {submitting ? 'Grading…' : 'Finish & place me'}
+                  {submitting ? <span className="shimmer">Grading…</span> : 'Finish & place me'}
                 </button>
               )}
             </div>

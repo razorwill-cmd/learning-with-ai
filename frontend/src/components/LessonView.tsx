@@ -211,7 +211,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
               {checkJob?.error
                 ? <><p ref={errorRef} tabIndex={-1} className="notice-bad mx-auto max-w-lg text-left focus:outline-none">{checkJob.error}</p><button onClick={() => { pressed.current = true; onRetryCheck?.(); }} className="btn-quiet mt-4">Try again</button></>
                 : checkJob
-                ? <p ref={statusRef} tabIndex={-1} className="inline-flex items-center gap-2 text-brand-text-muted focus:outline-none"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-border border-t-brand-gold-text" aria-hidden="true" />{checkJob.step || 'Writing your knowledge check…'}</p>
+                ? <p ref={statusRef} tabIndex={-1} className="inline-flex items-center gap-2 text-brand-text-muted focus:outline-none"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-border border-t-brand-gold-text" aria-hidden="true" /><span className="shimmer">{checkJob.step || 'Writing your knowledge check…'}</span></p>
                 : <button onClick={() => { pressed.current = true; onGenerateExercises(lesson, plan); }} className="btn-quiet">Generate Knowledge Check</button>}
             </div>
         </div>

@@ -57,7 +57,7 @@ export const SetupView: React.FC<{ setup: AiSetup; onLater: () => void; onStart:
           <Step n={3} title={<label htmlFor="setup-key">Paste it here</label>}>
             <form onSubmit={save} className="flex flex-wrap gap-2">
               <input id="setup-key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={e => setKey(e.target.value)} className="field-sm min-w-0 flex-1 basis-48 font-mono" aria-describedby="setup-key-note" />
-              <button type="submit" disabled={busy || !key.trim()} className="btn-primary">{busy ? 'Checking…' : 'Save key'}</button>
+              <button type="submit" disabled={busy || !key.trim()} className="btn-primary">{busy ? <span className="shimmer">Checking…</span> : 'Save key'}</button>
             </form>
             {error && <p role="alert" className="mt-2 text-brand-bad">{error}</p>}
             <p id="setup-key-note" className="mt-2">The key is checked with Anthropic, then stored encrypted on this server.</p>

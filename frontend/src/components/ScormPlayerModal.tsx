@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Modal } from './Modal';
 import * as db from '../services/db';
 import { XIcon } from './icons/XIcon';
@@ -127,9 +128,9 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
     <Modal label={pkg.title} onClose={onClose} className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col overflow-hidden sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)]" outside={false} escape={false}>
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface px-4 py-3 text-xs">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
+            <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
               SCORM {pkg.version}
-            </span>
+            </Badge>
             <h2 className="truncate text-sm font-semibold text-brand-text">{pkg.title}</h2>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${

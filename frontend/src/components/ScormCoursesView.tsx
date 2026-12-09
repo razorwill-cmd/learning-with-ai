@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Link } from 'react-router-dom';
 import type { AppUser } from '../types';
 import type { ScormPackageSummary } from '../services/db';
@@ -30,9 +31,9 @@ export const ScormCoursesView: React.FC<{ user: AppUser; onBack?: () => void }> 
       )}
       <PageHeader title="SCORM Courses" intro="Interactive SCORM 1.2 & 2004 modules assigned by your admin" onBack={onBack}>
         {loaded && courses.length > 0 && (
-          <span className="rounded-full bg-brand-well px-2.5 py-0.5 text-xs font-medium text-brand-text-muted">
+          <Badge variant="secondary" className="bg-brand-well px-2.5 text-xs font-medium text-brand-text-muted">
             {courses.length} {courses.length === 1 ? 'course' : 'courses'}
-          </span>
+          </Badge>
         )}
       </PageHeader>
       {!loaded && failed && (

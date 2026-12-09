@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { AppUser, UserAvatar } from '../types';
 import * as db from '../services/db';
@@ -206,19 +207,19 @@ const VideoTile: React.FC<{
       {/* Top-left badges: Presenting / Host / Hand raised */}
       <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
         {sharing && (
-          <span className="rounded-full bg-brand-gold px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-ink shadow-sm">
+          <Badge variant="default" className="px-2.5 text-[10px] font-bold uppercase tracking-wider shadow-sm">
             Presenting
-          </span>
+          </Badge>
         )}
         {isHost && (
-          <span className="rounded-full border border-brand-gold/40 bg-brand-surface/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text shadow-sm backdrop-blur-md">
+          <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-surface/90 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text shadow-sm backdrop-blur-md">
             Host
-          </span>
+          </Badge>
         )}
         {handRaised && (
-          <span className="rounded-full border border-brand-gold/50 bg-brand-gold/15 px-2.5 py-0.5 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md">
+          <Badge variant="secondary" className="border border-brand-gold/50 bg-brand-gold/15 px-2.5 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md">
             ✋ Hand raised
-          </span>
+          </Badge>
         )}
       </div>
 
@@ -284,9 +285,9 @@ const VideoTile: React.FC<{
           <span className="truncate">{name}{isLocal ? ' (You)' : ''}</span>
         </span>
         {muted && (
-          <span className="inline-flex items-center rounded-full bg-brand-bad px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+          <Badge variant="secondary" className="bg-brand-bad px-2.5 text-[10px] font-semibold text-white shadow-sm">
             Muted
-          </span>
+          </Badge>
         )}
       </div>
     </div>
@@ -844,9 +845,9 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       <section className="card flex min-h-[520px] flex-col overflow-hidden">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/80 bg-brand-surface px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-good/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
+            <Badge variant="secondary" className="gap-1.5 bg-brand-good/15 px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-good">
               Green Room
-            </span>
+            </Badge>
             <h2 className="truncate text-sm font-semibold text-brand-text">{meeting.title}</h2>
           </div>
           <div className="flex items-center gap-2">
@@ -1006,22 +1007,22 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border/80 bg-brand-surface px-4 py-3 text-xs">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-bad/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-bad">
+          <Badge variant="destructive" className="gap-1.5 px-2.5 text-[10px] font-bold uppercase tracking-wider">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-bad" aria-hidden="true" />
             Live
-          </span>
+          </Badge>
           <h2 className="truncate text-sm font-semibold text-brand-text">{meeting.title}</h2>
-          <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-brand-text-muted">
+          <Badge variant="outline" className="bg-brand-well px-2.5 font-mono text-[11px] tabular-nums text-brand-text-muted">
             {formatTimer(elapsedSec)}
-          </span>
-          <span className="hidden rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[11px] font-medium text-brand-text-muted sm:inline-flex">
+          </Badge>
+          <Badge variant="outline" className="hidden bg-brand-well px-2.5 text-[11px] font-medium text-brand-text-muted sm:inline-flex">
             {participantCount} {participantCount === 1 ? 'participant' : 'participants'}
-          </span>
+          </Badge>
           {recording && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-bad/40 bg-brand-bad/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-brand-bad">
+            <Badge variant="destructive" className="gap-1.5 border px-2.5 font-mono text-[11px] font-semibold">
               <span className="h-2 w-2 animate-pulse rounded-full bg-brand-bad" />
               REC {formatTimer(recSec)}
-            </span>
+            </Badge>
           )}
           {!connected && <span className="text-[11px] text-brand-text-muted">Connecting…</span>}
         </div>
@@ -1113,9 +1114,9 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               style={{ left: `${rx.leftPct}%` }}
             >
               <span className="text-3xl drop-shadow-md">{rx.emoji}</span>
-              <span className="mt-0.5 rounded-full border border-brand-border bg-brand-surface/90 px-2 py-0.5 text-[10px] font-medium text-brand-text shadow-sm backdrop-blur-sm">
+              <Badge variant="outline" className="mt-0.5 text-[10px] font-medium text-brand-text shadow-sm backdrop-blur-sm">
                 {rx.name}
-              </span>
+              </Badge>
             </div>
           ))}
         </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { createPortal } from 'react-dom';
 import { AppUser, FormattedCodePart, LearningPlan } from '../types';
 import { renderMarkdown } from '../lib/markdown';
@@ -529,9 +530,9 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
             }`}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-brand-gold/40 bg-brand-gold/10 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-widest text-brand-gold-text">
+              <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/10 px-3 text-[11px] font-semibold uppercase tracking-widest text-brand-gold-text">
                 {condensed ? 'Quick-Reference Cheat Sheet' : 'Course Book · Edition'}
-              </span>
+              </Badge>
               {plan.material && (
                 <span className="text-xs text-brand-text-muted">Built from {plan.material}</span>
               )}

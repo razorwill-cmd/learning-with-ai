@@ -34,7 +34,7 @@ export const TeachBack: React.FC<{ planId: string; lessonId: string }> = ({ plan
       <textarea id="teach-back" value={text} onChange={e => { setText(e.target.value); if (error) setError(''); }} rows={5} maxLength={3000}
         placeholder="The main idea is…" className="field mt-4 resize-y text-[15px] leading-relaxed" />
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={check} disabled={busy} className="btn-quiet">{busy ? 'Checking…' : 'Check my explanation'}</button>
+        <button type="button" onClick={check} disabled={busy} className="btn-quiet">{busy ? <span className="shimmer">Checking…</span> : 'Check my explanation'}</button>
         <VoiceInputButton
           compact={false}
           label="Speak explanation"

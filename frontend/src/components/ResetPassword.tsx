@@ -1,12 +1,23 @@
 import React, { useEffect, useState } from 'react';
+import * as v from 'valibot';
+import { Field as FormField, Form, useForm } from '@formisch/react';
 import * as db from '../services/db';
+import { FieldGroup } from '@/src/components/ui/field';
+import { TextField } from './FormFields';
 import { LoadingSpinner } from './LoadingSpinner';
+
+const NewPassword = v.pipe(
+  v.object({
+    password: v.pipe(v.string(), v.minLength(8, 'Use at least 8 characters.'), v.maxLength(72, 'Use 72 characters or fewer.')),
+    confirm: v.string(),
+  }),
+  v.forward(v.partialCheck([['password'], ['confirm']], i => i.password === i.confirm, 'Those passwords do not match.'), ['confirm']),
+);
 
 export const ResetPassword: React.FC<{ code: string; onDone: () => void }> = ({ code, onDone }) => {
   const [status, setStatus] = useState<'loading' | 'valid' | 'used' | 'expired' | 'unknown'>('loading');
   const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const form = useForm({ schema: NewPassword, initialInput: { password: '', confirm: '' } });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -18,11 +29,8 @@ export const ResetPassword: React.FC<{ code: string; onDone: () => void }> = ({ 
     return () => { live = false; };
   }, [code]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async ({ password }: v.InferOutput<typeof NewPassword>) => {
     setError('');
-    if (password.length < 8) { setError('Use at least 8 characters.'); return; }
-    if (password !== confirm) { setError('Those passwords do not match.'); return; }
     setSaving(true);
     try {
       await db.completeReset(code, password);
@@ -50,19 +58,15 @@ export const ResetPassword: React.FC<{ code: string; onDone: () => void }> = ({ 
           </div>
         )}
         {status === 'valid' && (
-          <form onSubmit={submit} className="mt-4 space-y-4">
+          <Form of={form} onSubmit={submit} className="mt-4 space-y-4">
             {name && <p className="text-sm text-brand-text-muted">Choosing a new password for <span className="font-medium text-brand-text">{name}</span>.</p>}
-            {error && <p className="notice-bad text-sm">{error}</p>}
-            <div>
-              <label className="mb-1 block text-xs text-brand-text-muted">New password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} minLength={8} maxLength={72} required autoFocus className="field" placeholder="At least 8 characters" />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-brand-text-muted">Confirm new password</label>
-              <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} minLength={8} maxLength={72} required className="field" />
-            </div>
+            {error && <p className="notice-bad text-sm" role="alert">{error}</p>}
+            <FieldGroup className="gap-4">
+              <FormField of={form} path={['password']}>{field => <TextField field={field} id="reset-password" label="New password" type="password" autoComplete="new-password" maxLength={72} autoFocus placeholder="At least 8 characters" />}</FormField>
+              <FormField of={form} path={['confirm']}>{field => <TextField field={field} id="reset-confirm" label="Confirm new password" type="password" autoComplete="new-password" maxLength={72} />}</FormField>
+            </FieldGroup>
             <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save new password'}</button>
-          </form>
+          </Form>
         )}
       </div>
     </div>

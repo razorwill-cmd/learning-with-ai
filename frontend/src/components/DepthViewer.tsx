@@ -335,7 +335,7 @@ export const DepthViewer: React.FC<DepthViewerProps> = ({ imageUrl, depthUrl, al
         {loading && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-brand-well/80 text-sm text-brand-text-muted">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-accent border-t-transparent" />
-            <span>Building 3D depth map…</span>
+            <span className="shimmer">Building 3D depth map…</span>
           </div>
         )}
         {error && (

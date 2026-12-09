@@ -324,7 +324,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                   disabled={!!busy || work.trim().length < 20}
                   className="btn-primary px-5 py-2 text-sm"
                 >
-                  {busy === 'checking' ? 'Grading your work…' : 'Submit for feedback'}
+                  {busy === 'checking' ? <span className="shimmer">Grading your work…</span> : 'Submit for feedback'}
                 </button>
               </div>
             </section>

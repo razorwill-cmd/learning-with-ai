@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { UserAvatar } from '../types';
@@ -86,9 +87,9 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
               <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
                 <Avatar avatar={data.avatar as UserAvatar} className="h-20 w-20 flex-shrink-0 rounded-full ring-2 ring-brand-gold/40" />
                 <div className="min-w-0 flex-1">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">
+                  <Badge variant="secondary" className="gap-1.5 border border-emerald-500/35 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-400">
                     ✓ Verified learner portfolio
-                  </span>
+                  </Badge>
                   <h1 className="mt-2 text-3xl font-semibold tracking-tight">{data.name}</h1>
                   {data.headline && <p className="mt-1 text-base font-medium text-brand-gold-text">{data.headline}</p>}
                   {data.bio && <p className="mt-2 max-w-[65ch] whitespace-pre-wrap text-sm leading-relaxed text-brand-text-muted">{data.bio}</p>}
@@ -135,9 +136,9 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                       <div>
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-semibold group-hover:text-brand-gold-text">{c.course}</p>
-                          <span className="flex-shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-400">
+                          <Badge variant="secondary" className="bg-emerald-500/15 text-[11px] font-semibold tabular-nums text-emerald-400">
                             {c.score}%
-                          </span>
+                          </Badge>
                         </div>
                         <p className="mt-1 text-xs text-brand-text-muted">
                           {c.modules} modules · Issued {fmtDate(c.issuedAt)}

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Checkbox } from '@/src/components/ui/checkbox';
 import { Link } from 'react-router-dom';
@@ -251,11 +252,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-2xl font-semibold tracking-tight">{displayName}</h2>
-                {user.isAdmin && <span className="rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[11px] font-medium text-brand-gold-text">Admin</span>}
+                {user.isAdmin && <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[11px] font-medium text-brand-gold-text">Admin</Badge>}
                 {streak && streak.current > 0 && (
-                  <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2.5 py-0.5 text-[11px] font-medium text-brand-gold-text">
+                  <Badge variant="secondary" className="border border-brand-gold/40 bg-brand-gold/10 px-2.5 text-[11px] font-medium text-brand-gold-text">
                     {streak.current}-day streak
-                  </span>
+                  </Badge>
                 )}
               </div>
               <p className="mt-0.5 text-sm text-brand-text-muted">

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import * as db from '../services/db';
 
 const GOAL_KEY = 'lwa-daily-goal';
@@ -122,7 +123,7 @@ export const StudyHeatmap: React.FC = () => {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold">Study activity</h2>
-              <span className="rounded-full bg-brand-text/[.07] px-2 py-0.5 text-[11px] font-medium text-brand-text-muted">{spanLabel}</span>
+              <Badge variant="secondary" className="bg-brand-text/[.07] text-[11px] font-medium text-brand-text-muted">{spanLabel}</Badge>
             </div>
             <p className="mt-0.5 text-xs text-brand-text-muted">
               <span className="font-medium text-brand-text">{data.todayCount} of {goal}</span> today

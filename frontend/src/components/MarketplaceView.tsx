@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from './Page';
@@ -173,9 +174,9 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                   <article key={course.slug} className="card flex flex-col justify-between gap-4 p-5 transition hover:border-brand-gold/50">
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-full bg-brand-gold/15 px-2.5 py-0.5 text-[11px] font-medium text-brand-gold-text">
+                        <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[11px] font-medium text-brand-gold-text">
                           {course.category}
-                        </span>
+                        </Badge>
                         <div className="flex items-center gap-1.5 text-[11px] text-brand-text-muted">
                           {course.featured && <span className="rounded-full border border-brand-gold/40 px-2 py-0.5 font-medium text-brand-gold-text">Flagship</span>}
                           <span>{course.level}</span>

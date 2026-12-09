@@ -7,6 +7,7 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { AppearanceButton } from './Appearance';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
 
 export const SharedCourseView: React.FC<{ token: string; user: AppUser | null; onCloned: () => Promise<void> }> = ({ token, user, onCloned }) => {
   const [data, setData] = useState<db.SharedCoursePreview | null>(null);
@@ -54,10 +55,10 @@ export const SharedCourseView: React.FC<{ token: string; user: AppUser | null; o
           <div className="flex items-center gap-2">
             <AppearanceButton variant="icon" />
             {user
-              ? <Link to={paths.home} className="btn-quiet">Dashboard</Link>
+              ? <Button asChild variant="outline"><Link to={paths.home}>Dashboard</Link></Button>
               : <>
-                  <Link to={paths.login} className="btn px-3 text-brand-text-muted hover:text-brand-text">Sign in</Link>
-                  <Link to={paths.register} className="btn-quiet hidden sm:inline-flex">Create account</Link>
+                  <Button asChild variant="ghost" className="px-3 text-brand-text-muted hover:text-brand-text"><Link to={paths.login}>Sign in</Link></Button>
+                  <Button asChild variant="outline" className="hidden sm:inline-flex"><Link to={paths.register}>Create account</Link></Button>
                 </>}
           </div>
         </div>
@@ -68,7 +69,7 @@ export const SharedCourseView: React.FC<{ token: string; user: AppUser | null; o
           <div className="card p-8 text-center">
             <h1 className="text-2xl font-semibold">Course not available</h1>
             <p className="mt-2 text-brand-text-muted">{error}</p>
-            <div className="mt-6"><Link to={paths.home} className="btn-primary">Go home</Link></div>
+            <div className="mt-6"><Button asChild><Link to={paths.home}>Go home</Link></Button></div>
           </div>
         ) : !data ? (
           <LoadingSpinner />
@@ -84,11 +85,11 @@ export const SharedCourseView: React.FC<{ token: string; user: AppUser | null; o
                 {modules.length} {modules.length === 1 ? 'module' : 'modules'} · {totalLessons} {totalLessons === 1 ? 'lesson' : 'lessons'} · Ready to clone at zero AI cost
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button onClick={clone} disabled={cloning} className="btn-primary">
+                <Button onClick={clone} disabled={cloning}>
                   {cloning ? 'Cloning…' : user ? 'Clone to my library' : 'Sign in to clone to your library'}
-                </button>
+                </Button>
                 {activeLesson && (
-                  <button onClick={() => setOpenLesson(null)} className="btn-quiet">Back to course outline</button>
+                  <Button variant="outline" onClick={() => setOpenLesson(null)}>Back to course outline</Button>
                 )}
               </div>
             </section>

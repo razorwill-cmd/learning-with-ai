@@ -13,6 +13,7 @@ import { PageHeader } from './Page';
 import { MaterialPicker } from './MaterialPicker';
 import { MaterialInfo, COURSE_LANGUAGES } from '../services/db';
 import { CheckIcon } from './icons/CheckIcon';
+import { Button } from '@/src/components/ui/button';
 
 type Option<T> = { value: T; label: string; hint: string };
 const LEVELS: Option<PlanPreferences['level']>[] = [
@@ -265,16 +266,16 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-6">
           <div className="flex items-center gap-3">
             {step > 0 ? (
-              <button type="button" onClick={() => goTo(step - 1)} className="btn-quiet">← Back</button>
+              <Button variant="outline" type="button" onClick={() => goTo(step - 1)}>← Back</Button>
             ) : (
-              <button type="button" onClick={onBack} className="btn-quiet">Cancel</button>
+              <Button variant="outline" type="button" onClick={onBack}>Cancel</Button>
             )}
             <span className="text-sm text-brand-text-muted">Step {step + 1} of {STEPS.length}</span>
           </div>
           {step < STEPS.length - 1 ? (
-            <button type="submit" className="btn-primary px-6 py-2.5">Next →</button>
+            <Button className="px-6 py-2.5" type="submit">Next →</Button>
           ) : (
-            <button type="submit" className="btn-primary px-8 py-3 text-base">Create my course</button>
+            <Button className="px-8 py-3 text-base" type="submit">Create my course</Button>
           )}
         </div>
       </Form>

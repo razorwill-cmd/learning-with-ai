@@ -2,6 +2,7 @@ import React from 'react';
 import { AppearanceButton } from './Appearance';
 import { BrandLogo } from './BrandLogo';
 import { useBranding } from '../hooks/useBranding';
+import { Button } from '@/src/components/ui/button';
 
 type AuthView = 'LANDING' | 'LOGIN' | 'REGISTER';
 interface Props { currentView: AuthView | 'RESET'; onNavigate: (view: AuthView) => void }
@@ -16,8 +17,8 @@ export const PublicHeader: React.FC<Props> = ({ currentView, onNavigate }) => {
       </button>
       <div className="flex items-center gap-1 sm:gap-2">
         <AppearanceButton variant="icon" />
-        {currentView !== 'LOGIN' && <button onClick={() => onNavigate('LOGIN')} className="btn px-3 text-brand-text-muted hover:text-brand-text">Sign in</button>}
-        {currentView !== 'REGISTER' && <button onClick={() => onNavigate('REGISTER')} className="btn-quiet hidden sm:inline-flex">Create account</button>}
+        {currentView !== 'LOGIN' && <Button variant="ghost" className="px-3 text-brand-text-muted hover:text-brand-text" onClick={() => onNavigate('LOGIN')}>Sign in</Button>}
+        {currentView !== 'REGISTER' && <Button variant="outline" className="hidden sm:inline-flex" onClick={() => onNavigate('REGISTER')}>Create account</Button>}
       </div>
     </div>
   </header>

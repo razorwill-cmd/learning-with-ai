@@ -6,6 +6,14 @@ import { SpeakerIcon } from './icons/SpeakerIcon';
 import { VoiceInputButton } from './VoiceInputButton';
 import { notify } from './Toast';
 import { primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Badge } from '@/src/components/ui/badge';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 type StudyMode = 'due' | 'cram';
 type DeckFilter = 'all' | 'due' | 'new' | 'learning' | 'mastered';
@@ -254,50 +262,44 @@ export const FlashcardsPanel: React.FC = () => {
       {/* Studio Mode & Deck Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
-            <button
-              aria-pressed={studyMode === 'due'}
-              type="button"
+          <ToggleGroup type="single" value={studyMode} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
+            <ToggleGroupItem value="due"
+             
+             
               onClick={() => { setStudyMode('due'); setFlipped(false); }}
-              className={`rounded-full px-3 py-1 font-medium transition ${
-                studyMode === 'due' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-              }`}
+              className="rounded-full px-3 py-1 font-medium"
             >
               Due queue ({dueCards.length})
-            </button>
-            <button
-              aria-pressed={studyMode === 'cram'}
-              type="button"
+            </ToggleGroupItem>
+            <ToggleGroupItem value="cram"
+             
+             
               onClick={() => { setStudyMode('cram'); setCramIdx(0); setFlipped(false); }}
-              className={`rounded-full px-3 py-1 font-medium transition ${
-                studyMode === 'cram' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-              }`}
+              className="rounded-full px-3 py-1 font-medium"
             >
               Cram all ({cards.length})
-            </button>
-          </div>
+            </ToggleGroupItem>
+          </ToggleGroup>
 
           {cards.length > 1 && (
             <>
-              <button type="button" onClick={shuffleDeck} className="btn-quiet px-3 py-1 text-xs">
+              <Button variant="outline" className="px-3 py-1 text-xs" type="button" onClick={shuffleDeck}>
                 Shuffle
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Toggle pressed={reversed} size="auto"
+               
                 onClick={() => { setReversed(r => !r); setFlipped(false); }}
-                aria-pressed={reversed}
-                className={`rounded-full border px-3 py-1 text-xs transition ${
-                  reversed ? 'border-brand-accent/60 bg-brand-accent/12 text-brand-gold-text' : 'border-brand-border text-brand-text-muted hover:text-brand-text'
-                }`}
+               
+                className="rounded-full border px-3 py-1 text-xs border-brand-border text-brand-text-muted hover:text-brand-text data-[state=on]:border-brand-accent/60 data-[state=on]:bg-brand-accent/12 data-[state=on]:text-brand-gold-text"
               >
                 {reversed ? 'Reversed (Back → Front)' : 'Swap sides'}
-              </button>
+              </Toggle>
             </>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="btn-quiet cursor-pointer px-3 py-1.5 text-xs">
+          <Button asChild variant="outline" className="cursor-pointer px-3 py-1.5 text-xs"><label>
             {importing ? 'Importing…' : 'Import CSV'}
             <input
               type="file"
@@ -310,15 +312,15 @@ export const FlashcardsPanel: React.FC = () => {
                 e.target.value = '';
               }}
             />
-          </label>
+          </label></Button>
           {cards.length > 0 && (
-            <button type="button" onClick={exportAnkiCsv} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={exportAnkiCsv}>
               Export Anki CSV
-            </button>
+            </Button>
           )}
-          <button type="button" onClick={() => setShowAdd(v => !v)} className="btn-primary px-3.5 py-1.5 text-xs">
+          <Button className="px-3.5 py-1.5 text-xs" type="button" onClick={() => setShowAdd(v => !v)}>
             {showAdd ? 'Cancel' : '+ New card'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -335,16 +337,16 @@ export const FlashcardsPanel: React.FC = () => {
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs text-brand-text-muted">Front (question or concept)</label>
-              <textarea value={front} onChange={e => setFront(e.target.value)} maxLength={500} rows={3} required className="field text-sm" placeholder="e.g. What is a learning rate?" />
+              <Textarea className="text-sm" value={front} onChange={e => setFront(e.target.value)} maxLength={500} rows={3} required placeholder="e.g. What is a learning rate?" />
             </div>
             <div>
               <label className="mb-1 block text-xs text-brand-text-muted">Back (answer or explanation)</label>
-              <textarea value={back} onChange={e => setBack(e.target.value)} maxLength={2000} rows={3} required className="field text-sm" placeholder="How big each step is when updating weights during training." />
+              <Textarea className="text-sm" value={back} onChange={e => setBack(e.target.value)} maxLength={2000} rows={3} required placeholder="How big each step is when updating weights during training." />
             </div>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowAdd(false)} className="btn-quiet px-4 py-1.5 text-xs">Cancel</button>
-            <button type="submit" disabled={saving} className="btn-primary px-5 py-1.5 text-xs">{saving ? 'Saving…' : 'Save flashcard'}</button>
+            <Button variant="outline" className="px-4 py-1.5 text-xs" type="button" onClick={() => setShowAdd(false)}>Cancel</Button>
+            <Button className="px-5 py-1.5 text-xs" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save flashcard'}</Button>
           </div>
         </form>
       )}
@@ -369,9 +371,9 @@ export const FlashcardsPanel: React.FC = () => {
                 }}
               />
             </div>
-            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${stageMeta(current).cls}`}>
+            <Badge variant="outline" className={`text-[10px] font-semibold uppercase tracking-wide ${stageMeta(current).cls}`}>
               {stageMeta(current).label}
-            </span>
+            </Badge>
           </div>
 
           {/* 3D Card */}
@@ -390,15 +392,14 @@ export const FlashcardsPanel: React.FC = () => {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">
                     {reversed ? 'Answer side · Prompt' : 'Question / Concept'}
                   </span>
-                  <button
+                  <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground"
                     type="button"
                     onClick={e => { e.stopPropagation(); speakText(frontText); }}
-                    className="icon-btn"
-                    title="Read aloud"
+                   
                     aria-label="Read card front aloud"
                   >
                     <SpeakerIcon className="h-4 w-4" />
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
                 </div>
                 <p className="my-auto py-4 text-center text-xl font-semibold leading-relaxed text-brand-text sm:text-2xl">
                   {frontText}
@@ -412,15 +413,14 @@ export const FlashcardsPanel: React.FC = () => {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
                     {reversed ? 'Original concept' : 'Answer'}
                   </span>
-                  <button
+                  <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground"
                     type="button"
                     onClick={e => { e.stopPropagation(); speakText(backText); }}
-                    className="icon-btn"
-                    title="Read aloud"
+                   
                     aria-label="Read card back aloud"
                   >
                     <SpeakerIcon className="h-4 w-4" />
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
                 </div>
                 <p className="my-auto whitespace-pre-wrap py-4 text-center text-lg leading-relaxed text-brand-text sm:text-xl">
                   {backText}
@@ -433,9 +433,9 @@ export const FlashcardsPanel: React.FC = () => {
           {/* Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             {!flipped ? (
-              <button type="button" onClick={() => setFlipped(true)} className="btn-primary w-full py-3 text-sm">
+              <Button className="w-full py-3 text-sm" type="button" onClick={() => setFlipped(true)}>
                 Reveal answer (Space)
-              </button>
+              </Button>
             ) : (
               <div className="grid w-full grid-cols-2 gap-3">
                 <button
@@ -468,13 +468,12 @@ export const FlashcardsPanel: React.FC = () => {
           </p>
           {cards.length > 0 && (
             <div className="mt-5 flex justify-center gap-2">
-              <button
+              <Button className="px-5 py-2 text-sm"
                 type="button"
                 onClick={() => { setStudyMode('cram'); setCramIdx(0); setFlipped(false); }}
-                className="btn-primary px-5 py-2 text-sm"
               >
                 Practice all {cards.length} cards (Cram mode)
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -506,13 +505,11 @@ export const FlashcardsPanel: React.FC = () => {
                 </button>
               ))}
             </div>
-            <input
-              type="search"
+            <InputGroup className="h-8 w-full sm:w-56"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search flashcards…"
-              className="field-sm w-full sm:w-56"
-            />
+            /></InputGroup>
           </div>
 
           {filteredDeck.length === 0 ? (
@@ -525,33 +522,31 @@ export const FlashcardsPanel: React.FC = () => {
                   <li key={c.id} className="flex items-start justify-between gap-3 py-3 text-sm">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full border px-2 py-px text-[10px] font-semibold uppercase ${meta.cls}`}>
+                        <Badge variant="outline" className={`text-[10px] font-semibold uppercase ${meta.cls}`}>
                           {meta.label}
-                        </span>
+                        </Badge>
                         <span className="text-[11px] text-brand-text-muted">{dueLabel(c.dueAt)}</span>
                       </div>
                       <p className="mt-1 font-medium text-brand-text">{c.front}</p>
                       <p className="mt-0.5 line-clamp-2 text-xs text-brand-text-muted">{c.back}</p>
                     </div>
                     <div className="flex flex-shrink-0 items-center gap-1">
-                      <button
+                      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground"
                         type="button"
                         onClick={() => speakText(`${c.front}. ${c.back}`)}
-                        className="icon-btn"
                         aria-label="Read flashcard aloud"
-                        title="Read aloud"
+                       
                       >
                         <SpeakerIcon className="h-4 w-4" />
-                      </button>
-                      <button
+                      </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
+                      <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad"
                         type="button"
                         onClick={() => remove(c.id)}
-                        className="icon-btn hover:text-brand-bad"
                         aria-label="Delete flashcard"
-                        title="Delete"
+                       
                       >
                         <TrashIcon className="h-4 w-4" />
-                      </button>
+                      </Button></TooltipTrigger><TooltipContent>Delete</TooltipContent></Tooltip>
                     </div>
                   </li>
                 );

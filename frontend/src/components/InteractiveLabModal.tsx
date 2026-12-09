@@ -5,6 +5,10 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
 import { renderMarkdown } from '../lib/markdown';
 import { isDark } from '../lib/theme';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface InteractiveLabModalProps {
   planId: string;
@@ -63,26 +67,24 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
           <div className="flex items-center gap-2">
             {lab && !loading && (
               <>
-                <button
+                <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-3 py-1 text-xs"
                   type="button"
                   onClick={() => load(true)}
-                  className="btn-quiet px-3 py-1 text-xs"
-                  title="Generate a fresh interactive simulation"
+                 
                 >
                   Regenerate
-                </button>
-                <button
+                </Button></TooltipTrigger><TooltipContent>Generate a fresh interactive simulation</TooltipContent></Tooltip>
+                <Button variant="outline" className="hidden px-3 py-1 text-xs sm:inline-flex"
                   type="button"
                   onClick={() => setExpanded(v => !v)}
-                  className="btn-quiet hidden px-3 py-1 text-xs sm:inline-flex"
                 >
                   {expanded ? 'Compact' : 'Expand'}
-                </button>
+                </Button>
               </>
             )}
-            <button type="button" onClick={onClose} className="icon-btn" aria-label="Close">
+            <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={onClose} aria-label="Close">
               <XIcon className="h-5 w-5" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -97,10 +99,10 @@ export const InteractiveLabModal: React.FC<InteractiveLabModalProps> = ({
             </div>
           ) : error ? (
             <div className="space-y-3 py-8 text-center">
-              <p className="notice-bad">{error}</p>
-              <button type="button" onClick={() => load(false)} className="btn-quiet px-4 py-2 text-sm">
+              <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+              <Button variant="outline" className="px-4 py-2 text-sm" type="button" onClick={() => load(false)}>
                 Try again
-              </button>
+              </Button>
             </div>
           ) : lab ? (
             <div className="flex min-h-0 flex-1 flex-col gap-3">

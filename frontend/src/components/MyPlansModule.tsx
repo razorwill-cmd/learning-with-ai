@@ -5,6 +5,9 @@ import { planPercent, shortTitle } from '../lib/progress';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { PlusIcon } from './icons/PlusIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface MyPlansModuleProps {
   user: AppUser;
@@ -41,12 +44,12 @@ export const MyPlansModule: React.FC<MyPlansModuleProps> = ({
         <span>Your plans</span><ChevronDownIcon className={`h-4 w-4 text-brand-text-muted transition-transform ${isPlansExpanded ? 'rotate-180' : ''}`} />
       </button>
       {isPlansExpanded && (learningPlans.length === 0
-        ? <button onClick={handleCreatePlanClick} className="btn-quiet w-full"><PlusIcon className="h-4 w-4" />Create a plan</button>
+        ? <Button variant="outline" className="w-full" onClick={handleCreatePlanClick}><PlusIcon className="h-4 w-4" />Create a plan</Button>
         : <div className="space-y-1">{learningPlans.map(plan => {
             const selected = activePlan?.id === plan.id;
             const percent = planPercent(plan);
             return (
-              <button key={plan.id} onClick={() => handlePlanClick(plan)} title={plan.title} className={`block w-full rounded-xl px-3 py-2.5 text-left transition ${selected ? 'bg-brand-surface-light' : 'hover:bg-brand-surface-light'}`}>
+              <Tooltip key={plan.id}><TooltipTrigger asChild><button onClick={() => handlePlanClick(plan)} className={`block w-full rounded-xl px-3 py-2.5 text-left transition ${selected ? 'bg-brand-surface-light' : 'hover:bg-brand-surface-light'}`}>
                 <span className="flex items-center gap-2 text-sm font-medium">
                   {(plan.isCollaborative || plan.ownerId !== user.id) && <UserGroupIcon className="h-4 w-4 flex-shrink-0 text-brand-text-muted" />}
                   <span className="flex-1 truncate">{shortTitle(plan.title)}</span><span className="text-xs text-brand-text-muted">{percent}%</span>
@@ -61,8 +64,8 @@ export const MyPlansModule: React.FC<MyPlansModuleProps> = ({
                     )}
                   </span>
                 )}
-                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-brand-border"><span className={`block h-full rounded-full bg-brand-gold`} style={{ width: `${percent}%` }} /></span>
-              </button>
+                <Progress value={percent} className="mt-2 block h-1" />
+              </button></TooltipTrigger><TooltipContent>{plan.title}</TooltipContent></Tooltip>
             );
           })}</div>)}
     </section>

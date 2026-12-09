@@ -6,6 +6,9 @@ import { Dropdown } from './Dropdown';
 import { TextAreaField, TextField } from './FormFields';
 import { Modal } from './Modal';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 type Target = 'userId' | 'cohortId' | 'planId';
 
@@ -89,10 +92,10 @@ export const InboxCompose: React.FC<{
           <FormField of={form} path={['subject']}>{field => <TextField field={field} id="compose-subject" label="Subject" maxLength={150} className="h-8" />}</FormField>
           <FormField of={form} path={['body']}>{field => <TextAreaField field={field} id="compose-body" label="Message" maxLength={4000} className="min-h-[140px] resize-y" />}</FormField>
         </FieldGroup>
-        {error && <p className="notice-bad" role="alert">{error}</p>}
+        {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-quiet px-4 py-2 text-sm" onClick={onClose}>Cancel</button>
-          <button className="btn-primary px-5 py-2 text-sm" disabled={sending}>{sending ? 'Sending…' : 'Send'}</button>
+          <Button variant="outline" className="px-4 py-2 text-sm" type="button" onClick={onClose}>Cancel</Button>
+          <Button className="px-5 py-2 text-sm" disabled={sending}>{sending ? 'Sending…' : 'Send'}</Button>
         </div>
       </Form>
     </Modal>

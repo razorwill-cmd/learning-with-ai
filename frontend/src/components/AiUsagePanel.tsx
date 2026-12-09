@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { SpendArea } from './AreaCharts';
 import { Panel } from './Page';
 import * as db from '../services/db';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/src/components/ui/table';
+import { Progress } from '@/src/components/ui/progress';
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
@@ -26,9 +28,7 @@ export const AiUsagePanel: React.FC = () => {
   return (
     <Panel title="AI spending" intro={`Today: ${usd(report.today.cost)} of ${usd(report.today.limit)} daily limit (${report.today.calls} calls) · Last 30 days: ${usd(monthTotal)} (${monthCalls} calls)`}>
       <div className="mb-4">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-brand-well">
-          <div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${Math.max(pct, report.today.cost > 0 ? 2 : 0)}%` }} />
-        </div>
+        <Progress value={Math.max(pct, report.today.cost > 0 ? 2 : 0)} className="h-2" />
         <p className="mt-1.5 text-xs text-brand-text-muted">Per-user daily limit: {usd(report.today.perUserLimit)} · App daily limit: {usd(report.today.limit)}</p>
       </div>
 
@@ -41,26 +41,26 @@ export const AiUsagePanel: React.FC = () => {
 
       {report.users.length > 0 && (
         <div className="max-h-56 overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-brand-text-muted">
-              <tr>
-                <th className="px-2 py-1.5 font-normal">User</th>
-                <th className="px-2 py-1.5 text-right font-normal">Today</th>
-                <th className="px-2 py-1.5 text-right font-normal">30 days</th>
-                <th className="px-2 py-1.5 text-right font-normal">Calls</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader className="text-brand-text-muted">
+              <TableRow>
+                <TableHead className="font-normal">User</TableHead>
+                <TableHead className="text-right font-normal">Today</TableHead>
+                <TableHead className="text-right font-normal">30 days</TableHead>
+                <TableHead className="text-right font-normal">Calls</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {report.users.map(u => (
-                <tr key={u.userId} className="border-t border-brand-border">
-                  <td className="px-2 py-2">{u.name}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-brand-text-muted">{usd(u.todayCost)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-brand-text-muted">{usd(u.monthCost)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-brand-text-muted">{u.calls}</td>
-                </tr>
+                <TableRow key={u.userId}>
+                  <TableCell>{u.name}</TableCell>
+                  <TableCell className="text-right tabular-nums text-brand-text-muted">{usd(u.todayCost)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-brand-text-muted">{usd(u.monthCost)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-brand-text-muted">{u.calls}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
     </Panel>

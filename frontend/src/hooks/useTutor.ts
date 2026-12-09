@@ -13,11 +13,16 @@ export const useTutor = (user: AppUser | null, plan: LearningPlan | null, lesson
   const chat = useRef<Chat | null>(null);
   const conversation = useRef(0);
 
-  useEffect(() => {
-    conversation.current += 1; // answers still arriving for the old conversation are ignored
+  // Starts a new conversation: answers still arriving for the old one are ignored.
+  const startOver = () => {
+    conversation.current += 1;
     chat.current = user ? createChat(() => place.current) : null;
     setMessages([]);
     setSending(false);
+  };
+
+  useEffect(() => {
+    startOver();
     setOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, plan?.id]);
@@ -52,6 +57,6 @@ export const useTutor = (user: AppUser | null, plan: LearningPlan | null, lesson
     }
   };
 
-  return { subject: lesson?.title || null, isOpen, setOpen, messages, isSending, send };
+  return { subject: lesson?.title || null, isOpen, setOpen, messages, isSending, send, reset: startOver };
 };
 export type Tutor = ReturnType<typeof useTutor>;

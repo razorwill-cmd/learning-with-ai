@@ -7,6 +7,11 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { notify } from './Toast';
 import { paths } from '../lib/paths';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, Search } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 interface MarketplaceViewProps {
   onBack: () => void;
@@ -83,22 +88,20 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
         onBack={onBack}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <a
+          <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><a
             href="https://github.com/razorwill-cmd/learning-with-ai-catalog"
             target="_blank"
             rel="noopener noreferrer"
-            className="btn-quiet px-3 py-1.5 text-xs"
           >
             GitHub Catalog ↗
-          </a>
-          <button
+          </a></Button>
+          <Button variant="outline" className="px-3 py-1.5 text-xs"
             type="button"
             disabled={refreshing || loading}
             onClick={() => void load(true)}
-            className="btn-quiet px-3 py-1.5 text-xs"
           >
             {refreshing ? 'Syncing…' : 'Sync catalog'}
-          </button>
+          </Button>
         </div>
       </PageHeader>
 
@@ -106,21 +109,19 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
         <LoadingSpinner />
       ) : error ? (
         <div className="card p-6">
-          <p className="notice-bad">{error}</p>
-          <button type="button" onClick={() => void load(true)} className="btn-primary mt-4">Try again</button>
+          <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+          <Button className="mt-4" type="button" onClick={() => void load(true)}>Try again</Button>
         </div>
       ) : catalog ? (
         <>
           {/* Search & Filters */}
           <div className="card space-y-4 p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row">
-              <input
-                type="search"
+              <InputGroup className="flex-1"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder={`Search ${catalog.totalCourses} ready-made courses by title, topic, or tag…`}
-                className="field flex-1"
-              />
+              /></InputGroup>
               <Dropdown
                 aria-label="Filter by level"
                 value={level}
@@ -133,31 +134,27 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                 <option value="Advanced">Advanced</option>
               </Dropdown>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                aria-pressed={category === 'All'}
-                type="button"
+            <ToggleGroup type="single" value={category} variant="chip" size="auto" className="flex flex-wrap gap-1.5">
+              <ToggleGroupItem value="All"
+               
+               
                 onClick={() => setCategory('All')}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  category === 'All' ? 'border chip-on' : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
-                }`}
+                className="rounded-full px-3 py-1 text-xs font-medium"
               >
                 All ({catalog.totalCourses})
-              </button>
+              </ToggleGroupItem>
               {catalog.categories.map(cat => (
-                <button
-                  aria-pressed={category === cat.name}
+                <ToggleGroupItem value={String(cat.name)}
+                 
                   key={cat.name}
-                  type="button"
+                 
                   onClick={() => setCategory(cat.name)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    category === cat.name ? 'border chip-on' : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
-                  }`}
+                  className="rounded-full px-3 py-1 text-xs font-medium"
                 >
                   {cat.name} ({cat.count})
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
 
           {/* Course Grid */}
@@ -178,7 +175,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                           {course.category}
                         </Badge>
                         <div className="flex items-center gap-1.5 text-[11px] text-brand-text-muted">
-                          {course.featured && <span className="rounded-full border border-brand-gold/40 px-2 py-0.5 font-medium text-brand-gold-text">Flagship</span>}
+                          {course.featured && <Badge variant="outline" className="border-brand-gold/40 font-medium text-brand-gold-text">Flagship</Badge>}
                           <span>{course.level}</span>
                           <span>·</span>
                           <span>~{course.hours}h</span>
@@ -189,12 +186,12 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                       <p className="mt-1.5 text-sm leading-relaxed text-brand-text-muted">{course.summary}</p>
 
                       <div className="mt-3 flex flex-wrap gap-1.5 text-xs text-brand-text-muted">
-                        <span className="chip py-0.5">{course.modulesCount} modules</span>
-                        <span className="chip py-0.5">{course.lessonsCount} lessons</span>
-                        {course.quizCount > 0 && <span className="chip py-0.5">{course.quizCount} quiz Qs</span>}
-                        {course.projectsCount > 0 && <span className="chip py-0.5">{course.projectsCount} projects</span>}
-                        {course.hasCode && <span className="chip py-0.5">Runnable code</span>}
-                        {course.hasDiagrams && <span className="chip py-0.5">Diagrams</span>}
+                        <Badge variant="secondary">{course.modulesCount} modules</Badge>
+                        <Badge variant="secondary">{course.lessonsCount} lessons</Badge>
+                        {course.quizCount > 0 && <Badge variant="secondary">{course.quizCount} quiz Qs</Badge>}
+                        {course.projectsCount > 0 && <Badge variant="secondary">{course.projectsCount} projects</Badge>}
+                        {course.hasCode && <Badge variant="secondary">Runnable code</Badge>}
+                        {course.hasDiagrams && <Badge variant="secondary">Diagrams</Badge>}
                       </div>
 
                       {isOpen && course.modules.length > 0 && (
@@ -217,14 +214,13 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({ onBack, onInst
                       >
                         {isOpen ? 'Hide syllabus' : 'Preview syllabus'}
                       </button>
-                      <button
+                      <Button className="px-4 py-2 text-xs"
                         type="button"
                         disabled={Boolean(installingSlug)}
                         onClick={() => void handleInstall(course)}
-                        className="btn-primary px-4 py-2 text-xs"
                       >
                         {isInstalling ? 'Installing…' : 'Install free (0 AI cost)'}
-                      </button>
+                      </Button>
                     </div>
                   </article>
                 );

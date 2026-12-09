@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import * as db from '../services/db';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const GOAL_KEY = 'lwa-daily-goal';
 const GOALS = [1, 3, 5] as const;
@@ -143,23 +145,19 @@ export const StudyHeatmap: React.FC = () => {
 
         <div className="flex items-center gap-1.5 text-xs">
           <span className="mr-1 text-brand-text-muted">Daily goal</span>
-          <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5">
+          <ToggleGroup type="single" value={String(goal)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 gap-0">
             {GOALS.map(g => (
-              <button
-                aria-pressed={goal === g}
+              <ToggleGroupItem value={String(g)}
+               
                 key={g}
-                type="button"
+               
                 onClick={() => chooseGoal(g)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                  goal === g
-                    ? 'seg-on'
-                    : 'text-brand-text-muted hover:text-brand-text'
-                }`}
+                className="rounded-full px-2.5 py-1 text-xs font-medium"
               >
                 {g}/day
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
       </div>
 
@@ -207,14 +205,14 @@ export const StudyHeatmap: React.FC = () => {
                     }
                     const isToday = cell.day === data.today;
                     return (
-                      <div
-                        key={cell.day}
+                      <Tooltip key={cell.day}><TooltipTrigger asChild><div
+                       
                         role="gridcell"
-                        title={`${formatDay(cell.day)}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}${isToday ? ' (Today)' : ''}`}
+                       
                         className={`aspect-square w-full rounded-[3px] transition ${levelClass(cell.count)} ${
                           isToday ? 'ring-1 ring-brand-text/60 ring-offset-1 ring-offset-brand-surface' : ''
                         }`}
-                      />
+                      /></TooltipTrigger><TooltipContent>{`${formatDay(cell.day)}: ${cell.count} ${cell.count === 1 ? 'activity' : 'activities'}${isToday ? ' (Today)' : ''}`}</TooltipContent></Tooltip>
                     );
                   })}
                 </div>

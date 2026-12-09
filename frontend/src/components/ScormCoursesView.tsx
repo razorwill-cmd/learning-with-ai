@@ -9,6 +9,9 @@ import { notifyScormChanged, useScormCourses } from '../hooks/useScormCourses';
 import { PageHeader } from './Page';
 import { ScormCourseCard } from './ScormCourseCard';
 import { ScormPlayerModal } from './ScormPlayerModal';
+import { Button } from '@/src/components/ui/button';
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { Package } from 'lucide-react';
 
 // SCORM courses, apart from the courses the AI builds: training an admin uploaded, often assigned by a class with a
 // due date. What needs doing comes first.
@@ -39,20 +42,23 @@ export const ScormCoursesView: React.FC<{ user: AppUser; onBack?: () => void }> 
       {!loaded && failed && (
         <div className="card p-8 text-center">
           <p className="font-medium">Couldn't load your SCORM courses.</p>
-          <button type="button" onClick={reload} className="btn-quiet mt-4 px-3 py-1.5 text-sm">
+          <Button variant="outline" className="mt-4 px-3 py-1.5 text-sm" type="button" onClick={reload}>
             Try again
-          </button>
+          </Button>
         </div>
       )}
       {loaded && ordered.length === 0 && (
-        <div className="card p-8 text-center">
-          <p className="font-medium">No SCORM courses yet.</p>
-          {user.isAdmin && (
-            <Link to={paths.admin} className="btn-quiet mt-4 inline-block px-3 py-1.5 text-sm">
+        <Empty className="card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Package /></EmptyMedia>
+            <EmptyTitle>No SCORM courses yet.</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>{user.isAdmin && (
+            <Button asChild variant="outline" className="inline-block px-3 py-1.5 text-sm"><Link to={paths.admin}>
               Upload one in Admin
-            </Link>
-          )}
-        </div>
+            </Link></Button>
+          )}</EmptyContent>
+        </Empty>
       )}
       {ordered.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

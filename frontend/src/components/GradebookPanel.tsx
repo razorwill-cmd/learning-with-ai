@@ -9,6 +9,17 @@ import { useConfirm } from './Confirm';
 import { ScormPlayerModal } from './ScormPlayerModal';
 import { notify } from './Toast';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/src/components/ui/table';
+import { Progress } from '@/src/components/ui/progress';
+import { Slider } from '@/src/components/ui/slider';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 interface GradebookPanelProps {
   plans: LearningPlan[];
@@ -347,7 +358,7 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
   return (
     <div className="space-y-4">
       {/* Sub-navigation pills */}
-      <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+      <ToggleGroup type="single" value={String(subTab)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
         {(
           [
             ['gradebook', 'Enterprise Gradebook'],
@@ -355,19 +366,17 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
             ['xapi', 'xAPI (Tin Can) LRS'],
           ] as [SubTab, string][]
         ).map(([id, label]) => (
-          <button
-            aria-pressed={subTab === id}
+          <ToggleGroupItem value={String(id)}
+           
             key={id}
-            type="button"
+           
             onClick={() => setSubTab(id)}
-            className={`rounded-full px-3.5 py-1.5 font-medium transition ${
-              subTab === id ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-            }`}
+            className="rounded-full px-3.5 py-1.5 font-medium"
           >
             {label}
-          </button>
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
 
       {/* ==================== TAB 1: ENTERPRISE GRADEBOOK ==================== */}
       {subTab === 'gradebook' && (
@@ -396,18 +405,10 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
           {/* Weighted Grading Configuration */}
           <Panel title="Grading policy & weights">
             <div className="flex flex-wrap items-end gap-4 text-xs">
-              <label className="space-y-1">
-                <span className="font-medium text-brand-text-muted">Quizzes weight ({quizWeight}%)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={quizWeight}
-                  onChange={e => setQuizWeight(Number(e.target.value))}
-                  className="block w-44 accent-[rgb(var(--accent))]"
-                />
-              </label>
+              <div className="space-y-2">
+                <span id="gradebook-quiz-weight" className="block font-medium text-brand-text-muted">Quizzes weight ({quizWeight}%)</span>
+                <Slider min={0} max={100} step={5} value={[quizWeight]} onValueChange={([v]) => setQuizWeight(v)} aria-labelledby="gradebook-quiz-weight" className="block w-44" />
+              </div>
               <div className="space-y-1">
                 <span className="block font-medium text-brand-text-muted">Lessons weight</span>
                 <span className="inline-block rounded-lg border border-brand-border bg-brand-well px-3 py-1.5 font-semibold tabular-nums">
@@ -416,18 +417,17 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
               </div>
               <label className="space-y-1">
                 <span className="block font-medium text-brand-text-muted">Passing threshold (%)</span>
-                <input
+                <Input className="h-8 w-24"
                   type="number"
                   min={50}
                   max={100}
                   value={passThreshold}
                   onChange={e => setPassThreshold(Math.min(100, Math.max(50, Number(e.target.value) || 70)))}
-                  className="field-sm w-24"
                 />
               </label>
-              <button type="button" disabled={savingWeights} onClick={() => void handleSaveWeights()} className="btn-primary px-4 py-1.5 text-xs">
+              <Button className="px-4 py-1.5 text-xs" type="button" disabled={savingWeights} onClick={() => void handleSaveWeights()}>
                 {savingWeights ? 'Saving…' : 'Save grading policy'}
-              </button>
+              </Button>
             </div>
           </Panel>
 
@@ -448,23 +448,21 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                   <option value="failing">Below pass</option>
                   <option value="not_started">Not started</option>
                 </Dropdown>
-                <input
-                  type="search"
+                <InputGroup className="h-8 w-52"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                   placeholder="Search learner, cohort, course…"
-                  className="field-sm w-52 text-xs"
-                />
+                /></InputGroup>
               </div>
               <div className="flex items-center gap-2">
                 {planFilter && (
-                  <a href={db.adminScorm12Url(planFilter)} download className="btn-quiet px-3 py-1.5 text-xs">
+                  <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><a href={db.adminScorm12Url(planFilter)} download>
                     📦 SCORM 1.2
-                  </a>
+                  </a></Button>
                 )}
-                <button type="button" onClick={exportGradebookCsv} className="btn-primary px-3 py-1.5 text-xs">
+                <Button className="px-3 py-1.5 text-xs" type="button" onClick={exportGradebookCsv}>
                   Export Gradebook CSV
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -474,66 +472,66 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
               <p className="text-sm text-brand-text-muted">No matching enrollment records.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="text-brand-text-muted">
-                    <tr className="border-b border-brand-border">
-                      <th className="py-2 pr-3 font-medium">Learner</th>
-                      <th className="py-2 pr-3 font-medium">Course / Cohort</th>
-                      <th className="py-2 pr-3 font-medium">Lessons</th>
-                      <th className="py-2 pr-3 font-medium">Quizzes</th>
-                      <th className="py-2 pr-3 font-medium">Final Grade</th>
-                      <th className="py-2 pr-3 font-medium">Status</th>
-                      <th className="py-2 text-right font-medium">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="text-xs">
+                  <TableHeader className="text-brand-text-muted">
+                    <TableRow>
+                      <TableHead>Learner</TableHead>
+                      <TableHead>Course / Cohort</TableHead>
+                      <TableHead>Lessons</TableHead>
+                      <TableHead>Quizzes</TableHead>
+                      <TableHead>Final Grade</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {filteredEntries.map(e => {
                       const meta = STATUS_META[e.status];
                       return (
-                        <tr key={`${e.planId}:${e.userId}`} className="border-b border-brand-border/50 last:border-0">
-                          <td className="py-2.5 pr-3">
+                        <TableRow key={`${e.planId}:${e.userId}`} className="last:border-0">
+                          <TableCell>
                             <div className="font-medium text-brand-text">{e.userName}</div>
                             <div className="text-[11px] text-brand-text-muted">{e.userEmail}</div>
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <div className="max-w-[240px] truncate font-medium text-brand-text" title={e.planTitle}>{e.planTitle}</div>
+                          </TableCell>
+                          <TableCell>
+                            <Tooltip><TooltipTrigger asChild><div className="max-w-[240px] truncate font-medium text-brand-text">{e.planTitle}</div></TooltipTrigger><TooltipContent>{e.planTitle}</TooltipContent></Tooltip>
                             {e.cohortName && (
                               <Badge variant="secondary" className="mt-0.5 border border-brand-gold/40 bg-brand-gold/10 text-[10px] font-semibold text-brand-gold-text">
                                 {e.cohortName}
                               </Badge>
                             )}
                             {e.feedback && (
-                              <div className="mt-0.5 max-w-[240px] truncate text-[11px] italic text-brand-text-muted" title={e.feedback}>
+                              <Tooltip><TooltipTrigger asChild><div className="mt-0.5 max-w-[240px] truncate text-[11px] italic text-brand-text-muted">
                                 Note: {e.feedback}
-                              </div>
+                              </div></TooltipTrigger><TooltipContent>{e.feedback}</TooltipContent></Tooltip>
                             )}
-                          </td>
-                          <td className="py-2.5 pr-3 tabular-nums">
+                          </TableCell>
+                          <TableCell className="tabular-nums">
                             {e.lessonsDone}/{e.lessonsTotal}
-                          </td>
-                          <td className="py-2.5 pr-3 tabular-nums">
+                          </TableCell>
+                          <TableCell className="tabular-nums">
                             {e.quizzesPassed}/{e.modulesTotal}
                             {e.avgQuizScore !== null && <span className="ml-1 text-brand-text-muted">({e.avgQuizScore}%)</span>}
-                          </td>
-                          <td className="py-2.5 pr-3 tabular-nums">
+                          </TableCell>
+                          <TableCell className="tabular-nums">
                             <span className="inline-flex items-center gap-1.5">
                               <span className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold ${gradeCls(e.letterGrade)}`}>
                                 {e.letterGrade}
                               </span>
                               <span className="font-semibold text-brand-text">{e.finalScore}%</span>
                               {e.overrideScore !== null && (
-                                <span className="rounded bg-brand-well px-1.5 py-0.5 text-[10px] text-brand-text-muted" title={`Auto score: ${e.autoScore}%`}>
+                                <Tooltip><TooltipTrigger asChild><span className="rounded bg-brand-well px-1.5 py-0.5 text-[10px] text-brand-text-muted">
                                   override
-                                </span>
+                                </span></TooltipTrigger><TooltipContent>{`Auto score: ${e.autoScore}%`}</TooltipContent></Tooltip>
                               )}
                             </span>
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.cls}`}>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className={`text-[11px] font-medium ${meta.cls}`}>
                               {meta.label}
-                            </span>
-                          </td>
-                          <td className="py-2.5 text-right">
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
                             <button
                               type="button"
                               onClick={() => openOverride(e)}
@@ -541,12 +539,12 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                             >
                               Override
                             </button>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             )}
           </Panel>
@@ -572,14 +570,13 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                     if (f) void handleUploadScorm(f);
                   }}
                 />
-                <button
+                <Button className="px-3.5 py-2 text-xs"
                   type="button"
                   disabled={uploadingScorm}
                   onClick={() => scormInputRef.current?.click()}
-                  className="btn-primary px-3.5 py-2 text-xs"
                 >
                   {uploadingScorm ? 'Uploading & extracting…' : '+ Upload SCORM .zip'}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -605,34 +602,29 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
+                      <Button variant={selectedResultsPkgId === pkg.id ? 'default' : 'outline'} className="px-3 py-1.5 text-xs"
                         type="button"
                         onClick={() =>
                           selectedResultsPkgId === pkg.id
                             ? (setSelectedResultsPkgId(null), setScormResults(null))
                             : void loadScormResults(pkg.id)
                         }
-                        className={`px-3 py-1.5 text-xs ${
-                          selectedResultsPkgId === pkg.id ? 'btn-primary' : 'btn-quiet'
-                        }`}
                       >
                         📊 Results
-                      </button>
-                      <button
+                      </Button>
+                      <Button className="px-3 py-1.5 text-xs"
                         type="button"
                         onClick={() => setActiveScorm(pkg)}
-                        className="btn-primary px-3 py-1.5 text-xs"
                       >
                         ▶ Launch Player
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad"
                         type="button"
                         onClick={() => void handleDeleteScorm(pkg)}
-                        className="icon-btn hover:text-brand-bad"
                         aria-label={`Delete ${pkg.title}`}
                       >
                         <TrashIcon className="h-4 w-4" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -723,29 +715,26 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="search"
+                      <InputGroup className="h-8 w-auto"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                         value={scormQuery}
                         onChange={e => setScormQuery(e.target.value)}
                         placeholder="Search learner…"
-                        className="rounded-lg border border-brand-border bg-brand-surface px-2.5 py-1.5 text-xs text-brand-text placeholder:text-brand-text-muted"
-                      />
-                      <button
+                        
+                      /></InputGroup>
+                      <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-3 py-1.5 text-xs"
                         type="button"
                         disabled={nudgingScorm}
                         onClick={() => void handleNudgeScorm(scormResults.package.id)}
-                        className="btn-quiet px-3 py-1.5 text-xs"
-                        title="Send an instant reminder to every learner who has not completed this SCORM course"
+                       
                       >
                         {nudgingScorm ? 'Sending…' : '🔔 Nudge Incomplete'}
-                      </button>
-                      <a
+                      </Button></TooltipTrigger><TooltipContent>Send an instant reminder to every learner who has not completed this SCORM course</TooltipContent></Tooltip>
+                      <Button asChild className="px-3 py-1.5 text-xs"><a
                         href={db.scormResultsCsvUrl(scormResults.package.id)}
                         download
-                        className="btn-primary px-3 py-1.5 text-xs"
                       >
                         ⬇ Export CSV
-                      </a>
+                      </a></Button>
                     </div>
                   </div>
 
@@ -756,18 +745,18 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                     </p>
                   ) : (
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-brand-border text-[11px] uppercase tracking-wider text-brand-text-muted">
-                            <th className="py-2 pr-3">Learner</th>
-                            <th className="py-2 pr-3">Status</th>
-                            <th className="py-2 pr-3">Score</th>
-                            <th className="py-2 pr-3">Time Spent</th>
-                            <th className="py-2 pr-3">Last Activity</th>
-                            <th className="py-2 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                      <Table className="text-xs">
+                        <TableHeader>
+                          <TableRow className="text-[11px] uppercase tracking-wider text-brand-text-muted">
+                            <TableHead>Learner</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Score</TableHead>
+                            <TableHead>Time Spent</TableHead>
+                            <TableHead>Last Activity</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {filteredScormLearners.map(l => {
                             const isDone = l.status === 'passed' || l.status === 'completed';
                             const isFail = l.status === 'failed';
@@ -776,50 +765,35 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                             const expanded = expandedCmiUserId === l.userId;
                             return (
                               <React.Fragment key={l.userId}>
-                                <tr className="border-b border-brand-border/50 last:border-0">
-                                  <td className="py-2.5 pr-3">
+                                <TableRow className="last:border-0">
+                                  <TableCell>
                                     <div className="font-medium text-brand-text">{l.userName}</div>
                                     <div className="text-[11px] text-brand-text-muted">{l.userEmail}</div>
-                                  </td>
-                                  <td className="py-2.5 pr-3">
-                                    <span
-                                      className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
-                                        isDone
-                                          ? 'bg-brand-good/15 text-brand-good'
-                                          : isFail
-                                            ? 'bg-brand-bad/15 text-brand-bad'
-                                            : isNotStarted
-                                              ? 'bg-brand-surface-light text-brand-text-muted'
-                                              : 'bg-brand-gold/15 text-brand-gold-text'
-                                      }`}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge variant="secondary"
+                                      className={`text-[11px] font-medium capitalize ${ isDone ? 'bg-brand-good/15 text-brand-good' : isFail ? 'bg-brand-bad/15 text-brand-bad' : isNotStarted ? 'bg-brand-surface-light text-brand-text-muted' : 'bg-brand-gold/15 text-brand-gold-text' }`}
                                     >
                                       {l.status}
-                                    </span>
+                                    </Badge>
                                     {l.bookmark && (
-                                      <div className="mt-0.5 max-w-[160px] truncate text-[10px] text-brand-text-muted" title={l.bookmark}>
+                                      <Tooltip><TooltipTrigger asChild><div className="mt-0.5 max-w-[160px] truncate text-[10px] text-brand-text-muted">
                                         Slide: {l.bookmark}
-                                      </div>
+                                      </div></TooltipTrigger><TooltipContent>{l.bookmark}</TooltipContent></Tooltip>
                                     )}
-                                  </td>
-                                  <td className="py-2.5 pr-3 tabular-nums">
+                                  </TableCell>
+                                  <TableCell className="tabular-nums">
                                     {l.scoreRaw !== null ? (
                                       <div className="flex items-center gap-2">
-                                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-brand-well">
-                                          <div
-                                            className={`h-full rounded-full ${
-                                              l.scoreRaw >= 70 ? 'bg-brand-good' : 'bg-brand-bad'
-                                            }`}
-                                            style={{ width: `${Math.min(100, Math.max(0, l.scoreRaw))}%` }}
-                                          />
-                                        </div>
+                                        <Progress value={Math.min(100, Math.max(0, l.scoreRaw))} className="h-1.5 w-16" indicatorClassName={l.scoreRaw >= 70 ? 'bg-brand-good' : 'bg-brand-bad'} />
                                         <span className="font-semibold text-brand-text">{l.scoreRaw}%</span>
                                       </div>
                                     ) : (
                                       <span className="text-brand-text-muted">—</span>
                                     )}
-                                  </td>
-                                  <td className="py-2.5 pr-3 tabular-nums text-brand-text-muted">{l.timeSpent}</td>
-                                  <td className="py-2.5 pr-3 text-brand-text-muted">
+                                  </TableCell>
+                                  <TableCell className="tabular-nums text-brand-text-muted">{l.timeSpent}</TableCell>
+                                  <TableCell className="text-brand-text-muted">
                                     {l.updatedAt
                                       ? new Date(l.updatedAt).toLocaleString(undefined, {
                                           month: 'short',
@@ -828,8 +802,8 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                                           minute: '2-digit',
                                         })
                                       : 'Never'}
-                                  </td>
-                                  <td className="py-2.5 text-right">
+                                  </TableCell>
+                                  <TableCell className="text-right">
                                     <div className="inline-flex items-center gap-1.5">
                                       {cmiKeys.length > 0 && (
                                         <button
@@ -860,31 +834,31 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                                         </button>
                                       )}
                                     </div>
-                                  </td>
-                                </tr>
+                                  </TableCell>
+                                </TableRow>
                                 {expanded && (
-                                  <tr className="border-b border-brand-border/50 bg-brand-well/40">
-                                    <td colSpan={6} className="p-3">
+                                  <TableRow className="bg-brand-well/40">
+                                    <TableCell colSpan={6}>
                                       <p className="mb-1.5 text-[11px] font-semibold text-brand-text">
                                         Raw SCORM CMI Data ({cmiKeys.length} keys)
                                       </p>
                                       <div className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border border-brand-border bg-brand-surface p-2 font-mono text-[11px] sm:grid-cols-2">
                                         {cmiKeys.sort().map(k => (
-                                          <div key={k} className="truncate" title={`${k} = ${l.cmi[k]}`}>
+                                          <Tooltip key={k}><TooltipTrigger asChild><div className="truncate">
                                             <span className="text-brand-gold-text">{k}</span>
                                             <span className="text-brand-text-muted"> = </span>
                                             <span className="text-brand-text">{l.cmi[k] || '""'}</span>
-                                          </div>
+                                          </div></TooltipTrigger><TooltipContent>{`${k} = ${l.cmi[k]}`}</TooltipContent></Tooltip>
                                         ))}
                                       </div>
-                                    </td>
-                                  </tr>
+                                    </TableCell>
+                                  </TableRow>
                                 )}
                               </React.Fragment>
                             );
                           })}
-                        </tbody>
-                      </table>
+                        </TableBody>
+                      </Table>
                     </div>
                   )}
                 </div>
@@ -905,13 +879,12 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                       SCORM 1.2 SCO · Self-contained interactive player + quiz scoring
                     </p>
                   </div>
-                  <a
+                  <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><a
                     href={db.adminScorm12Url(p.id)}
                     download
-                    className="btn-quiet px-3.5 py-1.5 text-xs"
                   >
                     📦 Download SCORM 1.2 (.zip)
-                  </a>
+                  </a></Button>
                 </div>
               ))}
             </div>
@@ -928,55 +901,49 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
                 Every lesson completion and module quiz result is automatically logged locally in <strong>xAPI 1.0.3 JSON</strong>. Optionally forward live statements to an external Learning Record Store (Watershed, Learning Locker, Veracity, SCORM Cloud).
               </p>
               <label className="flex items-center gap-2 font-medium text-brand-text">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={xapiCfg.enabled}
-                  onChange={e => setXapiCfg(prev => ({ ...prev, enabled: e.target.checked }))}
-                  className="h-4 w-4 accent-[rgb(var(--accent))]"
-                />
+                  onCheckedChange={(c) => setXapiCfg(prev => ({ ...prev, enabled: (c === true) }))} />
                 <span>Forward xAPI statements live to external LRS</span>
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="space-y-1">
                   <span className="font-medium text-brand-text-muted">LRS Endpoint URL</span>
-                  <input
+                  <Input
                     type="url"
                     value={xapiCfg.endpoint}
                     onChange={e => setXapiCfg(prev => ({ ...prev, endpoint: e.target.value }))}
                     placeholder="https://lrs.example.com/xapi"
-                    className="field"
                   />
                 </label>
                 <label className="space-y-1">
                   <span className="font-medium text-brand-text-muted">Basic Auth Key / Username</span>
-                  <input
+                  <Input
                     type="text"
                     value={xapiCfg.key}
                     onChange={e => setXapiCfg(prev => ({ ...prev, key: e.target.value }))}
                     placeholder="LRS key"
-                    className="field"
                   />
                 </label>
                 <label className="space-y-1">
                   <span className="font-medium text-brand-text-muted">
                     Basic Auth Secret {xapiCfg.hasSecret && <span className="text-brand-good">(saved)</span>}
                   </span>
-                  <input
+                  <Input
                     type="password"
                     value={xapiSecret}
                     onChange={e => setXapiSecret(e.target.value)}
                     placeholder={xapiCfg.hasSecret ? 'Leave blank to keep saved secret' : 'LRS secret'}
-                    className="field"
                   />
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <button type="button" disabled={testingXapi} onClick={() => void handleTestXapi()} className="btn-quiet px-3 py-1.5 text-xs">
+                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" disabled={testingXapi} onClick={() => void handleTestXapi()}>
                   {testingXapi ? 'Testing…' : 'Test LRS connection'}
-                </button>
-                <button type="submit" disabled={savingXapi} className="btn-primary px-4 py-1.5 text-xs">
+                </Button>
+                <Button className="px-4 py-1.5 text-xs" type="submit" disabled={savingXapi}>
                   {savingXapi ? 'Saving…' : 'Save xAPI settings'}
-                </button>
+                </Button>
               </div>
             </form>
           </Panel>
@@ -985,10 +952,10 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
             <div className="mb-3 flex items-center justify-between gap-2">
               <p className="text-xs text-brand-text-muted">Recent compliant xAPI 1.0.3 statements captured on this server.</p>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => void loadXapi()} className="btn-quiet px-3 py-1 text-xs">Refresh</button>
-                <button type="button" onClick={exportXapiJson} disabled={statements.length === 0} className="btn-primary px-3 py-1 text-xs">
+                <Button variant="outline" className="px-3 py-1 text-xs" type="button" onClick={() => void loadXapi()}>Refresh</Button>
+                <Button className="px-3 py-1 text-xs" type="button" onClick={exportXapiJson} disabled={statements.length === 0}>
                   ⬇ Export xAPI JSON
-                </button>
+                </Button>
               </div>
             </div>
             {loadingXapi ? (
@@ -997,46 +964,40 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
               <p className="text-sm text-brand-text-muted">No xAPI statements recorded yet. Complete a lesson or quiz to see live statements appear here.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="text-brand-text-muted">
-                    <tr className="border-b border-brand-border">
-                      <th className="py-2 pr-3 font-medium">Actor</th>
-                      <th className="py-2 pr-3 font-medium">Verb</th>
-                      <th className="py-2 pr-3 font-medium">Activity</th>
-                      <th className="py-2 pr-3 font-medium">Score</th>
-                      <th className="py-2 pr-3 font-medium">LRS</th>
-                      <th className="py-2 text-right font-medium">Time</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="text-xs">
+                  <TableHeader className="text-brand-text-muted">
+                    <TableRow>
+                      <TableHead>Actor</TableHead>
+                      <TableHead>Verb</TableHead>
+                      <TableHead>Activity</TableHead>
+                      <TableHead>Score</TableHead>
+                      <TableHead>LRS</TableHead>
+                      <TableHead className="text-right">Time</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {statements.map(s => (
-                      <tr key={s.id} className="border-b border-brand-border/50 last:border-0">
-                        <td className="py-2 pr-3 font-medium text-brand-text">{s.userName}</td>
-                        <td className="py-2 pr-3">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                              s.verb === 'passed'
-                                ? 'bg-brand-good/15 text-brand-good'
-                                : s.verb === 'failed'
-                                  ? 'bg-brand-bad/15 text-brand-bad'
-                                  : 'bg-brand-gold/15 text-brand-gold-text'
-                            }`}
+                      <TableRow key={s.id} className="last:border-0">
+                        <TableCell className="font-medium text-brand-text">{s.userName}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary"
+                            className={`text-[10px] font-semibold uppercase ${ s.verb === 'passed' ? 'bg-brand-good/15 text-brand-good' : s.verb === 'failed' ? 'bg-brand-bad/15 text-brand-bad' : 'bg-brand-gold/15 text-brand-gold-text' }`}
                           >
                             {s.verb}
-                          </span>
-                        </td>
-                        <td className="max-w-[260px] truncate py-2 pr-3 text-brand-text" title={s.objectName}>{s.objectName}</td>
-                        <td className="py-2 pr-3 tabular-nums">{s.scoreRaw !== null ? `${s.scoreRaw}%` : '—'}</td>
-                        <td className="py-2 pr-3">
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="max-w-[260px] truncate text-brand-text" title={s.objectName}>{s.objectName}</TableCell>
+                        <TableCell className="tabular-nums">{s.scoreRaw !== null ? `${s.scoreRaw}%` : '—'}</TableCell>
+                        <TableCell>
                           <span className="text-[11px] text-brand-text-muted">{s.forwarded ? 'Forwarded ✓' : 'Local'}</span>
-                        </td>
-                        <td className="py-2 text-right tabular-nums text-brand-text-muted">
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-brand-text-muted">
                           {new Date(s.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             )}
           </Panel>
@@ -1054,47 +1015,43 @@ export const GradebookPanel: React.FC<GradebookPanelProps> = ({ plans }) => {
             </div>
             <label className="block space-y-1 text-xs">
               <span className="font-medium text-brand-text-muted">Override final score (0–100, leave blank for auto)</span>
-              <input
+              <Input
                 type="number"
                 min={0}
                 max={100}
                 value={ovScore}
                 onChange={e => setOvScore(e.target.value)}
                 placeholder={String(overrideTarget.autoScore)}
-                className="field"
               />
             </label>
             <label className="block space-y-1 text-xs">
               <span className="font-medium text-brand-text-muted">Instructor note / feedback (optional)</span>
-              <textarea
+              <Textarea className="text-xs"
                 rows={3}
                 value={ovFeedback}
                 onChange={e => setOvFeedback(e.target.value)}
                 placeholder="e.g. Extra credit for oral defense, or makeup assessment completed"
-                className="field text-xs"
               />
             </label>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <button
+              <Button variant="outline" className="px-3 py-1.5 text-xs text-brand-bad"
                 type="button"
                 disabled={savingOv}
                 onClick={() => void saveOverride(true)}
-                className="btn-quiet px-3 py-1.5 text-xs text-brand-bad"
               >
                 Reset to auto
-              </button>
+              </Button>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setOverrideTarget(null)} className="btn-quiet px-3 py-1.5 text-xs">
+                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={() => setOverrideTarget(null)}>
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button className="px-4 py-1.5 text-xs"
                   type="button"
                   disabled={savingOv}
                   onClick={() => void saveOverride(false)}
-                  className="btn-primary px-4 py-1.5 text-xs"
                 >
                   {savingOv ? 'Saving…' : 'Save override'}
-                </button>
+                </Button>
               </div>
             </div>
           </Modal>

@@ -3,6 +3,8 @@ import { Modal } from './Modal';
 import { ACCENTS, Accent, MODES, Mode, chooseAccent as saveAccent, chooseMode as saveMode, getAccent, getMode, isMode } from '../lib/theme';
 import { AppearanceIcon } from './icons/AppearanceIcon';
 import { XIcon } from './icons/XIcon';
+import { Button } from '@/src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const NAMES: Record<Accent, string> = { blue: 'Blue', indigo: 'Indigo', purple: 'Purple', pink: 'Pink', red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', graphite: 'Graphite' };
 // The swatch colors people pick from (light, dark). Buttons may use a slightly deeper shade; see styles.css.
@@ -92,7 +94,7 @@ const AppearanceDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </div>
         </div>
 
-        <div className="mt-6 flex justify-end"><button onClick={onClose} className="btn-primary px-5 py-2">Done</button></div>
+        <div className="mt-6 flex justify-end"><Button className="px-5 py-2" onClick={onClose}>Done</Button></div>
       </div>
     </Modal>
   );
@@ -107,8 +109,8 @@ export const AppearanceButton: React.FC<{ variant: 'icon' | 'text' }> = ({ varia
   return (
     <>
       {variant === 'icon'
-        ? <button ref={opener} onClick={() => setOpen(true)} className="icon-btn" aria-label="Appearance" title="Appearance" aria-haspopup="dialog"><AppearanceIcon className="h-5 w-5" /></button>
-        : <button ref={opener} onClick={() => setOpen(true)} className="btn-quiet" aria-haspopup="dialog"><AppearanceIcon className="h-4 w-4" />Change appearance</button>}
+        ? <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" ref={opener} onClick={() => setOpen(true)} aria-label="Appearance" aria-haspopup="dialog"><AppearanceIcon className="h-5 w-5" /></Button></TooltipTrigger><TooltipContent>Appearance</TooltipContent></Tooltip>
+        : <Button variant="outline" ref={opener} onClick={() => setOpen(true)} aria-haspopup="dialog"><AppearanceIcon className="h-4 w-4" />Change appearance</Button>}
       {open && <AppearanceDialog onClose={close} />}
     </>
   );

@@ -6,6 +6,9 @@ import * as db from '../services/db';
 import { BellIcon } from './icons/BellIcon';
 import { notify } from './Toast';
 import { loadNotificationPrefs, NOTIF_PREFS_EVENT, NotificationPrefs } from '../lib/notificationPrefs';
+import { Button } from '@/src/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface NotificationCenterProps {
   pendingInvitationCount: number;
@@ -168,12 +171,11 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-      <button
+      <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>
+      <Button variant="ghost" size="icon" className="text-muted-foreground relative"
         type="button"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-        title="Notifications"
-        className="icon-btn relative"
+       
       >
         <BellIcon className="h-5 w-5" />
         {unreadCount > 0 && (
@@ -181,8 +183,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
-      </button>
-      </PopoverTrigger>
+      </Button>
+      </PopoverTrigger></TooltipTrigger><TooltipContent>Notifications</TooltipContent></Tooltip>
 
         <PopoverContent
           data-shell="menu"
@@ -213,28 +215,24 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           </div>
 
           {/* Filter pills */}
-          <div className="flex items-center gap-1 border-b border-brand-border bg-brand-surface-light/35 px-3 py-2 text-xs">
+          <ToggleGroup type="single" value={String(tab)} variant="chip" size="auto" className="flex items-center gap-1 border-b border-brand-border bg-brand-surface-light/35 px-3 py-2 text-xs">
             {([
               ['all', 'All'],
               ['unread', 'Unread'],
               ['messages', 'Messages'],
               ['study', 'Study'],
             ] as const).map(([k, lbl]) => (
-              <button
-                aria-pressed={tab === k}
+              <ToggleGroupItem value={String(k)}
+               
                 key={k}
-                type="button"
+               
                 onClick={() => setTab(k)}
-                className={`rounded-full px-2.5 py-0.5 font-medium transition ${
-                  tab === k
-                    ? 'chip-on'
-                    : 'text-brand-text-muted hover:text-brand-text'
-                }`}
+                className="rounded-full px-2.5 py-0.5 font-medium"
               >
                 {lbl}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
 
           {/* Notification list */}
           <div className="max-h-[380px] overflow-y-auto divide-y divide-brand-border">
@@ -261,9 +259,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     <span className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${unread ? meta.dot : 'bg-brand-text/20'}`} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${meta.pill}`}>
+                        <Badge variant="secondary" className={`text-[10px] font-semibold uppercase tracking-wide ${meta.pill}`}>
                           {meta.label}
-                        </span>
+                        </Badge>
                         <span className="text-[11px] tabular-nums text-brand-text-muted">{relativeTime(n.createdAt)}</span>
                       </div>
                       <p className={`mt-1 text-sm leading-snug ${unread ? 'font-semibold text-brand-text' : 'font-medium text-brand-text/85'}`}>

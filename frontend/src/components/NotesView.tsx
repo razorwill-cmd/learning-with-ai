@@ -11,6 +11,12 @@ import { VoiceInputButton } from './VoiceInputButton';
 import { renderMarkdown } from '../lib/markdown';
 import { notify } from './Toast';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Badge } from '@/src/components/ui/badge';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 interface NotesViewProps {
   notes: Note[];
@@ -341,15 +347,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
             ))}
           </TabsList></Tabs>
           {tab === 'notes' && (
-            <button
+            <Button className="px-4 py-2 text-sm"
               type="button"
               disabled={creating}
               onClick={() => createNoteFromTemplate(TEMPLATES[0])}
-              className="btn-primary px-4 py-2 text-sm"
             >
               <PlusIcon className="h-4 w-4" />
               New note
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -382,15 +387,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
                 {TEMPLATES.map(tpl => (
-                  <button
+                  <Button variant="outline" className="px-4 py-2 text-sm"
                     key={tpl.label}
                     type="button"
                     disabled={creating}
                     onClick={() => createNoteFromTemplate(tpl)}
-                    className="btn-quiet px-4 py-2 text-sm"
                   >
                     + {tpl.label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -399,13 +403,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
               {/* Left Sidebar: Search, Sort, Templates, Note List */}
               <aside className="card flex flex-col overflow-hidden lg:max-h-[72vh]">
                 <div className="space-y-2 border-b border-brand-border p-3">
-                  <input
-                    type="search"
+                  <InputGroup className="h-8 w-full"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
                     value={query}
                     onChange={e => setQuery(e.target.value)}
                     placeholder="Search notes…"
-                    className="field-sm w-full"
-                  />
+                  /></InputGroup>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <Dropdown
                       aria-label="Sort notes"
@@ -460,7 +462,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                {isPin && <span className="text-[11px] text-brand-gold-text" title="Pinned">★</span>}
+                                {isPin && <Tooltip><TooltipTrigger asChild><span className="text-[11px] text-brand-gold-text">★</span></TooltipTrigger><TooltipContent>Pinned</TooltipContent></Tooltip>}
                                 <p className={`truncate text-sm font-medium ${isSel ? 'text-brand-text' : 'text-brand-text/90'}`}>
                                   {note.title || 'Untitled note'}
                                 </p>
@@ -470,17 +472,17 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                 {new Date(note.createdAt).toLocaleDateString()} · {wc} {wc === 1 ? 'word' : 'words'}
                               </p>
                             </div>
-                            <button
+                            <Tooltip><TooltipTrigger asChild><button
                               type="button"
                               onClick={e => { e.stopPropagation(); togglePin(note.id); }}
                               aria-label={isPin ? 'Unpin note' : 'Pin note'}
-                              title={isPin ? 'Unpin' : 'Pin to top'}
+                             
                               className={`rounded p-1 text-xs transition ${
                                 isPin ? 'text-brand-gold-text' : 'text-brand-text-muted opacity-0 hover:text-brand-text group-hover:opacity-100'
                               }`}
                             >
                               {isPin ? '★' : '☆'}
-                            </button>
+                            </button></TooltipTrigger><TooltipContent>{isPin ? 'Unpin' : 'Pin to top'}</TooltipContent></Tooltip>
                           </div>
                         </li>
                       );
@@ -513,10 +515,10 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           className="min-w-0 flex-1 bg-transparent text-xl font-semibold tracking-tight text-brand-text placeholder:text-brand-text-muted focus:outline-none"
                         />
                         <div className="flex items-center gap-1.5 text-xs">
-                          <span className={`rounded-full px-2 py-0.5 text-[11px] ${saveState === 'saving' ? 'bg-brand-accent/15 text-brand-accent' : 'text-brand-text-muted'}`}>
+                          <Badge variant="secondary" className={`text-[11px] ${saveState === 'saving' ? 'bg-brand-accent/15 text-brand-accent' : 'text-brand-text-muted'}`}>
                             {saveState === 'saving' ? 'Saving…' : 'Saved'}
-                          </span>
-                          <button
+                          </Badge>
+                          <Tooltip><TooltipTrigger asChild><button
                             type="button"
                             onClick={() => togglePin(activeNote.id)}
                             className={`rounded-md border px-2 py-1 transition ${
@@ -524,10 +526,10 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                 ? 'border-brand-gold/50 bg-brand-gold/10 text-brand-gold-text'
                                 : 'border-brand-border text-brand-text-muted hover:text-brand-text'
                             }`}
-                            title={pinned.has(activeNote.id) ? 'Unpin note' : 'Pin note'}
+                           
                           >
                             {pinned.has(activeNote.id) ? '★ Pinned' : '☆ Pin'}
-                          </button>
+                          </button></TooltipTrigger><TooltipContent>{pinned.has(activeNote.id) ? 'Unpin note' : 'Pin note'}</TooltipContent></Tooltip>
                         </div>
                       </div>
 
@@ -540,21 +542,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           ~{readMins} min read
                         </span>
 
-                        <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
+                        <ToggleGroup type="single" value={String(mode)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px] gap-0">
                           {(['write', 'split', 'preview'] as EditorMode[]).map(m => (
-                            <button
-                              aria-pressed={mode === m}
+                            <ToggleGroupItem value={String(m)}
+                             
                               key={m}
-                              type="button"
+                             
                               onClick={() => setMode(m)}
-                              className={`rounded-full px-2.5 py-0.5 capitalize transition ${
-                                mode === m ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                              }`}
+                              className="rounded-full px-2.5 py-0.5 capitalize"
                             >
                               {m}
-                            </button>
+                            </ToggleGroupItem>
                           ))}
-                        </div>
+                        </ToggleGroup>
                       </div>
                     </div>
 
@@ -562,13 +562,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     {mode !== 'preview' && (
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/30 px-4 py-1.5 text-xs">
                         <div className="flex flex-wrap items-center gap-1">
-                          <button type="button" onClick={() => insertMd('**', '**', 'bold')} className="rounded px-2 py-1 font-bold text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Bold">B</button>
-                          <button type="button" onClick={() => insertMd('*', '*', 'italic')} className="rounded px-2 py-1 italic text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Italic">I</button>
-                          <button type="button" onClick={() => insertMd('\n## ', '', 'Heading')} className="rounded px-2 py-1 font-semibold text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Heading">H2</button>
-                          <button type="button" onClick={() => insertMd('\n- ', '', 'Item')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Bullet list">• List</button>
-                          <button type="button" onClick={() => insertMd('\n- [ ] ', '', 'Task')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Checklist">☑ Task</button>
-                          <button type="button" onClick={() => insertMd('\n> ', '', 'Quote')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Quote">“ Quote</button>
-                          <button type="button" onClick={() => insertMd('\n```\n', '\n```\n', 'code')} className="rounded px-2 py-1 font-mono text-brand-text-muted hover:bg-brand-surface hover:text-brand-text" title="Code block">{'</>'}</button>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('**', '**', 'bold')} className="rounded px-2 py-1 font-bold text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">B</button></TooltipTrigger><TooltipContent>Bold</TooltipContent></Tooltip>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('*', '*', 'italic')} className="rounded px-2 py-1 italic text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">I</button></TooltipTrigger><TooltipContent>Italic</TooltipContent></Tooltip>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('\n## ', '', 'Heading')} className="rounded px-2 py-1 font-semibold text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">H2</button></TooltipTrigger><TooltipContent>Heading</TooltipContent></Tooltip>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('\n- ', '', 'Item')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">• List</button></TooltipTrigger><TooltipContent>Bullet list</TooltipContent></Tooltip>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('\n- [ ] ', '', 'Task')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">☑ Task</button></TooltipTrigger><TooltipContent>Checklist</TooltipContent></Tooltip>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('\n> ', '', 'Quote')} className="rounded px-2 py-1 text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">“ Quote</button></TooltipTrigger><TooltipContent>Quote</TooltipContent></Tooltip>
+                          <Tooltip><TooltipTrigger asChild><button type="button" onClick={() => insertMd('\n```\n', '\n```\n', 'code')} className="rounded px-2 py-1 font-mono text-brand-text-muted hover:bg-brand-surface hover:text-brand-text">{'</>'}</button></TooltipTrigger><TooltipContent>Code block</TooltipContent></Tooltip>
                         </div>
 
                         <VoiceInputButton
@@ -619,15 +619,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     {/* Footer Action Bar */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border px-5 py-3 text-xs">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onClick={copyMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
+                        <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={copyMarkdown}>
                           Copy
-                        </button>
-                        <button type="button" onClick={exportMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
+                        </Button>
+                        <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={exportMarkdown}>
                           Export .md
-                        </button>
-                        <button type="button" disabled={savingCard} onClick={makeFlashcard} className="btn-quiet px-3 py-1.5 text-xs">
+                        </Button>
+                        <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" disabled={savingCard} onClick={makeFlashcard}>
                           {savingCard ? 'Saving…' : '+ Flashcard'}
-                        </button>
+                        </Button>
                       </div>
 
                       <div className="flex items-center gap-2">

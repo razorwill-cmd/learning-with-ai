@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { ExclamationTriangleIcon } from './icons/ExclamationTriangleIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Alert } from '@/src/components/ui/alert';
 
 interface ResetApplicationProps {
   onConfirmReset: () => Promise<void>;
@@ -29,8 +31,8 @@ export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmRes
             </h1>
           </div>
 
-          <div className="notice-bad text-center">
-            <ExclamationTriangleIcon className="w-12 h-12 text-brand-bad mx-auto mb-3" />
+          <Alert variant="destructive" className="block p-5 text-center">
+            <ExclamationTriangleIcon className="mx-auto mb-3 size-12 text-brand-bad" />
             <h2 className="text-xl font-bold text-brand-bad">This cannot be undone</h2>
             <p className="text-brand-bad mt-2 text-sm">
               You are about to perform an irreversible action. This will delete <strong>ALL</strong> users, learning plans, settings, and stored data on the server, for everyone.
@@ -38,23 +40,21 @@ export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmRes
             <p className="text-brand-bad mt-2 text-sm">
               Only proceed if you are sure you want to completely reset the application.
             </p>
-          </div>
+          </Alert>
           
           <div className="mt-8 flex flex-col sm:flex-row gap-4">
-            <button
+            <Button variant="outline" className="w-full py-3"
               onClick={onCancel}
               disabled={isResetting}
-              className="btn-quiet w-full py-3"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button variant="destructive" className="w-full py-3"
               onClick={handleReset}
               disabled={isResetting}
-              className="btn-danger w-full py-3"
             >
               {isResetting ? 'Resetting...' : 'Reset everything'}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

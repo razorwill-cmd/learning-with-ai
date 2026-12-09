@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { ForumComment } from '../types';
+import { Button } from '@/src/components/ui/button';
 
 // What a learner can do with a course someone shared in the Forum: copy it (the lessons already written, no AI, and
 // it starts locked like any new course), or, for older shares and while its Share link is off, have the AI build a
@@ -26,9 +27,9 @@ export const SharedCourseAction: React.FC<{
     };
     return (
       <div className={className}>
-        <button type="button" onClick={copy} disabled={copying} className="btn-primary px-4 py-1.5 text-xs">
+        <Button className="px-4 py-1.5 text-xs" type="button" onClick={copy} disabled={copying}>
           {copying ? 'Copying…' : 'Copy this course'}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -37,18 +38,18 @@ export const SharedCourseAction: React.FC<{
       <div className={className}>
         <p className="text-xs text-brand-text-muted">This course is no longer shared.</p>
         {topic && (
-          <button type="button" onClick={() => onBuild(topic)} className="btn-quiet mt-2 px-4 py-1.5 text-xs">
+          <Button variant="outline" className="mt-2 px-4 py-1.5 text-xs" type="button" onClick={() => onBuild(topic)}>
             Build with AI from its topic
-          </button>
+          </Button>
         )}
       </div>
     );
   }
   return topic ? (
     <div className={className}>
-      <button type="button" onClick={() => onBuild(topic)} className="btn-primary px-4 py-1.5 text-xs">
+      <Button className="px-4 py-1.5 text-xs" type="button" onClick={() => onBuild(topic)}>
         Build this plan
-      </button>
+      </Button>
     </div>
   ) : null;
 };

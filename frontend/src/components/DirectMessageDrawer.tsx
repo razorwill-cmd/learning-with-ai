@@ -8,6 +8,8 @@ import { paths } from '../lib/paths';
 import { Avatar } from './Avatar';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
 
 interface DirectMessageDrawerProps {
   user: AppUser;
@@ -104,14 +106,14 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
         <header className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {openId && (
-              <button type="button" onClick={() => setOpenId(null)} className="btn-quiet px-2 py-1 text-xs" aria-label="All conversations">←</button>
+              <Button variant="outline" className="px-2 py-1 text-xs" type="button" onClick={() => setOpenId(null)} aria-label="All conversations">←</Button>
             )}
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold text-brand-text">{openId ? t?.subject || 'Conversation' : 'Messages'}</h2>
               <p className="truncate text-[11px] text-brand-text-muted">{openId ? (t?.with ? `With ${t.with.name}` : '') : 'Your Inbox conversations'}</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="icon-btn" aria-label="Close messages"><XIcon className="h-5 w-5" /></button>
+          <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={onClose} aria-label="Close messages"><XIcon className="h-5 w-5" /></Button>
         </header>
 
         {!openId ? (
@@ -151,11 +153,11 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
             </div>
             <form onSubmit={send} className="border-t border-brand-border bg-brand-surface p-3">
               <div className="flex items-end gap-2">
-                <textarea ref={inputRef} rows={1} value={input} maxLength={4000} aria-label="Reply"
+                <Textarea className="max-h-28 flex-1 resize-none py-2 text-sm" ref={inputRef} rows={1} value={input} maxLength={4000} aria-label="Reply"
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
-                  placeholder="Write a reply…" className="field-sm max-h-28 flex-1 resize-none py-2 text-sm" />
-                <button type="submit" disabled={sending || !input.trim()} className="btn-primary px-4 py-2 text-xs font-semibold">{sending ? '…' : 'Send'}</button>
+                  placeholder="Write a reply…" />
+                <Button className="px-4 py-2 text-xs font-semibold" type="submit" disabled={sending || !input.trim()}>{sending ? '…' : 'Send'}</Button>
               </div>
             </form>
           </>

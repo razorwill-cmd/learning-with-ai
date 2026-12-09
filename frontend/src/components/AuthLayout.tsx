@@ -1,6 +1,7 @@
 import React from 'react';
 import { useBranding } from '../hooks/useBranding';
 import { BrandLogo } from './BrandLogo';
+import { Input } from '@/src/components/ui/input';
 
 export const AuthLayout: React.FC<{ title: string; intro: string; children: React.ReactNode }> = ({ title, intro, children }) => {
   const branding = useBranding();
@@ -28,7 +29,7 @@ export const AuthLayout: React.FC<{ title: string; intro: string; children: Reac
 export const Field: React.FC<{ id: string; label: string; hint?: React.ReactNode } & React.InputHTMLAttributes<HTMLInputElement>> = ({ id, label, hint, ...rest }) => (
   <div>
     <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">{label}</label>
-    <input id={id} className="field" aria-describedby={hint ? `${id}-hint` : undefined} {...rest} />
+    <Input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...rest} />
     {hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-brand-text-muted">{hint}</p>}
   </div>
 );

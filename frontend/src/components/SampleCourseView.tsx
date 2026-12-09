@@ -7,6 +7,9 @@ import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PageHeader } from './Page';
 import { CheckIcon } from './icons/CheckIcon';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 interface Props {
   userId: string;
@@ -103,16 +106,16 @@ export const SampleCourseView: React.FC<Props> = ({ userId, plans, isLoaded, onA
               <LoadingSpinner />
             ) : have ? (
               <>
-                <button type="button" onClick={() => onOpen(have)} className="btn-primary px-5">
+                <Button className="px-5" type="button" onClick={() => onOpen(have)}>
                   {progress > 0 && progress < 100 ? `Continue course (${progress}%) →` : 'Open course →'}
-                </button>
+                </Button>
                 <span className="text-xs text-brand-text-muted">Already added to your courses</span>
               </>
             ) : (
               <>
-                <button type="button" onClick={add} disabled={busy} className="btn-primary px-5">
+                <Button className="px-5" type="button" onClick={add} disabled={busy}>
                   {busy ? 'Adding…' : 'Add to my courses'}
-                </button>
+                </Button>
                 <span className="text-xs text-brand-text-muted">Instant setup · No API call needed</span>
               </>
             )}
@@ -120,9 +123,9 @@ export const SampleCourseView: React.FC<Props> = ({ userId, plans, isLoaded, onA
         </div>
 
         {error && (
-          <p role="alert" className="notice-bad mt-4">
+          <Alert variant="destructive" className="mt-4" role="alert"><CircleAlert /><AlertDescription>
             {error}
-          </p>
+          </AlertDescription></Alert>
         )}
 
         {/* 4-Stat Overview Strip */}

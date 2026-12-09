@@ -1,5 +1,7 @@
 import React from 'react';
 import type { ScormPackageSummary } from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Badge } from '@/src/components/ui/badge';
 
 // One SCORM course: its title, version, your status and score, and the class that assigned it with its due date.
 // Opens the course when chosen.
@@ -21,17 +23,11 @@ export const ScormCourseCard: React.FC<{ pkg: ScormPackageSummary; onOpen: (pkg:
           <span className="rounded bg-brand-well px-1.5 py-0.5 font-mono text-[10px]">
             SCORM {pkg.version}
           </span>
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
-              isDone
-                ? 'bg-brand-good/15 text-brand-good'
-                : isFail
-                  ? 'bg-brand-bad/15 text-brand-bad'
-                  : 'bg-brand-well text-brand-text-muted'
-            }`}
+          <Badge variant="secondary"
+            className={`text-[11px] font-medium capitalize ${ isDone ? 'bg-brand-good/15 text-brand-good' : isFail ? 'bg-brand-bad/15 text-brand-bad' : 'bg-brand-well text-brand-text-muted' }`}
           >
             {st}
-          </span>
+          </Badge>
           {pkg.myScore !== null && (
             <span className="font-semibold text-brand-text">{Math.round(pkg.myScore)}%</span>
           )}
@@ -43,29 +39,23 @@ export const ScormCourseCard: React.FC<{ pkg: ScormPackageSummary; onOpen: (pkg:
             : null;
           return (
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 font-semibold text-brand-gold-text">
+              <Badge variant="outline" className="border-brand-gold/40 bg-brand-gold/10 font-semibold text-brand-gold-text">
                 Cohort: {pkg.cohort.name}
-              </span>
+              </Badge>
               {dueShort && (
-                <span
-                  className={`rounded-full px-2 py-0.5 font-medium ${
-                    overdue
-                      ? 'bg-brand-bad/15 text-brand-bad'
-                      : isDone
-                        ? 'bg-brand-good/15 text-brand-good'
-                        : 'bg-brand-well text-brand-text-muted'
-                  }`}
+                <Badge variant="secondary"
+                  className={`font-medium ${ overdue ? 'bg-brand-bad/15 text-brand-bad' : isDone ? 'bg-brand-good/15 text-brand-good' : 'bg-brand-well text-brand-text-muted' }`}
                 >
                   {overdue ? `Overdue (${dueShort})` : `Due ${dueShort}`}
-                </span>
+                </Badge>
               )}
             </span>
           );
         })()}
       </span>
-      <span className="btn-quiet flex-shrink-0 px-3 py-1.5 text-xs">
+      <Button asChild variant="outline" className="flex-shrink-0 px-3 py-1.5 text-xs"><span>
         {st === 'not attempted' ? '▶ Launch' : isDone ? '▶ Review' : '▶ Resume'}
-      </span>
+      </span></Button>
     </button>
   );
 };

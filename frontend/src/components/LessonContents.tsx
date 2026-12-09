@@ -7,6 +7,8 @@ import { PencilIcon } from './icons/PencilIcon';
 import { XIcon } from './icons/XIcon';
 import { RailDot, RailLine } from './Rail';
 import { scrollBehavior } from '../lib/motion';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
 
 // Practice and example headings belong to the section before them.
 const PRACTICE = /^(pause and think|try it( yourself)?|worked example|check your understanding|quick check|your turn)\b/i;
@@ -81,9 +83,7 @@ const Header: React.FC<{ c: Contents }> = ({ c }) => (
       <h2 className="text-sm text-brand-text-muted">On this page</h2>
       <p className="text-[13px] tabular-nums text-brand-text-muted"><span className="sr-only">Section </span>{c.at + 1} of {c.sections.length}</p>
     </div>
-    <div aria-hidden="true" className="mt-2 h-[3px] rounded-full bg-brand-border">
-      <div className="h-full rounded-full bg-brand-gold transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${((c.at + 1) / c.sections.length) * 100}%` }} />
-    </div>
+    <Progress value={((c.at + 1) / c.sections.length) * 100} className="mt-2 h-[3px]" aria-hidden="true" />
   </div>
 );
 
@@ -184,16 +184,16 @@ export const ContentsSheet: React.FC<Props> = ({ parts, lessonId }) => {
   const count = `${c.at + 1} of ${c.sections.length}`;
   return (
     <>
-      <button ref={button} type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`On this page, section ${count}`} className="btn-quiet flex-shrink-0 px-2.5 py-1.5 tabular-nums sm:px-3 lg:hidden">
+      <Button variant="outline" className="flex-shrink-0 px-2.5 py-1.5 tabular-nums sm:px-3 lg:hidden" ref={button} type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`On this page, section ${count}`}>
         <ListIcon className="h-4 w-4" /><span aria-hidden="true" className="sm:hidden">{c.at + 1}/{c.sections.length}</span><span aria-hidden="true" className="hidden sm:inline">{count}</span>
-      </button>
+      </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" aria-describedby={undefined} onOpenAutoFocus={e => { e.preventDefault(); close.current?.focus(); }} onCloseAutoFocus={e => e.preventDefault()}
           className="flex max-h-[80dvh] flex-col gap-0 rounded-t-lg px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 sm:bottom-4 sm:mx-auto sm:max-w-md sm:rounded-lg sm:border [&>button:first-child]:hidden">
           <SheetTitle className="sr-only">On this page</SheetTitle>
             <div className="flex flex-shrink-0 items-start gap-3">
               <Header c={c} />
-              <button ref={close} type="button" onClick={() => setOpen(false)} aria-label="Close contents" className="icon-btn -mr-2 -mt-1.5 flex-shrink-0"><XIcon className="h-5 w-5" /></button>
+              <Button variant="ghost" size="icon" className="text-muted-foreground -mr-2 -mt-1.5 flex-shrink-0" ref={close} type="button" onClick={() => setOpen(false)} aria-label="Close contents"><XIcon className="h-5 w-5" /></Button>
             </div>
             <Entries c={c} on="panel" onPick={i => { picked.current = i; setOpen(false); c.jump(i); }} className="mt-3" />
         </SheetContent>

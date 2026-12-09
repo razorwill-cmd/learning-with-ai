@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { LoadingSpinner } from './LoadingSpinner';
+import { Button } from '@/src/components/ui/button';
+import { Badge } from '@/src/components/ui/badge';
 
 const KIND_META: Record<db.NextPathItem['kind'], { label: string; badge: string }> = {
   next_level: { label: 'Next Level', badge: 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text' },
@@ -52,9 +54,9 @@ export const NextPathsPanel: React.FC<{ planId: string; planTitle: string; autoL
           </p>
         </div>
         {!items && !loading && (
-          <button type="button" onClick={load} className="btn-primary text-xs">
+          <Button className="text-xs" type="button" onClick={load}>
             Suggest next courses →
-          </button>
+          </Button>
         )}
       </div>
 
@@ -82,9 +84,9 @@ export const NextPathsPanel: React.FC<{ planId: string; planTitle: string; autoL
                 className="sheen flex flex-col justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface p-4 transition hover:border-brand-gold/50"
               >
                 <div>
-                  <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badge}`}>
+                  <Badge variant="outline" className={`text-[10px] font-semibold ${meta.badge}`}>
                     {meta.label}
-                  </span>
+                  </Badge>
                   <h3 className="mt-2 text-sm font-semibold text-brand-text">{item.title}</h3>
                   <p className="mt-1 text-xs leading-relaxed text-brand-text-muted">{item.pitch}</p>
                 </div>

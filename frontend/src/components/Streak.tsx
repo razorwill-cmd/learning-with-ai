@@ -6,6 +6,7 @@ import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { Menu, menuItem } from './Menu';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
 
 const weekday = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'narrow', timeZone: 'UTC' });
 
@@ -56,7 +57,8 @@ export const StreakTag: React.FC = () => {
     <Menu
       place="below-start"
       panelClassName="w-80"
-      buttonClassName={`pill px-3.5 py-1.5 hover:text-brand-text ${s.today || s.frozenToday ? 'text-brand-text' : ''}`}
+      variant="outline"
+      buttonClassName={`h-8 rounded-full px-3.5 font-normal text-muted-foreground ${s.today || s.frozenToday ? 'text-foreground' : ''}`}
       label={
         <>
           <span
@@ -108,24 +110,22 @@ export const StreakTag: React.FC = () => {
             Life happens — take up to 2 rest days per week without losing your streak.
           </p>
           {s.canRescueYesterday && (
-            <button
+            <Button className="mt-2 w-full py-1.5 text-xs"
               type="button"
               disabled={freezing}
               onClick={() => applyFreeze('yesterday')}
-              className="btn-primary mt-2 w-full py-1.5 text-xs"
             >
               {freezing ? 'Applying…' : 'Rescue yesterday (use 1 freeze)'}
-            </button>
+            </Button>
           )}
           {!s.today && !s.frozenToday && !s.canRescueYesterday && freezesLeft > 0 && s.current > 0 && (
-            <button
+            <Button variant="outline" className="mt-2 w-full py-1.5 text-xs"
               type="button"
               disabled={freezing}
               onClick={() => applyFreeze('today')}
-              className="btn-quiet mt-2 w-full py-1.5 text-xs"
             >
               {freezing ? 'Applying…' : 'Take a rest day (freeze today)'}
-            </button>
+            </Button>
           )}
         </div>
 
@@ -178,7 +178,7 @@ export const ReminderSettings: React.FC = () => {
         <Dropdown id="reminder-hour" className="field-sm w-auto" value={state.hour} disabled={busy} onChange={e => { const h = Number(e.target.value); if (state.on) turnOn(h); else setState({ ...state, hour: h }); }}>
           {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
         </Dropdown>
-        {state.on && <button onClick={test} className="btn-quiet px-3 py-1.5">Send a test</button>}
+        {state.on && <Button variant="outline" className="px-3 py-1.5" onClick={test}>Send a test</Button>}
       </div>
       {note && <p role="status" className="mt-2 text-sm text-brand-text-muted">{note}</p>}
     </div>

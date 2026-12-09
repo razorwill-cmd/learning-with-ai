@@ -9,6 +9,7 @@ import { RepeatIcon } from './icons/RepeatIcon';
 import { RemediationCard } from './RemediationCard';
 import * as db from '../services/db';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
 
 interface QuizResultsViewProps {
   waitingFor: string; // why Continue has to wait, or empty
@@ -105,34 +106,33 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
               <p className="rounded-xl bg-brand-gold/10 px-3 py-2 text-xs text-brand-text">
                 Your next lessons will revisit {incorrectQuestions.length === 1 ? 'the question' : `the ${incorrectQuestions.length} questions`} you missed, and they come back in Review.
               </p>
-              <button
+              <Button variant="outline" className="w-full py-2 text-xs"
                 type="button"
                 disabled={savingAll || incorrectQuestions.every(q => savedCards.has(q.index))}
                 onClick={saveAllMissed}
-                className="btn-quiet w-full py-2 text-xs"
               >
                 {incorrectQuestions.every(q => savedCards.has(q.index))
                   ? 'All missed saved to Flashcards ✓'
                   : savingAll
                     ? 'Saving to Flashcards…'
                     : `+ Add all missed to Flashcards (${incorrectQuestions.length})`}
-              </button>
+              </Button>
             </div>
           )}
           <div className="mt-5 space-y-2">
             {passed ? (
-              <button onClick={onContinue} disabled={Boolean(waitingFor)} className="btn-primary w-full py-3" aria-live="polite">
+              <Button className="w-full py-3" onClick={onContinue} disabled={Boolean(waitingFor)} aria-live="polite">
                 {waitingFor || 'Continue'}
-              </button>
+              </Button>
             ) : (
               <>
-                <button onClick={onRetakeQuiz} className="btn-primary w-full py-3">
+                <Button className="w-full py-3" onClick={onRetakeQuiz}>
                   <RepeatIcon className="h-4 w-4" />
                   Try again
-                </button>
-                <button onClick={onBackToPlan} className="btn-quiet w-full">
+                </Button>
+                <Button variant="outline" className="w-full" onClick={onBackToPlan}>
                   Back to plan
-                </button>
+                </Button>
               </>
             )}
           </div>

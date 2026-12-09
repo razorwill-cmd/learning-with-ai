@@ -1,27 +1,34 @@
 import React, { useId } from 'react';
+import { Label, PolarAngleAxis, PolarRadiusAxis, RadialBar, RadialBarChart } from 'recharts';
 import { ScoreArea } from './AreaCharts';
+import { ChartConfig, ChartContainer } from '@/src/components/ui/chart';
+import { Table, TableBody, TableRow, TableCell } from '@/src/components/ui/table';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/src/components/ui/collapsible';
+import { ChevronRight } from 'lucide-react';
 
-const polar = (deg: number, r: number) => { const a = ((deg - 90) * Math.PI) / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; };
-const arc = (from: number, to: number, r: number) => {
-  const [x1, y1] = polar(from, r), [x2, y2] = polar(to, r);
-  return `M${x1} ${y1}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2} ${y2}`;
-};
-const angle = (v: number) => -135 + (v / 100) * 270;
+const gaugeConfig = { score: { label: 'Quiz average', color: 'rgb(var(--accent))' } } satisfies ChartConfig;
 
+// shadcn/ui radial chart: a 270° bar for the quiz average on a faint track, the score in the middle and the
+// pass mark under it.
 export const ScoreGauge: React.FC<{ value: number | null }> = ({ value }) => (
-  <svg viewBox="0 0 200 190" className="mx-auto w-full max-w-[220px]" role="img" aria-label={value === null ? 'No quiz passed yet' : `Quiz average ${value} percent. The pass mark is 70.`}>
-    <path d={arc(-135, 135, 82)} fill="none" stroke="rgb(var(--text) / .1)" strokeWidth="10" strokeLinecap="round" />
-    {value !== null && value > 0 && <path d={arc(-135, angle(value), 82)} fill="none" stroke="rgb(var(--accent))" strokeWidth="10" strokeLinecap="round" />}
-    {Array.from({ length: 41 }, (_, i) => {
-      const big = i % 8 === 0, d = -135 + i * 6.75, [x1, y1] = polar(d, 70), [x2, y2] = polar(d, big ? 62 : 66);
-      return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgb(var(--muted))" strokeWidth={big ? 1.6 : 0.8} opacity={big ? 0.9 : 0.5} />;
-    })}
-    {[0, 20, 40, 60, 80, 100].map(n => { const [x, y] = polar(angle(n), 51); return <text key={n} x={x} y={y + 3.5} textAnchor="middle" fontSize="12" fill="rgb(var(--muted))">{n}</text>; })}
-    {(() => { const [x1, y1] = polar(angle(70), 75), [x2, y2] = polar(angle(70), 92); return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgb(var(--text))" strokeWidth="2.5"><title>Pass mark: 70</title></line>; })()}
-    {value !== null && <g transform={`rotate(${angle(value)} 100 100)`} style={{ transition: 'transform .6s' }}><path d="M100 58l4.5 42h-9z" fill="rgb(var(--accent))" /></g>}
-    <circle cx="100" cy="100" r="6" fill="rgb(var(--text))" />
-    <text x="100" y="176" textAnchor="middle" fontSize="22" fontWeight="500" fill="rgb(var(--text))">{value === null ? '–' : `${value}%`}</text>
-  </svg>
+  <div role="img" aria-label={value === null ? 'No quiz passed yet' : `Quiz average ${value} percent. The pass mark is 70.`}>
+    <ChartContainer config={gaugeConfig} className="mx-auto aspect-square w-full max-w-[220px]">
+      <RadialBarChart data={[{ name: 'score', score: value ?? 0, fill: 'var(--color-score)' }]} startAngle={225} endAngle={-45} innerRadius="74%" outerRadius="94%">
+        <PolarAngleAxis type="number" domain={[0, 100]} tick={false} axisLine={false} />
+        <RadialBar dataKey="score" background={{ fill: 'rgb(var(--text) / .08)' }} cornerRadius={12} />
+        <PolarRadiusAxis tick={false} tickLine={false} axisLine={false}>
+          <Label
+            content={({ viewBox }) => viewBox && 'cx' in viewBox ? (
+              <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
+                <tspan x={viewBox.cx} y={viewBox.cy} className="fill-foreground text-4xl font-semibold tabular-nums">{value === null ? '–' : `${value}%`}</tspan>
+                <tspan x={viewBox.cx} y={(viewBox.cy || 0) + 26} className="fill-muted-foreground text-xs">Pass mark 70%</tspan>
+              </text>
+            ) : null}
+          />
+        </PolarRadiusAxis>
+      </RadialBarChart>
+    </ChartContainer>
+  </div>
 );
 
 export const FillGauge: React.FC<{ percent: number; caption: string }> = ({ percent, caption }) => {
@@ -43,8 +50,8 @@ export const FillGauge: React.FC<{ percent: number; caption: string }> = ({ perc
 export const ScoreBars: React.FC<{ scores: { label: string; score: number }[] }> = ({ scores }) => (
   <div>
     <ScoreArea scores={scores} />
-    <details className="mt-3 text-sm"><summary className="cursor-pointer text-brand-text-muted">Show as a table</summary>
-      <table className="mt-2 w-full"><tbody>{scores.map((s, i) => <tr key={i} className="border-t border-brand-border"><td className="py-1.5">{s.label}</td><td className="py-1.5 text-right tabular-nums">{s.score}%</td></tr>)}</tbody></table>
-    </details>
+    <Collapsible className="mt-3 text-sm"><CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-brand-text-muted"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" aria-hidden="true" />Show as a table</CollapsibleTrigger><CollapsibleContent>
+      <Table className="mt-2"><TableBody>{scores.map((s, i) => <TableRow key={i}><TableCell>{s.label}</TableCell><TableCell className="text-right tabular-nums">{s.score}%</TableCell></TableRow>)}</TableBody></Table></CollapsibleContent>
+    </Collapsible>
   </div>
 );

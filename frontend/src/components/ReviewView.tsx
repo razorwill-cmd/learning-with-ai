@@ -14,6 +14,12 @@ import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 type UnifiedItem =
   | { kind: 'quiz'; key: string; card: db.ReviewCard }
@@ -194,32 +200,28 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
 
   const modeTabs = !weak && (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+      <ToggleGroup type="single" value={String(mode)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
         {([
           ['today', `Today's review${session ? ` (${session.cards.length + dueFlashcards.length})` : ''}`],
           ['quiz', `Quiz questions${session ? ` (${session.cards.length})` : ''}`],
           ['flashcards', `Flashcards (${totalFlashcards})`],
         ] as const).map(([m, label]) => (
-          <button
-            aria-pressed={mode === m}
+          <ToggleGroupItem value={String(m)}
+           
             key={m}
-            type="button"
+           
             onClick={() => setMode(m)}
-            className={`rounded-full px-3.5 py-1 font-medium transition ${
-              mode === m
-                ? 'seg-on'
-                : 'text-brand-text-muted hover:text-brand-text'
-            }`}
+            className="rounded-full px-3.5 py-1 font-medium"
           >
             {label}
-          </button>
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
       <div className="flex items-center gap-2">
         <StreakTag />
-        <Link to={paths.analytics} className="btn-quiet px-3 py-1 text-xs">
+        <Button asChild variant="outline" className="px-3 py-1 text-xs"><Link to={paths.analytics}>
           Analytics
-        </Link>
+        </Link></Button>
       </div>
     </div>
   );
@@ -241,8 +243,8 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
         {modeTabs}
         {error ? (
           <div className="space-y-4">
-            <p className="notice-bad">{error}</p>
-            <button className="btn-primary" onClick={load}>Try again</button>
+            <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+            <Button onClick={load}>Try again</Button>
           </div>
         ) : (
           <LoadingSpinner />
@@ -302,9 +304,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
         <div className="mx-auto max-w-2xl space-y-4">
           <div className="flex items-center gap-3 text-xs text-brand-text-muted">
             <span className="font-medium tabular-nums text-brand-text">{cleared} / {total} cleared</span>
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress">
-              <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} />
-            </div>
+            <Progress value={(cleared / Math.max(1, total)) * 100} className="h-1.5 flex-1" aria-label="Review progress" />
             <Badge variant="secondary" className="border border-brand-accent/40 bg-brand-accent/12 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
               Flashcard
             </Badge>
@@ -322,9 +322,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
               <div className="fc-face card absolute inset-0 flex flex-col justify-between p-7 sm:p-9">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">Front · Recall prompt</span>
-                  <button type="button" onClick={e => { e.stopPropagation(); speakText(fc.front); }} className="icon-btn" title="Read aloud" aria-label="Read flashcard front aloud">
+                  <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={e => { e.stopPropagation(); speakText(fc.front); }} aria-label="Read flashcard front aloud">
                     <SpeakerIcon className="h-4 w-4" />
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
                 </div>
                 <p className="my-auto py-4 text-center text-xl font-semibold leading-relaxed text-brand-text sm:text-2xl">{fc.front}</p>
                 <p className="text-center text-xs text-brand-text-muted">Click card or press Space to flip</p>
@@ -333,9 +333,9 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
               <div className="fc-face fc-back card absolute inset-0 flex flex-col justify-between border-brand-accent/45 bg-brand-well p-7 sm:p-9">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Back · Answer</span>
-                  <button type="button" onClick={e => { e.stopPropagation(); speakText(fc.back); }} className="icon-btn" title="Read aloud" aria-label="Read flashcard back aloud">
+                  <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={e => { e.stopPropagation(); speakText(fc.back); }} aria-label="Read flashcard back aloud">
                     <SpeakerIcon className="h-4 w-4" />
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
                 </div>
                 <p className="my-auto whitespace-pre-wrap py-4 text-center text-lg leading-relaxed text-brand-text sm:text-xl">{fc.back}</p>
                 <p className="text-center text-xs text-brand-text-muted">Rate your recall below</p>
@@ -343,13 +343,13 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
             </div>
           </div>
 
-          {error && <p className="notice-bad" role="alert">{error}</p>}
+          {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
 
           <div className="pt-1">
             {!flipped ? (
-              <button type="button" onClick={() => setFlipped(true)} className="btn-primary w-full py-3 text-sm">
+              <Button className="w-full py-3 text-sm" type="button" onClick={() => setFlipped(true)}>
                 Reveal answer (Space)
-              </button>
+              </Button>
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -421,34 +421,33 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
             {done > 0 && session.due > session.cards.length && (
-              <button className="btn-primary px-5 py-2.5 text-sm" onClick={load}>
+              <Button className="px-5 py-2.5 text-sm" onClick={load}>
                 Keep going ({session.due - session.cards.length} left)
-              </button>
+              </Button>
             )}
             {!weak && !done && (session.weak ?? 0) > 0 && (
-              <Link to={paths.practiceWeak} className="btn-quiet px-4 py-2 text-sm">
+              <Button asChild variant="outline" className="px-4 py-2 text-sm"><Link to={paths.practiceWeak}>
                 Practice {plural(session.weak ?? 0, 'weak spot')}
-              </Link>
+              </Link></Button>
             )}
             {totalFlashcards > 0 && !weak && (
-              <button className="btn-quiet px-4 py-2 text-sm" onClick={() => setMode('flashcards')}>
+              <Button variant="outline" className="px-4 py-2 text-sm" onClick={() => setMode('flashcards')}>
                 Open 3D Flashcards
-              </button>
+              </Button>
             )}
-            <Link to={paths.analytics} className="btn-quiet px-4 py-2 text-sm">
+            <Button asChild variant="outline" className="px-4 py-2 text-sm"><Link to={paths.analytics}>
               View Analytics
-            </Link>
+            </Link></Button>
             {weak ? (
-              <button className="btn-primary px-5 py-2 text-sm" onClick={() => navigate(paths.weakSpots)}>
+              <Button className="px-5 py-2 text-sm" onClick={() => navigate(paths.weakSpots)}>
                 Back to weak spots
-              </button>
+              </Button>
             ) : (
-              <button
-                className={done > 0 && session.due > session.cards.length ? 'btn-quiet px-4 py-2 text-sm' : 'btn-primary px-5 py-2 text-sm'}
+              <Button variant={done > 0 && session.due > session.cards.length ? 'outline' : 'default'} className={done > 0 && session.due > session.cards.length ? 'px-4 py-2 text-sm' : 'px-5 py-2 text-sm'}
                 onClick={() => navigate(paths.home)}
               >
                 Dashboard
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -472,9 +471,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
         {/* Progress header */}
         <div className="flex items-center gap-3 text-xs text-brand-text-muted">
           <span className="font-medium tabular-nums text-brand-text">{cleared} / {total} cleared</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-valuenow={cleared} aria-valuemin={0} aria-valuemax={Math.max(1, total)} aria-label="Review progress">
-            <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${(cleared / Math.max(1, total)) * 100}%` }} />
-          </div>
+          <Progress value={(cleared / Math.max(1, total)) * 100} className="h-1.5 flex-1" aria-label="Review progress" />
           {isRetry && (
             <Badge variant="secondary" className="bg-amber-500/15 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
               Retry
@@ -497,15 +494,14 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
               <span>·</span>
               <span>{card.moduleTitle}</span>
             </div>
-            <button
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0"
               type="button"
               onClick={() => speakText(card.question)}
-              className="icon-btn flex-shrink-0"
-              title="Read question aloud"
+             
               aria-label="Read question aloud"
             >
               <SpeakerIcon className="h-4 w-4" />
-            </button>
+            </Button></TooltipTrigger><TooltipContent>Read question aloud</TooltipContent></Tooltip>
           </div>
 
           <h2 className="mt-3 max-w-[62ch] break-words text-xl font-semibold leading-snug sm:text-2xl">
@@ -544,8 +540,8 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
 
           {error && (
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <p className="notice-bad" role="alert">{error}</p>
-              <button className="btn-quiet" onClick={skip}>Skip this one</button>
+              <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+              <Button variant="outline" onClick={skip}>Skip this one</Button>
             </div>
           )}
 
@@ -577,14 +573,14 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
             </p>
             <div className="flex items-center gap-2">
               {!result && (
-                <button type="button" onClick={skip} className="btn-quiet px-3 py-2 text-xs">
+                <Button variant="outline" className="px-3 py-2 text-xs" type="button" onClick={skip}>
                   Skip
-                </button>
+                </Button>
               )}
               {result && (
-                <button ref={nextRef} className="btn-primary px-7 py-2.5 text-sm" onClick={next}>
+                <Button className="px-7 py-2.5 text-sm" ref={nextRef} onClick={next}>
                   {remaining === 1 && result.correct ? 'Finish session' : 'Next →'}
-                </button>
+                </Button>
               )}
             </div>
           </div>

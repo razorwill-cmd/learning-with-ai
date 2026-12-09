@@ -5,6 +5,9 @@ import * as db from '../services/db';
 import { FieldGroup } from '@/src/components/ui/field';
 import { TextField } from './FormFields';
 import { LoadingSpinner } from './LoadingSpinner';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 const NewPassword = v.pipe(
   v.object({
@@ -54,18 +57,18 @@ export const ResetPassword: React.FC<{ code: string; onDone: () => void }> = ({ 
                 : status === 'expired' ? 'This reset link has expired. Ask an admin for a fresh one.'
                 : 'This reset link is not valid.'}
             </p>
-            <button onClick={onDone} className="btn-primary w-full">Back to sign in</button>
+            <Button className="w-full" onClick={onDone}>Back to sign in</Button>
           </div>
         )}
         {status === 'valid' && (
           <Form of={form} onSubmit={submit} className="mt-4 space-y-4">
             {name && <p className="text-sm text-brand-text-muted">Choosing a new password for <span className="font-medium text-brand-text">{name}</span>.</p>}
-            {error && <p className="notice-bad text-sm" role="alert">{error}</p>}
+            {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
             <FieldGroup className="gap-4">
               <FormField of={form} path={['password']}>{field => <TextField field={field} id="reset-password" label="New password" type="password" autoComplete="new-password" maxLength={72} autoFocus placeholder="At least 8 characters" />}</FormField>
               <FormField of={form} path={['confirm']}>{field => <TextField field={field} id="reset-confirm" label="Confirm new password" type="password" autoComplete="new-password" maxLength={72} />}</FormField>
             </FieldGroup>
-            <button type="submit" disabled={saving} className="btn-primary w-full">{saving ? 'Saving…' : 'Save new password'}</button>
+            <Button className="w-full" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save new password'}</Button>
           </Form>
         )}
       </div>

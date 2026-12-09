@@ -6,6 +6,16 @@ import { AppUser, ChatMember } from '../types';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, Video, Search } from 'lucide-react';
+import { DateTimePicker } from './DatePicker';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 interface LiveMeetBarProps {
   user: AppUser;
@@ -275,12 +285,12 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
               )}
 
               {m.isPrivate ? (
-                <span
-                  title={m.invitedNames?.length ? `Invited: ${m.invitedNames.join(', ')}` : 'Private invite-only'}
-                  className="inline-flex items-center gap-1 rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 text-[10px] font-semibold text-brand-text-muted"
+                <Tooltip><TooltipTrigger asChild><Badge variant="outline"
+                 
+                  className="gap-1 border-brand-border bg-brand-well text-[10px] font-semibold text-brand-text-muted"
                 >
                   🔒 Invite-only{m.invitedNames?.length ? ` (${m.invitedNames.length})` : ''}
-                </span>
+                </Badge></TooltipTrigger><TooltipContent>{m.invitedNames?.length ? `Invited: ${m.invitedNames.join(', ')}` : 'Private invite-only'}</TooltipContent></Tooltip>
               ) : (
                 <Badge variant="outline" className="bg-brand-well px-2.5 text-[10px] font-medium text-brand-text-muted">
                   Open to all
@@ -299,9 +309,9 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
 
             <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-brand-text-muted">
               {m.rsvpCount > 0 && (
-                <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 font-medium">
+                <Badge variant="outline" className="border-brand-border bg-brand-well font-medium">
                   {m.rsvpCount} attending
-                </span>
+                </Badge>
               )}
               {m.isPrivate && m.invitedNames && m.invitedNames.length > 0 && (
                 <span className="truncate">
@@ -313,44 +323,41 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {m.status === 'scheduled' && (
-              <button
+              <Button variant={m.rsvped ? 'default' : 'outline'} className="px-3 py-1.5 text-xs"
                 type="button"
                 disabled={busyId === m.id}
                 onClick={() => void toggleRsvp(m)}
-                className={`px-3 py-1.5 text-xs ${m.rsvped ? 'btn-primary' : 'btn-quiet'}`}
               >
                 {m.rsvped ? 'Attending ✓' : 'RSVP'}
-              </button>
+              </Button>
             )}
             {!isEnded && (
               <>
-                <button type="button" onClick={() => downloadIcs(m)} className="btn-quiet px-3 py-1.5 text-xs">
+                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={() => downloadIcs(m)}>
                   + Calendar
-                </button>
-                <button type="button" onClick={() => joinMeeting(m)} className="btn-primary px-4 py-1.5 text-xs">
+                </Button>
+                <Button className="px-4 py-1.5 text-xs" type="button" onClick={() => joinMeeting(m)}>
                   {m.externalUrl ? 'Join Call ↗' : 'Join Call'}
-                </button>
+                </Button>
               </>
             )}
             {user.isAdmin && !isEnded && (
               isLive ? (
-                <button
+                <Button variant="outline" className="px-3 py-1.5 text-xs hover:text-brand-bad"
                   type="button"
                   disabled={busyId === m.id}
                   onClick={() => void setStatus(m, 'ended')}
-                  className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad"
                 >
                   End Meet
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button variant="outline" className="px-3 py-1.5 text-xs text-brand-gold-text"
                   type="button"
                   disabled={busyId === m.id}
                   onClick={() => void setStatus(m, 'live')}
-                  className="btn-quiet px-3 py-1.5 text-xs text-brand-gold-text"
                 >
                   Go Live
-                </button>
+                </Button>
               )
             )}
             {user.isAdmin && (
@@ -393,19 +400,20 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
           </dl>
 
           {meetings.length === 0 ? (
-            <div className="card px-6 py-12 text-center">
-              <h2 className="text-lg font-semibold">No meetings scheduled yet</h2>
-              <p className="mx-auto mt-1.5 max-w-md text-sm text-brand-text-muted">
-                {user.isAdmin
+            <Empty className="card">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><Video /></EmptyMedia>
+                <EmptyTitle role="heading" aria-level={2}>No meetings scheduled yet</EmptyTitle>
+                <EmptyDescription>{user.isAdmin
                   ? 'Schedule a public class session or invite specific people to a private video room with built-in screen sharing and side chat.'
-                  : 'When an admin invites you to a live meeting, it will appear right here.'}
-              </p>
-              {user.isAdmin && (
-                <button type="button" onClick={onOpenSchedule} className="btn-primary mt-5 px-5 py-2 text-xs">
+                  : 'When an admin invites you to a live meeting, it will appear right here.'}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>{user.isAdmin && (
+                <Button className="px-5 py-2 text-xs" type="button" onClick={onOpenSchedule}>
                   + Schedule / Announce Meet
-                </button>
-              )}
-            </div>
+                </Button>
+              )}</EmptyContent>
+            </Empty>
           ) : (
             <div className="space-y-6">
               {liveMeetings.length > 0 && (
@@ -458,7 +466,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 <label htmlFor="meet-title" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
                   Meeting title
                 </label>
-                <input
+                <Input className="h-8"
                   id="meet-title"
                   type="text"
                   required
@@ -466,7 +474,6 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                   value={title}
                   onChange={e => setTitle(e.target.value)}
                   placeholder="e.g. Morning Study Session · 8:00 AM"
-                  className="field-sm"
                 />
               </div>
 
@@ -503,13 +510,11 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 {isPrivate && (
                   <div className="rounded-xl border border-brand-border bg-brand-well p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <input
-                        type="search"
+                      <InputGroup className="h-8 w-44"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                         value={memberSearch}
                         onChange={e => setMemberSearch(e.target.value)}
                         placeholder="Search people…"
-                        className="field-sm w-44 py-1 text-xs"
-                      />
+                      /></InputGroup>
                       <div className="flex items-center gap-2 text-[11px]">
                         <span className="font-semibold text-brand-gold-text">{selectedUserIds.size} selected</span>
                         <button
@@ -542,11 +547,10 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                                   checked ? 'bg-brand-gold/15' : 'hover:bg-brand-surface'
                                 }`}
                               >
-                                <input
-                                  type="checkbox"
+                                <Checkbox
                                   checked={checked}
-                                  onChange={() => toggleInvite(m.id)}
-                                  className="h-3.5 w-3.5 accent-[rgb(var(--accent))]"
+                                  onCheckedChange={() => toggleInvite(m.id)}
+                                  className="h-3.5 w-3.5"
                                 />
                                 <Avatar avatar={m.avatar} className="h-6 w-6 flex-shrink-0 rounded-full" />
                                 <span className="truncate font-medium text-brand-text">{m.displayName}</span>
@@ -561,13 +565,10 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
               </div>
 
               <div className="flex items-center gap-2 rounded-xl border border-brand-border bg-brand-well px-3 py-2.5">
-                <input
+                <Checkbox
                   id="meet-start-now"
-                  type="checkbox"
                   checked={startNow}
-                  onChange={e => setStartNow(e.target.checked)}
-                  className="h-4 w-4 accent-[rgb(var(--accent))]"
-                />
+                  onCheckedChange={(c) => setStartNow((c === true))} />
                 <label htmlFor="meet-start-now" className="cursor-pointer font-medium text-brand-text">
                   Start live right now (opens conference room immediately)
                 </label>
@@ -576,17 +577,10 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
               {!startNow && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="meet-when" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
+                    <label id="meet-when-label" htmlFor="meet-when" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
                       Date &amp; time
                     </label>
-                    <input
-                      id="meet-when"
-                      type="datetime-local"
-                      required
-                      value={dateTime}
-                      onChange={e => setDateTime(e.target.value)}
-                      className="field-sm"
-                    />
+                    <DateTimePicker id="meet-when" small required value={dateTime} onChange={setDateTime} aria-labelledby="meet-when-label" />
                   </div>
                   <div>
                     <label htmlFor="meet-dur" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
@@ -612,14 +606,13 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 <label htmlFor="meet-desc" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
                   Agenda / announcement note <span className="font-normal normal-case opacity-75">(optional)</span>
                 </label>
-                <textarea
+                <Textarea
                   id="meet-desc"
                   rows={2}
                   maxLength={1000}
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   placeholder="Meeting will be at 8:00 AM — bring your questions!"
-                  className="field-sm"
                 />
               </div>
 
@@ -627,23 +620,19 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 <label htmlFor="meet-ext" className="mb-1 block font-semibold uppercase tracking-wider text-brand-text-muted">
                   External Zoom / Google Meet link <span className="font-normal normal-case opacity-75">(optional)</span>
                 </label>
-                <input
+                <Input className="h-8 font-mono"
                   id="meet-ext"
                   type="url"
                   value={externalUrl}
                   onChange={e => setExternalUrl(e.target.value)}
                   placeholder="Leave blank to use built-in video conference room"
-                  className="field-sm font-mono"
                 />
               </div>
 
               <label className="flex cursor-pointer items-center gap-2 text-brand-text-muted">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={announceInChat}
-                  onChange={e => setAnnounceInChat(e.target.checked)}
-                  className="h-4 w-4 accent-[rgb(var(--accent))]"
-                />
+                  onCheckedChange={(c) => setAnnounceInChat((c === true))} />
                 <span>
                   {isPrivate ? (
                     <>Send a private DM invite to each selected person</>
@@ -653,15 +642,15 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 </span>
               </label>
 
-              {formError && <p role="alert" className="notice-bad">{formError}</p>}
+              {formError && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{formError}</AlertDescription></Alert>}
 
               <div className="flex items-center justify-end gap-2 border-t border-brand-border pt-3">
-                <button type="button" onClick={onCloseSchedule} className="btn-quiet px-4 py-1.5 text-xs">
+                <Button variant="outline" className="px-4 py-1.5 text-xs" type="button" onClick={onCloseSchedule}>
                   Cancel
-                </button>
-                <button type="submit" disabled={creating || !title.trim()} className="btn-primary px-5 py-1.5 text-xs">
+                </Button>
+                <Button className="px-5 py-1.5 text-xs" type="submit" disabled={creating || !title.trim()}>
                   {creating ? 'Saving…' : startNow ? 'Start Live Meet' : 'Schedule & Announce'}
-                </button>
+                </Button>
               </div>
             </form>
           </Modal>

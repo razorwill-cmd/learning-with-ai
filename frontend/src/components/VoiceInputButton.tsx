@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { cn } from '@/src/lib/utils';
 import { kokoroVoices, primeAudio, sharedAudio } from '../lib/speech';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface SpeechRecognitionLike {
   continuous: boolean;
@@ -23,6 +26,7 @@ interface VoiceInputButtonProps {
   disabled?: boolean;
   label?: string;
   compact?: boolean;
+  className?: string;
 }
 
 export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
@@ -30,6 +34,7 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
   disabled,
   label = 'Speak',
   compact = true,
+  className,
 }) => {
   const [listening, setListening] = useState(false);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
@@ -81,25 +86,26 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
   };
 
   return (
-    <button
-      type="button"
+    <Tooltip><TooltipTrigger asChild><Toggle pressed={listening}
+      variant={compact ? 'default' : 'outline'}
+      size="default"
       onClick={toggle}
       disabled={disabled}
-      aria-pressed={listening}
       aria-label={listening ? 'Stop voice input' : label}
-      title={listening ? 'Stop listening' : label}
-      className={
+     
+      className={cn(
         compact
-          ? `icon-btn flex-shrink-0 ${listening ? 'bg-brand-bad/15 text-brand-bad ring-1 ring-brand-bad/40' : ''}`
-          : `btn-quiet inline-flex items-center gap-2 ${listening ? 'border-brand-bad/50 bg-brand-bad/10 text-brand-bad' : ''}`
-      }
+          ? 'flex-shrink-0 text-muted-foreground data-[state=on]:bg-brand-bad/15 data-[state=on]:text-brand-bad data-[state=on]:ring-1 data-[state=on]:ring-brand-bad/40'
+          : 'px-3 data-[state=on]:border-brand-bad/50 data-[state=on]:bg-brand-bad/10 data-[state=on]:text-brand-bad',
+        className
+      )}
     >
       <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
         <rect x="9" y="3" width="6" height="11" rx="3" fill={listening ? 'currentColor' : 'none'} />
         <path strokeLinecap="round" strokeLinejoin="round" d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6" />
       </svg>
       {!compact && <span>{listening ? 'Stop listening' : label}</span>}
-    </button>
+    </Toggle></TooltipTrigger><TooltipContent>{listening ? 'Stop listening' : label}</TooltipContent></Tooltip>
   );
 };
 

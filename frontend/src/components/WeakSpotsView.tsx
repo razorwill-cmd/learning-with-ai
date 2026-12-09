@@ -10,6 +10,12 @@ import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { RemediationCard } from './RemediationCard';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, Search } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Toggle } from '@/src/components/ui/toggle';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
@@ -102,9 +108,9 @@ const Item: React.FC<{ w: db.WeakSpot; hideAnswers: boolean; showContext?: boole
           )}
           <p className="text-[15px] font-semibold leading-snug text-brand-text">{w.question}</p>
         </div>
-        <span className={`flex-shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${sev.badge}`}>
+        <Badge variant="outline" className={`flex-shrink-0 text-[11px] font-medium ${sev.badge}`}>
           {sev.label}
-        </span>
+        </Badge>
       </div>
 
       {/* Answer box (supports Self-Test Hide Answers mode) */}
@@ -141,9 +147,9 @@ const Item: React.FC<{ w: db.WeakSpot; hideAnswers: boolean; showContext?: boole
 
       {/* Action Row */}
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={explain} disabled={busy} className="btn-quiet px-3 py-1.5 text-xs">
+        <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={explain} disabled={busy}>
           {busy ? <span className="shimmer">Thinking…</span> : text ? 'Explain again' : 'Explain why'}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={makeFlashcard}
@@ -280,26 +286,25 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       >
         <div className="flex flex-wrap items-center gap-2">
           {n > 0 && (
-            <button
+            <Button className="px-4 py-1.5 text-xs"
               type="button"
               onClick={() => navigate(paths.practiceWeak)}
-              className="btn-primary px-4 py-1.5 text-xs"
             >
               Practice weak spots →
-            </button>
+            </Button>
           )}
-          <Link to={paths.review} className="btn-quiet px-3 py-1.5 text-xs">
+          <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link to={paths.review}>
             Review queue
-          </Link>
+          </Link></Button>
         </div>
       </PageHeader>
 
       {error ? (
         <div className="space-y-4">
-          <p className="notice-bad">{error}</p>
-          <button className="btn-quiet" onClick={load}>
+          <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+          <Button variant="outline" onClick={load}>
             Try again
-          </button>
+          </Button>
         </div>
       ) : !items ? (
         <LoadingSpinner />
@@ -313,12 +318,12 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             Nothing you’ve missed is waiting. Any question you miss in a module quiz or Review will show up here for targeted practice and adaptive mini-lessons.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Link to={paths.review} className="btn-primary text-xs">
+            <Button asChild className="text-xs"><Link to={paths.review}>
               Go to Review
-            </Link>
-            <Link to={paths.analytics} className="btn-quiet text-xs">
+            </Link></Button>
+            <Button asChild variant="outline" className="text-xs"><Link to={paths.analytics}>
               View Analytics
-            </Link>
+            </Link></Button>
           </div>
         </div>
       ) : (
@@ -367,25 +372,20 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  aria-pressed={hideAnswers}
+                <Toggle pressed={hideAnswers} size="auto"
+                 
+                 
                   onClick={() => setHideAnswers(h => !h)}
-                  className={`rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
-                    hideAnswers
-                      ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text'
-                      : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
-                  }`}
+                  className="rounded-lg border px-3.5 py-2 text-xs font-medium border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text data-[state=on]:border-brand-gold data-[state=on]:bg-brand-gold/15 data-[state=on]:text-brand-gold-text"
                 >
                   {hideAnswers ? 'Self-Test: Answers hidden' : 'Self-Test: Hide answers'}
-                </button>
-                <button
+                </Toggle>
+                <Button className="px-4 py-2 text-xs"
                   type="button"
                   onClick={() => navigate(paths.practiceWeak)}
-                  className="btn-primary px-4 py-2 text-xs"
                 >
                   Practice these →
-                </button>
+                </Button>
               </div>
             </div>
           </section>
@@ -393,28 +393,24 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           {/* Filter, Search & Sort Toolbar */}
           <div className="flex flex-col gap-3 rounded-2xl border border-brand-border bg-brand-surface-light/40 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex flex-wrap gap-1 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+              <ToggleGroup type="single" value={String(severity)} variant="segmented" size="auto" className="inline-flex flex-wrap gap-1 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
                 {([
                   ['all', `All (${stats.total})`],
                   ['high', `High priority (${stats.high})`],
                   ['medium', `Repeated (${stats.medium})`],
                   ['low', `Once (${stats.low})`],
                 ] as const).map(([key, label]) => (
-                  <button
-                    aria-pressed={severity === key}
+                  <ToggleGroupItem value={String(key)}
+                   
                     key={key}
-                    type="button"
+                   
                     onClick={() => setSeverity(key)}
-                    className={`rounded-full px-3 py-1 font-medium transition ${
-                      severity === key
-                        ? 'seg-on'
-                        : 'text-brand-text-muted hover:text-brand-text'
-                    }`}
+                    className="rounded-full px-3 py-1 font-medium"
                   >
                     {label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
 
               <div className="flex flex-wrap items-center gap-2">
                 {courseOptions.length > 1 && (
@@ -446,25 +442,22 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </div>
 
             <div className="flex items-center gap-2">
-              <input
-                type="search"
+              <InputGroup className="flex-1"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-sm"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search questions, answers, courses, or modules…"
-                className="field flex-1 py-1.5 text-sm"
-              />
+              /></InputGroup>
               {hasFilters && (
-                <button
+                <Button variant="outline" className="px-3 py-1.5 text-xs"
                   type="button"
                   onClick={() => {
                     setSeverity('all');
                     setCourseFilter('all');
                     setSearch('');
                   }}
-                  className="btn-quiet px-3 py-1.5 text-xs"
                 >
                   Clear
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -474,17 +467,16 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <div className="card p-8 text-center">
               <p className="font-medium">No weak spots match your filters</p>
               <p className="mt-1 text-sm text-brand-text-muted">Try clearing your search or switching the priority filter.</p>
-              <button
+              <Button variant="outline" className="mt-3 text-xs"
                 type="button"
                 onClick={() => {
                   setSeverity('all');
                   setCourseFilter('all');
                   setSearch('');
                 }}
-                className="btn-quiet mt-3 text-xs"
               >
                 Reset filters
-              </button>
+              </Button>
             </div>
           ) : sortBy === 'missed' ? (
             <ul className="space-y-3">

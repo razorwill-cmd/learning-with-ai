@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Panel } from './Page';
 import { notify } from './Toast';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
 
 export const UpdatesPanel: React.FC = () => {
   const [status, setStatus] = useState<db.UpdateStatus | null>(null);
@@ -98,32 +99,29 @@ export const UpdatesPanel: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           {status && (
-            <a
+            <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><a
               href={status.compareUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-quiet px-3 py-1.5 text-xs"
             >
               Changelog ↗
-            </a>
+            </a></Button>
           )}
-          <button
+          <Button variant="outline" className="px-3 py-1.5 text-xs"
             type="button"
             disabled={checking}
             onClick={() => void check(true)}
-            className="btn-quiet px-3 py-1.5 text-xs"
           >
             {checking ? <span className="shimmer">Checking…</span> : 'Check for updates'}
-          </button>
+          </Button>
           {status?.webhookConfigured && (
-            <button
+            <Button className="px-3.5 py-1.5 text-xs"
               type="button"
               disabled={applying}
               onClick={() => void triggerUpdate()}
-              className="btn-primary px-3.5 py-1.5 text-xs"
             >
               {applying ? 'Updating…' : 'Update now'}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -134,9 +132,9 @@ export const UpdatesPanel: React.FC = () => {
             <span className="text-brand-text-muted">Safe zero-downtime update command (auto-backups &amp; rehearses migrations):</span>
             <code className="mt-1 block truncate font-mono text-brand-text">{status.updateCommand}</code>
           </div>
-          <button type="button" onClick={copyCommand} className="btn-quiet flex-shrink-0 px-3 py-1 text-xs">
+          <Button variant="outline" className="flex-shrink-0 px-3 py-1 text-xs" type="button" onClick={copyCommand}>
             Copy
-          </button>
+          </Button>
         </div>
       )}
     </Panel>

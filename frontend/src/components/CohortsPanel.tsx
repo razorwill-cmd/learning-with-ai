@@ -10,6 +10,14 @@ import { useConfirm } from './Confirm';
 import { notify } from './Toast';
 import { paths } from '../lib/paths';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/src/components/ui/table';
+import { Progress } from '@/src/components/ui/progress';
+import { DatePicker } from './DatePicker';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface CohortsPanelProps {
   users: AppUser[];
@@ -495,36 +503,32 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
             Assign courses with deadlines, manage learners, send instant reminders, launch cohort Live Meets, and export compliance reports.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Tooltip><TooltipTrigger asChild><Button variant="outline" className="text-xs"
               type="button"
               onClick={() => setShowHelp(true)}
-              className="btn-quiet text-xs"
-              title="Step-by-step guide for creating courses, cohorts, and AI quizzes"
+             
             >
               ? How it works
-            </button>
-            <button
+            </Button></TooltipTrigger><TooltipContent>Step-by-step guide for creating courses, cohorts, and AI quizzes</TooltipContent></Tooltip>
+            <Tooltip><TooltipTrigger asChild><Button variant="outline" className="text-xs"
               type="button"
               onClick={() => navigate('/start')}
-              className="btn-quiet text-xs"
-              title="Create a new course using the full builder (PDF/file upload, topic & AI lessons)"
+             
             >
               + Create course
-            </button>
-            <button
+            </Button></TooltipTrigger><TooltipContent>Create a new course using the full builder (PDF/file upload, topic & AI lessons)</TooltipContent></Tooltip>
+            <Button variant="outline" className={showQuizForm ? 'text-xs' : 'border-brand-gold/50 text-xs text-brand-gold-text'}
               type="button"
               onClick={() => { setShowQuizForm(s => !s); setShowForm(false); }}
-              className={showQuizForm ? 'btn-quiet text-xs' : 'btn-quiet border-brand-gold/50 text-xs text-brand-gold-text'}
             >
               {showQuizForm ? 'Cancel' : '✨ AI Quiz Cohort'}
-            </button>
-            <button
+            </Button>
+            <Button className="text-xs"
               type="button"
               onClick={() => { setShowForm(s => !s); setShowQuizForm(false); }}
-              className="btn-primary text-xs"
             >
               {showForm ? 'Cancel' : '+ New cohort'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -557,31 +561,26 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 <div>
                   <label className="mb-1 block text-xs font-medium text-brand-text-muted">Number of questions (3–25)</label>
                   <div className="flex items-center gap-1.5">
-                    <input
+                    <Input className="w-20"
                       type="number"
                       min={3}
                       max={25}
                       value={qzCount}
                       onChange={e => setQzCount(Math.min(25, Math.max(3, Number(e.target.value) || 5)))}
-                      className="field w-20"
                     />
-                    <div className="flex gap-1">
+                    <ToggleGroup type="single" value={String(qzCount)} variant="chip" size="auto" className="flex gap-1">
                       {[5, 10, 15].map(n => (
-                        <button
+                        <ToggleGroupItem value={String(n)}
                           key={n}
-                          type="button"
+                         
                           onClick={() => setQzCount(n)}
-                          aria-pressed={qzCount === n}
-                          className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
-                            qzCount === n
-                              ? 'chip-on'
-                              : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
-                          }`}
+                         
+                          className="rounded-md px-2 py-1 text-[11px] font-semibold"
                         >
                           {n}
-                        </button>
+                        </ToggleGroupItem>
                       ))}
-                    </div>
+                    </ToggleGroup>
                   </div>
                 </div>
                 <div>
@@ -600,19 +599,18 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-brand-text-muted">Focus areas / extra instructions (optional)</label>
-                <input
+                <Input
                   type="text"
                   value={qzNotes}
                   onChange={e => setQzNotes(e.target.value)}
                   placeholder="e.g. Focus on real-world scenarios, chapter 3 concepts, or common mistakes"
-                  className="field"
                 />
               </div>
 
               <div className="flex justify-end">
-                <button type="submit" disabled={qzGenerating} className="btn-primary text-xs">
+                <Button className="text-xs" type="submit" disabled={qzGenerating}>
                   {qzGenerating ? <span className="shimmer">Generating quiz & cheat sheet…</span> : qzGenerated ? 'Regenerate quiz' : '✨ Generate Quiz & Cheat Sheet'}
-                </button>
+                </Button>
               </div>
             </form>
 
@@ -628,13 +626,12 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                       <h5 className="mt-1 text-sm font-semibold text-brand-text">{qzGenerated.title}</h5>
                       <p className="text-xs text-brand-text-muted">{qzGenerated.summary}</p>
                     </div>
-                    <button
+                    <Button variant="outline" className="px-3 py-1.5 text-xs"
                       type="button"
                       onClick={() => downloadCheatSheet(qzGenerated.title, qzGenerated.summary, qzGenerated.questions)}
-                      className="btn-quiet px-3 py-1.5 text-xs"
                     >
                       ⬇ Download Cheat Sheet
-                    </button>
+                    </Button>
                   </div>
 
                   <ol className="max-h-72 space-y-2.5 overflow-y-auto pr-1 text-xs">
@@ -681,17 +678,16 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-brand-text-muted">Cohort name</label>
-                      <input
+                      <Input
                         type="text"
                         value={qzCohortName}
                         onChange={e => setQzCohortName(e.target.value)}
                         placeholder="e.g. Week 2 Quiz — Readers Club"
-                        className="field"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</label>
-                      <input type="date" value={qzDueDate} onChange={e => setQzDueDate(e.target.value)} className="field" />
+                      <span id="qz-due-label" className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</span>
+                      <DatePicker value={qzDueDate} onChange={setQzDueDate} aria-labelledby="qz-due-label" placeholder="No due date" />
                     </div>
                   </div>
 
@@ -710,38 +706,23 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                       {users.map(u => {
                         const checked = qzSelectedIds.includes(u.id);
                         return (
-                          <label
-                            key={u.id}
-                            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
-                              checked
-                                ? 'border-brand-gold bg-brand-gold/15 font-medium text-brand-text'
-                                : 'border-brand-border text-brand-text-muted hover:text-brand-text'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setQzSelectedIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))
-                              }
-                              className="sr-only"
-                            />
+                          <Toggle key={u.id} variant="chip" size="auto" pressed={checked} onPressedChange={() =>
+                                setQzSelectedIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
                             <span>{u.name}</span>
-                          </label>
+                          </Toggle>
                         );
                       })}
                     </div>
                   </div>
 
                   <div className="flex justify-end">
-                    <button
+                    <Button className="text-xs"
                       type="button"
                       disabled={qzSending}
                       onClick={() => void handleSendQuizCohort()}
-                      className="btn-primary text-xs"
                     >
                       {qzSending ? 'Sending quiz…' : 'Send Quiz to Cohort'}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -754,12 +735,11 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-brand-text-muted">Cohort name</label>
-                <input
+                <Input
                   type="text"
                   value={name}
                   onChange={e => setName(e.target.value)}
                   placeholder="e.g. Q1 Security Onboarding"
-                  className="field"
                   required
                 />
               </div>
@@ -784,8 +764,8 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 </Dropdown>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</label>
-                <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className="field" />
+                <span id="cohort-due-label" className="mb-1 block text-xs font-medium text-brand-text-muted">Due date (optional)</span>
+                <DatePicker value={dueDate} onChange={setDueDate} aria-labelledby="cohort-due-label" placeholder="No due date" />
               </div>
             </div>
 
@@ -804,26 +784,18 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 {users.map(u => {
                   const checked = selectedIds.includes(u.id);
                   return (
-                    <label
-                      key={u.id}
-                      className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
-                        checked
-                          ? 'border-brand-gold bg-brand-gold/15 font-medium text-brand-text'
-                          : 'border-brand-border text-brand-text-muted hover:text-brand-text'
-                      }`}
-                    >
-                      <input type="checkbox" checked={checked} onChange={() => toggleMember(u.id)} className="sr-only" />
+                    <Toggle key={u.id} variant="chip" size="auto" pressed={checked} onPressedChange={() => toggleMember(u.id)} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
                       <span>{u.name}</span>
-                    </label>
+                    </Toggle>
                   );
                 })}
               </div>
             </div>
 
             <div className="flex justify-end">
-              <button type="submit" disabled={creating} className="btn-primary text-xs">
+              <Button className="text-xs" type="submit" disabled={creating}>
                 {creating ? <span className="shimmer">Creating…</span> : 'Create cohort'}
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -861,16 +833,12 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                             </Badge>
                           )}
                           {c.dueAt ? (
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                isPastDue && completedCount < c.members.length
-                                  ? 'bg-brand-bad/15 text-brand-bad'
-                                  : 'border border-brand-border bg-brand-surface text-brand-text-muted'
-                              }`}
+                            <Badge variant="outline"
+                              className={`text-[11px] font-semibold ${ isPastDue && completedCount < c.members.length ? 'bg-brand-bad/15 text-brand-bad' : 'border border-brand-border bg-brand-surface text-brand-text-muted' }`}
                             >
                               Due {new Date(c.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                               {daysLeft !== null && !isPastDue && ` · ${daysLeft <= 0 ? 'today' : `${daysLeft}d left`}`}
-                            </span>
+                            </Badge>
                           ) : (
                             <Badge variant="outline" className="px-2.5 text-[11px] text-brand-text-muted">
                               Self-paced
@@ -891,70 +859,59 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
                       {/* Premium Action Bar */}
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <button
+                        <Tooltip><TooltipTrigger asChild><Button className="px-2.5 py-1.5 text-xs"
                           type="button"
                           disabled={startingMeetId === c.id}
                           onClick={() => void startCohortLiveMeet(c)}
-                          className="btn-primary px-2.5 py-1.5 text-xs"
-                          title="Start a private Live Meet with everyone in this cohort"
+                         
                         >
                           {startingMeetId === c.id ? 'Starting…' : '📹 Live Meet'}
-                        </button>
-                        <button
+                        </Button></TooltipTrigger><TooltipContent>Start a private Live Meet with everyone in this cohort</TooltipContent></Tooltip>
+                        <Tooltip><TooltipTrigger asChild><Button variant="outline" className={`px-2.5 py-1.5 text-xs ${nudgingId === c.id ? '!border-brand-gold text-brand-gold-text' : ''}`}
                           type="button"
                           onClick={() => openNudge(c)}
-                          className={`btn-quiet px-2.5 py-1.5 text-xs ${nudgingId === c.id ? '!border-brand-gold text-brand-gold-text' : ''}`}
-                          title="Send a reminder or announcement to cohort learners"
+                         
                         >
                           🔔 Nudge
-                        </button>
-                        <button
+                        </Button></TooltipTrigger><TooltipContent>Send a reminder or announcement to cohort learners</TooltipContent></Tooltip>
+                        <Button variant="outline" className={`px-2.5 py-1.5 text-xs ${addingId === c.id ? '!border-brand-gold text-brand-gold-text' : ''}`}
                           type="button"
                           onClick={() => openAddMembers(c)}
-                          className={`btn-quiet px-2.5 py-1.5 text-xs ${addingId === c.id ? '!border-brand-gold text-brand-gold-text' : ''}`}
                         >
                           + Add learners
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="outline" className={`px-2.5 py-1.5 text-xs ${editingId === c.id ? '!border-brand-gold text-brand-gold-text' : ''}`}
                           type="button"
                           onClick={() => openEdit(c)}
-                          className={`btn-quiet px-2.5 py-1.5 text-xs ${editingId === c.id ? '!border-brand-gold text-brand-gold-text' : ''}`}
                         >
                           Edit
-                        </button>
+                        </Button>
                         {c.kind !== 'scorm' && (
-                          <button
+                          <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-2.5 py-1.5 text-xs"
                             type="button"
                             disabled={loadingCheatId === c.id}
                             onClick={() => void openCheatSheet(c)}
-                            className="btn-quiet px-2.5 py-1.5 text-xs"
-                            title="View or download the Admin Answer Key / Cheat Sheet"
+                           
                           >
                             {loadingCheatId === c.id ? 'Loading…' : '📋 Cheat sheet'}
-                          </button>
+                          </Button></TooltipTrigger><TooltipContent>View or download the Admin Answer Key / Cheat Sheet</TooltipContent></Tooltip>
                         )}
-                        <button type="button" onClick={() => exportCsv(c)} className="btn-quiet px-2.5 py-1.5 text-xs">
+                        <Button variant="outline" className="px-2.5 py-1.5 text-xs" type="button" onClick={() => exportCsv(c)}>
                           CSV
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad"
                           type="button"
                           onClick={() => handleDelete(c)}
-                          className="icon-btn hover:text-brand-bad"
                           aria-label={`Delete cohort ${c.name}`}
                         >
                           <TrashIcon className="h-4 w-4" />
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
                     {/* Visual Cohort Progress Bar */}
                     <div className="mt-3 flex items-center gap-3">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-brand-border/70">
-                        <div
-                          className="h-full rounded-full bg-brand-gold transition-all duration-300"
-                          style={{ width: `${avgPct}%` }}
-                        />
-                      </div>
+                      <Progress value={avgPct} className="h-2 flex-1" />
                       <span className="text-[11px] font-semibold tabular-nums text-brand-text-muted">{avgPct}%</span>
                     </div>
                   </div>
@@ -964,39 +921,32 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                     <div className="flex flex-wrap items-end gap-3 border-b border-brand-border bg-brand-well/60 px-4 py-3 text-xs">
                       <label className="min-w-[200px] flex-1 space-y-1">
                         <span className="font-medium text-brand-text-muted">Cohort name</span>
-                        <input
+                        <Input className="h-8 w-full"
                           type="text"
                           value={editName}
                           onChange={e => setEditName(e.target.value)}
-                          className="field-sm w-full"
                         />
                       </label>
-                      <label className="space-y-1">
-                        <span className="font-medium text-brand-text-muted">Due date</span>
-                        <input
-                          type="date"
-                          value={editDueDate}
-                          onChange={e => setEditDueDate(e.target.value)}
-                          className="field-sm"
-                        />
-                      </label>
+                      <div className="space-y-1">
+                        <span id="edit-due-label" className="block font-medium text-brand-text-muted">Due date</span>
+                        <DatePicker small value={editDueDate} onChange={setEditDueDate} aria-labelledby="edit-due-label" placeholder="No due date" />
+                      </div>
                       <div className="flex items-center gap-1.5">
                         {editDueDate && (
-                          <button type="button" onClick={() => setEditDueDate('')} className="btn-quiet px-2.5 py-1.5 text-xs">
+                          <Button variant="outline" className="px-2.5 py-1.5 text-xs" type="button" onClick={() => setEditDueDate('')}>
                             Clear date
-                          </button>
+                          </Button>
                         )}
-                        <button type="button" onClick={() => setEditingId(null)} className="btn-quiet px-2.5 py-1.5 text-xs">
+                        <Button variant="outline" className="px-2.5 py-1.5 text-xs" type="button" onClick={() => setEditingId(null)}>
                           Cancel
-                        </button>
-                        <button
+                        </Button>
+                        <Button className="px-3 py-1.5 text-xs"
                           type="button"
                           disabled={savingEdit}
                           onClick={() => void saveEdit(c)}
-                          className="btn-primary px-3 py-1.5 text-xs"
                         >
                           {savingEdit ? 'Saving…' : 'Save'}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -1018,36 +968,21 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                             {availableToAdd.map(u => {
                               const checked = addIds.includes(u.id);
                               return (
-                                <label
-                                  key={u.id}
-                                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
-                                    checked
-                                      ? 'border-brand-gold bg-brand-gold/15 font-medium text-brand-text'
-                                      : 'border-brand-border text-brand-text-muted hover:text-brand-text'
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() =>
-                                      setAddIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))
-                                    }
-                                    className="sr-only"
-                                  />
+                                <Toggle key={u.id} variant="chip" size="auto" pressed={checked} onPressedChange={() =>
+                                      setAddIds(prev => (prev.includes(u.id) ? prev.filter(x => x !== u.id) : [...prev, u.id]))} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
                                   <span>{u.name}</span>
-                                </label>
+                                </Toggle>
                               );
                             })}
                           </div>
                           <div className="flex justify-end gap-2">
-                            <button
+                            <Button className="px-3.5 py-1.5 text-xs"
                               type="button"
                               disabled={savingAdd || addIds.length === 0}
                               onClick={() => void saveAddMembers(c)}
-                              className="btn-primary px-3.5 py-1.5 text-xs"
                             >
                               {savingAdd ? 'Adding…' : `Add ${addIds.length} selected`}
-                            </button>
+                            </Button>
                           </div>
                         </>
                       )}
@@ -1066,21 +1001,19 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         </button>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <input
+                        <Input className="h-8 min-w-[240px] flex-1"
                           type="text"
                           value={nudgeText}
                           onChange={e => setNudgeText(e.target.value)}
                           placeholder="Leave blank for default deadline reminder, or type a custom note…"
-                          className="field-sm min-w-[240px] flex-1"
                         />
-                        <button
+                        <Button className="px-3.5 py-1.5 text-xs"
                           type="button"
                           disabled={sendingNudge}
                           onClick={() => void sendCohortNudge(c)}
-                          className="btn-primary px-3.5 py-1.5 text-xs"
                         >
                           {sendingNudge ? 'Sending…' : 'Send reminder'}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -1093,19 +1026,15 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         if (key !== 'all' && count === 0) return null;
                         const active = activeFilter === key;
                         return (
-                          <button
-                            aria-pressed={active}
+                          <Toggle variant="chip" pressed={active} size="auto"
+                           
                             key={key}
-                            type="button"
+                           
                             onClick={() => setStatusFilter(prev => ({ ...prev, [c.id]: key }))}
-                            className={`rounded-full px-2.5 py-0.5 font-medium transition ${
-                              active
-                                ? 'chip-on'
-                                : 'bg-brand-well text-brand-text-muted hover:text-brand-text'
-                            }`}
+                            className="rounded-full px-2.5 py-0.5 font-medium bg-brand-well text-brand-text-muted hover:text-brand-text"
                           >
                             {key === 'all' ? 'All' : STATUS_BADGE[key].label} ({count})
-                          </button>
+                          </Toggle>
                         );
                       })}
                     </div>
@@ -1113,43 +1042,38 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
                   {/* Learner Roster Table */}
                   <div className="overflow-x-auto px-4 py-2">
-                    <table className="w-full text-left text-xs">
-                      <thead className="text-brand-text-muted">
-                        <tr className="border-b border-brand-border">
-                          <th className="py-2 pr-3 font-medium">Learner</th>
-                          <th className="py-2 pr-3 font-medium">Progress</th>
-                          <th className="py-2 pr-3 font-medium">Quizzes</th>
-                          <th className="py-2 pr-3 font-medium">Grade</th>
-                          <th className="py-2 pr-3 font-medium">Status</th>
-                          <th className="py-2 text-right font-medium">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
+                    <Table className="text-xs">
+                      <TableHeader className="text-brand-text-muted">
+                        <TableRow>
+                          <TableHead>Learner</TableHead>
+                          <TableHead>Progress</TableHead>
+                          <TableHead>Quizzes</TableHead>
+                          <TableHead>Grade</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {shownMembers.map(m => {
                           const badge = STATUS_BADGE[m.status];
                           return (
-                            <tr key={m.userId} className="border-b border-brand-border/50 last:border-0">
-                              <td className="py-2.5 pr-3">
+                            <TableRow key={m.userId} className="last:border-0">
+                              <TableCell>
                                 <span className="font-medium text-brand-text">{m.name}</span>
                                 <span className="ml-1.5 text-brand-text-muted">{m.email}</span>
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums">
+                              </TableCell>
+                              <TableCell className="tabular-nums">
                                 <div className="flex items-center gap-2">
-                                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-brand-well">
-                                    <div
-                                      className="h-full rounded-full bg-brand-gold"
-                                      style={{ width: `${m.percent}%` }}
-                                    />
-                                  </div>
+                                  <Progress value={m.percent} className="h-1.5 w-16" />
                                   <span>
                                     {m.percent}% <span className="text-brand-text-muted">({m.lessonsDone}/{m.lessonsTotal})</span>
                                   </span>
                                 </div>
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums">
+                              </TableCell>
+                              <TableCell className="tabular-nums">
                                 {m.quizzesPassed}/{m.modulesTotal}
-                              </td>
-                              <td className="py-2.5 pr-3 tabular-nums">
+                              </TableCell>
+                              <TableCell className="tabular-nums">
                                 {(() => {
                                   const letter = gradeLetter(m.avgScore, m.grade);
                                   if (m.avgScore === null || !letter) return <span className="text-brand-text-muted">—</span>;
@@ -1162,40 +1086,40 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                                     </span>
                                   );
                                 })()}
-                              </td>
-                              <td className="py-2.5 pr-3">
-                                <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant="secondary" className={`text-[11px] font-medium ${badge.cls}`}>
                                   {badge.label}
-                                </span>
-                              </td>
-                              <td className="py-2.5 text-right">
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right">
                                 <div className="inline-flex items-center gap-1.5">
                                   {m.status !== 'completed' && (
-                                    <button
+                                    <Tooltip><TooltipTrigger asChild><button
                                       type="button"
                                       disabled={sendingNudge}
                                       onClick={() => void sendCohortNudge(c, m)}
                                       className="rounded-md border border-brand-border px-2 py-0.5 text-[11px] font-medium text-brand-text-muted transition hover:border-brand-gold hover:text-brand-text"
-                                      title={`Send reminder to ${m.name}`}
+                                     
                                     >
                                       Nudge
-                                    </button>
+                                    </button></TooltipTrigger><TooltipContent>{`Send reminder to ${m.name}`}</TooltipContent></Tooltip>
                                   )}
-                                  <button
+                                  <Tooltip><TooltipTrigger asChild><button
                                     type="button"
                                     onClick={() => void handleRemoveMember(c, m)}
                                     className="rounded-md border border-brand-border px-2 py-0.5 text-[11px] font-medium text-brand-text-muted transition hover:border-brand-bad hover:text-brand-bad"
-                                    title={`Remove ${m.name} from ${c.name}`}
+                                   
                                   >
                                     Remove
-                                  </button>
+                                  </button></TooltipTrigger><TooltipContent>{`Remove ${m.name} from ${c.name}`}</TooltipContent></Tooltip>
                                 </div>
-                              </td>
-                            </tr>
+                              </TableCell>
+                            </TableRow>
                           );
                         })}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 </div>
               );
@@ -1214,13 +1138,12 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 </Badge>
                 <h3 className="mt-1 text-base font-semibold text-brand-text">How Cohorts &amp; AI Quizzes Work</h3>
               </div>
-              <button
+              <Button variant="outline" className="px-2.5 py-1 text-xs"
                 type="button"
                 onClick={() => setShowHelp(false)}
-                className="btn-quiet px-2.5 py-1 text-xs"
               >
                 ✕
-              </button>
+              </Button>
             </div>
 
             <ol className="space-y-4 overflow-y-auto p-5 text-xs leading-relaxed text-brand-text-muted">
@@ -1263,20 +1186,18 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
             </ol>
 
             <div className="flex items-center justify-end gap-2 border-t border-brand-border bg-brand-well/40 px-5 py-3">
-              <button
+              <Button variant="outline" className="px-3 py-1.5 text-xs"
                 type="button"
                 onClick={() => { setShowHelp(false); navigate('/start'); }}
-                className="btn-quiet px-3 py-1.5 text-xs"
               >
                 + Create course now
-              </button>
-              <button
+              </Button>
+              <Button className="px-4 py-1.5 text-xs"
                 type="button"
                 onClick={() => setShowHelp(false)}
-                className="btn-primary px-4 py-1.5 text-xs"
               >
                 Got it
-              </button>
+              </Button>
             </div>
           </Modal>
       )}
@@ -1293,7 +1214,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                 <p className="text-xs text-brand-text-muted">{cheatSheetModal.planTitle}</p>
               </div>
               <div className="flex items-center gap-2">
-                <button
+                <Button className="px-3 py-1.5 text-xs"
                   type="button"
                   onClick={() =>
                     downloadCheatSheet(
@@ -1302,17 +1223,15 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                       cheatSheetModal.modules.flatMap(m => m.questions),
                     )
                   }
-                  className="btn-primary px-3 py-1.5 text-xs"
                 >
                   ⬇ Download
-                </button>
-                <button
+                </Button>
+                <Button variant="outline" className="px-2.5 py-1.5 text-xs"
                   type="button"
                   onClick={() => setCheatSheetModal(null)}
-                  className="btn-quiet px-2.5 py-1.5 text-xs"
                 >
                   ✕
-                </button>
+                </Button>
               </div>
             </div>
 

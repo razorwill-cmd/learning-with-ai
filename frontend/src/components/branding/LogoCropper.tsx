@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Crop, MAX_ZOOM, MIN_ZOOM, clampCrop, fitCrop, panBy } from '../../lib/logoGeometry';
 import { LoadedImage, renderLogo } from '../../lib/logoImage';
+import { Button } from '@/src/components/ui/button';
+import { Slider } from '@/src/components/ui/slider';
 
 const FRAME = 220;  // CSS pixels
 const CHECKER: React.CSSProperties = {
@@ -68,17 +70,8 @@ export const LogoCropper: React.FC<{ source: LoadedImage; crop: Crop; onChange: 
       </div>
       <div className="mt-2.5 flex items-center gap-2">
         <span className="text-xs text-brand-text-muted">Zoom</span>
-        <input
-          type="range"
-          min={MIN_ZOOM}
-          max={MAX_ZOOM}
-          step={0.01}
-          value={crop.zoom}
-          onChange={e => zoomTo(Number(e.target.value))}
-          aria-label={`${label} zoom`}
-          className="min-w-0 flex-1 accent-brand-gold"
-        />
-        <button type="button" onClick={() => set(fitCrop(source.size))} className="btn-quiet px-2.5 py-1 text-xs">Fit</button>
+        <Slider min={MIN_ZOOM} max={MAX_ZOOM} step={0.01} value={[crop.zoom]} onValueChange={([v]) => zoomTo(v)} aria-label={`${label} zoom`} className="min-w-0 flex-1" />
+        <Button variant="outline" className="px-2.5 py-1 text-xs" type="button" onClick={() => set(fitCrop(source.size))}>Fit</Button>
       </div>
     </div>
   );

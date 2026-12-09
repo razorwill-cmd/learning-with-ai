@@ -9,6 +9,13 @@ import { XIcon } from './icons/XIcon';
 import { VoiceInputButton } from './VoiceInputButton';
 import { PodcastStudioStage } from './PodcastStudioStage';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Slider } from '@/src/components/ui/slider';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface AudioOverviewModalProps {
   planId: string;
@@ -176,6 +183,8 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      // The episode slider moves with ←/→ itself; don't skip twice.
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.target as HTMLElement | null)?.getAttribute('role') === 'slider') return;
       if (e.key === 'Escape') {
         e.preventDefault();
         stopPlayback();
@@ -419,7 +428,6 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   };
 
   const totalTurns = data?.turns.length || 0;
-  const progressPct = totalTurns && activeIdx >= 0 ? Math.round(((activeIdx + 1) / totalTurns) * 100) : 0;
 
   return (
     <Modal label="Podcast studio" onClose={onClose} className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" outside={false} escape={false}>
@@ -431,9 +439,9 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
             </p>
             <h2 className="truncate text-lg font-semibold">{data?.title || moduleTitle}</h2>
           </div>
-          <button type="button" onClick={() => { stopPlayback(); onClose(); }} className="icon-btn" aria-label="Close">
+          <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={() => { stopPlayback(); onClose(); }} aria-label="Close">
             <XIcon className="h-5 w-5" />
-          </button>
+          </Button>
         </div>
 
         {/* Episode Style & Voice Studio Bar */}
@@ -449,15 +457,15 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
               </TabsTrigger>
             ))}
           </TabsList></Tabs>
-            <button
+            <Tooltip><TooltipTrigger asChild><button
               type="button"
               disabled={loading}
               onClick={() => loadEpisode(style, true)}
-              title="Write a fresh script for this style"
+             
               className="ml-1 rounded-full border border-brand-border px-2 py-1 text-[11px] text-brand-text-muted hover:text-brand-text"
             >
               Regenerate
-            </button>
+            </button></TooltipTrigger><TooltipContent>Write a fresh script for this style</TooltipContent></Tooltip>
           </div>
 
           {voices.length > 0 && (
@@ -496,7 +504,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
               </p>
             </div>
           )}
-          {error && <p className="notice-bad">{error}</p>}
+          {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
           {data && !loading && viewMode === 'studio' && (
             <PodcastStudioStage
               nameA={nameA}
@@ -559,17 +567,16 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
               disabled={asking}
               onTranscript={spoken => setQuestion(prev => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))}
             />
-            <input
+            <Input className="flex-1 py-1.5 text-sm"
               type="text"
               value={question}
               onChange={e => setQuestion(e.target.value)}
               placeholder={`Interrupt & ask ${nameA} and ${nameB} anything…`}
               disabled={asking}
-              className="field flex-1 py-1.5 text-sm"
             />
-            <button type="submit" disabled={asking || !question.trim()} className="btn-primary px-3.5 py-1.5 text-xs">
+            <Button className="px-3.5 py-1.5 text-xs" type="submit" disabled={asking || !question.trim()}>
               {asking ? 'Joining…' : 'Ask hosts'}
-            </button>
+            </Button>
           </form>
         )}
 
@@ -578,28 +585,16 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
           <div className="border-t border-brand-border px-5 py-3">
             {/* Clickable progress scrubber */}
             <div className="mb-2.5 flex items-center gap-2.5 text-[11px] text-brand-text-muted">
-              <div
-                role="slider"
+              <Slider
+                min={0}
+                max={Math.max(1, totalTurns)}
+                step={1}
+                value={[activeIdx >= 0 ? activeIdx + 1 : 0]}
+                disabled={!totalTurns}
+                onValueCommit={([v]) => { if (totalTurns) playFrom(Math.min(totalTurns - 1, Math.max(0, v - 1))); }}
                 aria-label="Episode progress"
-                aria-valuemin={0}
-                aria-valuemax={totalTurns}
-                aria-valuenow={activeIdx >= 0 ? activeIdx + 1 : 0}
-                tabIndex={0}
-                onClick={e => {
-                  if (!totalTurns) return;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-                  const targetIdx = Math.min(totalTurns - 1, Math.floor(ratio * totalTurns));
-                  playFrom(targetIdx);
-                }}
-                title="Click anywhere to jump to a turn"
-                className="group relative h-2 flex-1 cursor-pointer overflow-hidden rounded-full bg-brand-text/10"
-              >
-                <div
-                  className="h-full rounded-full bg-brand-accent transition-all duration-300 group-hover:brightness-110"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+                className="flex-1 cursor-pointer"
+              />
               <span className="tabular-nums">
                 {activeIdx >= 0 ? activeIdx + 1 : 0} / {totalTurns} · ~{Math.max(1, Math.round((totalTurns * 13) / 60))} min
               </span>
@@ -610,72 +605,68 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <button
+                <Button variant="outline" className="px-2.5 py-1.5 text-xs disabled:opacity-40"
                   type="button"
                   onClick={() => playFrom(Math.max(0, activeIdx - 1))}
                   disabled={activeIdx <= 0}
-                  className="btn-quiet px-2.5 py-1.5 text-xs disabled:opacity-40"
                   aria-label="Previous turn"
                 >
                   Prev
-                </button>
+                </Button>
                 {playing ? (
-                  <button type="button" onClick={stopPlayback} className="btn-quiet px-4 py-1.5 text-xs font-semibold">Pause</button>
+                  <Button variant="outline" className="px-4 py-1.5 text-xs font-semibold" type="button" onClick={stopPlayback}>Pause</Button>
                 ) : (
-                  <button
+                  <Button className="px-4 py-1.5 text-xs"
                     type="button"
                     onClick={() => playFrom(activeIdx >= 0 && activeIdx < totalTurns ? activeIdx : 0)}
-                    className="btn-primary px-4 py-1.5 text-xs"
                   >
                     {activeIdx > 0 && activeIdx < totalTurns ? 'Resume' : 'Play'}
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button variant="outline" className="px-2.5 py-1.5 text-xs disabled:opacity-40"
                   type="button"
                   onClick={() => playFrom(Math.min(totalTurns - 1, activeIdx + 1))}
                   disabled={activeIdx < 0 || activeIdx >= totalTurns - 1}
-                  className="btn-quiet px-2.5 py-1.5 text-xs disabled:opacity-40"
                   aria-label="Next turn"
                 >
                   Next
-                </button>
+                </Button>
 
-                <button
+                <Tooltip><TooltipTrigger asChild><button
                   type="button"
                   onClick={() => setSpeed(s => SPEEDS[(SPEEDS.indexOf(s as any) + 1) % SPEEDS.length])}
                   className="ml-1 rounded-md border border-brand-border px-2 py-1 text-xs font-medium tabular-nums text-brand-text-muted hover:text-brand-text"
-                  title="Playback speed"
+                 
                 >
                   {speed}×
-                </button>
-                <button
-                  type="button"
+                </button></TooltipTrigger><TooltipContent>Playback speed</TooltipContent></Tooltip>
+                <Tooltip><TooltipTrigger asChild><Toggle pressed={musicOn} size="auto"
+                 
                   onClick={() => setMusicOn(m => !m)}
-                  aria-pressed={musicOn}
-                  className={`rounded-md border px-2 py-1 text-xs transition ${musicOn ? 'border-brand-accent/50 bg-brand-accent/10 text-brand-accent' : 'border-brand-border text-brand-text-muted'}`}
-                  title="Intro and outro chime stinger"
+                 
+                  className="rounded-md border px-2 py-1 text-xs border-brand-border text-brand-text-muted data-[state=on]:border-brand-accent/50 data-[state=on]:bg-brand-accent/10 data-[state=on]:text-brand-accent"
+                 
                 >
                   Music
-                </button>
+                </Toggle></TooltipTrigger><TooltipContent>Intro and outro chime stinger</TooltipContent></Tooltip>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
                 {voices.length > 0 && (
-                  <button type="button" disabled={exporting} onClick={downloadAudio} className="btn-quiet px-3 py-1.5 text-xs">
+                  <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" disabled={exporting} onClick={downloadAudio}>
                     {exporting ? 'Rendering…' : 'Download audio'}
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button variant="outline" className="px-3 py-1.5 text-xs"
                   type="button"
                   onClick={() => setViewMode(m => (m === 'studio' ? 'transcript' : 'studio'))}
-                  className="btn-quiet px-3 py-1.5 text-xs"
                 >
                   {viewMode === 'studio' ? 'Transcript' : 'Studio cams'}
-                </button>
+                </Button>
                 {viewMode === 'transcript' && (
-                  <button type="button" onClick={downloadTranscript} className="btn-quiet px-2.5 py-1.5 text-xs" title="Download transcript as .txt">
+                  <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-2.5 py-1.5 text-xs" type="button" onClick={downloadTranscript}>
                     Save .txt
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>Download transcript as .txt</TooltipContent></Tooltip>
                 )}
               </div>
             </div>

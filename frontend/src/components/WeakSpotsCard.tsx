@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
+import { Button } from '@/src/components/ui/button';
 
 // Dashboard: how many weak spots are waiting, only when there are any.
 export const WeakSpotsCard: React.FC<{ labelClass: string }> = ({ labelClass }) => {
@@ -19,7 +20,7 @@ export const WeakSpotsCard: React.FC<{ labelClass: string }> = ({ labelClass }) 
         <p className="mt-2 text-lg font-medium leading-snug">{n === 1 ? '1 question' : `${n} questions`} you’ve missed</p>
         <p className={`mt-1 ${labelClass}`}>Go over them until they stick</p>
       </div>
-      <Link to={paths.weakSpots} className="btn-quiet self-start">See them</Link>
+      <Button asChild variant="outline" className="self-start"><Link to={paths.weakSpots}>See them</Link></Button>
     </section>
   );
 };

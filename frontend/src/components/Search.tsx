@@ -6,6 +6,8 @@ import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@
 import { LearningPlan, Lesson, Note } from '../types';
 import { Entry, buildIndex, pieces, searchIndex, termsOf } from '../lib/search';
 import { shortTitle } from '../lib/progress';
+import { Kbd } from '@/src/components/ui/kbd';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface SearchProps {
   plans: LearningPlan[];
@@ -82,9 +84,9 @@ const Finder: React.FC<{ plans: LearningPlan[]; notes: Note[]; onClose: () => vo
               ))}
           </CommandList>
           <div className="flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
-            <span className="hidden items-center gap-1 sm:flex"><kbd className={kbd}>↑</kbd><kbd className={kbd}>↓</kbd> move</span>
-            <span className="hidden items-center gap-1 sm:flex"><kbd className={kbd}>Enter</kbd> open</span>
-            <button type="button" onClick={onClose} className="ml-auto flex items-center gap-1 rounded-sm hover:text-foreground"><kbd className={kbd}>Esc</kbd> close</button>
+            <span className="hidden items-center gap-1 sm:flex"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
+            <span className="hidden items-center gap-1 sm:flex"><Kbd>Enter</Kbd> open</span>
+            <button type="button" onClick={onClose} className="ml-auto flex items-center gap-1 rounded-sm hover:text-foreground"><Kbd>Esc</Kbd> close</button>
           </div>
         </Command>
       </DialogContent>
@@ -92,7 +94,6 @@ const Finder: React.FC<{ plans: LearningPlan[]; notes: Note[]; onClose: () => vo
   );
 };
 
-const kbd = 'pointer-events-none inline-flex h-5 select-none items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -134,11 +135,11 @@ export const Search: React.FC<SearchProps> = ({ plans, notes, onOpenCourse, onOp
 
   return (
     <>
-      <button ref={opener} type="button" onClick={() => show(null)} aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'} title={`Search (${isMac ? '⌘K' : 'Ctrl+K'})`}
+      <Tooltip><TooltipTrigger asChild><button ref={opener} type="button" onClick={() => show(null)} aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
         className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-md border border-input bg-muted/50 text-sm font-normal text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground md:w-44 md:justify-start md:px-3 lg:w-56">
         <SearchIcon className="h-4 w-4 shrink-0" /><span className="hidden md:inline">Search…</span>
-        <kbd className={`${kbd} ml-auto hidden lg:inline-flex`}>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
-      </button>
+        <Kbd className="ml-auto hidden lg:inline-flex">{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
+      </button></TooltipTrigger><TooltipContent>{`Search (${isMac ? '⌘K' : 'Ctrl+K'})`}</TooltipContent></Tooltip>
       {open && <Finder plans={plans} notes={notes} onClose={onClose} onPick={pick} />}
     </>
   );

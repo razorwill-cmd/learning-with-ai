@@ -20,6 +20,16 @@ import { UpdatesPanel } from './UpdatesPanel';
 import { notify } from './Toast';
 import { paths } from '../lib/paths';
 import { lessonsOf, planPercent, shortTitle } from '../lib/progress';
+import { Button } from '@/src/components/ui/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/src/components/ui/table';
+import { Progress } from '@/src/components/ui/progress';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Item } from '@/src/components/ui/item';
+import { Badge } from '@/src/components/ui/badge';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 interface AdminViewProps {
   user: AppUser;
@@ -273,18 +283,17 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
         onBack={onBack}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button variant="outline" className="px-3 py-1.5 text-xs"
             type="button"
             onClick={() => { fetchData(true); notify('Admin dashboard refreshed.'); }}
-            className="btn-quiet px-3 py-1.5 text-xs"
           >
             Refresh
-          </button>
+          </Button>
           {users.length > 0 && (
-            <button type="button" onClick={exportUsersCsv} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={exportUsersCsv}>
               <DownloadIcon className="h-3.5 w-3.5" />
               Export users CSV
-            </button>
+            </Button>
           )}
         </div>
       </PageHeader>
@@ -360,25 +369,25 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Panel title="System health" intro="Real-time status of your AI engine, neural TTS server, and community features.">
               <dl className="space-y-2 text-sm">
-                <div className="row">
+                <Item variant="outline" className="justify-between">
                   <dt>AI Provider</dt>
                   <dd className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${aiStatus?.configured ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}`}>
+                    <Badge variant="secondary" className={`text-[11px] font-semibold ${aiStatus?.configured ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}`}>
                       {aiStatus?.configured ? (aiStatus.provider || 'Configured') : 'Not configured'}
-                    </span>
+                    </Badge>
                   </dd>
-                </div>
-                <div className="row">
+                </Item>
+                <Item variant="outline" className="justify-between">
                   <dt>Models</dt>
                   <dd className="truncate font-mono text-xs text-brand-text-muted">
                     {aiStatus?.modelMain || 'Default'} / {aiStatus?.modelFast || 'Fast'}
                   </dd>
-                </div>
-                <div className="row">
+                </Item>
+                <Item variant="outline" className="justify-between">
                   <dt>Neural TTS &amp; Podcasts</dt>
-                  <dd className="chip">{voiceCount > 0 ? `${voiceCount} neural voices ready` : 'Browser fallback'}</dd>
-                </div>
-                <div className="row">
+                  <Badge asChild variant="secondary"><dd>{voiceCount > 0 ? `${voiceCount} neural voices ready` : 'Browser fallback'}</dd></Badge>
+                </Item>
+                <Item variant="outline" className="justify-between">
                   <dt>Live Chat &amp; DMs</dt>
                   <dd>
                     <button
@@ -394,7 +403,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                       {savingChat ? 'Saving…' : liveChat ? 'Enabled' : 'Disabled'}
                     </button>
                   </dd>
-                </div>
+                </Item>
               </dl>
             </Panel>
 
@@ -404,35 +413,27 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
               ) : (
                 <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
                   {jobs.slice(0, 8).map(j => (
-                    <li key={j.id} className="row gap-3">
+                    <Item asChild variant="outline" key={j.id} className="justify-between gap-3"><li>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-brand-text">{j.title || j.kind}</p>
                         <p className="truncate text-xs text-brand-text-muted">
                           {j.error ? j.error : `Type: ${j.kind}`}
                         </p>
                       </div>
-                      <span
-                        className={`flex-shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
-                          j.status === 'running'
-                            ? 'bg-sky-500/15 text-sky-400'
-                            : j.status === 'done'
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : 'bg-red-500/15 text-red-400'
-                        }`}
+                      <Badge variant="secondary"
+                        className={`flex-shrink-0 text-[11px] font-semibold capitalize ${ j.status === 'running' ? 'bg-sky-500/15 text-sky-400' : j.status === 'done' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400' }`}
                       >
                         {j.status}
-                      </span>
+                      </Badge>
                       {j.status !== 'running' && (
-                        <button
+                        <Tooltip><TooltipTrigger asChild><button
                           type="button"
                           onClick={() => handleDismissJob(j.id)}
-                          className="text-xs text-brand-text-muted hover:text-brand-text"
-                          title="Dismiss"
-                        >
+                          className="text-xs text-brand-text-muted hover:text-brand-text" aria-label="Dismiss">
                           ×
-                        </button>
+                        </button></TooltipTrigger><TooltipContent>Dismiss</TooltipContent></Tooltip>
                       )}
-                    </li>
+                    </li></Item>
                   ))}
                 </ul>
               )}
@@ -459,64 +460,58 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           ) : (
             <Panel title={`Users (${filteredUsers.length} of ${users.length})`}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+                <ToggleGroup type="single" value={String(roleFilter)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
                   {([
                     ['all', `All (${users.length})`],
                     ['admin', `Admins (${kpis.admins})`],
                     ['learner', `Learners (${kpis.learners})`],
                   ] as const).map(([key, label]) => (
-                    <button
-                      aria-pressed={roleFilter === key}
+                    <ToggleGroupItem value={String(key)}
+                     
                       key={key}
-                      type="button"
+                     
                       onClick={() => setRoleFilter(key)}
-                      className={`rounded-full px-3 py-1 font-medium transition ${
-                        roleFilter === key
-                          ? 'seg-on'
-                          : 'text-brand-text-muted hover:text-brand-text'
-                      }`}
+                      className="rounded-full px-3 py-1 font-medium"
                     >
                       {label}
-                    </button>
+                    </ToggleGroupItem>
                   ))}
-                </div>
+                </ToggleGroup>
 
-                <input
-                  type="search"
+                <InputGroup className="h-8 w-full sm:w-64"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                   value={userQuery}
                   onChange={e => setUserQuery(e.target.value)}
                   placeholder="Search name, @username, or email…"
-                  className="field-sm w-full py-1.5 text-xs sm:w-64"
-                />
+                /></InputGroup>
               </div>
 
               <div className="relative max-h-[55vh] overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="text-xs uppercase tracking-wider text-brand-text-muted">
-                    <tr>
-                      <th scope="col" className="px-3 py-2 font-medium">Member</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Username</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Email</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Courses</th>
-                      <th scope="col"><span className="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table>
+                  <TableHeader className="text-xs uppercase tracking-wider text-brand-text-muted">
+                    <TableRow>
+                      <TableHead scope="col">Member</TableHead>
+                      <TableHead scope="col">Username</TableHead>
+                      <TableHead scope="col">Email</TableHead>
+                      <TableHead scope="col">Courses</TableHead>
+                      <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {filteredUsers.map(u => {
                       const count = planCountByUser.get(u.id) || 0;
                       return (
-                        <tr key={u.id} className="border-t border-brand-border/70">
-                          <td className="px-3 py-2.5">
+                        <TableRow key={u.id}>
+                          <TableCell>
                             <div className="flex items-center gap-2.5">
                               <Avatar avatar={u.avatar} className="h-7 w-7 flex-shrink-0 rounded-full" />
                               <span className="font-medium text-brand-text">{u.name}</span>
-                              {u.isAdmin && <span className="chip text-[10px] font-semibold">Admin</span>}
+                              {u.isAdmin && <Badge variant="secondary" className="text-[10px] font-semibold">Admin</Badge>}
                             </div>
-                          </td>
-                          <td className="px-3 py-2.5 text-brand-text-muted">{u.username ? `@${u.username}` : '—'}</td>
-                          <td className="px-3 py-2.5 text-brand-text-muted">{u.email}</td>
-                          <td className="px-3 py-2.5 tabular-nums text-brand-text-muted">{count}</td>
-                          <td className="py-1.5 text-right">
+                          </TableCell>
+                          <TableCell className="text-brand-text-muted">{u.username ? `@${u.username}` : '—'}</TableCell>
+                          <TableCell className="text-brand-text-muted">{u.email}</TableCell>
+                          <TableCell className="tabular-nums text-brand-text-muted">{count}</TableCell>
+                          <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               {u.id !== user.id && (
                                 <>
@@ -531,39 +526,37 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                                   >
                                     {u.isAdmin ? 'Remove admin' : 'Make admin'}
                                   </button>
-                                  <button
+                                  <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-2.5 py-1 text-xs"
                                     type="button"
                                     onClick={() => handleResetLink(u.id, u.name)}
-                                    className="btn-quiet px-2.5 py-1 text-xs"
-                                    title="Copy a 24-hour password reset link (does not change role)"
+                                   
                                   >
                                     Reset password
-                                  </button>
+                                  </Button></TooltipTrigger><TooltipContent>Copy a 24-hour password reset link (does not change role)</TooltipContent></Tooltip>
                                 </>
                               )}
-                              <button
+                              <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad disabled:opacity-30"
                                 type="button"
                                 onClick={() => handleDeleteUser(u.id, u.name)}
                                 disabled={u.id === user.id}
-                                className="icon-btn hover:text-brand-bad disabled:opacity-30"
                                 aria-label={`Delete ${u.name}`}
                               >
                                 <TrashIcon className="h-4 w-4" />
-                              </button>
+                              </Button>
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
                     {filteredUsers.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="px-3 py-6 text-center text-sm text-brand-text-muted">
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center text-sm text-brand-text-muted">
                           No matching users.
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     )}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             </Panel>
           )}
@@ -592,9 +585,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                   Off by default. Turn on to open Live Chat on its own (learners chat together in channels; private messages are in the Inbox). You can also start or end Live Chat directly from Live Meet &rarr; Live Chat.
                 </p>
               </div>
-              <button type="button" onClick={toggleLiveChat} disabled={savingChat} className={liveChat ? 'btn-primary' : 'btn-quiet'}>
+              <Button variant={liveChat ? 'default' : 'outline'} type="button" onClick={toggleLiveChat} disabled={savingChat}>
                 {savingChat ? 'Saving…' : liveChat ? 'Enabled (click to turn off)' : 'Disabled (click to turn on)'}
-              </button>
+              </Button>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
               <div>
@@ -603,9 +596,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                   On by default. Learners can write to a teacher from their Inbox (up to 10 new conversations a day). Turn off so only teachers start conversations; learners can still reply.
                 </p>
               </div>
-              <button type="button" onClick={toggleLearnerConvos} disabled={savingConvos || learnerConvos === null} aria-pressed={Boolean(learnerConvos)} className={learnerConvos ? 'btn-primary' : 'btn-quiet'}>
+              <Toggle pressed={Boolean(learnerConvos)} variant="outline" onClick={toggleLearnerConvos} disabled={savingConvos || learnerConvos === null}>
                 {savingConvos ? 'Saving…' : learnerConvos === null ? '…' : learnerConvos ? 'On (click to turn off)' : 'Off (click to turn on)'}
-              </button>
+              </Toggle>
             </div>
           </Panel>
         </div>
@@ -621,129 +614,121 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               {/* Courses Table */}
               <Panel title={`Courses (${filteredPlans.length} of ${plans.length})`}>
-                <input
-                  type="search"
+                <InputGroup className="h-8 w-full"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="mb-3 text-xs"
                   value={planQuery}
                   onChange={e => setPlanQuery(e.target.value)}
                   placeholder="Search courses or owners…"
-                  className="field-sm mb-3 w-full py-1.5 text-xs"
-                />
+                /></InputGroup>
                 <div className="relative max-h-[55vh] overflow-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-xs uppercase tracking-wider text-brand-text-muted">
-                      <tr>
-                        <th scope="col" className="px-3 py-2 font-medium">Course</th>
-                        <th scope="col" className="px-3 py-2 font-medium">Owner</th>
-                        <th scope="col" className="px-3 py-2 font-medium">Progress</th>
-                        <th scope="col"><span className="sr-only">Actions</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader className="text-xs uppercase tracking-wider text-brand-text-muted">
+                      <TableRow>
+                        <TableHead scope="col">Course</TableHead>
+                        <TableHead scope="col">Owner</TableHead>
+                        <TableHead scope="col">Progress</TableHead>
+                        <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {filteredPlans.map(p => {
                         const owner = userMap.get(p.ownerId);
                         const { modCount, lesCount, pct } = planStats(p);
                         return (
-                          <tr key={p.id} className="border-t border-brand-border/70">
-                            <td className="px-3 py-2.5">
+                          <TableRow key={p.id}>
+                            <TableCell>
                               <Link to={paths.plan(p.id)} className="font-medium text-brand-text hover:text-brand-gold-text">
                                 {shortTitle(p.title)}
                               </Link>
                               <p className="text-[11px] text-brand-text-muted">{modCount} modules · {lesCount} lessons</p>
-                            </td>
-                            <td className="px-3 py-2.5 text-brand-text-muted">
+                            </TableCell>
+                            <TableCell className="text-brand-text-muted">
                               {owner?.username ? `@${owner.username}` : owner?.name || 'Unknown'}
-                            </td>
-                            <td className="px-3 py-2.5">
+                            </TableCell>
+                            <TableCell>
                               <div className="flex items-center gap-2">
-                                <div className="h-1.5 w-14 overflow-hidden rounded-full bg-brand-text/10">
-                                  <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pct}%` }} />
-                                </div>
+                                <Progress value={pct} className="h-1.5 w-14" />
                                 <span className="text-xs tabular-nums text-brand-text-muted">{pct}%</span>
                               </div>
-                            </td>
-                            <td className="py-1.5 text-right">
-                              <button
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad"
                                 type="button"
                                 onClick={() => handleDeletePlan(p.id, p.title)}
-                                className="icon-btn hover:text-brand-bad"
                                 aria-label={`Delete ${p.title}`}
                               >
                                 <TrashIcon className="h-4 w-4" />
-                              </button>
-                            </td>
-                          </tr>
+                              </Button>
+                            </TableCell>
+                          </TableRow>
                         );
                       })}
                       {filteredPlans.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className="px-3 py-6 text-center text-sm text-brand-text-muted">
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center text-sm text-brand-text-muted">
                             No matching courses.
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </Panel>
 
               {/* Forum Posts Table */}
               <Panel title={`Forum posts (${filteredPosts.length} of ${posts.length})`}>
-                <input
-                  type="search"
+                <InputGroup className="h-8 w-full"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="mb-3 text-xs"
                   value={postQuery}
                   onChange={e => setPostQuery(e.target.value)}
                   placeholder="Search posts or authors…"
-                  className="field-sm mb-3 w-full py-1.5 text-xs"
-                />
+                /></InputGroup>
                 <div className="relative max-h-[55vh] overflow-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-xs uppercase tracking-wider text-brand-text-muted">
-                      <tr>
-                        <th scope="col" className="px-3 py-2 font-medium">Post</th>
-                        <th scope="col" className="px-3 py-2 font-medium">Author</th>
-                        <th scope="col" className="px-3 py-2 font-medium">Replies</th>
-                        <th scope="col"><span className="sr-only">Actions</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader className="text-xs uppercase tracking-wider text-brand-text-muted">
+                      <TableRow>
+                        <TableHead scope="col">Post</TableHead>
+                        <TableHead scope="col">Author</TableHead>
+                        <TableHead scope="col">Replies</TableHead>
+                        <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {filteredPosts.map(p => {
                         const author = userMap.get(p.userId);
                         return (
-                          <tr key={p.id} className="border-t border-brand-border/70">
-                            <td className="px-3 py-2.5">
+                          <TableRow key={p.id}>
+                            <TableCell>
                               <Link to={paths.post(p.id)} className="font-medium text-brand-text hover:text-brand-gold-text">
                                 {p.title}
                               </Link>
                               <p className="text-[11px] text-brand-text-muted">
                                 {new Date(p.createdAt).toLocaleDateString()}
                               </p>
-                            </td>
-                            <td className="px-3 py-2.5 text-brand-text-muted">
+                            </TableCell>
+                            <TableCell className="text-brand-text-muted">
                               {author?.username ? `@${author.username}` : author?.name || p.userName}
-                            </td>
-                            <td className="px-3 py-2.5 tabular-nums text-brand-text-muted">{p.commentCount}</td>
-                            <td className="py-1.5 text-right">
-                              <button
+                            </TableCell>
+                            <TableCell className="tabular-nums text-brand-text-muted">{p.commentCount}</TableCell>
+                            <TableCell className="text-right">
+                              <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad"
                                 type="button"
                                 onClick={() => handleDeletePost(p.id, p.title)}
-                                className="icon-btn hover:text-brand-bad"
                                 aria-label={`Delete ${p.title}`}
                               >
                                 <TrashIcon className="h-4 w-4" />
-                              </button>
-                            </td>
-                          </tr>
+                              </Button>
+                            </TableCell>
+                          </TableRow>
                         );
                       })}
                       {filteredPosts.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className="px-3 py-6 text-center text-sm text-brand-text-muted">
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center text-sm text-brand-text-muted">
                             No matching posts.
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </Panel>
             </div>

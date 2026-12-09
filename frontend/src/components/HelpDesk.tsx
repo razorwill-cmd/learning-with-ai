@@ -7,6 +7,17 @@ import { PageHeader, Panel } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { Notice } from '../views/Notice';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet, FieldTitle } from '@/src/components/ui/field';
+import { RadioGroup, RadioGroupItem } from '@/src/components/ui/radio-group';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, LifeBuoy, Search } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Item } from '@/src/components/ui/item';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { Badge } from '@/src/components/ui/badge';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 // The help desk: someone reports a problem, and it becomes a conversation with the admins, with a status.
 export const MANUAL_URL = 'https://github.com/razorwill-cmd/learning-with-ai/blob/main/docs/MANUAL.md';
@@ -27,14 +38,8 @@ const when = (ms: number) =>
 export const HELP_READ = 'help-read';
 
 const StatusChip: React.FC<{ status: db.HelpStatus }> = ({ status }) => (
-  <span
-    className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-      status === 'done'
-        ? 'border-brand-good/35 bg-brand-good/10 text-brand-good'
-        : status === 'new'
-          ? 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text'
-          : 'border-brand-border bg-brand-well text-brand-text-muted'
-    }`}
+  <Badge variant="outline"
+    className={`flex-shrink-0 gap-1.5 text-[11px] font-medium ${ status === 'done' ? 'border-brand-good/35 bg-brand-good/10 text-brand-good' : status === 'new' ? 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text' : 'border-brand-border bg-brand-well text-brand-text-muted' }`}
   >
     <span
       className={`h-1.5 w-1.5 rounded-full ${
@@ -43,7 +48,7 @@ const StatusChip: React.FC<{ status: db.HelpStatus }> = ({ status }) => (
       aria-hidden="true"
     />
     {STATUS[status]}
-  </span>
+  </Badge>
 );
 
 const Conversation: React.FC<{ thread: db.HelpThread; mine: boolean }> = ({ thread, mine }) => (
@@ -98,24 +103,23 @@ const Reply: React.FC<{
       <label htmlFor={id} className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
         {label}
       </label>
-      <textarea
+      <Textarea className="mt-2"
         id={id}
         value={text}
         onChange={e => setText(e.target.value)}
         rows={3}
         maxLength={4000}
         placeholder="Write your reply…"
-        className="field-sm mt-2"
       />
       {error && (
-        <p role="alert" className="notice-bad mt-2">
+        <Alert variant="destructive" className="mt-2" role="alert"><CircleAlert /><AlertDescription>
           {error}
-        </p>
+        </AlertDescription></Alert>
       )}
       <div className="mt-2.5 flex justify-end">
-        <button type="submit" disabled={busy || !text.trim()} className={`${primary ? 'btn-primary' : 'btn-quiet'} px-4 text-xs`}>
+        <Button variant={primary ? 'default' : 'outline'} className="px-4 text-xs" type="submit" disabled={busy || !text.trim()}>
           {busy ? 'Sending…' : action}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -191,14 +195,13 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         intro="Report a bug, ask about something confusing, or suggest an improvement — admins reply right here."
         onBack={onBack}
       >
-        <a
+        <Button asChild variant="outline" className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium"><a
           href={MANUAL_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn-quiet inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium"
         >
           📖 Complete Manual ↗
-        </a>
+        </a></Button>
       </PageHeader>
 
       {/* Manual quick-access banner */}
@@ -209,14 +212,13 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             Read the complete User &amp; Admin Manual covering every feature, workflow, SCORM/xAPI guide, and keyboard shortcut.
           </p>
         </div>
-        <a
+        <Button asChild className="flex-shrink-0 px-3.5 py-1.5 text-xs"><a
           href={MANUAL_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn-primary flex-shrink-0 px-3.5 py-1.5 text-xs"
         >
           Open User &amp; Admin Manual ↗
-        </a>
+        </a></Button>
       </div>
 
       {/* 4-Stat KPI Strip */}
@@ -241,67 +243,62 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <Panel title="Your reports" intro="Track open conversations and replies from the team.">
           {reports && reports.length > 0 && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+              <ToggleGroup type="single" value={String(statusFilter)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
                 {([
                   ['all', `All (${stats.total})`],
                   ['open', `Open (${stats.open})`],
                   ['done', `Done (${stats.done})`],
                 ] as const).map(([id, label]) => (
-                  <button
-                    aria-pressed={statusFilter === id}
+                  <ToggleGroupItem value={String(id)}
+                   
                     key={id}
-                    type="button"
+                   
                     onClick={() => setStatusFilter(id)}
-                    className={`rounded-full px-3 py-1 font-medium transition ${
-                      statusFilter === id ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                    }`}
+                    className="rounded-full px-3 py-1 font-medium"
                   >
                     {label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
-              <input
-                type="search"
+              </ToggleGroup>
+              <InputGroup className="h-8 w-44"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search reports…"
-                className="field-sm w-44 py-1 text-xs"
-              />
+              /></InputGroup>
             </div>
           )}
 
           {loadError ? (
-            <p className="notice-bad">{loadError}</p>
+            <Alert variant="destructive"><CircleAlert /><AlertDescription>{loadError}</AlertDescription></Alert>
           ) : !reports ? (
             <LoadingSpinner />
           ) : !reports.length ? (
-            <div className="rounded-xl border border-dashed border-brand-border bg-brand-well/60 p-8 text-center">
-              <p className="text-base font-semibold">No reports yet</p>
-              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-brand-text-muted">
-                Spot a bug, run into something confusing, or have a feature idea? Pick a category below or use the form on the right — we reply directly in this inbox.
-              </p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Empty className="rounded-xl border border-dashed border-brand-border bg-brand-well/60">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><LifeBuoy /></EmptyMedia>
+                <EmptyTitle>No reports yet</EmptyTitle>
+                <EmptyDescription>Spot a bug, run into something confusing, or have a feature idea? Pick a category below or use the form on the right — we reply directly in this inbox.</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent><div className="flex flex-wrap justify-center gap-2">
                 {(Object.keys(KIND) as db.HelpKind[]).map(k => (
-                  <button
+                  <Button variant="outline" className="px-3 py-1.5 text-xs"
                     key={k}
                     type="button"
                     onClick={() => startReport(k)}
-                    className="btn-quiet px-3 py-1.5 text-xs"
                   >
                     {KIND[k]}
-                  </button>
+                  </Button>
                 ))}
-              </div>
-            </div>
+              </div></EmptyContent>
+            </Empty>
           ) : filteredReports.length === 0 ? (
             <p className="py-6 text-center text-sm text-brand-text-muted">No reports match this filter.</p>
           ) : (
             <ul className="space-y-2">
               {filteredReports.map(r => (
                 <li key={r.id}>
-                  <Link
+                  <Item asChild variant="outline" className="justify-between group border-brand-border/70 hover:border-brand-gold/50"><Link
                     to={paths.helpReport(r.id)}
-                    className="row group border border-brand-border/70 transition hover:border-brand-gold/50"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
@@ -317,7 +314,7 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                       </span>
                     </span>
                     <StatusChip status={r.status} />
-                  </Link>
+                  </Link></Item>
                 </li>
               ))}
             </ul>
@@ -331,43 +328,28 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           className="lg:sticky lg:top-4"
         >
           <form onSubmit={send} className="space-y-4">
-            <fieldset>
-              <legend className="text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Category</legend>
-              <div className="mt-2 space-y-1.5">
-                {(Object.keys(KIND) as db.HelpKind[]).map(k => {
-                  const active = kind === k;
-                  return (
-                    <label
-                      key={k}
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 transition ${
-                        active
-                          ? 'border-brand-gold bg-brand-gold/10'
-                          : 'border-brand-border bg-brand-well hover:border-brand-text/25'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="help-kind"
-                        value={k}
-                        checked={active}
-                        onChange={() => setKind(k)}
-                        className="mt-0.5 accent-[rgb(var(--accent))]"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold text-brand-text">{KIND[k]}</span>
-                        <span className="block text-[11px] text-brand-text-muted">{KIND_META[k].desc}</span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <FieldSet className="gap-2">
+              <FieldLegend variant="label" className="mb-0 text-xs font-semibold uppercase tracking-wider text-brand-text-muted">Category</FieldLegend>
+              <RadioGroup name="help-kind" value={kind} onValueChange={v => setKind(v as db.HelpKind)} className="gap-1.5">
+                {(Object.keys(KIND) as db.HelpKind[]).map(k => (
+                  <FieldLabel key={k} htmlFor={`help-kind-${k}`}>
+                    <Field orientation="horizontal" className="!p-2.5">
+                      <RadioGroupItem value={k} id={`help-kind-${k}`} />
+                      <FieldContent>
+                        <FieldTitle className="text-xs font-semibold">{KIND[k]}</FieldTitle>
+                        <FieldDescription className="text-[11px]">{KIND_META[k].desc}</FieldDescription>
+                      </FieldContent>
+                    </Field>
+                  </FieldLabel>
+                ))}
+              </RadioGroup>
+            </FieldSet>
 
             <div>
               <label htmlFor="help-text" className="block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
                 Details
               </label>
-              <textarea
+              <Textarea className="mt-1.5"
                 ref={composerRef}
                 id="help-text"
                 value={text}
@@ -375,7 +357,6 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 required
                 rows={5}
                 maxLength={4000}
-                className="field-sm mt-1.5"
                 placeholder="What you did, what you expected, and what happened instead."
               />
               <p className="mt-1.5 text-[11px] leading-relaxed text-brand-text-muted">
@@ -390,14 +371,14 @@ export const HelpDeskView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </div>
 
             {error && (
-              <p role="alert" className="notice-bad">
+              <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>
                 {error}
-              </p>
+              </AlertDescription></Alert>
             )}
 
-            <button type="submit" disabled={busy || !text.trim()} className="btn-primary w-full text-xs">
+            <Button className="w-full text-xs" type="submit" disabled={busy || !text.trim()}>
               {busy ? 'Sending…' : 'Send report'}
-            </button>
+            </Button>
           </form>
         </Panel>
       </div>
@@ -525,9 +506,9 @@ export const HelpDeskPanel: React.FC = () => {
       intro="Problems and ideas people sent. Reply, and set where each one stands."
     >
       {error && (
-        <p role="alert" className="notice-bad mb-3">
+        <Alert variant="destructive" className="mb-3" role="alert"><CircleAlert /><AlertDescription>
           {error}
-        </p>
+        </AlertDescription></Alert>
       )}
       {open ? (
         <div>
@@ -588,7 +569,7 @@ export const HelpDeskPanel: React.FC = () => {
         <ul className="max-h-[50vh] space-y-2 overflow-y-auto">
           {reports.map(r => (
             <li key={r.id}>
-              <button type="button" onClick={() => show(r.id)} className="row w-full text-left hover:bg-brand-text/[.07]">
+              <Item asChild variant="outline" className="justify-between w-full text-left hover:bg-brand-text/[.07]"><button type="button" onClick={() => show(r.id)}>
                 <span className="min-w-0">
                   <span className="block truncate font-medium">
                     {r.unread && (
@@ -604,7 +585,7 @@ export const HelpDeskPanel: React.FC = () => {
                   </span>
                 </span>
                 <StatusChip status={r.status} />
-              </button>
+              </button></Item>
             </li>
           ))}
         </ul>

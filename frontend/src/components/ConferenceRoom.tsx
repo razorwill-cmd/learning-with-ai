@@ -5,6 +5,10 @@ import { AppUser, UserAvatar } from '../types';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface ConferenceRoomProps {
   meeting: db.LiveMeeting;
@@ -226,49 +230,45 @@ const VideoTile: React.FC<{
       {/* Top-right hover actions: Pin/Spotlight + Host Moderation */}
       <div className="absolute right-3 top-3 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
         {onTogglePin && (
-          <button
-            aria-pressed={pinned}
-            type="button"
+          <Tooltip><TooltipTrigger asChild><Toggle variant="chip" pressed={pinned} size="auto"
+           
+           
             onClick={onTogglePin}
-            title={pinned ? 'Unpin from stage' : 'Pin to spotlight'}
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md transition ${
-              pinned
-                ? 'chip-on'
-                : 'border-brand-border bg-brand-surface/90 text-brand-text hover:border-brand-gold/60'
-            }`}
+           
+            className="rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md border-brand-border bg-brand-surface/90 text-brand-text hover:border-brand-gold/60"
           >
             {pinned ? '📌 Pinned' : '📌 Pin'}
-          </button>
+          </Toggle></TooltipTrigger><TooltipContent>{pinned ? 'Unpin from stage' : 'Pin to spotlight'}</TooltipContent></Tooltip>
         )}
         {canModerate && !muted && onModMute && (
-          <button
+          <Tooltip><TooltipTrigger asChild><button
             type="button"
             onClick={onModMute}
-            title={`Mute ${name}`}
+           
             className="rounded-full border border-brand-border bg-brand-surface/90 px-2.5 py-1 text-[11px] font-semibold text-brand-text shadow-sm backdrop-blur-md transition hover:border-brand-gold/60"
           >
             🔇 Mute
-          </button>
+          </button></TooltipTrigger><TooltipContent>{`Mute ${name}`}</TooltipContent></Tooltip>
         )}
         {canModerate && handRaised && onModLowerHand && (
-          <button
+          <Tooltip><TooltipTrigger asChild><button
             type="button"
             onClick={onModLowerHand}
-            title={`Lower ${name}'s hand`}
+           
             className="rounded-full border border-brand-gold/40 bg-brand-surface/90 px-2.5 py-1 text-[11px] font-semibold text-brand-gold-text shadow-sm backdrop-blur-md transition hover:bg-brand-gold/15"
           >
             Lower ✋
-          </button>
+          </button></TooltipTrigger><TooltipContent>{`Lower ${name}'s hand`}</TooltipContent></Tooltip>
         )}
         {canModerate && onModKick && (
-          <button
+          <Tooltip><TooltipTrigger asChild><button
             type="button"
             onClick={onModKick}
-            title={`Remove ${name} from call`}
+           
             className="rounded-full border border-brand-bad/40 bg-brand-bad px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm backdrop-blur-md transition hover:opacity-90"
           >
             Remove
-          </button>
+          </button></TooltipTrigger><TooltipContent>{`Remove ${name} from call`}</TooltipContent></Tooltip>
         )}
       </div>
 
@@ -851,20 +851,18 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <h2 className="truncate text-sm font-semibold text-brand-text">{meeting.title}</h2>
           </div>
           <div className="flex items-center gap-2">
-            <button
+            <Button variant="outline" className="px-3 py-1.5 text-xs"
               type="button"
               onClick={onToggleChat}
-              className="btn-quiet px-3 py-1.5 text-xs"
             >
               {showChat ? 'Collapse chat →|' : '|← Show chat'}
-            </button>
-            <button
+            </Button>
+            <Button variant="outline" className="px-3 py-1.5 text-xs"
               type="button"
               onClick={onLeave}
-              className="btn-quiet px-3 py-1.5 text-xs"
             >
               Back
-            </button>
+            </Button>
           </div>
         </header>
 
@@ -909,16 +907,14 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               >
                 {camOff ? '📷 Cam off' : '📹 Cam on'}
               </button>
-              <button
-                aria-pressed={softBlur}
-                type="button"
+              <Toggle variant="chip" pressed={softBlur} size="auto"
+               
+               
                 onClick={() => setSoftBlur(v => !v)}
-                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  softBlur ? 'chip-on' : 'bg-brand-well text-brand-text hover:bg-brand-surface-light'
-                }`}
+                className="whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold bg-brand-well text-brand-text hover:bg-brand-surface-light"
               >
                 ✨ Blur
-              </button>
+              </Toggle>
             </div>
           </div>
 
@@ -936,12 +932,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                 <span>Microphone level</span>
                 <span>{muted ? 'Muted' : previewMicLevel > 0.15 ? 'Sound detected' : 'Speak to test'}</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-brand-well">
-                <div
-                  className="h-full rounded-full bg-brand-good transition-all duration-75"
-                  style={{ width: `${muted ? 0 : Math.max(4, Math.round(previewMicLevel * 100))}%` }}
-                />
-              </div>
+              <Progress value={muted ? 0 : Math.max(4, Math.round(previewMicLevel * 100))} className="h-2" indicatorClassName="bg-brand-good" />
             </div>
 
             {/* Microphone picker */}
@@ -988,13 +979,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
               </label>
             )}
 
-            <button
+            <Button className="mt-1 w-full justify-center py-2.5 text-sm font-semibold"
               type="button"
               onClick={() => setPhase('in-call')}
-              className="btn-primary mt-1 w-full justify-center py-2.5 text-sm font-semibold"
             >
               Join Live Meet
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -1029,30 +1019,27 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {user.isAdmin && remoteList.length > 0 && (
-            <button
+            <Button variant="outline" className="px-2.5 py-1.5 text-xs"
               type="button"
               onClick={() => modMute('all')}
-              className="btn-quiet px-2.5 py-1.5 text-xs"
             >
               🔇 Mute all
-            </button>
+            </Button>
           )}
-          <button
+          <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-3 py-1.5 text-xs"
             type="button"
             onClick={onToggleChat}
-            title={showChat ? 'Collapse chat to expand video' : 'Expand chat sidebar'}
-            className="btn-quiet px-3 py-1.5 text-xs"
+           
           >
             {showChat ? 'Collapse chat →|' : '|← Expand chat'}
-          </button>
+          </Button></TooltipTrigger><TooltipContent>{showChat ? 'Collapse chat to expand video' : 'Expand chat sidebar'}</TooltipContent></Tooltip>
           {user.isAdmin && onEndMeeting && (
-            <button
+            <Button variant="outline" className="px-3 py-1.5 text-xs hover:text-brand-bad"
               type="button"
               onClick={onEndMeeting}
-              className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad"
             >
               End Meet
-            </button>
+            </Button>
           )}
         </div>
       </header>
@@ -1063,9 +1050,9 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-brand-gold-text">✋ Raised hands ({raisedHands.length}):</span>
             {raisedHands.map(h => (
-              <span
+              <Badge variant="outline"
                 key={h.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-brand-gold/35 bg-brand-surface px-2.5 py-0.5 text-[11px]"
+                className="gap-1.5 border-brand-gold/35 bg-brand-surface text-[11px]"
               >
                 <span>{h.name}</span>
                 {user.isAdmin && !h.isLocal && (
@@ -1077,7 +1064,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                     lower
                   </button>
                 )}
-              </span>
+              </Badge>
             ))}
           </div>
           {user.isAdmin && (
@@ -1095,15 +1082,15 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       {/* Main Themed Video Stage */}
       <div className="relative flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto bg-brand-well/60 p-4 pb-20">
         {/* Right-edge quick collapse/expand tab for the chat panel */}
-        <button
+        <Tooltip><TooltipTrigger asChild><button
           type="button"
           onClick={onToggleChat}
-          title={showChat ? 'Collapse chat sidebar' : 'Show chat sidebar'}
+         
           aria-label={showChat ? 'Collapse chat sidebar' : 'Show chat sidebar'}
           className="absolute right-0 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-brand-border bg-brand-surface/95 px-1.5 py-4 text-xs font-bold text-brand-text-muted shadow-md backdrop-blur-md transition hover:bg-brand-gold hover:text-brand-ink lg:flex"
         >
           {showChat ? '›' : '‹'}
-        </button>
+        </button></TooltipTrigger><TooltipContent>{showChat ? 'Collapse chat sidebar' : 'Show chat sidebar'}</TooltipContent></Tooltip>
 
         {/* Floating Live Reactions Overlay */}
         <div className="pointer-events-none absolute inset-x-0 bottom-20 top-4 z-30 overflow-hidden">
@@ -1259,15 +1246,15 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
         {showReactionTray && (
           <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 px-2.5 py-1.5 shadow-lg backdrop-blur-xl">
             {REACTIONS.map(emoji => (
-              <button
-                key={emoji}
+              <Tooltip key={emoji}><TooltipTrigger asChild><button
+               
                 type="button"
                 onClick={() => sendReaction(emoji)}
                 className="flex h-9 w-9 items-center justify-center rounded-full text-xl transition hover:scale-125 hover:bg-brand-well"
-                title={`Send ${emoji}`}
+               
               >
                 {emoji}
-              </button>
+              </button></TooltipTrigger><TooltipContent>{`Send ${emoji}`}</TooltipContent></Tooltip>
             ))}
           </div>
         )}
@@ -1297,62 +1284,47 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
             <span>{camOff ? '📷 Start video' : '📹 Stop video'}</span>
           </button>
 
-          <button
-            aria-pressed={Boolean(screenStream)}
-            type="button"
+          <Toggle
+            variant="chip"
+            size="auto"
+            pressed={Boolean(screenStream)}
             onClick={() => void toggleScreenShare()}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
-              screenStream
-                ? 'chip-on'
-                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
-            }`}
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold bg-brand-well text-brand-text hover:border-brand-gold/60"
           >
             <span>{screenStream ? '🖥️ Stop sharing' : '🖥️ Share'}</span>
-          </button>
+          </Toggle>
 
-          <button
-            aria-pressed={handRaised}
-            type="button"
+          <Toggle variant="chip" pressed={handRaised} size="auto"
+           
+           
             onClick={toggleHand}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
-              handRaised
-                ? 'chip-on'
-                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
-            }`}
+            className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60"
           >
             <span>{handRaised ? '✋ Lower' : '✋ Hand'}</span>
-          </button>
+          </Toggle>
 
-          <button
-            aria-pressed={showReactionTray}
-            type="button"
+          <Tooltip><TooltipTrigger asChild><Toggle variant="chip" pressed={showReactionTray} size="auto"
+           
+           
             onClick={() => setShowReactionTray(v => !v)}
-            className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
-              showReactionTray
-                ? 'chip-on'
-                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
-            }`}
-            title="Send live reaction"
+            className="inline-flex items-center gap-1 rounded-full border px-3.5 py-2 text-xs font-semibold border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60"
+           
           >
             <span>😊 React</span>
-          </button>
+          </Toggle></TooltipTrigger><TooltipContent>Send live reaction</TooltipContent></Tooltip>
 
-          <button
-            aria-pressed={softBlur}
-            type="button"
+          <Tooltip><TooltipTrigger asChild><Toggle variant="chip" pressed={softBlur} size="auto"
+           
+           
             onClick={() => setSoftBlur(v => !v)}
-            className={`hidden items-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold transition sm:inline-flex ${
-              softBlur
-                ? 'chip-on'
-                : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
-            }`}
-            title="Toggle soft camera blur"
+            className="hidden items-center gap-1 rounded-full border px-3 py-2 text-xs font-semibold sm:inline-flex border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60"
+           
           >
             <span>✨ Blur</span>
-          </button>
+          </Toggle></TooltipTrigger><TooltipContent>Toggle soft camera blur</TooltipContent></Tooltip>
 
           {user.isAdmin && (
-            <button
+            <Tooltip><TooltipTrigger asChild><button
               type="button"
               onClick={() => void toggleRecording()}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
@@ -1360,10 +1332,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
                   ? 'animate-pulse border-brand-bad bg-brand-bad text-white'
                   : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
               }`}
-              title={recording ? 'Stop recording and download video' : 'Record meeting'}
+             
             >
               <span>{recording ? '⏹ Stop Rec' : '⏺ Record'}</span>
-            </button>
+            </button></TooltipTrigger><TooltipContent>{recording ? 'Stop recording and download video' : 'Record meeting'}</TooltipContent></Tooltip>
           )}
 
           <span className="mx-1 hidden h-5 w-px bg-brand-border sm:inline-block" aria-hidden="true" />

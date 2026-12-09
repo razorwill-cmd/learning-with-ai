@@ -114,7 +114,7 @@ export const MainView: React.FC<Props> = ({ user, auth, learning, tutor, notes, 
       <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
       <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />
       <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={goBack} />} />
-      <Route path={paths.tutor} element={<ChatView subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onBack={goBack} activePlan={plan} />} />
+      <Route path={paths.tutor} element={<ChatView subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending} onSendMessage={tutor.send} onReset={tutor.reset} onBack={goBack} activePlan={plan} />} />
       <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={goBack} />} />
       <Route path={paths.helpDesk} element={<HelpDeskView onBack={goBack} />} />
       <Route path="/help-desk/:reportId" element={<HelpReportView />} />

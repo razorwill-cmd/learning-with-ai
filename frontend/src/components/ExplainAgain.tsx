@@ -30,7 +30,7 @@ export const ExplainAgain: React.FC<{ planTitle: string; lessonTitle: string; he
   };
   return (
     <div className="mt-3 max-w-[75ch]">
-      <Menu place="below-start" panelClassName="w-56" buttonClassName="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
+      <Menu place="below-start" panelClassName="w-56" variant="ghost" size="sm" buttonClassName="gap-1.5 px-2 text-sm text-muted-foreground"
         label={busy ? <span className="shimmer">Thinking…</span> : <><LightBulbIcon className="h-4 w-4" />Explain differently</>}>
         {WAYS.map(w => <button key={w.way} onClick={() => ask(w.way)} disabled={!!busy} aria-pressed={answer?.way === w.way} className={menuItem}>{w.label}</button>)}
       </Menu>

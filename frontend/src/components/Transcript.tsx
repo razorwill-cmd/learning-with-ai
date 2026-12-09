@@ -13,6 +13,13 @@ import { CheckIcon } from './icons/CheckIcon';
 import { useConfirm } from './Confirm';
 import { LoadingSpinner } from './LoadingSpinner';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/src/components/ui/table';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Item } from '@/src/components/ui/item';
 
 const verifyUrl = (code: string) => `${window.location.origin}${paths.transcript(code)}`;
 const certUrl = (code: string) => `${window.location.origin}${paths.certificate(code)}`;
@@ -169,59 +176,53 @@ export const TranscriptDocument: React.FC<{ t: db.Transcript }> = ({ t }) => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-base font-semibold text-neutral-950 [overflow-wrap:anywhere]">{c.title}</h2>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                    c.status === 'completed'
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 print:border-neutral-500 print:bg-transparent print:text-neutral-900'
-                      : 'border-neutral-300 bg-white text-neutral-700'
-                  }`}
+                <Badge variant="outline"
+                  className={`text-[10px] font-semibold uppercase tracking-wider ${ c.status === 'completed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800 print:border-neutral-500 print:bg-transparent print:text-neutral-900' : 'border-neutral-300 bg-white text-neutral-700' }`}
                 >
                   {c.status === 'completed' ? 'Completed' : 'In Progress'}
-                </span>
+                </Badge>
               </div>
               <p className="text-xs font-medium tabular-nums text-neutral-700">
                 {c.percent}% complete · Quiz avg: <strong>{pct(c.quizAverage)}</strong>
               </p>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 print:hidden">
-              <div className="h-full rounded-full bg-neutral-800" style={{ width: `${c.percent}%` }} />
-            </div>
+            <Progress value={c.percent} className="mt-2 h-1.5 print:hidden" indicatorClassName="bg-neutral-800" />
           </div>
 
           <div className="overflow-x-auto rounded-b-lg border border-neutral-300">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-neutral-300 bg-neutral-50 text-[11px] uppercase tracking-wider text-neutral-500">
-                  <th className="px-3 py-2.5 font-semibold">#</th>
-                  <th className="px-3 py-2.5 font-semibold">Module</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Best Score</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Attempts</th>
-                  <th className="px-3 py-2.5 font-semibold">Result</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Lessons</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow className="border-neutral-300 bg-neutral-50 text-[11px] uppercase tracking-wider text-neutral-500">
+                  <TableHead className="font-semibold">#</TableHead>
+                  <TableHead className="font-semibold">Module</TableHead>
+                  <TableHead className="text-right font-semibold">Best Score</TableHead>
+                  <TableHead className="text-right font-semibold">Attempts</TableHead>
+                  <TableHead className="font-semibold">Result</TableHead>
+                  <TableHead className="text-right font-semibold">Lessons</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {c.modules.map((m, mi) => (
-                  <tr
+                  <TableRow
                     key={m.n}
                     className={`border-b border-neutral-200 last:border-b-0 align-middle ${
                       mi % 2 === 1 ? 'bg-neutral-50/40 print:bg-transparent' : ''
                     }`}
                   >
-                    <td className="px-3 py-2.5 font-mono text-xs tabular-nums text-neutral-500">{m.n}</td>
-                    <td className="px-3 py-2.5 font-medium text-neutral-900 [overflow-wrap:anywhere]">{m.title}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                    <TableCell className="font-mono text-xs tabular-nums text-neutral-500">{m.n}</TableCell>
+                    <TableCell className="font-medium text-neutral-900 [overflow-wrap:anywhere]">{m.title}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
                       {m.bestScore === null ? '—' : `${m.bestScore}%`}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-neutral-600">{m.attempts}</td>
-                    <td className="px-3 py-2.5">{resultBadge(m)}</td>
-                    <td className="px-3 py-2.5 text-right text-xs tabular-nums text-neutral-600">
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums text-neutral-600">{m.attempts}</TableCell>
+                    <TableCell>{resultBadge(m)}</TableCell>
+                    <TableCell className="text-right text-xs tabular-nums text-neutral-600">
                       {m.started ? `${m.lessonsDone} of ${m.lessonsTotal}` : 'Not started'}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
 
           {(c.projects.count > 0 || c.certificate) && (
@@ -371,17 +372,17 @@ export const PublicTranscript: React.FC<{ code: string; signedIn: boolean }> = (
       <div className="book-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-brand-border bg-brand-surface/95 px-4 py-3 backdrop-blur-md print:hidden sm:px-8">
         <div className="flex items-center gap-2.5">
           {signedIn ? (
-            <button onClick={() => navigate(paths.settings)} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={() => navigate(paths.settings)}>
               <ArrowLeftIcon className="h-4 w-4" />
               Settings
-            </button>
+            </Button>
           ) : (
-            <Link to={paths.home} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link to={paths.home}>
               Learning with AI
-            </Link>
+            </Link></Button>
           )}
           {t && (
-            <button
+            <Tooltip><TooltipTrigger asChild><button
               type="button"
               onClick={async () => {
                 if (await copyText(transcriptId(code))) {
@@ -389,17 +390,17 @@ export const PublicTranscript: React.FC<{ code: string; signedIn: boolean }> = (
                   setTimeout(() => setCopied(''), 1800);
                 }
               }}
-              title="Copy Transcript ID"
+             
               className="hidden items-center gap-1.5 rounded-full border border-brand-border bg-brand-well px-3 py-1 font-mono text-[11px] text-brand-text-muted transition hover:text-brand-text sm:inline-flex"
             >
               <span>{copied === 'id' ? 'ID copied!' : transcriptId(code)}</span>
-            </button>
+            </button></TooltipTrigger><TooltipContent>Copy Transcript ID</TooltipContent></Tooltip>
           )}
         </div>
 
         {t && (
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button variant="outline" className="px-3 py-1.5 text-xs"
               type="button"
               onClick={async () => {
                 if (await copyText(verifyUrl(code))) {
@@ -407,23 +408,22 @@ export const PublicTranscript: React.FC<{ code: string; signedIn: boolean }> = (
                   setTimeout(() => setCopied(''), 1800);
                 }
               }}
-              className="btn-quiet px-3 py-1.5 text-xs"
             >
               {copied === 'link' ? 'Link copied ✓' : 'Copy verify link'}
-            </button>
-            <button type="button" onClick={downloadJson} className="btn-quiet px-3 py-1.5 text-xs">
+            </Button>
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={downloadJson}>
               <DownloadIcon className="h-3.5 w-3.5" />
               Export JSON
-            </button>
+            </Button>
             {mine && (
-              <button onClick={withdraw} className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad">
+              <Button variant="outline" className="px-3 py-1.5 text-xs hover:text-brand-bad" onClick={withdraw}>
                 Withdraw
-              </button>
+              </Button>
             )}
-            <button onClick={() => window.print()} className="btn-primary px-3.5 py-1.5 text-xs">
+            <Button className="px-3.5 py-1.5 text-xs" onClick={() => window.print()}>
               <PrinterIcon className="h-3.5 w-3.5" />
               Print / Save PDF
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -440,9 +440,9 @@ export const PublicTranscript: React.FC<{ code: string; signedIn: boolean }> = (
           <div className="card mx-auto max-w-xl p-8 text-center">
             <p className="text-xl font-medium">Could not check this transcript right now</p>
             <p className="mt-2 text-brand-text-muted">The server did not answer. Please try again in a minute.</p>
-            <button onClick={() => window.location.reload()} className="btn-quiet mt-4">
+            <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
               Try again
-            </button>
+            </Button>
           </div>
         ) : t ? (
           <>
@@ -503,11 +503,11 @@ export const TranscriptPanel: React.FC = () => {
   };
   return (
     <Panel title="Official Transcript" intro="An official verifiable record of your courses and scores, with a shareable link anyone can check.">
-      {error && <p className="notice-bad mb-3">{error}</p>}
+      {error && <Alert variant="destructive" className="mb-3"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
       {list && list.length > 0 && (
         <ul className="mb-4 max-h-[300px] space-y-2 overflow-y-auto">
           {list.map(x => (
-            <li key={x.code} className="row flex-wrap gap-2">
+            <Item asChild variant="outline" key={x.code} className="justify-between flex-wrap gap-2"><li>
               <span className="min-w-0">
                 <span className="block text-sm font-medium">
                   {date(x.issuedAt)} · {x.courses} {x.courses === 1 ? 'course' : 'courses'}
@@ -515,34 +515,32 @@ export const TranscriptPanel: React.FC = () => {
                 <span className="block font-mono text-xs text-brand-text-muted">{transcriptId(x.code)}</span>
               </span>
               <span className="flex flex-wrap gap-1.5">
-                <button onClick={() => navigate(paths.transcript(x.code))} className="btn-quiet px-3 py-1.5 text-xs">
+                <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={() => navigate(paths.transcript(x.code))}>
                   Open
-                </button>
-                <button
+                </Button>
+                <Button variant="outline" className="px-3 py-1.5 text-xs"
                   onClick={async () => {
                     if (await copyText(verifyUrl(x.code))) {
                       setCopied(x.code);
                       setTimeout(() => setCopied(''), 1800);
                     }
                   }}
-                  className="btn-quiet px-3 py-1.5 text-xs"
                 >
                   {copied === x.code ? 'Copied ✓' : 'Copy link'}
-                </button>
-                <button
+                </Button>
+                <Button variant="outline" className="px-3 py-1.5 text-xs hover:text-brand-bad"
                   onClick={() => withdraw(x.code)}
-                  className="btn-quiet px-3 py-1.5 text-xs hover:text-brand-bad"
                 >
                   Withdraw
-                </button>
+                </Button>
               </span>
-            </li>
+            </li></Item>
           ))}
         </ul>
       )}
-      <button onClick={() => navigate(paths.issueTranscript)} className="btn-primary text-xs">
+      <Button className="text-xs" onClick={() => navigate(paths.issueTranscript)}>
         Issue new transcript
-      </button>
+      </Button>
     </Panel>
   );
 };

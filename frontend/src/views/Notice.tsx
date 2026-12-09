@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Button } from '@/src/components/ui/button';
 
 export const Notice: React.FC<{ title: string; text: string; action?: string; onAction?: () => void }> = ({ title, text, action, onAction }) => {
   const navigate = useNavigate();
@@ -9,8 +10,8 @@ export const Notice: React.FC<{ title: string; text: string; action?: string; on
         <h1 className="text-2xl font-semibold">{title}</h1>
         <p className="mt-2 text-brand-text-muted">{text}</p>
         <div className="mt-6 flex justify-center gap-2">
-          {action && <button className="btn-primary" onClick={onAction}>{action}</button>}
-          <button className={action ? 'btn-quiet' : 'btn-primary'} onClick={() => navigate('/')}>Go to dashboard</button>
+          {action && <Button onClick={onAction}>{action}</Button>}
+          <Button variant={action ? 'outline' : 'default'} onClick={() => navigate('/')}>Go to dashboard</Button>
         </div>
       </div>
     </div>

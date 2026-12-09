@@ -3,6 +3,8 @@ import { Modal } from './Modal';
 import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
+import { Button } from '@/src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface ExplainerVideoModalProps {
   planId: string;
@@ -80,18 +82,17 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             {scene && (stage === 'ready' || stage === 'error') && (
-              <button
+              <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-3 py-1 text-xs"
                 type="button"
                 onClick={() => load(true)}
-                className="btn-quiet px-3 py-1 text-xs"
-                title="Make a new animation for this lesson"
+               
               >
                 Regenerate
-              </button>
+              </Button></TooltipTrigger><TooltipContent>Make a new animation for this lesson</TooltipContent></Tooltip>
             )}
-            <button type="button" onClick={onClose} aria-label="Close explainer" className="icon-btn">
+            <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={onClose} aria-label="Close explainer">
               <XIcon className="h-5 w-5" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -112,9 +113,9 @@ export const ExplainerVideoModal: React.FC<ExplainerVideoModalProps> = ({
           ) : stage === 'error' ? (
             <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-brand-border bg-brand-well p-6 text-center">
               <p className="max-w-lg text-sm text-brand-text-muted">{error}</p>
-              <button type="button" onClick={() => load(true)} className="btn-primary px-4 py-2 text-sm">
+              <Button className="px-4 py-2 text-sm" type="button" onClick={() => load(true)}>
                 Try generating a new scene
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="overflow-hidden rounded-xl border border-brand-border bg-black">

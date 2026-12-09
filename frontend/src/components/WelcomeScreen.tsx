@@ -19,6 +19,7 @@ import { isSample } from '../lib/sample';
 import * as db from '../services/db';
 import { StarIcon } from './icons/StarIcon';
 import { Avatar } from './Avatar';
+import { Button } from '@/src/components/ui/button';
 
 interface WelcomeScreenProps {
   user: AppUser;
@@ -113,7 +114,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
         <input ref={topicField} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
         {/* The course card's button is the main action; this one takes the accent only when there is nothing to continue. */}
-        <button type="submit" className={`${focus ? 'btn-quiet' : 'btn-primary'} flex-shrink-0`}>Set up course</button>
+        <Button variant={focus ? 'outline' : 'default'} className="flex-shrink-0" type="submit">Set up course</Button>
       </form>
       <div className="mt-1.5 flex justify-end px-1">
         <Link to={paths.start()} className="text-xs text-brand-text-muted transition hover:text-brand-text hover:underline">
@@ -130,7 +131,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         {scormDue.count} SCORM {scormDue.count === 1 ? 'course' : 'courses'} due soon
         {scormDue.overdue > 0 && <span className="text-brand-bad"> · {scormDue.overdue} overdue</span>}
       </p>
-      <Link to={paths.scormCourses} className="btn-quiet px-3 py-1.5 text-sm">Open SCORM Courses</Link>
+      <Button asChild variant="outline" className="px-3 py-1.5 text-sm"><Link to={paths.scormCourses}>Open SCORM Courses</Link></Button>
     </section>
   ) : null;
 
@@ -143,7 +144,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
             <h1 className="text-4xl font-semibold leading-tight tracking-tight">Welcome, {user.username || user.name}. What do you want to learn?</h1>
             <p className="mt-3 text-brand-text-muted">Name any subject and your course appears here as a route with lessons and quizzes.</p>
             <div className="mt-7">{builder}</div>
-            <div className="mt-5 flex flex-wrap gap-2">{suggestions.map(x => <button key={x} onClick={() => handleSuggestionClick(x)} className="btn-quiet px-4 py-2">{x}</button>)}</div>
+            <div className="mt-5 flex flex-wrap gap-2">{suggestions.map(x => <Button variant="outline" className="px-4 py-2" key={x} onClick={() => handleSuggestionClick(x)}>{x}</Button>)}</div>
           </section>
         </div>
         {scormLine && <div className="mx-auto max-w-3xl">{scormLine}</div>}
@@ -160,13 +161,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.username || user.name)}</h1>
           <StreakTag />
-          <button
-            type="button"
+          <Button
+            variant="outline"
             onClick={() => setSprintOpen(true)}
-            className="pill border border-brand-gold/40 bg-brand-gold/10 px-3.5 py-1.5 font-medium text-brand-gold-text transition hover:bg-brand-gold/20"
+            className="h-8 rounded-full border-brand-gold/40 bg-brand-gold/10 px-3.5 text-brand-gold-text hover:bg-brand-gold/20 hover:text-brand-gold-text"
           >
             ⚡ 5-Min Sprint
-          </button>
+          </Button>
         </div>
         {builder}
       </header>
@@ -185,7 +186,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
               <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>
               <p className={`mt-1 ${label}`}>{[review.due ? `About ${minutes} min` : `${review.total} in your review`, review.streak > 1 && `${review.streak} days in a row`].filter(Boolean).join(' · ')}</p>
             </div>
-            {review.due > 0 && <Link to={paths.review} className="btn-quiet self-start">Start review</Link>}
+            {review.due > 0 && <Button asChild variant="outline" className="self-start"><Link to={paths.review}>Start review</Link></Button>}
           </section>
           <WeakSpotsCard labelClass={label} />
           </div>
@@ -202,10 +203,10 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
           <div className="flex items-center gap-2">
             {counts.length > 1 && <Dropdown aria-label="Filter plans" value={tab} onChange={e => setFilter(e.target.value as 'all' | PlanStatus)} className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm"><option value="all">All ({learningPlans.length})</option>{counts.map(c => <option key={c.key} value={c.key}>{STATUS[c.key].label} ({c.n})</option>)}</Dropdown>}
             {onImportCourse && (
-              <label className="btn-quiet cursor-pointer px-3 py-1.5 text-sm">
+              <Button asChild variant="outline" className="cursor-pointer px-3 py-1.5 text-sm"><label>
                 Import course
                 <input type="file" accept=".json,application/json" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) onImportCourse(f); e.target.value = ''; }} />
-              </label>
+              </label></Button>
             )}
           </div>
         </div>
@@ -255,21 +256,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ user, review, lear
                         : null;
                       return (
                         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 font-semibold text-brand-gold-text">
+                          <Badge variant="outline" className="border-brand-gold/40 bg-brand-gold/10 font-semibold text-brand-gold-text">
                             Cohort: {p.cohort.name}
-                          </span>
+                          </Badge>
                           {dueShort && (
-                            <span
-                              className={`rounded-full px-2 py-0.5 font-medium ${
-                                overdue
-                                  ? 'bg-brand-bad/15 text-brand-bad'
-                                  : done
-                                    ? 'bg-brand-good/15 text-brand-good'
-                                    : 'bg-brand-well text-brand-text-muted'
-                              }`}
+                            <Badge variant="secondary"
+                              className={`font-medium ${ overdue ? 'bg-brand-bad/15 text-brand-bad' : done ? 'bg-brand-good/15 text-brand-good' : 'bg-brand-well text-brand-text-muted' }`}
                             >
                               {overdue ? `Overdue (${dueShort})` : `Due ${dueShort}`}
-                            </span>
+                            </Badge>
                           )}
                         </span>
                       );

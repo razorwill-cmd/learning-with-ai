@@ -5,6 +5,9 @@ import * as db from '../services/db';
 import { FieldGroup } from '@/src/components/ui/field';
 import { AuthLayout } from './AuthLayout';
 import { TextField } from './FormFields';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 interface RegisterProps { invite: string; onSignIn: () => void; onRegister: (name: string, email: string, password: string, invite?: string, setupCode?: string, username?: string) => Promise<{ success: boolean; message: string }> }
 
@@ -40,7 +43,7 @@ const SignUpForm: React.FC<{ setup: boolean; ownerOnly: boolean; invite: string;
 
   return (
     <Form of={form} onSubmit={submit} className="space-y-5">
-      {error && <p className="notice-bad" role="alert">{error}</p>}
+      {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
       <FieldGroup>
         {setup && <FormField of={form} path={['setupCode']}>{field => <TextField field={field} id="setup-code" label={ownerOnly ? 'Setup code' : 'Setup code (only if you run this site)'} hint={WHERE} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={40} placeholder="ABCD-EFGH-JKLM" className="font-mono" />}</FormField>}
         <FormField of={form} path={['username']}>{field => <TextField field={field} id="username-register" label="Username" hint="Shown in the app, forum, and chat (letters, numbers, ., _, -)." autoComplete="username" spellCheck={false} maxLength={32} placeholder="e.g. alex_dev" />}</FormField>
@@ -49,7 +52,7 @@ const SignUpForm: React.FC<{ setup: boolean; ownerOnly: boolean; invite: string;
         <FormField of={form} path={['password']}>{field => <TextField field={field} id="password-register" label="Password" hint="At least 8 characters." type="password" autoComplete="new-password" />}</FormField>
         <FormField of={form} path={['confirm']}>{field => <TextField field={field} id="confirm-register" label="Password again" type="password" autoComplete="new-password" />}</FormField>
       </FieldGroup>
-      <button type="submit" className="btn-primary w-full py-3" disabled={busy}>{busy ? <span className="shimmer">Creating account…</span> : 'Create account'}</button>
+      <Button className="w-full py-3" type="submit" disabled={busy}>{busy ? <span className="shimmer">Creating account…</span> : 'Create account'}</Button>
     </Form>
   );
 };
@@ -70,7 +73,7 @@ export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister
 
   if (failed) return (
     <AuthLayout title="Can’t check sign-up right now" intro="The site didn’t answer. Check your connection, then try again.">
-      <button type="button" onClick={() => { setFailed(false); setStatus(null); setTries(t => t + 1); }} className="btn-primary w-full py-3">Try again</button>
+      <Button className="w-full py-3" type="button" onClick={() => { setFailed(false); setStatus(null); setTries(t => t + 1); }}>Try again</Button>
     </AuthLayout>
   );
   if (!status) return <AuthLayout title="Create your account" intro="Checking your invite…"><div className="h-40" /></AuthLayout>;
@@ -81,8 +84,8 @@ export const Register: React.FC<RegisterProps> = ({ invite, onSignIn, onRegister
     return (
       <AuthLayout title={problem ? 'Invite link not working' : 'Sign-up is by invitation'} intro={problem ? `${problem} Ask the person who invited you for a new link.` : 'New accounts need an invite link from the person who runs this site. If you were sent one, open that link.'}>
         <p className="text-brand-text-muted">Already have an account?</p>
-        <button type="button" onClick={onSignIn} className="btn-primary mt-3 w-full py-3">Sign in</button>
-        {status.setup && <button type="button" onClick={() => setSetupInstead(true)} className="btn-quiet mt-3 w-full py-3">Set up this site instead</button>}
+        <Button className="mt-3 w-full py-3" type="button" onClick={onSignIn}>Sign in</Button>
+        {status.setup && <Button variant="outline" className="mt-3 w-full py-3" type="button" onClick={() => setSetupInstead(true)}>Set up this site instead</Button>}
       </AuthLayout>
     );
   }

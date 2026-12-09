@@ -7,6 +7,10 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { FolderKanban, Search } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 type ProjectFilter = 'all' | 'great' | 'submitted' | 'in_progress';
 
@@ -72,9 +76,9 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
           intro="Hands-on module builds, AI-graded feedback, and proof-of-work across your courses."
           onBack={onBack}
         />
-        <Link to={paths.profile} className="btn-quiet px-3.5 py-2 text-xs">
+        <Button asChild variant="outline" className="px-3.5 py-2 text-xs"><Link to={paths.profile}>
           Public Portfolio →
-        </Link>
+        </Link></Button>
       </div>
 
       {/* 4-Stat KPI Strip */}
@@ -140,38 +144,34 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
               ))}
             </Dropdown>
           )}
-          <input
-            type="search"
+          <InputGroup className="h-8 flex-1 sm:w-56"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search projects…"
-            className="field-sm flex-1 sm:w-56"
-          />
+          /></InputGroup>
         </div>
       </div>
 
       {loading ? (
         <LoadingSpinner />
       ) : filtered.length === 0 ? (
-        <div className="card p-10 text-center">
-          <p className="text-base font-semibold">
-            {items.length === 0 ? 'No projects started yet' : 'No projects match your filters'}
-          </p>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-brand-text-muted">
-            {items.length === 0
+        <Empty className="card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><FolderKanban /></EmptyMedia>
+            <EmptyTitle>{items.length === 0 ? 'No projects started yet' : 'No projects match your filters'}</EmptyTitle>
+            <EmptyDescription>{items.length === 0
               ? 'Open any module inside a course and click Project to generate a real-world hands-on brief with AI teacher feedback.'
-              : 'Try clearing your search or status filter.'}
-          </p>
-          {items.length > 0 && (
-            <button
+              : 'Try clearing your search or status filter.'}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>{items.length > 0 && (
+            <Button variant="outline" className="px-4 py-2 text-xs"
               type="button"
               onClick={() => { setFilter('all'); setCourseFilter('all'); setQuery(''); }}
-              className="btn-quiet mt-4 px-4 py-2 text-xs"
             >
               Reset filters
-            </button>
-          )}
-        </div>
+            </Button>
+          )}</EmptyContent>
+        </Empty>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {filtered.map(item => {
@@ -187,9 +187,9 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
                     <Badge variant="secondary" className="bg-brand-text/[.06] px-2.5 text-[11px] font-medium text-brand-text-muted">
                       {shortTitle(item.planTitle)}
                     </Badge>
-                    <span className={`flex-shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                    <Badge variant="outline" className={`flex-shrink-0 text-[11px] font-semibold ${badge.cls}`}>
                       {badge.label}{item.submissionCount > 1 ? ` · ${item.submissionCount}×` : ''}
-                    </span>
+                    </Badge>
                   </div>
                   <h2 className="mt-2.5 text-lg font-semibold leading-snug text-brand-text group-hover:text-brand-gold-text">
                     {item.projectTitle}

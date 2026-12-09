@@ -5,6 +5,11 @@ import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { PageHeader, Panel } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 // Choose which courses go on a new official transcript; all of them are selected by default.
 export const IssueTranscript: React.FC<{ onBack: () => void }> = ({ onBack }) => {
@@ -88,7 +93,7 @@ export const IssueTranscript: React.FC<{ onBack: () => void }> = ({ onBack }) =>
       )}
 
       <Panel className="max-w-3xl">
-        {error && <p className="notice-bad mb-3">{error}</p>}
+        {error && <Alert variant="destructive" className="mb-3"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
         {courses === null ? (
           !error && <LoadingSpinner />
         ) : courses.length === 0 ? (
@@ -142,11 +147,10 @@ export const IssueTranscript: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                       }`}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={isSelected}
-                          onChange={() => toggle(c.id)}
-                          className="h-4 w-4 flex-shrink-0 accent-brand-gold"
+                          onCheckedChange={() => toggle(c.id)}
+                          className="flex-shrink-0"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -157,12 +161,7 @@ export const IssueTranscript: React.FC<{ onBack: () => void }> = ({ onBack }) =>
                               </Badge>
                             )}
                           </div>
-                          <div className="mt-1.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-brand-border/60">
-                            <div
-                              className="h-full rounded-full bg-brand-gold transition-[width]"
-                              style={{ width: `${c.percent}%` }}
-                            />
-                          </div>
+                          <Progress value={c.percent} className="mt-1.5 h-1.5 max-w-xs" />
                         </div>
                       </div>
                       <span className="flex-shrink-0 font-mono text-xs font-semibold tabular-nums text-brand-text-muted">
@@ -178,13 +177,12 @@ export const IssueTranscript: React.FC<{ onBack: () => void }> = ({ onBack }) =>
               <p className="text-xs text-brand-text-muted">
                 You can withdraw a transcript link at any time from Settings.
               </p>
-              <button
+              <Button className="px-5 text-xs"
                 onClick={issue}
                 disabled={busy || chosen.size === 0}
-                className="btn-primary px-5 text-xs"
               >
                 {busy ? 'Issuing…' : `Issue Official Transcript (${chosen.size})`}
-              </button>
+              </Button>
             </div>
           </>
         )}

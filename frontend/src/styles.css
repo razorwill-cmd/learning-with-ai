@@ -61,9 +61,6 @@
 
 @layer components {
   /* Corners (Mac): 10px cards and panels, 6px buttons and inputs; fully round only for tags, badges, avatars and swatches. */
-  .btn { @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50; }
-  .btn-primary { @apply btn bg-primary text-primary-foreground hover:bg-primary/90; }
-  .btn-quiet { @apply btn border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground; }
   /* Soft diagonal sheen: a see-through fade from the top-left corner, so cards with their own tint keep it.
      A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
   .card { @apply min-w-0 rounded-xl border border-transparent bg-card text-card-foreground ring-1 ring-foreground/10; } /* shadcn Card (radix-nova) */
@@ -72,27 +69,15 @@
   :root[data-theme='dark'] .brand-logo-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-dark { display: inline-block; }
   :root[data-theme='dark'] .brand-logo-light.has-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-light.has-dark { display: none; }
   .inset-card { @apply rounded-md bg-brand-text/[.055] p-4; }
-  .pill { @apply inline-flex items-center gap-2 rounded-full bg-brand-surface px-4 py-2 text-sm text-brand-text-muted; }
   /* The chosen item of a segmented control or tab row: a raised key on a grey track (bg-brand-text/[.06]), as on a Mac.
      The accent fill is kept for the one main action on a screen. */
   .seg-on { @apply bg-background !font-medium text-foreground shadow; } /* shadcn Tabs: the chosen trigger */
   /* A chosen chip or toggle with no track: tinted, not filled. */
   .chip-on { @apply border-brand-gold/50 bg-brand-gold/15 text-brand-gold-text; }
-  .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-brand-text/10 px-2.5 py-0.5 text-xs; }
-  .field { @apply flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50; }
-  textarea.field { @apply h-auto min-h-[60px] py-2; }
-  .notice-bad { @apply rounded-md border border-brand-bad/40 bg-brand-bad/10 p-3 text-sm text-brand-bad; }
-  .notice-good { @apply rounded-md border border-brand-good/40 bg-brand-good/10 p-3 text-sm text-brand-good; }
   .page { @apply absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pb-6 pt-5 sm:px-6; }
   .gutter { @apply px-4 sm:px-6; }
-  .icon-btn { @apply grid h-9 w-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground; }
   .page-fixed { @apply absolute inset-0 flex flex-col px-4 pb-4 pt-5 sm:px-6; }
-  .field-sm { @apply flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring; }
-  textarea.field-sm { @apply h-auto py-2; }
-  .btn-danger { @apply btn bg-brand-bad/15 text-brand-bad hover:bg-brand-bad/25; }
-  .row { @apply flex items-center justify-between gap-4 rounded-lg border px-4 py-3 shadow-sm; }
   .send { @apply grid h-11 w-11 flex-shrink-0 place-items-center rounded-md bg-brand-gold text-brand-ink transition hover:bg-brand-gold-light disabled:opacity-40; }
-  .composer { @apply min-w-0 flex-1 rounded-md border border-brand-border bg-brand-well px-4 py-2.5 placeholder:text-brand-text-muted focus:border-brand-gold-text focus:outline-none; }
   /* Last in this layer, so it wins over each class's own small-screen padding. Wide windows: the sidebar and top bar reach the edges; the padding grows so content stays within 1400px. */
   @media (min-width: 1024px) { .page, .page-fixed, .gutter { padding-inline: max(2rem, calc((100% - 1400px) / 2)); } }
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
@@ -102,10 +87,6 @@
 :root:not([data-theme='dark']) .inset-card {
   background-color: rgb(var(--well));
   border: 1px solid rgb(var(--border) / .75);
-}
-:root:not([data-theme='dark']) .row {
-  background-color: rgb(var(--well));
-  border: 1px solid rgb(var(--border) / .6);
 }
 
 .rise { animation: rise .5s cubic-bezier(.2, .7, .2, 1) both; }
@@ -279,4 +260,45 @@ html[data-read-width='wide'] [data-lesson-body] { max-width: 92ch !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer { animation: none; background-image: none; -webkit-text-fill-color: currentColor; }
+}
+
+/* shadcn's scroll-fade utility (from the shadcn package's tailwind.css), as plain CSS for Tailwind v3:
+   the edges of a scroll box fade to show there is more, following the scroll position. */
+@property --scroll-fade-t { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@property --scroll-fade-b { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@keyframes scroll-fade-reveal-t { from { --scroll-fade-t: 0px; } to { --scroll-fade-t: var(--_scroll-fade-size-t); } }
+@keyframes scroll-fade-reveal-b { from { --scroll-fade-b: var(--_scroll-fade-size-b); } to { --scroll-fade-b: 0px; } }
+@layer utilities {
+  .scroll-fade, .scroll-fade-b {
+    --_scroll-fade-size-t: var(--scroll-fade-t-size, var(--scroll-fade-size, min(12%, 2.5rem)));
+    --_scroll-fade-size-b: var(--scroll-fade-b-size, var(--scroll-fade-size, min(12%, 2.5rem)));
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+  }
+  .scroll-fade {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade-t, 0px), #000 calc(100% - var(--scroll-fade-b, 0px)), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade-t, 0px), #000 calc(100% - var(--scroll-fade-b, 0px)), transparent 100%);
+  }
+  .scroll-fade-b {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--scroll-fade-b, 0px)), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--scroll-fade-b, 0px)), transparent 100%);
+  }
+  @supports (animation-timeline: scroll()) {
+    .scroll-fade {
+      animation: scroll-fade-reveal-t 1ms ease-in-out, scroll-fade-reveal-b 1ms ease-in-out;
+      animation-timeline: scroll(self y), scroll(self y);
+      animation-range: 0 var(--scroll-fade-reveal, 6rem), calc(100% - var(--scroll-fade-reveal, 6rem)) 100%;
+      animation-fill-mode: both;
+    }
+    .scroll-fade-b {
+      animation: scroll-fade-reveal-b 1ms ease-in-out;
+      animation-timeline: scroll(self y);
+      animation-range: calc(100% - var(--scroll-fade-reveal, 6rem)) 100%;
+      animation-fill-mode: both;
+    }
+  }
+  @supports not (animation-timeline: scroll()) {
+    .scroll-fade { --scroll-fade-t: var(--_scroll-fade-size-t); --scroll-fade-b: var(--_scroll-fade-size-b); }
+    .scroll-fade-b { --scroll-fade-b: var(--_scroll-fade-size-b); }
+  }
 }

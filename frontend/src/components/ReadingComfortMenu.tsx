@@ -7,6 +7,9 @@ import {
   ReadingComfortPrefs,
   saveReadingComfort,
 } from '../lib/readingComfort';
+import { Button } from '@/src/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 export const ReadingComfortMenu: React.FC = () => {
   const [open, setOpen] = useState(false);
@@ -26,16 +29,15 @@ export const ReadingComfortMenu: React.FC = () => {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-      <button
+      <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>
+      <Button variant="outline" className={`px-3 py-1.5 ${activeCount > 0 ? 'border-brand-accent/60 text-brand-gold-text' : ''}`}
         type="button"
-        className={`btn-quiet px-3 py-1.5 ${activeCount > 0 ? 'border-brand-accent/60 text-brand-gold-text' : ''}`}
-        title="Accessibility & reading comfort"
+       
       >
         <span className="font-serif text-sm font-semibold">Aa</span>
         <span>Reading</span>
-      </button>
-      </PopoverTrigger>
+      </Button>
+      </PopoverTrigger></TooltipTrigger><TooltipContent>Accessibility & reading comfort</TooltipContent></Tooltip>
 
         <PopoverContent align="end" className="w-72 space-y-4 p-4">
           <div className="flex items-center justify-between">
@@ -56,41 +58,37 @@ export const ReadingComfortMenu: React.FC = () => {
           {/* Font size */}
           <div>
             <p className="mb-1.5 text-xs text-brand-text-muted">Text size</p>
-            <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-0.5 text-xs">
+            <ToggleGroup type="single" value={String(prefs.fontSize)} variant="segmented" size="auto" className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-0.5 text-xs">
               {([['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']] as const).map(([k, lbl]) => (
-                <button
-                  aria-pressed={prefs.fontSize === k}
+                <ToggleGroupItem value={String(k)}
+                 
                   key={k}
-                  type="button"
+                 
                   onClick={() => update({ fontSize: k })}
-                  className={`rounded-md py-1 font-medium transition ${
-                    prefs.fontSize === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                  }`}
+                  className="rounded-md py-1 font-medium"
                 >
                   {lbl}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
 
           {/* Column width */}
           <div>
             <p className="mb-1.5 text-xs text-brand-text-muted">Line width</p>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-brand-text/[.06] p-0.5 text-xs">
+            <ToggleGroup type="single" value={String(prefs.width)} variant="segmented" size="auto" className="grid grid-cols-3 gap-1 rounded-lg bg-brand-text/[.06] p-0.5 text-xs">
               {([['narrow', 'Narrow'], ['normal', 'Default'], ['wide', 'Wide']] as const).map(([k, lbl]) => (
-                <button
-                  aria-pressed={prefs.width === k}
+                <ToggleGroupItem value={String(k)}
+                 
                   key={k}
-                  type="button"
+                 
                   onClick={() => update({ width: k })}
-                  className={`rounded-md py-1 font-medium transition ${
-                    prefs.width === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                  }`}
+                  className="rounded-md py-1 font-medium"
                 >
                   {lbl}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
 
           {/* Toggles */}

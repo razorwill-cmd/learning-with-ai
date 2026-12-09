@@ -8,6 +8,10 @@ import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, Search } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 // The text a lesson part shows, as the lesson page renders it (parsed without loading any pictures); null when
 // the lesson isn't loaded here, so nothing is guessed. Worked out once per part, however many highlights it has.
@@ -188,7 +192,7 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
       </dl>
 
       {failed ? (
-        <p className="notice-bad">Your highlights couldn’t be loaded. Try again in a moment.</p>
+        <Alert variant="destructive"><CircleAlert /><AlertDescription>Your highlights couldn’t be loaded. Try again in a moment.</AlertDescription></Alert>
       ) : !list ? (
         <div className="card p-8 text-center text-sm text-brand-text-muted">Loading your highlights…</div>
       ) : !list.length ? (
@@ -215,13 +219,13 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
 
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {firstPlan ? (
-              <Link to={paths.plan(firstPlan.id)} className="btn-primary px-4 py-2 text-xs">
+              <Button asChild className="px-4 py-2 text-xs"><Link to={paths.plan(firstPlan.id)}>
                 Open “{shortTitle(firstPlan.title)}” →
-              </Link>
+              </Link></Button>
             ) : (
-              <Link to={paths.home} className="btn-primary px-4 py-2 text-xs">
+              <Button asChild className="px-4 py-2 text-xs"><Link to={paths.home}>
                 Go to Dashboard →
-              </Link>
+              </Link></Button>
             )}
           </div>
         </div>
@@ -230,13 +234,11 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
           {/* Filter & Export Toolbar */}
           <div className="card space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <input
-                type="search"
+              <InputGroup className="h-8 w-full sm:w-72"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Search quotes, notes, or lessons…"
-                className="field-sm w-full sm:w-72"
-              />
+              /></InputGroup>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -249,15 +251,14 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
                 >
                   With notes only ({stats.withNotes})
                 </button>
-                <button
+                <Button variant="outline" className="px-3 py-1.5 text-xs"
                   type="button"
                   onClick={exportMarkdown}
                   disabled={!filtered.length}
-                  className="btn-quiet px-3 py-1.5 text-xs"
                 >
                   <DownloadIcon className="h-3.5 w-3.5" />
                   Export .md
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -295,17 +296,16 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
           {!groups.length ? (
             <div className="card p-8 text-center">
               <p className="text-sm font-semibold">No highlights match your filters</p>
-              <button
+              <Button variant="outline" className="mt-3 px-3 py-1.5 text-xs"
                 type="button"
                 onClick={() => {
                   setQuery('');
                   setCourseFilter('all');
                   setNotesOnly(false);
                 }}
-                className="btn-quiet mt-3 px-3 py-1.5 text-xs"
               >
                 Reset filters
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="space-y-7">
@@ -352,27 +352,24 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
 
                               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/60 pt-3">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <Link
+                                  <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link
                                     to={`${paths.lesson(h.planId, h.lessonId)}?highlight=${encodeURIComponent(h.id)}`}
-                                    className="btn-quiet px-3 py-1.5 text-xs"
                                   >
                                     Open in lesson →
-                                  </Link>
-                                  <button
+                                  </Link></Button>
+                                  <Button variant="outline" className="px-3 py-1.5 text-xs"
                                     type="button"
                                     onClick={() => void makeFlashcard(h)}
                                     disabled={isSaving || isSaved}
-                                    className="btn-quiet px-3 py-1.5 text-xs"
                                   >
                                     {isSaved ? 'Saved to Flashcards ✓' : isSaving ? 'Saving…' : '+ Flashcard'}
-                                  </button>
-                                  <button
+                                  </Button>
+                                  <Button variant="outline" className="px-3 py-1.5 text-xs"
                                     type="button"
                                     onClick={() => void copyQuote(h)}
-                                    className="btn-quiet px-3 py-1.5 text-xs"
                                   >
                                     {copiedId === h.id ? 'Copied ✓' : 'Copy'}
-                                  </button>
+                                  </Button>
                                 </div>
                                 <button
                                   type="button"

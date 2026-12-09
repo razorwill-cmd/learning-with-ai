@@ -5,6 +5,10 @@ import { checkExerciseAnswer } from '../services/aiService';
 import { LoadingSpinner } from './LoadingSpinner';
 import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 interface InteractiveExerciseProps {
   part: FormattedCodePart;
@@ -68,13 +72,12 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
       );
     }
       return (
-        <input
+        <Input className="mt-4"
           type="text"
           value={userAnswer}
           onChange={(e) => setUserAnswer(e.target.value)}
           placeholder="Type your answer here..."
           disabled={isAnswered}
-          className="field mt-4"
         />
       );
   };
@@ -86,15 +89,14 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
       {renderInput()}
       
       <div className="mt-4 flex flex-col items-end">
-        {error && <p className="notice-bad mb-3 w-full" role="alert">{error}</p>}
+        {error && <Alert variant="destructive" className="mb-3 w-full"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
         {!isAnswered && (
-            <button
+            <Button variant="outline"
                 onClick={handleCheckAnswer}
                 disabled={!userAnswer.trim() || isChecking}
-                className="btn-quiet"
             >
             {isChecking ? 'Checking...' : 'Check answer'}
-            </button>
+            </Button>
         )}
 
         {isChecking && (
@@ -103,7 +105,7 @@ export const InteractiveExercise: React.FC<InteractiveExerciseProps> = ({ part, 
             </div>
         )}
 
-        {isAnswered && feedback && !feedback.isCorrect && <button className="btn-quiet" onClick={() => { setIsAnswered(false); setFeedback(null); setUserAnswer(''); }}>Try again</button>}
+        {isAnswered && feedback && !feedback.isCorrect && <Button variant="outline" onClick={() => { setIsAnswered(false); setFeedback(null); setUserAnswer(''); }}>Try again</Button>}
         {feedback && isAnswered && (
           <div className="mt-4 w-full inset-card">
             <div className="flex items-center mb-2">

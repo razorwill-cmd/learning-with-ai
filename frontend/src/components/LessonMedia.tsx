@@ -3,6 +3,8 @@ import DOMPurify from 'dompurify';
 import { FormattedCodePart } from '../types';
 import { depthAvailable, webglSupported } from '../lib/depth';
 import { DepthViewer } from './DepthViewer';
+import { Skeleton } from '@/src/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 // Theme colors as hex, which Mermaid needs for its own shading.
 const token = (name: string, el: Element = document.documentElement) => '#' + getComputedStyle(el).getPropertyValue(`--${name}`).trim().split(/\s+/).map(n => Number(n).toString(16).padStart(2, '0')).join('');
@@ -74,7 +76,7 @@ export const Diagram: React.FC<{ code: string; caption?: string }> = ({ code, ca
   return (
     <figure ref={box} className="sheen rounded-xl border border-brand-border bg-brand-surface p-5">
       {svg ? <div role="img" aria-label={caption || 'Diagram'} className="flex justify-center overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
-        : <div className="h-40 animate-pulse rounded-xl bg-brand-well" aria-label="Loading diagram" />}
+        : <Skeleton className="h-40 rounded-xl" aria-label="Loading diagram" />}
       {caption && <Caption>{caption}</Caption>}
     </figure>
   );
@@ -106,14 +108,14 @@ export const LessonImage: React.FC<{ image: NonNullable<FormattedCodePart['image
         <div className="relative">
           <img src={mediaUrl} alt={image.caption} loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(true)} className="mx-auto max-h-[520px] w-auto max-w-full bg-white object-contain" />
           {can3d && (
-            <button
+            <Tooltip><TooltipTrigger asChild><button
               type="button"
               onClick={() => setView3d(true)}
               className="absolute right-3 top-3 rounded-lg border border-brand-border bg-brand-surface/90 px-2.5 py-1 text-xs font-medium text-brand-text shadow-sm backdrop-blur transition hover:border-brand-accent hover:text-brand-accent"
-              title="Explore this picture as an interactive 3D depth scene"
+             
             >
               View in 3D
-            </button>
+            </button></TooltipTrigger><TooltipContent>Explore this picture as an interactive 3D depth scene</TooltipContent></Tooltip>
           )}
         </div>
       )}

@@ -17,6 +17,10 @@ import { notify } from './Toast';
 import { scrollBehavior } from '../lib/motion';
 import { LiveMeetBar } from './LiveMeetBar';
 import { ConferenceRoom } from './ConferenceRoom';
+import { Button } from '@/src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 interface ParsedAttachment {
   id: string;
@@ -464,9 +468,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
           <p className="text-xs leading-relaxed text-brand-text-muted">
             The host ended this session. When an admin starts a new Live Meet or Live Chat, the link will appear in your sidebar.
           </p>
-          <button type="button" onClick={onBack} className="btn-primary mt-2 px-5 py-2 text-xs">
+          <Button className="mt-2 px-5 py-2 text-xs" type="button" onClick={onBack}>
             Return to Dashboard
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -488,11 +492,11 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               >
                 <span>Meet</span>
                 {liveCount > 0 && (
-                  <span
-                    className="rounded-full bg-brand-bad/15 px-1.5 py-0.5 text-[10px] font-bold text-brand-bad"
+                  <Badge variant="secondary"
+                    className="bg-brand-bad/15 text-[10px] font-bold text-brand-bad"
                   >
                     {liveCount} live
-                  </span>
+                  </Badge>
                 )}
               </TabsTrigger>
               <TabsTrigger value={'chat'}
@@ -503,22 +507,20 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             </TabsList></Tabs>
 
             {user.isAdmin && (
-              <button
+              <Button className="px-3.5 py-1.5 text-xs"
                 type="button"
                 onClick={() => setScheduleOpen(true)}
-                className="btn-primary px-3.5 py-1.5 text-xs"
               >
                 + Schedule / Announce Meet
-              </button>
+              </Button>
             )}
             {viewTab === 'chat' && (
-              <button
+              <Button variant="outline" className="px-3 py-1.5 text-xs lg:hidden"
                 type="button"
                 onClick={() => setMobileMenuOpen(v => !v)}
-                className="btn-quiet px-3 py-1.5 text-xs lg:hidden"
               >
                 {mobileMenuOpen ? 'Close menu' : 'Channels'}
-              </button>
+              </Button>
             )}
           </PageHeader>
         )}
@@ -562,14 +564,13 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                 </span>
               </div>
             </div>
-            <button
+            <Button variant={liveChatOpen ? 'outline' : 'default'} className={liveChatOpen ? 'px-3.5 py-1.5 text-xs hover:text-brand-bad' : 'px-3.5 py-1.5 text-xs'}
               type="button"
               disabled={togglingChat}
               onClick={() => void toggleStandaloneChat()}
-              className={liveChatOpen ? 'btn-quiet px-3.5 py-1.5 text-xs hover:text-brand-bad' : 'btn-primary px-3.5 py-1.5 text-xs'}
             >
               {togglingChat ? 'Updating…' : liveChatOpen ? 'End Live Chat' : 'Start Live Chat'}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -618,13 +619,13 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               {liveChatOpen && (
-                <button type="button" onClick={() => setViewTab('chat')} className="btn-primary px-4 py-2 text-xs">
+                <Button className="px-4 py-2 text-xs" type="button" onClick={() => setViewTab('chat')}>
                   Open Live Chat
-                </button>
+                </Button>
               )}
-              <button type="button" onClick={onBack} className={liveChatOpen ? 'btn-quiet px-4 py-2 text-xs' : 'btn-primary px-4 py-2 text-xs'}>
+              <Button variant={liveChatOpen ? 'outline' : 'default'} className="px-4 py-2 text-xs" type="button" onClick={onBack}>
                 Return to Dashboard
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -777,15 +778,13 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
               )}
 
               <div className="flex items-center gap-1.5">
-                <input
-                  type="search"
+                <InputGroup className={`h-8 ${activeCall ? 'w-24 sm:w-28' : 'w-44 sm:w-52'}`}><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                   value={msgQuery}
                   onChange={e => setMsgQuery(e.target.value)}
                   placeholder={activeCall ? 'Search…' : 'Search messages…'}
-                  className={`field-sm py-1 text-xs ${activeCall ? 'w-24 sm:w-28' : 'w-44 sm:w-52'}`}
-                />
+                /></InputGroup>
                 {user.isAdmin && room.kind === 'channel' && messages.length > 0 && (
-                  <button
+                  <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-2 py-1 text-[11px] hover:text-brand-bad"
                     type="button"
                     onClick={async () => {
                       try {
@@ -797,22 +796,20 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                         notify('Could not clear chat.', 'error');
                       }
                     }}
-                    title={`Clear all messages in #${room.id}`}
-                    className="btn-quiet px-2 py-1 text-[11px] hover:text-brand-bad"
+                   
                   >
                     Clear
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>{`Clear all messages in #${room.id}`}</TooltipContent></Tooltip>
                 )}
                 {activeCall && (
-                  <button
+                  <Tooltip><TooltipTrigger asChild><Button variant="outline" className="px-2 py-1 text-xs font-semibold"
                     type="button"
                     onClick={() => setShowCallChat(false)}
-                    title="Collapse chat to expand Live Meet"
+                   
                     aria-label="Collapse chat"
-                    className="btn-quiet px-2 py-1 text-xs font-semibold"
                   >
                     »
-                  </button>
+                  </Button></TooltipTrigger><TooltipContent>Collapse chat to expand Live Meet</TooltipContent></Tooltip>
                 )}
               </div>
             </header>
@@ -870,15 +867,14 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                               {timeShort(msg.createdAt)}
                             </span>
                           ) : (
-                            <button
+                            <Tooltip><TooltipTrigger asChild><button
                               type="button"
                               disabled={!canDmSender}
                               onClick={() => canDmSender && openRoom({ kind: 'dm', peerId: msg.senderId })}
-                              title={canDmSender ? `Message ${msg.senderName} privately` : undefined}
-                              className={canDmSender ? 'cursor-pointer' : 'cursor-default'}
-                            >
+                             
+                              className={canDmSender ? 'cursor-pointer' : 'cursor-default'} aria-label={canDmSender ? `Message ${msg.senderName} privately` : undefined}>
                               <Avatar avatar={msg.senderAvatar} className="mt-0.5 h-8 w-8 flex-shrink-0 rounded-full" />
-                            </button>
+                            </button></TooltipTrigger><TooltipContent>{canDmSender ? `Message ${msg.senderName} privately` : undefined}</TooltipContent></Tooltip>
                           )}
 
                           <div className="min-w-0 flex-1">
@@ -913,28 +909,26 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                                         if (att.kind === 'image') {
                                           return (
                                             <div key={att.id} className="group/att relative overflow-hidden rounded-xl border border-brand-border bg-brand-well">
-                                              <button
+                                              <Tooltip><TooltipTrigger asChild><button
                                                 type="button"
                                                 onClick={() => setLightbox({ url: att.url, filename: att.filename })}
-                                                className="block cursor-zoom-in focus:outline-none"
-                                                title={`View ${att.filename}`}
-                                              >
+                                                className="block cursor-zoom-in focus:outline-none" aria-label={`View ${att.filename}`}>
                                                 <img
                                                   src={att.url}
                                                   alt={att.filename}
                                                   loading="lazy"
                                                   className="max-h-[300px] max-w-[360px] object-cover transition group-hover/att:brightness-95"
                                                 />
-                                              </button>
-                                              <a
+                                              </button></TooltipTrigger><TooltipContent>{`View ${att.filename}`}</TooltipContent></Tooltip>
+                                              <Tooltip><TooltipTrigger asChild><a
                                                 href={`${att.url}?download=1`}
                                                 download={att.filename}
-                                                title={`Download ${att.filename}`}
+                                               
                                                 className="absolute bottom-2 right-2 hidden items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm group-hover/att:inline-flex"
                                               >
                                                 <DownloadIcon className="h-3 w-3" />
                                                 Save
-                                              </a>
+                                              </a></TooltipTrigger><TooltipContent>{`Download ${att.filename}`}</TooltipContent></Tooltip>
                                             </div>
                                           );
                                         }
@@ -994,15 +988,15 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                               Quote
                             </button>
                             {canDelete && (
-                              <button
+                              <Tooltip><TooltipTrigger asChild><button
                                 type="button"
                                 onClick={() => handleDelete(msg)}
                                 className="rounded p-1 text-brand-text-muted hover:bg-brand-bad/15 hover:text-brand-bad"
                                 aria-label="Delete message"
-                                title="Delete"
+                               
                               >
                                 <TrashIcon className="h-3.5 w-3.5" />
-                              </button>
+                              </button></TooltipTrigger><TooltipContent>Delete</TooltipContent></Tooltip>
                             )}
                           </div>
                         </div>
@@ -1111,51 +1105,50 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                   {/* Bottom Rich Action Toolbar (single crisp row — never wraps awkwardly) */}
                   <div className="relative flex items-center justify-between gap-1.5 border-t border-brand-border/60 px-2 py-1.5">
                     <div className="flex items-center gap-0.5">
-                      <button
+                      <Tooltip><TooltipTrigger asChild><button
                         type="button"
                         onClick={() => imageInputRef.current?.click()}
-                        title="Share image"
+                       
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         <span aria-hidden="true">🖼️</span>
                         {!activeCall && <span className="hidden md:inline">Image</span>}
-                      </button>
-                      <button
+                      </button></TooltipTrigger><TooltipContent>Share image</TooltipContent></Tooltip>
+                      <Tooltip><TooltipTrigger asChild><button
                         type="button"
                         onClick={() => videoInputRef.current?.click()}
-                        title="Share video (MP4, WebM)"
+                       
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         <span aria-hidden="true">🎬</span>
                         {!activeCall && <span className="hidden md:inline">Video</span>}
-                      </button>
-                      <button
+                      </button></TooltipTrigger><TooltipContent>Share video (MP4, WebM)</TooltipContent></Tooltip>
+                      <Tooltip><TooltipTrigger asChild><button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        title="Attach file (PDF, ZIP, docs, code)"
+                       
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         <span aria-hidden="true">📎</span>
                         {!activeCall && <span className="hidden md:inline">File</span>}
-                      </button>
+                      </button></TooltipTrigger><TooltipContent>Attach file (PDF, ZIP, docs, code)</TooltipContent></Tooltip>
                       <span className="mx-0.5 h-3.5 w-px bg-brand-border/70" aria-hidden="true" />
-                      <button
+                      <Tooltip><TooltipTrigger asChild><button
                         type="button"
                         onClick={insertCode}
-                        title="Insert code block"
+                       
                         className="rounded-lg px-1.5 py-1 font-mono text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
                       >
                         {'</>'}
-                      </button>
+                      </button></TooltipTrigger><TooltipContent>Insert code block</TooltipContent></Tooltip>
                       <div className="relative">
-                        <button
+                        <Tooltip><TooltipTrigger asChild><button
                           type="button"
                           onClick={() => setEmojiOpen(v => !v)}
-                          title="Insert emoji"
-                          className="rounded-lg px-1.5 py-1 text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
-                        >
+                         
+                          className="rounded-lg px-1.5 py-1 text-xs text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text" aria-label="Insert emoji">
                           😊
-                        </button>
+                        </button></TooltipTrigger><TooltipContent>Insert emoji</TooltipContent></Tooltip>
                         {emojiOpen && (
                           <div className="absolute bottom-9 left-0 z-20 flex items-center gap-0.5 rounded-full border border-brand-border bg-brand-surface px-2 py-1 shadow-xl">
                             {QUICK_EMOJIS.map(em => (
@@ -1187,15 +1180,14 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
                           Enter to send · Shift+Enter new line
                         </span>
                       )}
-                      <button
+                      <Button className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs"
                         type="submit"
                         disabled={isSending || (!input.trim() && pendingFiles.length === 0)}
-                        className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs"
                         aria-label="Send message"
                       >
                         <span>{isSending ? '…' : 'Send'}</span>
                         <PaperPlaneIcon className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>

@@ -18,6 +18,15 @@ import { VoiceInputButton } from './VoiceInputButton';
 import { notify } from './Toast';
 import { SharedCourseAction } from './SharedCourseAction';
 import { parseForumTitle, categoryBadgeClass, categoryLabel, relativeTime } from './ForumView';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Progress } from '@/src/components/ui/progress';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { MessagesSquare, Search } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 interface ForumPostViewProps {
   user: AppUser;
@@ -112,9 +121,9 @@ const CommentCard: React.FC<{
                 Top reply
               </Badge>
             )}
-            <span className="text-xs text-brand-text-muted" title={new Date(comment.createdAt).toLocaleString()}>
+            <Tooltip><TooltipTrigger asChild><span className="text-xs text-brand-text-muted">
               {relativeTime(comment.createdAt)}
-            </span>
+            </span></TooltipTrigger><TooltipContent>{new Date(comment.createdAt).toLocaleString()}</TooltipContent></Tooltip>
           </div>
         </div>
 
@@ -320,21 +329,19 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
           <div className="rounded-xl border border-brand-border/80 bg-brand-well p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative min-w-0 flex-1 sm:max-w-md">
-                <input
-                  type="search"
+                <InputGroup className="h-8 w-full"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
                   value={faqQuery}
                   onChange={e => setFaqQuery(e.target.value)}
                   placeholder="Search frequently asked questions…"
-                  className="field-sm w-full"
-                />
+                /></InputGroup>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="rounded-full border border-brand-border bg-brand-surface px-3 py-1 tabular-nums text-brand-text-muted">
                   Showing <strong className="text-brand-text">{filteredFaqs.length}</strong> of {faqItems.length}
                 </span>
-                <button type="button" onClick={toggleAll} className="btn-quiet px-3 py-1.5 text-xs">
+                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={toggleAll}>
                   {allOpen ? 'Collapse all' : 'Expand all'}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -367,13 +374,12 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             <div className="rounded-xl border border-dashed border-brand-border bg-brand-well/60 p-8 text-center">
               <p className="text-sm font-semibold">No questions match “{faqQuery}”</p>
               <p className="mt-1 text-xs text-brand-text-muted">Try a different keyword or switch back to All categories.</p>
-              <button
+              <Button variant="outline" className="mt-3 px-3 py-1.5 text-xs"
                 type="button"
                 onClick={() => { setFaqQuery(''); setFaqCategory('All'); }}
-                className="btn-quiet mt-3 px-3 py-1.5 text-xs"
               >
                 Reset filters
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -428,9 +434,9 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               <p className="font-semibold text-brand-text">Didn&apos;t find what you were looking for?</p>
               <p className="mt-0.5 text-brand-text-muted">Ask the AI tutor anytime, or send a question directly to the Help desk.</p>
             </div>
-            <Link to={paths.helpDesk} className="btn-quiet px-3.5 py-1.5 text-xs">
+            <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><Link to={paths.helpDesk}>
               Open Help desk →
-            </Link>
+            </Link></Button>
           </div>
         </div>
       );
@@ -475,9 +481,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               <p className="mt-1 text-brand-text-muted">
                 {pickedPlan.modules.length} modules · {pickedLessons} lessons · {pickedPct}% complete
               </p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-border/60">
-                <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pickedPct}%` }} />
-              </div>
+              <Progress value={pickedPct} className="mt-2 h-1.5" />
               {pickedPlan.ownerId === user.id && (
                 <p className="mt-2 text-brand-text-muted">
                   Others can copy this course as it's written. Sharing turns on its Share link; turn that off from the course's Share link menu to stop copies.
@@ -490,19 +494,18 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             <label htmlFor="new-comment" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
               Why recommend it? <span className="font-normal normal-case opacity-75">(optional)</span>
             </label>
-            <textarea
+            <Textarea
               id="new-comment"
               value={newComment}
               onChange={e => setNewComment(e.target.value)}
               placeholder="Share what made this course helpful or who should try it…"
-              className="field-sm"
               rows={3}
             />
           </div>
-          <button type="submit" disabled={!selectedPlanId || isPosting} className="btn-primary w-full text-xs">
+          <Button className="w-full text-xs" type="submit" disabled={!selectedPlanId || isPosting}>
             <ShareIcon className="h-4 w-4" />
             {isPosting ? 'Sharing…' : 'Share course with community'}
-          </button>
+          </Button>
         </form>
       );
     }
@@ -535,22 +538,22 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
         <div className="overflow-hidden rounded-xl border border-brand-border bg-brand-well">
           <div className="flex items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-2.5 py-1.5 text-xs">
             <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
-              <button
-                aria-pressed={!replyPreview}
-                type="button"
+              <Toggle variant="segmented" pressed={!replyPreview} size="auto"
+               
+               
                 onClick={() => setReplyPreview(false)}
-                className={`rounded-full px-2.5 py-0.5 transition ${!replyPreview ? 'seg-on' : 'text-brand-text-muted'}`}
+                className="rounded-full px-2.5 py-0.5 text-brand-text-muted"
               >
                 Write
-              </button>
-              <button
-                aria-pressed={replyPreview}
-                type="button"
+              </Toggle>
+              <Toggle variant="segmented" pressed={replyPreview} size="auto"
+               
+               
                 onClick={() => setReplyPreview(true)}
-                className={`rounded-full px-2.5 py-0.5 transition ${replyPreview ? 'seg-on' : 'text-brand-text-muted'}`}
+                className="rounded-full px-2.5 py-0.5 text-brand-text-muted"
               >
                 Preview
-              </button>
+              </Toggle>
             </div>
             <VoiceInputButton
               label="Dictate reply"
@@ -579,9 +582,9 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             />
           )}
         </div>
-        <button type="submit" disabled={!newComment.trim() || isPosting} className="btn-primary w-full text-xs">
+        <Button className="w-full text-xs" type="submit" disabled={!newComment.trim() || isPosting}>
           {isPosting ? 'Posting…' : 'Post reply'}
-        </button>
+        </Button>
       </form>
     );
   };
@@ -603,9 +606,9 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               {categoryLabel(parsedTitle.category)}
             </span>
           )}
-          <button type="button" onClick={copyLink} className="btn-quiet px-3 py-1.5 text-xs">
+          <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={copyLink}>
             Copy link
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -665,35 +668,32 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                   {sortedComments.length === 1 ? '1 reply' : `${sortedComments.length} replies`}
                 </h2>
                 {sortedComments.length > 1 && (
-                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+                  <ToggleGroup type="single" value={String(commentSort)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
                     {([['top', 'Top'], ['newest', 'Newest'], ['oldest', 'Oldest']] as const).map(([k, lbl]) => (
-                      <button
-                        aria-pressed={commentSort === k}
+                      <ToggleGroupItem value={String(k)}
+                       
                         key={k}
-                        type="button"
+                       
                         onClick={() => setCommentSort(k)}
-                        className={`rounded-full px-2.5 py-0.5 transition ${
-                          commentSort === k ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                        }`}
+                        className="rounded-full px-2.5 py-0.5"
                       >
                         {lbl}
-                      </button>
+                      </ToggleGroupItem>
                     ))}
-                  </div>
+                  </ToggleGroup>
                 )}
               </div>
 
               {sortedComments.length === 0 ? (
-                <div className="card border-dashed p-8 text-center">
-                  <p className="text-sm font-semibold text-brand-text">
-                    {isSharePlanPost ? 'No shared courses yet' : 'No replies yet'}
-                  </p>
-                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-brand-text-muted">
-                    {isSharePlanPost
+                <Empty className="card border-dashed">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
+                    <EmptyTitle>{isSharePlanPost ? 'No shared courses yet' : 'No replies yet'}</EmptyTitle>
+                    <EmptyDescription>{isSharePlanPost
                       ? 'Pick one of your favorite courses on the right to share its curriculum with other learners.'
-                      : 'Be the first to share a suggestion, vote on ideas, or kick off the discussion on the right.'}
-                  </p>
-                </div>
+                      : 'Be the first to share a suggestion, vote on ideas, or kick off the discussion on the right.'}</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               ) : (
                 <div className="space-y-3">
                   {sortedComments.map(c => (

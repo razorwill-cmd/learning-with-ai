@@ -4,6 +4,7 @@ import { Modal } from './Modal';
 import * as db from '../services/db';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
 
 interface ScormPlayerModalProps {
   pkg: db.ScormPackageSummary;
@@ -132,33 +133,27 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
               SCORM {pkg.version}
             </Badge>
             <h2 className="truncate text-sm font-semibold text-brand-text">{pkg.title}</h2>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                status === 'passed' || status === 'completed'
-                  ? 'bg-brand-good/15 text-brand-good'
-                  : status === 'failed'
-                    ? 'bg-brand-bad/15 text-brand-bad'
-                    : 'bg-brand-well text-brand-text-muted'
-              }`}
+            <Badge variant="secondary"
+              className={`text-[11px] font-semibold capitalize ${ status === 'passed' || status === 'completed' ? 'bg-brand-good/15 text-brand-good' : status === 'failed' ? 'bg-brand-bad/15 text-brand-bad' : 'bg-brand-well text-brand-text-muted' }`}
             >
               {status}
-            </span>
+            </Badge>
             {score !== null && (
-              <span className="rounded-full border border-brand-border bg-brand-well px-2.5 py-0.5 font-semibold tabular-nums text-brand-text">
+              <Badge variant="outline" className="border-brand-border bg-brand-well font-semibold tabular-nums text-brand-text">
                 Score: {score}%
-              </span>
+              </Badge>
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void flushCmi(false)} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={() => void flushCmi(false)}>
               Save progress
-            </button>
-            <button type="button" onClick={() => void handleClose()} className="btn-primary px-3.5 py-1.5 text-xs">
+            </Button>
+            <Button className="px-3.5 py-1.5 text-xs" type="button" onClick={() => void handleClose()}>
               Exit &amp; Save
-            </button>
-            <button type="button" onClick={() => void handleClose()} className="icon-btn" aria-label="Close SCORM player">
+            </Button>
+            <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={() => void handleClose()} aria-label="Close SCORM player">
               <XIcon className="h-5 w-5" />
-            </button>
+            </Button>
           </div>
         </header>
 

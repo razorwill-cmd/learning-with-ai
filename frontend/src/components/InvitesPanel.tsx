@@ -4,6 +4,8 @@ import { Panel } from './Page';
 import { TrashIcon } from './icons/TrashIcon';
 import { useConfirm } from './Confirm';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
 
 const link = (code: string) => `${window.location.origin}/register?invite=${code}`;
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -68,12 +70,12 @@ export const InvitesPanel: React.FC = () => {
       </div>
       <form onSubmit={create} className="flex flex-wrap gap-2">
         <label htmlFor="invite-note" className="sr-only">Who it is for</label>
-        <input id="invite-note" maxLength={120} placeholder="Who it is for (only you see this)" value={note} onChange={e => setNote(e.target.value)} className="field-sm min-w-[12rem] flex-1" />
+        <Input className="h-8 min-w-[12rem] flex-1" id="invite-note" maxLength={120} placeholder="Who it is for (only you see this)" value={note} onChange={e => setNote(e.target.value)} />
         <label htmlFor="invite-days" className="sr-only">Link works for</label>
         <Dropdown id="invite-days" value={days} onChange={e => setDays(Number(e.target.value))} className="field-sm w-auto">
           <option value={1}>1 day</option><option value={7}>7 days</option><option value={30}>30 days</option>
         </Dropdown>
-        <button type="submit" disabled={busy} className="btn-quiet">{busy ? <span className="shimmer">Making…</span> : 'Make invite link'}</button>
+        <Button variant="outline" type="submit" disabled={busy}>{busy ? <span className="shimmer">Making…</span> : 'Make invite link'}</Button>
       </form>
       {message && <p role="status" className={`mt-3 text-sm ${message.ok ? 'text-brand-text-muted' : 'text-brand-bad'}`}>{message.text}</p>}
       {data && data.invites.length > 0 && (
@@ -86,8 +88,8 @@ export const InvitesPanel: React.FC = () => {
                   <p className="truncate">{i.note || 'Invite'}</p>
                   <p className="text-brand-text-muted">{stateOf(i)}</p>
                 </div>
-                {open && <button type="button" onClick={() => copy(i.code)} className="btn-quiet">{copied === i.code ? 'Copied' : 'Copy link'}</button>}
-                <button type="button" onClick={() => remove(i)} className="icon-btn hover:text-brand-bad" aria-label={open ? 'Cancel invite' : 'Remove from list'}><TrashIcon className="h-4 w-4" /></button>
+                {open && <Button variant="outline" type="button" onClick={() => copy(i.code)}>{copied === i.code ? 'Copied' : 'Copy link'}</Button>}
+                <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-brand-bad" type="button" onClick={() => remove(i)} aria-label={open ? 'Cancel invite' : 'Remove from list'}><TrashIcon className="h-4 w-4" /></Button>
               </li>
             );
           })}

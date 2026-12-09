@@ -3,6 +3,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import * as db from '../services/db';
 import { UploadIcon } from './icons/UploadIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
 
 const MAX_BYTES = 7_000_000;
 const ACCEPT = '.pdf,.docx,.txt,.md,.markdown';
@@ -43,7 +46,7 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
           About {Math.max(1, Math.round(value.chars / 6 / 100) * 100).toLocaleString()} words. The course will be built from this.
         </p>
       </div>
-      <button type="button" onClick={() => onChange(null)} className="icon-btn flex-shrink-0" aria-label="Remove the material"><XMarkIcon className="h-5 w-5" /></button>
+      <Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0" type="button" onClick={() => onChange(null)} aria-label="Remove the material"><XMarkIcon className="h-5 w-5" /></Button>
     </div>
   );
 
@@ -65,15 +68,15 @@ export const MaterialPicker: React.FC<{ value: db.MaterialInfo | null; onChange:
         : mode === 'paste'
         ? <div className="mt-3">
             <label htmlFor="material-text" className="sr-only">Paste your material</label>
-            <textarea id="material-text" className="field" rows={6} value={text} onChange={e => setText(e.target.value)} placeholder="Paste class notes, a chapter or an article" />
-            <button type="button" disabled={busy || text.trim().length < 200} onClick={() => send({ name: 'Pasted notes', text })} className="btn-quiet mt-2">{busy ? 'Reading it…' : 'Use this text'}</button>
+            <Textarea id="material-text" rows={6} value={text} onChange={e => setText(e.target.value)} placeholder="Paste class notes, a chapter or an article" />
+            <Button variant="outline" className="mt-2" type="button" disabled={busy || text.trim().length < 200} onClick={() => send({ name: 'Pasted notes', text })}>{busy ? 'Reading it…' : 'Use this text'}</Button>
             {text.trim() && text.trim().length < 200 && <span className="ml-3 text-sm text-brand-text-muted">Add a little more text first.</span>}
           </div>
         : <div className="mt-3">
             <label htmlFor="material-url" className="sr-only">Web page or YouTube URL</label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input id="material-url" type="url" className="field flex-1" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/article or YouTube video link" />
-              <button type="button" disabled={busy || !/^https?:\/\/.+/i.test(url.trim())} onClick={() => send({ url: url.trim() })} className="btn-quiet flex-shrink-0">{busy ? 'Fetching…' : 'Fetch content'}</button>
+              <Input className="flex-1" id="material-url" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/article or YouTube video link" />
+              <Button variant="outline" className="flex-shrink-0" type="button" disabled={busy || !/^https?:\/\/.+/i.test(url.trim())} onClick={() => send({ url: url.trim() })}>{busy ? 'Fetching…' : 'Fetch content'}</Button>
             </div>
             <p className="mt-2 text-xs text-brand-text-muted">Imports readable text from web articles, docs, Markdown files, or YouTube videos with captions.</p>
           </div>}

@@ -13,6 +13,13 @@ import { PencilIcon } from './icons/PencilIcon';
 import { SearchIcon } from './icons/SearchIcon';
 import { BellIcon } from './icons/BellIcon';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Badge } from '@/src/components/ui/badge';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 const VIEWS: [db.InboxView, string][] = [['inbox', 'Inbox'], ['unread', 'Unread'], ['starred', 'Starred'], ['sent', 'Sent'], ['archived', 'Archived']];
 const NOTICE_LABEL: Record<db.InboxNoticeType, string> = { grade: 'Grade', invitation: 'Invitation', cohort: 'Cohort' };
@@ -150,11 +157,10 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
           ))}
         </TabsList></Tabs>
         <div className="flex flex-wrap gap-2">
-          <label className="relative min-w-0 flex-1 basis-48">
-            <span className="sr-only">Search the Inbox</span>
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-text-muted" />
-            <input className="field-sm w-full pl-9" value={q} onChange={e => setQ(e.target.value)} placeholder="Search subjects and messages" />
-          </label>
+          <InputGroup className="h-8 min-w-0 flex-1 basis-48">
+            <InputGroupAddon><SearchIcon className="h-4 w-4" /></InputGroupAddon>
+            <InputGroupInput type="search" aria-label="Search the Inbox" value={q} onChange={e => setQ(e.target.value)} placeholder="Search subjects and messages" />
+          </InputGroup>
           <Dropdown aria-label="Filter by course" className="field-sm w-auto max-w-full" value={planId} onChange={e => setPlanId(e.target.value)}>
             <option value="">All courses</option>
             {courses.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
@@ -182,21 +188,21 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
                 <span className="mt-0.5 block truncate text-xs text-brand-text-muted">{t.snippet}</span>
                 {(t.planTitle || t.noticeType) && (
                   <span className="mt-1.5 flex flex-wrap gap-1.5">
-                    {t.noticeType && <span className="chip bg-brand-gold/15 text-brand-gold-text">{NOTICE_LABEL[t.noticeType]}</span>}
-                    {t.planTitle && <span className="chip max-w-full truncate">{t.planTitle}</span>}
+                    {t.noticeType && <Badge variant="secondary" className="bg-brand-gold/15 text-brand-gold-text">{NOTICE_LABEL[t.noticeType]}</Badge>}
+                    {t.planTitle && <Badge variant="secondary" className="max-w-full truncate">{t.planTitle}</Badge>}
                   </span>
                 )}
               </span>
             </Link>
-            <button onClick={() => flag(t, { starred: !t.starred })} aria-label={t.starred ? 'Unstar' : 'Star'} aria-pressed={t.starred}
-              className={`absolute right-2.5 top-3 rounded-md p-1.5 transition hover:bg-brand-text/[.06] ${t.starred ? 'text-amber-500' : 'text-brand-text-muted'}`}>
+            <Toggle pressed={t.starred} size="auto" onClick={() => flag(t, { starred: !t.starred })} aria-label={t.starred ? 'Unstar' : 'Star'}
+              className="absolute right-2.5 top-3 rounded-md p-1.5 hover:bg-brand-text/[.06] text-brand-text-muted data-[state=on]:text-amber-500">
               <StarIcon className="h-4 w-4" />
-            </button>
+            </Toggle>
           </li>
         ))}
         {hasMore && (
           <li className="p-3 text-center">
-            <button type="button" className="btn-quiet px-4 py-1.5 text-xs" onClick={() => setShown(n => n + PAGE)}>Load more</button>
+            <Button variant="outline" className="px-4 py-1.5 text-xs" type="button" onClick={() => setShown(n => n + PAGE)}>Load more</Button>
           </li>
         )}
       </ul>
@@ -206,23 +212,23 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   const reader = open ? (
     <section className="card flex min-h-0 flex-col overflow-hidden" aria-label="Conversation">
       <header className="flex flex-wrap items-start gap-3 border-b border-brand-border p-4">
-        <Link to={paths.inbox} className="icon-btn h-8 w-8 lg:hidden" aria-label="Back to the Inbox"><ArrowLeftIcon className="h-4 w-4" /></Link>
+        <Button asChild variant="ghost" size="icon" className="text-muted-foreground h-8 w-8 lg:hidden"><Link to={paths.inbox} aria-label="Back to the Inbox"><ArrowLeftIcon className="h-4 w-4" /></Link></Button>
         <div className="min-w-0 flex-1 basis-52">
           <h2 className="text-lg font-semibold leading-snug">{open.thread.subject}</h2>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            {open.thread.noticeType && <span className="chip bg-brand-gold/15 text-brand-gold-text">{NOTICE_LABEL[open.thread.noticeType]} notice</span>}
-            {open.thread.with && <span className="chip">With {open.thread.with.name}</span>}
-            {open.thread.planTitle && <span className="chip">{open.thread.planTitle}</span>}
+            {open.thread.noticeType && <Badge variant="secondary" className="bg-brand-gold/15 text-brand-gold-text">{NOTICE_LABEL[open.thread.noticeType]} notice</Badge>}
+            {open.thread.with && <Badge variant="secondary">With {open.thread.with.name}</Badge>}
+            {open.thread.planTitle && <Badge variant="secondary">{open.thread.planTitle}</Badge>}
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <button className="btn-quiet px-3 py-1.5 text-xs" onClick={() => flag(open.thread, { starred: !open.thread.starred })} aria-pressed={open.thread.starred}>
+          <Toggle pressed={open.thread.starred} variant="outline" className="px-3 py-1.5 text-xs" onClick={() => flag(open.thread, { starred: !open.thread.starred })}>
             <StarIcon className={`h-3.5 w-3.5 ${open.thread.starred ? 'text-amber-500' : ''}`} />{open.thread.starred ? 'Starred' : 'Star'}
-          </button>
-          <button className="btn-quiet px-3 py-1.5 text-xs" onClick={() => flag(open.thread, { archived: !open.thread.archived })}>
+          </Toggle>
+          <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={() => flag(open.thread, { archived: !open.thread.archived })}>
             {open.thread.archived ? 'Move to Inbox' : 'Archive'}
-          </button>
-          <button className="btn-quiet px-3 py-1.5 text-xs" onClick={() => flag(open.thread, { unread: true })}>Mark unread</button>
+          </Button>
+          <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={() => flag(open.thread, { unread: true })}>Mark unread</Button>
         </div>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -241,16 +247,16 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
         <form className="flex items-end gap-2 border-t border-brand-border p-3" onSubmit={e => { e.preventDefault(); send(); }}>
           <label className="min-w-0 flex-1">
             <span className="sr-only">Reply</span>
-            <textarea className="field-sm min-h-[44px] resize-y" rows={2} maxLength={4000} value={replyText} placeholder="Write a reply…"
+            <Textarea className="min-h-[44px] resize-y" rows={2} maxLength={4000} value={replyText} placeholder="Write a reply…"
               onChange={e => setReplyText(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
           </label>
-          <button className="btn-primary px-4 py-2.5 text-sm" disabled={sending || !replyText.trim()}>{sending ? 'Sending…' : 'Send'}</button>
+          <Button className="px-4 py-2.5 text-sm" disabled={sending || !replyText.trim()}>{sending ? 'Sending…' : 'Send'}</Button>
         </form>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border p-3 text-sm text-brand-text-muted">
           <span>A notice from {open.messages[open.messages.length - 1]?.senderName || 'the app'}. Notices can’t be replied to.</span>
-          {open.thread.link && <Link to={open.thread.link} className="btn-primary px-4 py-2 text-sm">Open</Link>}
+          {open.thread.link && <Button asChild className="px-4 py-2 text-sm"><Link to={open.thread.link}>Open</Link></Button>}
         </div>
       )}
     </section>
@@ -267,12 +273,12 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
     <div className="page-fixed">
       <PageHeader title="Inbox" intro="Messages from your teachers and notices from your courses." onBack={onBack}>
         {canCompose ? (
-          <button className="btn-primary px-4 py-2 text-sm" onClick={() => setComposing(true)}><PencilIcon className="h-4 w-4" />Compose</button>
+          <Button className="px-4 py-2 text-sm" onClick={() => setComposing(true)}><PencilIcon className="h-4 w-4" />Compose</Button>
         ) : (
           recipients && !user.isAdmin && <p className="text-sm text-brand-text-muted">Your teachers can message you here.</p>
         )}
       </PageHeader>
-      {error && <p className="notice-bad mb-3" role="alert">{error}</p>}
+      {error && <Alert variant="destructive" className="mb-3"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
         <div className={`min-h-0 ${openId ? 'hidden lg:flex' : 'flex'} flex-col`}>{list}</div>
         <div className={`min-h-0 ${openId ? 'flex' : 'hidden lg:flex'} flex-col`}>{reader}</div>

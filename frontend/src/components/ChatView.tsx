@@ -1,46 +1,36 @@
 
 import { Dropdown } from './Dropdown';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Check, Copy, Download, Layers, RotateCw } from 'lucide-react';
 import { PageHeader } from './Page';
-import { prepareImage } from '../lib/image';
 import { ChatMessage, LearningPlan } from '../types';
-import { Message } from './Message';
-import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
-import { PaperclipIcon } from './icons/PaperclipIcon';
-import { TutorIntro } from './TutorIntro';
-import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
-import { scrollBehavior } from '../lib/motion';
-import { VoiceInputButton, primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
+import { useConfirm } from './Confirm';
+import { TutorComposer, TutorMessages, exportTranscript, useVoiceReplies } from './TutorChat';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/src/components/ui/card';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface ChatViewProps {
     subject: string | null;
     messages: ChatMessage[];
     isSending: boolean;
     onSendMessage: (message: string, imageBase64?: string) => void;
+    onReset: () => void;
     onBack: () => void;
     activePlan: LearningPlan | null;
 }
 
-const QUICK_PROMPTS = [
-    { label: 'Explain simply', text: 'Explain the key idea here simply, using everyday language.' },
-    { label: 'Quiz me (3 Qs)', text: 'Quiz me with 3 short questions on this topic, one at a time.' },
-    { label: 'Real-world analogy', text: 'Give me a vivid real-world analogy for this concept.' },
-    { label: 'Common pitfalls', text: 'What are the 3 most common mistakes beginners make with this?' },
-];
-
-export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending, onSendMessage, onBack, activePlan }) => {
-    const [input, setInput] = useState('');
-    const [imagePreview, setImagePreview] = useState<string | null>(null);
-    const [imageData, setImageData] = useState<string | null>(null);
-    const [voiceReplies, setVoiceReplies] = useState(false);
+// The tutor's own page, built as the shadcn chat demo: one Card with the conversation's header and actions, a
+// Message Scroller, and the Input Group composer in its footer.
+export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending, onSendMessage, onReset, onBack, activePlan }) => {
     const [tutorMode, setTutorMode] = useState<'tutor' | 'interview'>(() => db.getTutorMode());
     const [tutorLang, setTutorLang] = useState<string>(() => db.getTutorLanguage());
     const [savedMsgIdx, setSavedMsgIdx] = useState<Set<number>>(() => new Set());
-    const lastSpokenIdx = useRef(-1);
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const [voiceReplies, toggleVoiceReplies] = useVoiceReplies(messages, isSending);
+    const confirm = useConfirm();
 
     useEffect(() => {
         const sync = () => {
@@ -50,6 +40,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
         window.addEventListener('lwa:tutor-mode-changed', sync);
         return () => window.removeEventListener('lwa:tutor-mode-changed', sync);
     }, []);
+    useEffect(() => { if (messages.length === 0) setSavedMsgIdx(new Set()); }, [messages.length]);
 
     const switchMode = (next: 'tutor' | 'interview') => {
         db.setTutorMode(next);
@@ -60,70 +51,17 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
         setTutorLang(next);
     };
 
-    useEffect(() => {
-        if (!voiceReplies || isSending) return;
-        const lastIdx = messages.length - 1;
-        const last = messages[lastIdx];
-        if (lastIdx > lastSpokenIdx.current && last?.role === 'model' && last.content.trim()) {
-            lastSpokenIdx.current = lastIdx;
-            speakReply(last.content);
-        }
-    }, [messages, isSending, voiceReplies]);
-
-    useEffect(() => () => stopSpeaking(), []);
-
-    // Auto-scroll to bottom of messages
-    useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: scrollBehavior() });
-    }, [messages, isSending]);
-
-    const handleSend = (e: React.FormEvent) => {
-        e.preventDefault();
-        if ((input.trim() || imageData) && !isSending) {
-            onSendMessage(input.trim(), imageData || undefined);
-            setInput('');
-            setImageData(null);
-            setImagePreview(null);
-        }
-    };
-    
-    const handleAttachClick = () => {
-        fileInputRef.current?.click();
-    };
-
-    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (!file) return;
-        prepareImage(file).then(url => { setImageData(url); setImagePreview(url); }).catch(() => notify('That picture could not be read. Try a JPEG or PNG.'));
-    };
-    
-    const removeImage = () => {
-        setImageData(null);
-        setImagePreview(null);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
-    };
-
     const getHeaderText = () => subject || activePlan?.title || 'Ask about anything you are studying';
+    const exportMd = () => exportTranscript(messages, getHeaderText());
 
-    const exportTranscript = () => {
-        if (!messages.length) return;
-        const lines = [
-            `# AI Tutor Session — ${getHeaderText()}`,
-            `Date: ${new Date().toLocaleDateString()}`,
-            '',
-            ...messages.map(m => `### ${m.role === 'user' ? 'You' : 'Tutor'}\n\n${m.content}\n`),
-        ];
-        const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `tutor-session-${new Date().toISOString().slice(0, 10)}.md`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        notify('Exported tutor transcript (.md).');
+    const startOver = async () => {
+        if (messages.length && !(await confirm({
+            title: 'Start a new chat?',
+            body: 'This conversation will be cleared. The tutor starts fresh with the lesson you have open.',
+            action: 'New chat',
+            backup: exportMd,
+        }))) return;
+        onReset();
     };
 
     const saveReplyToFlashcard = async (idx: number) => {
@@ -141,6 +79,18 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
         }
     };
 
+    const replyActions = (msg: ChatMessage, index: number) => (
+        <>
+            <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={savedMsgIdx.has(index)} onClick={() => saveReplyToFlashcard(index)}>
+                {savedMsgIdx.has(index) ? <><Check className="text-brand-good" />Saved to Flashcards</> : <><Layers />Flashcard</>}
+            </Button>
+            <Button variant="ghost" size="xs" className="text-muted-foreground"
+                onClick={() => { navigator.clipboard.writeText(msg.content).then(() => notify('Copied reply.')).catch(() => undefined); }}>
+                <Copy />Copy
+            </Button>
+        </>
+    );
+
     return (
         <div className="page-fixed">
             <div className="flex min-h-0 w-full flex-1 flex-col">
@@ -150,10 +100,10 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                     onBack={onBack}
                 >
                     <div className="flex flex-wrap items-center gap-2">
-                        <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
-                            <button aria-pressed={tutorMode === 'tutor'} type="button" onClick={() => switchMode('tutor')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'tutor' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Tutor</button>
-                            <button aria-pressed={tutorMode === 'interview'} type="button" onClick={() => switchMode('interview')} className={`rounded-full px-3 py-1 font-medium transition ${tutorMode === 'interview' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}>Mock interview</button>
-                        </div>
+                        <ToggleGroup type="single" value={tutorMode} variant="segmented" size="auto" className="inline-flex gap-0 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+                            <ToggleGroupItem value="tutor" onClick={() => switchMode('tutor')} className="rounded-full px-3 py-1 font-medium">Tutor</ToggleGroupItem>
+                            <ToggleGroupItem value="interview" onClick={() => switchMode('interview')} className="rounded-full px-3 py-1 font-medium">Mock interview</ToggleGroupItem>
+                        </ToggleGroup>
                         <Dropdown
                             aria-label="Tutor language"
                             value={tutorLang}
@@ -162,153 +112,35 @@ export const ChatView: React.FC<ChatViewProps> = ({ subject, messages, isSending
                         >
                             {db.COURSE_LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
                         </Dropdown>
-                        {messages.length > 0 && (
-                            <button type="button" onClick={exportTranscript} className="btn-quiet px-2.5 py-1 text-xs">
-                                Export .md
-                            </button>
-                        )}
                     </div>
                 </PageHeader>
 
-                <div className="card flex min-h-0 flex-1 flex-col p-5">
-                    {/* Chat Messages Container */}
-                    <div className="flex-1 overflow-y-auto pr-2">
-                        <div className="space-y-6">
-                            {messages.length === 0 && !isSending && <TutorIntro subject={subject} onAsk={onSendMessage} />}
-                            {messages.map((msg, index) => (
-                                <div key={index}>
-                                    <Message message={msg} />
-                                    {msg.role === 'model' && msg.content.trim() && !(isSending && index === messages.length - 1) && (
-                                        <div className="mt-1.5 flex items-center gap-2 pl-1 text-[11px]">
-                                            <button
-                                                type="button"
-                                                disabled={savedMsgIdx.has(index)}
-                                                onClick={() => saveReplyToFlashcard(index)}
-                                                className="rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-brand-text-muted transition hover:border-brand-gold/50 hover:text-brand-text disabled:text-emerald-400"
-                                            >
-                                                {savedMsgIdx.has(index) ? 'Saved to Flashcards ✓' : '+ Flashcard'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    navigator.clipboard.writeText(msg.content).then(() => notify('Copied reply.')).catch(() => undefined);
-                                                }}
-                                                className="rounded-md px-2 py-0.5 text-brand-text-muted transition hover:bg-brand-surface-light hover:text-brand-text"
-                                            >
-                                                Copy
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                            {isSending && messages[messages.length - 1]?.role === 'user' && <Message message={{ role: 'model', content: '' }} />}
-                        </div>
-                        <div ref={messagesEndRef} />
-                    </div>
-
-                    {/* Quick Prompt Chips */}
-                    {tutorMode === 'tutor' && !isSending && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                            {QUICK_PROMPTS.map(qp => (
-                                <button
-                                    key={qp.label}
-                                    type="button"
-                                    onClick={() => onSendMessage(qp.text)}
-                                    className="rounded-full border border-brand-border bg-brand-text/[.03] px-2.5 py-1 text-[11px] font-medium text-brand-text-muted transition hover:border-brand-gold/50 hover:text-brand-text"
-                                >
-                                    {qp.label}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
-                    {/* Input Form at bottom */}
-                    <footer className="flex-shrink-0 pt-4 mt-4 border-t border-brand-border">
-                        {imagePreview && (
-                            <div className="relative inline-block mb-2">
-                                <img src={imagePreview} alt="Preview" className="h-14 w-14 object-cover rounded-md border-2 border-brand-border" />
-                                <button
-                                    onClick={removeImage}
-                                    className="absolute -top-1.5 -right-1.5 bg-brand-surface text-brand-text-muted rounded-full p-1 hover:bg-brand-bad/20 hover:text-brand-bad transition-colors border border-brand-border"
-                                    aria-label="Remove image"
-                                >
-                                    <XIcon className="w-4 h-4" />
-                                </button>
-                            </div>
-                        )}
-                        <form onSubmit={handleSend} className="flex items-center gap-3">
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                onChange={handleFileChange}
-                                accept="image/*"
-                                className="hidden"
-                            />
-                            <button
-                                type="button"
-                                onClick={handleAttachClick}
-                                className="icon-btn flex-shrink-0"
-                                aria-label="Attach file"
-                            >
-                                <PaperclipIcon className="w-5 h-5" />
-                            </button>
-                            <VoiceInputButton
-                                label="Speak to tutor"
-                                disabled={isSending}
-                                onTranscript={spoken => setInput(prev => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    primeVoice();
-                                    setVoiceReplies(v => {
-                                        if (v) {
-                                            stopSpeaking();
-                                            return false;
-                                        }
-                                        const lastIdx = messages.length - 1;
-                                        const last = messages[lastIdx];
-                                        if (!isSending && last?.role === 'model' && last.content.trim()) {
-                                            lastSpokenIdx.current = lastIdx;
-                                            speakReply(last.content);
-                                        } else {
-                                            lastSpokenIdx.current = lastIdx;
-                                        }
-                                        return true;
-                                    });
-                                }}
-                                aria-pressed={voiceReplies}
-                                aria-label={voiceReplies ? 'Mute tutor voice replies' : 'Read tutor replies aloud'}
-                                title={voiceReplies ? 'Reading replies aloud (click to mute)' : 'Read tutor replies aloud'}
-                                className={`icon-btn flex-shrink-0 ${voiceReplies ? 'bg-brand-accent/15 text-brand-accent' : ''}`}
-                            >
-                                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M11 5L6 9H3v6h3l5 4V5z" />
-                                    {voiceReplies ? (
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
-                                    ) : (
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M16 9l5 6m0-6l-5 6" />
-                                    )}
-                                </svg>
-                            </button>
-                            <input
-                                type="text"
-                                value={input}
-                                onChange={(e) => setInput(e.target.value)}
-                                placeholder={tutorMode === 'interview' ? 'Type or speak your answer…' : 'Ask anything...'}
-                                className="composer"
-                            />
-                            <button
-                                type="submit"
-                                disabled={isSending || (!input.trim() && !imageData)}
-                                className="send"
-                                aria-label="Send message"
-                            >
-                                <PaperPlaneIcon className="w-5 h-5" />
-                            </button>
-                        </form>
-                    </footer>
-                </div>
+                <Card className="min-h-0 flex-1 gap-0 py-0">
+                    <CardHeader className="border-b py-3">
+                        <CardTitle>{messages.length ? 'Conversation' : 'New chat'}</CardTitle>
+                        <CardDescription>{messages.length ? `${messages.filter(m => m.role === 'user').length} asked · replies in ${tutorLang}` : `Replies in ${tutorLang}. Starts over when you switch courses.`}</CardDescription>
+                        <CardAction className="flex gap-1.5">
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="outline" size="icon" aria-label="Export as Markdown" onClick={exportMd} disabled={!messages.length}><Download /></Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Export .md</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="outline" size="icon" aria-label="New chat" onClick={startOver} disabled={!messages.length || isSending}><RotateCw /></Button>
+                                </TooltipTrigger>
+                                <TooltipContent>New chat</TooltipContent>
+                            </Tooltip>
+                        </CardAction>
+                    </CardHeader>
+                    <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
+                        <TutorMessages messages={messages} isSending={isSending} subject={subject} onAsk={onSendMessage} actions={replyActions} />
+                    </CardContent>
+                    <CardFooter className="border-t py-3">
+                        <TutorComposer mode={tutorMode} isSending={isSending} onSend={onSendMessage} voiceReplies={voiceReplies} onToggleVoiceReplies={toggleVoiceReplies} />
+                    </CardFooter>
+                </Card>
             </div>
         </div>
     );

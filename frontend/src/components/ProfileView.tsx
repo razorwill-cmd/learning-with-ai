@@ -12,6 +12,11 @@ import { lessonsOf, planPercent } from '../lib/progress';
 import * as db from '../services/db';
 import { paths } from '../lib/paths';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, CircleCheck } from 'lucide-react';
 
 interface ProfileViewProps {
   user: AppUser;
@@ -237,9 +242,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
     <div className="page space-y-6">
       <PageHeader title="Profile" onBack={onBack}>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={paths.issueTranscript} className="btn-quiet px-3.5 py-1.5 text-xs">Official transcript</Link>
+          <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><Link to={paths.issueTranscript}>Official transcript</Link></Button>
           {portfolio && (
-            <Link to={paths.portfolio(portfolio.code)} className="btn-quiet px-3.5 py-1.5 text-xs">View portfolio ↗</Link>
+            <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><Link to={paths.portfolio(portfolio.code)}>View portfolio ↗</Link></Button>
           )}
         </div>
       </PageHeader>
@@ -383,9 +388,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
                           <span className="truncate font-medium">{p.title}</span>
                           <span className="flex-shrink-0 text-xs tabular-nums text-brand-text-muted">{pct}%</span>
                         </div>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-brand-text/10">
-                          <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pct}%` }} />
-                        </div>
+                        <Progress value={pct} className="mt-1.5 h-1.5" />
                       </Link>
                     );
                   })}
@@ -405,7 +408,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
                 <Field id="portfolio-headline" label="Headline" maxLength={200} value={headline} onChange={e => setHeadline(e.target.value)} placeholder="e.g. Self-taught Systems Programmer & ML Builder" />
                 <div>
                   <label htmlFor="portfolio-bio" className="mb-1.5 block text-sm font-medium">Short bio</label>
-                  <textarea id="portfolio-bio" rows={4} maxLength={1500} className="field" value={bio} onChange={e => setBio(e.target.value)} placeholder="What you're learning and building…" />
+                  <Textarea id="portfolio-bio" rows={4} maxLength={1500} value={bio} onChange={e => setBio(e.target.value)} placeholder="What you're learning and building…" />
                 </div>
               </div>
               <div className="space-y-4">
@@ -424,14 +427,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <button type="submit" disabled={portfolioBusy} className="btn-primary">
+                  <Button type="submit" disabled={portfolioBusy}>
                     {portfolioBusy ? 'Saving…' : portfolio ? 'Update portfolio' : 'Publish portfolio'}
-                  </button>
+                  </Button>
                   {portfolio && (
                     <>
-                      <button type="button" onClick={copyPortfolioLink} className="btn-quiet">Copy link</button>
-                      <Link to={paths.portfolio(portfolio.code)} className="btn-quiet">Open portfolio</Link>
-                      <button type="button" disabled={portfolioBusy} onClick={unpublishPortfolio} className="btn-quiet text-brand-bad">Unpublish</button>
+                      <Button variant="outline" type="button" onClick={copyPortfolioLink}>Copy link</Button>
+                      <Button asChild variant="outline"><Link to={paths.portfolio(portfolio.code)}>Open portfolio</Link></Button>
+                      <Button variant="outline" className="text-brand-bad" type="button" disabled={portfolioBusy} onClick={unpublishPortfolio}>Unpublish</Button>
                     </>
                   )}
                 </div>
@@ -484,11 +487,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, learningPlans, o
               <Field id="new-password" label="New password" hint="Leave empty to keep your current one." type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
               {password && <Field id="current-password" label="Current password" type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />}
               {password && <Field id="confirm-password" label="New password again" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />}
-              {error && <p className="notice-bad" role="alert">{error}</p>}
-              {message && <p className="notice-good" role="status">{message}</p>}
-              <button type="submit" disabled={!isFormChanged || isLoading} className="btn-primary w-full py-3">
+              {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
+              {message && <Alert variant="success"  role="status"><CircleCheck /><AlertDescription>{message}</AlertDescription></Alert>}
+              <Button className="w-full py-3" type="submit" disabled={!isFormChanged || isLoading}>
                 {isLoading ? 'Saving…' : 'Save changes'}
-              </button>
+              </Button>
             </div>
           </Panel>
         </form>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Source } from '../types';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const safeUrl = (url: string): string | undefined => { try { const u = new URL(url); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : undefined; } catch { return undefined; } };
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
@@ -24,5 +25,5 @@ export const SourceList: React.FC<{ sources: Source[] }> = ({ sources }) => (
 export const Cites: React.FC<{ numbers?: number[]; sources: Source[] }> = ({ numbers = [], sources }) => {
   const good = numbers.filter(n => sources[n - 1] && safeUrl(sources[n - 1].url));
   if (!good.length) return null;
-  return <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-brand-text-muted">Sources{good.map(n => <a key={n} href={safeUrl(sources[n - 1].url)} target="_blank" rel="noopener noreferrer" title={sources[n - 1].title} aria-label={`Source ${n}: ${sources[n - 1].title}`} className="chip tabular-nums hover:bg-brand-text/20 hover:text-brand-text">{n}</a>)}</p>;
+  return <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-brand-text-muted">Sources{good.map(n => <Tooltip key={n}><TooltipTrigger asChild><a href={safeUrl(sources[n - 1].url)} target="_blank" rel="noopener noreferrer" aria-label={`Source ${n}: ${sources[n - 1].title}`} className="chip tabular-nums hover:bg-brand-text/20 hover:text-brand-text">{n}</a></TooltipTrigger><TooltipContent>{sources[n - 1].title}</TooltipContent></Tooltip>)}</p>;
 };

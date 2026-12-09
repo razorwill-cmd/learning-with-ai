@@ -14,6 +14,7 @@ import { Job } from '../services/db';
 import { jobPath, jobTitle } from '../hooks/useJobs';
 import { Avatar } from './Avatar';
 import { NotificationCenter } from './NotificationCenter';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 export interface Crumb { label: string; to?: string }
 
@@ -116,22 +117,22 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Badge variant="secondary" title="You are offline — cached courses, lessons, flashcards, and notes remain available.">Offline mode</Badge>
         )}
         {installPrompt && (
-          <Button type="button" variant="outline" size="sm" onClick={handleInstall} title="Install as an offline-ready app">Install app</Button>
+          <Tooltip><TooltipTrigger asChild><Button type="button" variant="outline" size="sm" onClick={handleInstall}>Install app</Button></TooltipTrigger><TooltipContent>Install as an offline-ready app</TooltipContent></Tooltip>
         )}
         {search}
         {showDmButton && onToggleDm && (
-          <Button
+          <Tooltip><TooltipTrigger asChild><Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onToggleDm}
             aria-label={dmUnread > 0 ? `Messages, ${dmUnread} unread` : 'Messages'}
-            title="Private Admin ↔ Learner messages"
+           
           >
             <MessagesSquare />
             <span className="hidden sm:inline">Messages</span>
             {dmUnread > 0 && <Badge className="h-5 min-w-5 justify-center rounded-full px-1 tabular-nums">{dmUnread > 9 ? '9+' : dmUnread}</Badge>}
-          </Button>
+          </Button></TooltipTrigger><TooltipContent>Private Admin ↔ Learner messages</TooltipContent></Tooltip>
         )}
         <Button type="button" variant="outline" size="sm" onClick={onToggleChat} aria-label="Ask the tutor"><MessageSquare /><span className="hidden sm:inline">Ask the tutor</span></Button>
         <NotificationCenter

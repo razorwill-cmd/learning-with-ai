@@ -9,6 +9,9 @@ import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { XIcon } from './icons/XIcon';
 import { TeacherAvatar } from './TeacherAvatar';
+import { Button } from '@/src/components/ui/button';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const RATES = [0.75, 1, 1.25, 1.5];
 const RATE_KEY = 'listen-rate', VOICE_KEY = 'listen-voice', AVATAR_KEY = 'listen-avatar', DEVICE = 'device';
@@ -183,7 +186,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const now = pieces.current[at]?.text;
   const select = 'rounded-md border border-brand-border bg-brand-surface px-1.5 py-1 text-sm';
 
-  const btn = 'icon-btn flex-shrink-0 order-4 sm:order-none';
+  const btn = 'flex-shrink-0 text-muted-foreground order-4 sm:order-none';
   return (
     <>
       {showAvatar && (
@@ -202,9 +205,9 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           <p className="order-1 min-w-0 flex-1 truncate text-sm text-brand-text-muted sm:order-none" role={problem ? 'alert' : undefined}>{problem || note || (finished ? 'Finished. Play to start again.' : !voice ? 'Getting ready…' : preparing && playing ? 'Preparing the voice…' : now || 'Getting ready…')}</p>
           <span className="sr-only" aria-live="polite">{note}</span>
           <span className="order-3 basis-full sm:hidden" aria-hidden="true" />
-          <button type="button" onClick={() => go(-1)} aria-label="Previous paragraph" className={btn}><ArrowLeftIcon className="h-4 w-4" /></button>
-          <button type="button" onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className={btn}>{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</button>
-          <button type="button" onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></button>
+          <Button type="button" variant="ghost" size="icon" onClick={() => go(-1)} aria-label="Previous paragraph" className={btn}><ArrowLeftIcon className="h-4 w-4" /></Button>
+          <Button type="button" variant="ghost" size="icon" onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className={btn}>{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</Button>
+          <Button type="button" variant="ghost" size="icon" onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></Button>
           {voices.length > 0 && <>
             <label htmlFor="listen-voice" className="sr-only">Voice</label>
             <Dropdown id="listen-voice" value={voice} onChange={e => choose(e.target.value)} className={`${select} order-4 max-w-[8.5rem] sm:order-none`}>
@@ -216,16 +219,16 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           <Dropdown id="listen-speed" value={String(rate)} onChange={e => speed(Number(e.target.value))} className={`${select} order-4 flex-shrink-0 sm:order-none`}>
             {RATES.map(r => <option key={r} value={String(r)}>{r}×</option>)}
           </Dropdown>
-          <button
-            type="button"
+          <Tooltip><TooltipTrigger asChild><Toggle pressed={showAvatar} size="auto"
+           
             onClick={toggleAvatar}
-            aria-pressed={showAvatar}
-            title="Show or hide the 3D talking teacher avatar"
-            className={`order-4 flex-shrink-0 rounded-md border px-2 py-1 text-xs font-medium transition sm:order-none ${showAvatar ? 'border-brand-accent bg-brand-accent/15 text-brand-accent' : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'}`}
+           
+           
+            className="order-4 flex-shrink-0 rounded-md border px-2 py-1 text-xs font-medium sm:order-none border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text data-[state=on]:border-brand-accent data-[state=on]:bg-brand-accent/15 data-[state=on]:text-brand-accent"
           >
             Avatar
-          </button>
-          <button type="button" onClick={onClose} aria-label="Stop listening" className="icon-btn order-2 flex-shrink-0 sm:order-none"><XIcon className="h-4 w-4" /></button>
+          </Toggle></TooltipTrigger><TooltipContent>Show or hide the 3D talking teacher avatar</TooltipContent></Tooltip>
+          <Button variant="ghost" size="icon" className="text-muted-foreground order-2 flex-shrink-0 sm:order-none" type="button" onClick={onClose} aria-label="Stop listening"><XIcon className="h-4 w-4" /></Button>
         </div>
       </div>
     </>

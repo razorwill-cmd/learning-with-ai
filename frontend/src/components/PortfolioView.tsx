@@ -10,6 +10,10 @@ import { SiteLogoIcon } from './icons/SiteLogoIcon';
 import { AppearanceButton } from './Appearance';
 import { PrinterIcon } from './icons/PrinterIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/src/components/ui/collapsible';
+import { ChevronRight } from 'lucide-react';
 
 const fmtDate = (ms: number) =>
   new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -56,17 +60,17 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
           <div className="flex items-center gap-2">
             {data && (
               <>
-                <button type="button" onClick={copyLink} className="btn-quiet px-3 py-1.5 text-xs">
+                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={copyLink}>
                   {copied ? 'Copied ✓' : 'Copy link'}
-                </button>
-                <button type="button" onClick={() => window.print()} className="btn-quiet px-3 py-1.5 text-xs">
+                </Button>
+                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={() => window.print()}>
                   <PrinterIcon className="h-3.5 w-3.5" />
                   Print / PDF
-                </button>
+                </Button>
               </>
             )}
             <AppearanceButton variant="icon" />
-            <Link to={paths.home} className="btn-primary px-3.5 py-1.5 text-xs">Open app</Link>
+            <Button asChild className="px-3.5 py-1.5 text-xs"><Link to={paths.home}>Open app</Link></Button>
           </div>
         </div>
       </header>
@@ -76,7 +80,7 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
           <div className="card p-8 text-center">
             <h1 className="text-2xl font-semibold">Portfolio not found</h1>
             <p className="mt-2 text-brand-text-muted">{error}</p>
-            <div className="mt-6"><Link to={paths.home} className="btn-primary">Go home</Link></div>
+            <div className="mt-6"><Button asChild><Link to={paths.home}>Go home</Link></Button></div>
           </div>
         ) : !data ? (
           <LoadingSpinner />
@@ -166,15 +170,11 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                           <p className="text-xs text-brand-text-muted">{p.courseTitle} · {p.moduleTitle}</p>
                           <h3 className="mt-0.5 text-lg font-semibold">{p.projectTitle}</h3>
                         </div>
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase ${
-                            p.verdict === 'great'
-                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400'
-                              : 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text'
-                          }`}
+                        <Badge variant="outline"
+                          className={`text-xs font-semibold uppercase ${ p.verdict === 'great' ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400' : 'border-brand-gold/40 bg-brand-gold/15 text-brand-gold-text' }`}
                         >
                           {p.verdict}
-                        </span>
+                        </Badge>
                       </div>
                       {p.summary && <p className="text-sm leading-relaxed text-brand-text-muted">{p.summary}</p>}
                       {p.strengths.length > 0 && (
@@ -185,10 +185,10 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                         </ul>
                       )}
                       {p.workExcerpt && (
-                        <details className="rounded-lg border border-brand-border bg-brand-well p-3 text-sm">
-                          <summary className="cursor-pointer font-medium">View submission excerpt</summary>
-                          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-brand-text-muted">{p.workExcerpt}</pre>
-                        </details>
+                        <Collapsible className="rounded-lg border border-brand-border bg-brand-well p-3 text-sm">
+                          <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 font-medium"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" aria-hidden="true" />View submission excerpt</CollapsibleTrigger>
+                          <CollapsibleContent><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-brand-text-muted">{p.workExcerpt}</pre></CollapsibleContent>
+                        </Collapsible>
                       )}
                     </article>
                   ))}
@@ -215,9 +215,7 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                             {c.avgScore !== null ? ` · ${c.avgScore}% avg` : ''}
                           </span>
                         </div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-text/10">
-                          <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pct}%` }} />
-                        </div>
+                        <Progress value={pct} className="mt-2 h-1.5" />
                       </div>
                     );
                   })}

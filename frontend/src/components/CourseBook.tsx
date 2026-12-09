@@ -11,6 +11,12 @@ import { scrollBehavior } from '../lib/motion';
 import { PrinterIcon } from './icons/PrinterIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 const md = (t: string) => ({ __html: renderMarkdown(t) });
 
@@ -311,61 +317,42 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
       {/* Sticky Top Reader Toolbar */}
       <div className={`book-toolbar sticky top-0 z-20 border-b backdrop-blur-md print:hidden ${themeCfg.bar}`}>
         {/* Reading Progress Rail */}
-        <div className="h-[2.5px] w-full bg-brand-border/40">
-          <div
-            className="h-full bg-brand-gold transition-[width] duration-150"
-            style={{ width: `${progress}%` }}
-            aria-hidden="true"
-          />
-        </div>
+        <Progress value={progress} className="h-[2.5px]" aria-hidden="true" />
 
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-8">
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={onBack} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={onBack}>
               <ArrowLeftIcon className="h-4 w-4" />
               Back
-            </button>
+            </Button>
 
-            <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
-              <button
-                aria-pressed={mode === 'book'}
-                type="button"
+            <ToggleGroup type="single" value={mode} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
+              <ToggleGroupItem value="book"
+               
+               
                 onClick={() => setMode('book')}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  mode === 'book' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                }`}
+                className="rounded-full px-3 py-1 font-medium"
               >
                 Full Book
-              </button>
-              <button
-                aria-pressed={mode === 'cheatsheet'}
-                type="button"
+              </ToggleGroupItem>
+              <ToggleGroupItem value="cheatsheet"
+               
+               
                 onClick={() => setMode('cheatsheet')}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  mode === 'cheatsheet' ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                }`}
+                className="rounded-full px-3 py-1 font-medium"
               >
                 Cheat Sheet
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
 
           {/* Search + Reading Comfort Controls */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <input
-                type="search"
+            <InputGroup className="h-8 w-40 sm:w-52"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-xs"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search book…"
-                className="field-sm w-40 py-1 pr-7 text-xs sm:w-52"
-              />
-              {q && (
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-brand-text-muted">
-                  {matchedLessonCount}
-                </span>
-              )}
-            </div>
+              />{q && <InputGroupAddon align="inline-end" className="text-[10px]">{matchedLessonCount}</InputGroupAddon>}</InputGroup>
 
             {/* Paper Theme Switcher */}
             <div className="hidden items-center gap-1 rounded-full border border-brand-border bg-brand-well px-1.5 py-1 sm:inline-flex" role="group" aria-label="Paper tone">
@@ -374,10 +361,10 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
                 { id: 'sepia', label: 'Sepia', dot: 'bg-[#efe4cc] border-[#c8b896]' },
                 { id: 'night', label: 'Night', dot: 'bg-[#1f2128] border-neutral-600' },
               ] as const).map(t => (
-                <button
-                  key={t.id}
+                <Tooltip key={t.id}><TooltipTrigger asChild><button
+                 
                   type="button"
-                  title={`${t.label} paper`}
+                 
                   onClick={() => setPaperTheme(t.id)}
                   className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
                     paperTheme === t.id ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
@@ -385,46 +372,46 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
                 >
                   <span className={`h-2.5 w-2.5 rounded-full border ${t.dot}`} aria-hidden="true" />
                   <span className="hidden md:inline">{t.label}</span>
-                </button>
+                </button></TooltipTrigger><TooltipContent>{`${t.label} paper`}</TooltipContent></Tooltip>
               ))}
             </div>
 
             {/* Typography Controls */}
             <div className="hidden items-center gap-0.5 rounded-full border border-brand-border bg-brand-well p-0.5 text-[11px] sm:inline-flex" role="group" aria-label="Typography">
               {(['sm', 'md', 'lg'] as FontScale[]).map((s, idx) => (
-                <button
-                  key={s}
+                <Tooltip key={s}><TooltipTrigger asChild><button
+                 
                   type="button"
                   onClick={() => setFontScale(s)}
-                  title={s === 'sm' ? 'Compact text' : s === 'md' ? 'Standard text' : 'Large text'}
+                 
                   className={`rounded-full px-2 py-0.5 font-semibold transition ${
                     fontScale === s ? 'bg-brand-surface text-brand-text shadow-sm' : 'text-brand-text-muted hover:text-brand-text'
                   }`}
                 >
                   {idx === 0 ? 'A−' : idx === 1 ? 'A' : 'A+'}
-                </button>
+                </button></TooltipTrigger><TooltipContent>{s === 'sm' ? 'Compact text' : s === 'md' ? 'Standard text' : 'Large text'}</TooltipContent></Tooltip>
               ))}
               <span className="mx-0.5 h-3 w-px bg-brand-border" aria-hidden="true" />
-              <button
+              <Tooltip><TooltipTrigger asChild><button
                 type="button"
                 onClick={() => setTypeFace(f => (f === 'sans' ? 'serif' : 'sans'))}
-                title="Toggle serif / sans font"
+               
                 className="rounded-full px-2 py-0.5 font-medium text-brand-text-muted transition hover:text-brand-text"
               >
                 {typeFace === 'serif' ? 'Serif' : 'Sans'}
-              </button>
+              </button></TooltipTrigger><TooltipContent>Toggle serif / sans font</TooltipContent></Tooltip>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button type="button" onClick={exportMarkdown} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={exportMarkdown}>
               <DownloadIcon className="h-3.5 w-3.5" />
               Export .md
-            </button>
-            <button type="button" onClick={() => window.print()} className="btn-primary px-3.5 py-1.5 text-xs">
+            </Button>
+            <Button className="px-3.5 py-1.5 text-xs" type="button" onClick={() => window.print()}>
               <PrinterIcon className="h-3.5 w-3.5" />
               Print / PDF
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -438,9 +425,7 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
                 <p className="font-semibold uppercase tracking-wider text-brand-text-muted">Contents</p>
                 <span className="tabular-nums text-[11px] font-semibold text-brand-gold-text">{progress}% read</span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-border/60">
-                <div className="h-full rounded-full bg-brand-gold transition-[width] duration-150" style={{ width: `${completionPct}%` }} />
-              </div>
+              <Progress value={completionPct} className="mt-2 h-1.5" />
               <p className="mt-1.5 text-[11px] text-brand-text-muted">
                 {written.length}/{all.length} written · {completedCount} finished · ~{totalReadMins} min
               </p>
@@ -567,15 +552,14 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
                 {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })} · Learning with AI
               </p>
               {nextUnread && !q && (
-                <button
+                <Button className="px-4 py-2 text-xs print:hidden"
                   type="button"
                   onClick={() => scrollToId(`book-${nextUnread.id}`)}
-                  className="btn-primary px-4 py-2 text-xs print:hidden"
                 >
                   {completedCount > 0 && completedCount < written.length
                     ? `Continue: Lesson ${number.get(nextUnread.id)} →`
                     : 'Start reading →'}
-                </button>
+                </Button>
               )}
             </div>
           </header>
@@ -712,12 +696,12 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
                       {l.concepts && l.concepts.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-1.5">
                           {l.concepts.slice(0, 6).map((c, ci) => (
-                            <span
+                            <Badge variant="outline"
                               key={ci}
-                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${themeCfg.card} ${themeCfg.subtle}`}
+                              className={`text-[11px] font-medium ${themeCfg.card} ${themeCfg.subtle}`}
                             >
                               {c}
-                            </span>
+                            </Badge>
                           ))}
                         </div>
                       )}

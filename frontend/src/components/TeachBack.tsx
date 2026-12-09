@@ -3,6 +3,8 @@ import * as db from '../services/db';
 import { CheckIcon } from './icons/CheckIcon';
 import { LightBulbIcon } from './icons/LightBulbIcon';
 import { VoiceInputButton } from './VoiceInputButton';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
 
 const MIN_WORDS = 15;
 const VERDICT: Record<db.TeachBackResult['verdict'], string> = { 'spot-on': 'Spot on', mostly: 'Mostly there', 'not-yet': 'Not yet' };
@@ -31,10 +33,10 @@ export const TeachBack: React.FC<{ planId: string; lessonId: string }> = ({ plan
       <h2 id={`${id}-title`} className="text-lg font-semibold">Teach it back</h2>
       <p className="mt-1 max-w-[65ch] text-sm text-brand-text-muted">Explaining an idea is the surest way to find out whether you’ve got it. Explain the main idea of this lesson in your own words, as if to a friend.</p>
       <label htmlFor="teach-back" className="sr-only">Your explanation</label>
-      <textarea id="teach-back" value={text} onChange={e => { setText(e.target.value); if (error) setError(''); }} rows={5} maxLength={3000}
-        placeholder="The main idea is…" className="field mt-4 resize-y text-[15px] leading-relaxed" />
+      <Textarea className="mt-4 resize-y text-[15px] leading-relaxed" id="teach-back" value={text} onChange={e => { setText(e.target.value); if (error) setError(''); }} rows={5} maxLength={3000}
+        placeholder="The main idea is…" />
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={check} disabled={busy} className="btn-quiet">{busy ? <span className="shimmer">Checking…</span> : 'Check my explanation'}</button>
+        <Button variant="outline" type="button" onClick={check} disabled={busy}>{busy ? <span className="shimmer">Checking…</span> : 'Check my explanation'}</Button>
         <VoiceInputButton
           compact={false}
           label="Speak explanation"
@@ -60,7 +62,7 @@ export const TeachBack: React.FC<{ planId: string; lessonId: string }> = ({ plan
               <ul className="mt-1.5 list-disc space-y-1.5 pl-6 text-[15px]">{result.missing.map((r, i) => <li key={i}>{r}</li>)}</ul>
             </>}
             {result.tip && <p className="mt-4 flex gap-2 text-[15px]"><LightBulbIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-gold-text" />{result.tip}</p>}
-            <button type="button" onClick={() => setResult(null)} className="btn-quiet mt-4 px-4 py-2">Try again</button>
+            <Button variant="outline" className="mt-4 px-4 py-2" type="button" onClick={() => setResult(null)}>Try again</Button>
           </div>
         )}
       </div>

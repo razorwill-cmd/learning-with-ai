@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Button } from '@/src/components/ui/button';
+import { Spinner } from '@/src/components/ui/spinner';
+import { Slider } from '@/src/components/ui/slider';
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -334,16 +337,16 @@ export const DepthViewer: React.FC<DepthViewerProps> = ({ imageUrl, depthUrl, al
         />
         {loading && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-brand-well/80 text-sm text-brand-text-muted">
-            <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-accent border-t-transparent" />
+            <Spinner className="size-5 text-brand-accent" />
             <span className="shimmer">Building 3D depth map…</span>
           </div>
         )}
         {error && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-brand-well/95 p-6 text-center text-sm text-brand-text-muted">
             <p>{error}</p>
-            <button type="button" onClick={onClose} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={onClose}>
               Back to 2D image
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -351,18 +354,10 @@ export const DepthViewer: React.FC<DepthViewerProps> = ({ imageUrl, depthUrl, al
       {/* Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border bg-brand-surface px-4 py-2.5 text-xs text-brand-text-muted">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2">
-            <span>Depth</span>
-            <input
-              type="range"
-              min={0.1}
-              max={0.95}
-              step={0.05}
-              value={relief}
-              onChange={e => setRelief(Number(e.target.value))}
-              className="w-24 accent-brand-accent"
-            />
-          </label>
+          <div className="flex items-center gap-2">
+            <span id="depth-relief" aria-hidden="true">Depth</span>
+            <Slider min={0.1} max={0.95} step={0.05} value={[relief]} onValueChange={([v]) => setRelief(v)} aria-label="Depth" className="w-24" />
+          </div>
           <button
             type="button"
             onClick={() => setShowHeatmap(v => !v)}
@@ -383,9 +378,9 @@ export const DepthViewer: React.FC<DepthViewerProps> = ({ imageUrl, depthUrl, al
         </div>
         <div className="flex items-center gap-3">
           <span className="hidden sm:inline">Drag to tilt · Scroll to zoom</span>
-          <button type="button" onClick={onClose} className="btn-quiet px-2.5 py-1 text-xs">
+          <Button variant="outline" className="px-2.5 py-1 text-xs" type="button" onClick={onClose}>
             2D View
-          </button>
+          </Button>
         </div>
       </div>
     </div>

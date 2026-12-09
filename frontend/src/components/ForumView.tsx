@@ -12,6 +12,11 @@ import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllipsisIcon';
 import { XIcon } from './icons/XIcon';
 import { renderMarkdown } from '../lib/markdown';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Toggle } from '@/src/components/ui/toggle';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { Search } from 'lucide-react';
 
 interface ForumViewProps {
   posts: ForumPost[];
@@ -161,14 +166,13 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
           intro="Ask questions, share custom courses, and trade study tips with other learners."
           onBack={onBack}
         />
-        <button
+        <Button className="px-4 py-2.5 text-sm"
           type="button"
           onClick={() => setComposerOpen(true)}
-          className="btn-primary px-4 py-2.5 text-sm"
         >
           <PlusIcon className="h-4 w-4" />
           New discussion
-        </button>
+        </Button>
       </div>
 
       {/* 3-stat Community KPI strip */}
@@ -278,13 +282,11 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
               <option value="discussed">Most discussed</option>
               <option value="unanswered">Unanswered</option>
             </Dropdown>
-            <input
-              type="search"
+            <InputGroup className="h-8 flex-1 sm:w-56"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search discussions…"
-              className="field-sm flex-1 sm:w-56"
-            />
+            /></InputGroup>
           </div>
         </div>
 
@@ -302,18 +304,17 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
               </p>
               <div className="mt-5 flex justify-center gap-2">
                 {regularPosts.length > 0 && (filterCat !== 'all' || query || sortBy === 'unanswered') && (
-                  <button
+                  <Button variant="outline" className="px-4 py-2 text-sm"
                     type="button"
                     onClick={() => { setFilterCat('all'); setQuery(''); setSortBy('newest'); }}
-                    className="btn-quiet px-4 py-2 text-sm"
                   >
                     Reset filters
-                  </button>
+                  </Button>
                 )}
-                <button type="button" onClick={() => setComposerOpen(true)} className="btn-primary px-4 py-2 text-sm">
+                <Button className="px-4 py-2 text-sm" type="button" onClick={() => setComposerOpen(true)}>
                   <PlusIcon className="h-4 w-4" />
                   New discussion
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
@@ -343,9 +344,9 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                   {/* Body column */}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${categoryBadgeClass(parsed.category)}`}>
+                      <Badge variant="outline" className={`text-[10px] font-semibold uppercase tracking-wide ${categoryBadgeClass(parsed.category)}`}>
                         {categoryLabel(parsed.category)}
-                      </span>
+                      </Badge>
                       {(post.commentCount || 0) === 0 && parsed.category === 'Question' && (
                         <Badge variant="secondary" className="bg-brand-text/[.07] text-[10px] font-medium text-brand-text-muted">
                           Unanswered
@@ -388,9 +389,9 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                 <h2 className="text-lg font-semibold">Start a discussion</h2>
                 <p className="text-xs text-brand-text-muted">Supports Markdown formatting and code blocks.</p>
               </div>
-              <button type="button" onClick={() => setComposerOpen(false)} className="icon-btn" aria-label="Close">
+              <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={() => setComposerOpen(false)} aria-label="Close">
                 <XIcon className="h-5 w-5" />
-              </button>
+              </Button>
             </div>
 
             <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-y-auto p-5">
@@ -419,9 +420,8 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                   <label htmlFor="forum-post-title" className="font-medium text-brand-text-muted">Title</label>
                   <span className="tabular-nums text-brand-text-muted">{title.length}/180</span>
                 </div>
-                <input
+                <Input className="mt-1"
                   id="forum-post-title"
-                  className="field mt-1"
                   maxLength={180}
                   value={title}
                   onChange={e => setTitle(e.target.value)}
@@ -446,22 +446,22 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                     )}
                   </div>
                   <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
-                    <button
-                      aria-pressed={!previewMode}
-                      type="button"
+                    <Toggle variant="segmented" pressed={!previewMode} size="auto"
+                     
+                     
                       onClick={() => setPreviewMode(false)}
-                      className={`rounded-full px-2.5 py-0.5 transition ${!previewMode ? 'seg-on' : 'text-brand-text-muted'}`}
+                      className="rounded-full px-2.5 py-0.5 text-brand-text-muted"
                     >
                       Write
-                    </button>
-                    <button
-                      aria-pressed={previewMode}
-                      type="button"
+                    </Toggle>
+                    <Toggle variant="segmented" pressed={previewMode} size="auto"
+                     
+                     
                       onClick={() => setPreviewMode(true)}
-                      className={`rounded-full px-2.5 py-0.5 transition ${previewMode ? 'seg-on' : 'text-brand-text-muted'}`}
+                      className="rounded-full px-2.5 py-0.5 text-brand-text-muted"
                     >
                       Preview
-                    </button>
+                    </Toggle>
                   </div>
                 </div>
 
@@ -487,16 +487,15 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
               </div>
 
               <div className="mt-4 flex items-center justify-end gap-2">
-                <button type="button" onClick={() => setComposerOpen(false)} className="btn-quiet px-4 py-2 text-sm">
+                <Button variant="outline" className="px-4 py-2 text-sm" type="button" onClick={() => setComposerOpen(false)}>
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button className="px-5 py-2 text-sm"
                   type="submit"
                   disabled={submitting || !title.trim() || !content.trim()}
-                  className="btn-primary px-5 py-2 text-sm"
                 >
                   {submitting ? 'Publishing…' : 'Publish discussion'}
-                </button>
+                </Button>
               </div>
             </form>
           </Modal>

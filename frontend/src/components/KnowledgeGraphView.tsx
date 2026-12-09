@@ -7,6 +7,13 @@ import { shortTitle } from '../lib/progress';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, Search } from 'lucide-react';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 const COLORS: Record<db.MemoryStrength, { fill: string; ring: string; label: string; badge: string; dot: string }> = {
   strong: {
@@ -329,25 +336,25 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
       >
         {graph && graph.courses.length > 0 && viewMode === 'constellation' && (
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={exportSvg} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={exportSvg}>
               Export SVG
-            </button>
-            <Link to={paths.analytics} className="btn-quiet px-3 py-1.5 text-xs">
+            </Button>
+            <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link to={paths.analytics}>
               Analytics →
-            </Link>
+            </Link></Button>
           </div>
         )}
       </PageHeader>
 
       {error ? (
-        <p className="notice-bad" role="alert">{error}</p>
+        <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
       ) : !graph ? (
         <LoadingSpinner />
       ) : graph.courses.length === 0 ? (
         <div className="card p-8 text-center">
           <h2 className="text-xl font-semibold">Your map grows as you learn</h2>
           <p className="mt-2 text-sm text-brand-text-muted">Start a course and finish lessons to see your concepts and memory strength appear here.</p>
-          <div className="mt-6"><Link to={paths.start()} className="btn-primary">Set up a course</Link></div>
+          <div className="mt-6"><Button asChild><Link to={paths.start()}>Set up a course</Link></Button></div>
         </div>
       ) : (
         <div className="space-y-4">
@@ -387,27 +394,23 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
           {/* Toolbar: 3-mode view switcher, focus breadcrumb, links toggle, search */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+              <ToggleGroup type="single" value={String(viewMode)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
                 {([
                   ['constellation', 'Constellation'],
                   ['courses', 'By course'],
                   ['bridges', `Bridges (${bridges.length})`],
                 ] as const).map(([mode, lbl]) => (
-                  <button
-                    aria-pressed={viewMode === mode}
+                  <ToggleGroupItem value={String(mode)}
+                   
                     key={mode}
-                    type="button"
+                   
                     onClick={() => setViewMode(mode)}
-                    className={`rounded-full px-3 py-1 font-medium transition ${
-                      viewMode === mode
-                        ? 'seg-on'
-                        : 'text-brand-text-muted hover:text-brand-text'
-                    }`}
+                    className="rounded-full px-3 py-1 font-medium"
                   >
                     {lbl}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
 
               {viewMode === 'constellation' && focusedCourse && (
                 <button
@@ -420,29 +423,23 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
               )}
 
               {viewMode === 'constellation' && !focusedCourse && graph.connections.length > 0 && (
-                <button
-                  type="button"
+                <Toggle pressed={showAllLinks} size="auto"
+                 
                   onClick={() => setShowAllLinks(v => !v)}
-                  aria-pressed={showAllLinks}
-                  className={`rounded-full border px-3 py-1 text-xs transition ${
-                    showAllLinks
-                      ? 'border-brand-gold/50 bg-brand-gold/10 text-brand-gold-text'
-                      : 'border-brand-border text-brand-text-muted hover:text-brand-text'
-                  }`}
+                 
+                  className="rounded-full border px-3 py-1 text-xs border-brand-border text-brand-text-muted hover:text-brand-text data-[state=on]:border-brand-gold/50 data-[state=on]:bg-brand-gold/10 data-[state=on]:text-brand-gold-text"
                 >
                   {showAllLinks ? 'Hide cross-links' : `Show cross-links (${graph.connections.length})`}
-                </button>
+                </Toggle>
               )}
             </div>
 
             <div className="flex w-full items-center gap-2 sm:w-auto">
-              <input
-                type="search"
+              <InputGroup className="h-8 w-full sm:w-64"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Search concepts, modules, or courses…"
-                className="field-sm w-full py-1.5 sm:w-64"
-              />
+              /></InputGroup>
               {q && (
                 <span className="flex-shrink-0 rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-gold-text">
                   {visibleNodes.length} found
@@ -486,14 +483,14 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                     >
                       −
                     </button>
-                    <button
+                    <Tooltip><TooltipTrigger asChild><button
                       type="button"
                       onClick={resetViewport}
                       className="px-1.5 py-0.5 font-mono text-[11px] text-brand-text-muted hover:text-brand-text"
-                      title="Reset zoom & pan"
+                     
                     >
                       {Math.round(zoom * 100)}%
-                    </button>
+                    </button></TooltipTrigger><TooltipContent>Reset zoom & pan</TooltipContent></Tooltip>
                     <button
                       type="button"
                       onClick={() => setZoom(z => Math.min(2.6, Number((z + 0.2).toFixed(2))))}
@@ -503,14 +500,14 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       +
                     </button>
                     <span className="mx-0.5 h-3 w-px bg-brand-border" aria-hidden="true" />
-                    <button
+                    <Tooltip><TooltipTrigger asChild><button
                       type="button"
                       onClick={() => setFullscreen(f => !f)}
                       className="rounded-full px-2 py-0.5 text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text"
-                      title={fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen map'}
+                     
                     >
                       {fullscreen ? 'Exit' : '⤢'}
-                    </button>
+                    </button></TooltipTrigger><TooltipContent>{fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen map'}</TooltipContent></Tooltip>
                   </div>
                 </div>
 
@@ -791,16 +788,15 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button
+                          <Button variant="outline" className="px-2.5 py-1 text-xs"
                             type="button"
                             onClick={() => { setViewMode('constellation'); focusCourse(course.id); }}
-                            className="btn-quiet px-2.5 py-1 text-xs"
                           >
                             Focus on map
-                          </button>
-                          <Link to={paths.plan(course.id)} className="btn-quiet px-2.5 py-1 text-xs">
+                          </Button>
+                          <Button asChild variant="outline" className="px-2.5 py-1 text-xs"><Link to={paths.plan(course.id)}>
                             Open course
-                          </Link>
+                          </Link></Button>
                         </div>
                       </div>
 
@@ -841,9 +837,9 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
               {selected ? (
                 <>
                   <div className="flex items-start justify-between gap-2">
-                    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium ${COLORS[selected.strength].badge}`}>
+                    <Badge variant="outline" className={`text-xs font-medium ${COLORS[selected.strength].badge}`}>
                       {COLORS[selected.strength].label}
-                    </span>
+                    </Badge>
                     <button onClick={() => setSelected(null)} className="text-xs text-brand-text-muted hover:text-brand-text">Clear</button>
                   </div>
                   <div>
@@ -852,14 +848,14 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                     <p className="mt-0.5 text-xs text-brand-text-muted">{selected.moduleTitle} · {selected.lessonTitle}</p>
                   </div>
                   <div className="flex flex-col gap-2 pt-1">
-                    <Link to={paths.lesson(selected.planId, selected.lessonId)} className="btn-primary text-center text-sm">Open lesson</Link>
-                    <button disabled={savingCard} onClick={() => makeFlashcard(selected)} className="btn-quiet text-sm">
+                    <Button asChild className="text-center text-sm"><Link to={paths.lesson(selected.planId, selected.lessonId)}>Open lesson</Link></Button>
+                    <Button variant="outline" className="text-sm" disabled={savingCard} onClick={() => makeFlashcard(selected)}>
                       {savingCard ? 'Saving…' : '+ Add to flashcards'}
-                    </button>
+                    </Button>
                     {(selected.strength === 'fading' || selected.strength === 'weak') && (
-                      <Link to={selected.strength === 'weak' ? paths.practiceWeak : paths.review} className="btn-quiet text-center text-sm">
+                      <Button asChild variant="outline" className="text-center text-sm"><Link to={selected.strength === 'weak' ? paths.practiceWeak : paths.review}>
                         {selected.strength === 'weak' ? 'Practice weak spots' : 'Review now'}
-                      </Link>
+                      </Link></Button>
                     )}
                   </div>
 
@@ -870,16 +866,16 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {relatedForSelected.map(({ concept, term }) => (
-                          <button
-                            key={concept.id}
+                          <Tooltip key={concept.id}><TooltipTrigger asChild><button
+                           
                             type="button"
                             onClick={() => selectAndCenter(concept)}
-                            title={`Shared term: ${term}`}
+                           
                             className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-text/[.03] px-2.5 py-1 text-xs text-brand-text transition hover:border-brand-gold/60"
                           >
                             <span className="h-2 w-2 rounded-full" style={{ background: COLORS[concept.strength].fill }} />
                             <span className="max-w-[200px] truncate">{concept.label}</span>
-                          </button>
+                          </button></TooltipTrigger><TooltipContent>{`Shared term: ${term}`}</TooltipContent></Tooltip>
                         ))}
                       </div>
                     </div>
@@ -908,9 +904,9 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                       );
                     })}
                   </div>
-                  <Link to={paths.plan(focusedCourse.id)} className="btn-primary block text-center text-sm">
+                  <Button asChild className="block text-center text-sm"><Link to={paths.plan(focusedCourse.id)}>
                     Open course
-                  </Link>
+                  </Link></Button>
                   <p className="text-xs text-brand-text-muted">Click any concept dot around the ring to inspect its lesson or make a flashcard.</p>
                 </div>
               ) : (
@@ -931,11 +927,11 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                                 : `Nothing is due yet. ${weakQ === 1 ? 'The question you missed comes' : `The ${weakQ} questions you missed come`} back in Review over the next few days; answer each right twice and its dots turn green.`}
                             </p>
                             <div className="mt-2.5 flex flex-wrap gap-2">
-                              {due > 0 && <Link to={paths.review} className="btn-primary px-3 py-1.5 text-xs">Start review</Link>}
+                              {due > 0 && <Button asChild className="px-3 py-1.5 text-xs"><Link to={paths.review}>Start review</Link></Button>}
                               {weakQ > 0 && (
-                                <Link to={paths.practiceWeak} className={`${due > 0 ? 'btn-quiet' : 'btn-primary'} px-3 py-1.5 text-xs`}>
+                                <Button asChild variant={due > 0 ? 'outline' : 'default'} className="px-3 py-1.5 text-xs"><Link to={paths.practiceWeak}>
                                   Practice {weakQ === 1 ? '1 weak spot' : `${weakQ} weak spots`}
-                                </Link>
+                                </Link></Button>
                               )}
                             </div>
                           </>

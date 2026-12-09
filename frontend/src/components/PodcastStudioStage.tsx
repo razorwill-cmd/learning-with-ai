@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { sharedAudio } from '../lib/speech';
 import { getAudioTap, peekAudioTap } from '../lib/audioTap';
 import type * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
 
 interface PodcastStudioStageProps {
   nameA: string;
@@ -299,12 +300,12 @@ export const PodcastStudioStage: React.FC<PodcastStudioStageProps> = ({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={onPlay} className="btn-primary px-3.5 py-1.5 text-xs">
+              <Button className="px-3.5 py-1.5 text-xs" type="button" onClick={onPlay}>
                 Go live
-              </button>
-              <button type="button" onClick={onShowTranscript} className="btn-quiet px-3 py-1.5 text-xs">
+              </Button>
+              <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={onShowTranscript}>
                 Read script
-              </button>
+              </Button>
             </div>
           </div>
         )}

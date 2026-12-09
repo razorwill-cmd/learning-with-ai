@@ -6,6 +6,12 @@ import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
+import { Button } from '@/src/components/ui/button';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/src/components/ui/table';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
+import { Badge } from '@/src/components/ui/badge';
 
 export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [data, setData] = useState<db.LearningAnalytics | null>(null);
@@ -57,7 +63,7 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     return (
       <div className="page">
         <PageHeader title="Learning Analytics" intro="Retention, velocity, and forgetting-curve forecast." onBack={onBack} />
-        <p className="notice-bad">{error}</p>
+        <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
       </div>
     );
   }
@@ -82,18 +88,18 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           onBack={onBack}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={paths.planner} className="btn-quiet px-3.5 py-2 text-xs">
+          <Button asChild variant="outline" className="px-3.5 py-2 text-xs"><Link to={paths.planner}>
             Study Planner
-          </Link>
-          <button type="button" onClick={exportReport} className="btn-primary px-4 py-2 text-xs">
+          </Link></Button>
+          <Button className="px-4 py-2 text-xs" type="button" onClick={exportReport}>
             Export Report (.md)
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* 4-Stat Executive KPI Strip */}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Estimated from lesson age and spaced-repetition stability">
+        <Tooltip><TooltipTrigger asChild><div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
           <dt className="text-xs text-brand-text-muted">Estimated retention</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">
@@ -103,8 +109,8 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               {overview.retentionRate === null ? 'Not enough data' : overview.retentionRate >= 80 ? 'Strong' : overview.retentionRate >= 60 ? 'Steady' : 'Needs review'}
             </span>
           </dd>
-        </div>
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5" title="Measured average across graded module quizzes">
+        </div></TooltipTrigger><TooltipContent>Estimated from lesson age and spaced-repetition stability</TooltipContent></Tooltip>
+        <Tooltip><TooltipTrigger asChild><div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
           <dt className="text-xs text-brand-text-muted">Measured quiz average</dt>
           <dd className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight text-brand-text">
@@ -112,7 +118,7 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </span>
             <span className="text-xs text-brand-text-muted">{overview.modulesPassed}/{overview.totalModules} passed</span>
           </dd>
-        </div>
+        </div></TooltipTrigger><TooltipContent>Measured average across graded module quizzes</TooltipContent></Tooltip>
         <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3.5">
           <dt className="text-xs text-brand-text-muted">Active days (30d)</dt>
           <dd className="mt-1 flex items-baseline gap-2">
@@ -153,9 +159,9 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     <span className="truncate text-brand-text">
                       {q.moduleTitle} <span className="text-brand-text-muted">· {shortTitle(q.planTitle)}</span>
                     </span>
-                    <span className={`flex-shrink-0 rounded-full px-2 py-0.5 font-semibold tabular-nums ${q.passed ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
+                    <Badge variant="secondary" className={`flex-shrink-0 font-semibold tabular-nums ${q.passed ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
                       {q.score}%
-                    </span>
+                    </Badge>
                   </li>
                 ))}
               </ul>
@@ -171,9 +177,9 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               <p className="text-xs text-brand-text-muted">Concepts predicted to fade within the next 7 days.</p>
             </div>
             {atRisk.length > 0 && (
-              <Link to={paths.review} className="btn-primary flex-shrink-0 px-3 py-1.5 text-xs">
+              <Button asChild className="flex-shrink-0 px-3 py-1.5 text-xs"><Link to={paths.review}>
                 Rescue now
-              </Link>
+              </Link></Button>
             )}
           </div>
 
@@ -196,17 +202,11 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                       <p className="truncate text-sm font-medium text-brand-text">{item.label}</p>
                       <p className="truncate text-xs text-brand-text-muted">{shortTitle(item.planTitle)} · {item.moduleTitle}</p>
                     </div>
-                    <span
-                      className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                        item.urgency === 'weak'
-                          ? 'bg-red-500/15 text-red-400'
-                          : item.urgency === 'overdue'
-                            ? 'bg-amber-500/15 text-amber-400'
-                            : 'bg-brand-accent/15 text-brand-gold-text'
-                      }`}
+                    <Badge variant="secondary"
+                      className={`flex-shrink-0 text-[11px] font-medium ${ item.urgency === 'weak' ? 'bg-red-500/15 text-red-400' : item.urgency === 'overdue' ? 'bg-amber-500/15 text-amber-400' : 'bg-brand-accent/15 text-brand-gold-text' }`}
                     >
                       {item.reason}
-                    </span>
+                    </Badge>
                   </Link>
                 </li>
               ))}
@@ -219,36 +219,36 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       <section className="card p-5">
         <h2 className="text-base font-semibold">Course mastery breakdown</h2>
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-brand-border text-xs text-brand-text-muted">
-                <th className="pb-2.5 font-medium">Course</th>
-                <th className="pb-2.5 font-medium">Progress</th>
-                <th className="pb-2.5 font-medium">Modules</th>
-                <th className="pb-2.5 font-medium">Quiz avg</th>
-                <th className="pb-2.5 font-medium">Memory balance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-brand-border">
+          <Table>
+            <TableHeader>
+              <TableRow className="text-xs text-brand-text-muted">
+                <TableHead>Course</TableHead>
+                <TableHead>Progress</TableHead>
+                <TableHead>Modules</TableHead>
+                <TableHead>Quiz avg</TableHead>
+                <TableHead>Memory balance</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {courseBreakdown.map(c => {
                 const memTotal = Math.max(1, c.strong + c.fading + c.weak);
                 return (
-                  <tr key={c.id} className="hover:bg-brand-surface-light/40">
-                    <td className="py-3 pr-4">
+                  <TableRow key={c.id}>
+                    <TableCell>
                       <Link to={paths.plan(c.id)} className="font-medium text-brand-text hover:text-brand-gold-text hover:underline">
                         {shortTitle(c.title)}
                       </Link>
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums text-xs text-brand-text-muted">
+                    </TableCell>
+                    <TableCell className="tabular-nums text-xs text-brand-text-muted">
                       <span className="font-semibold text-brand-text">{c.percent}%</span> ({c.lessonsDone}/{c.lessonsTotal})
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums text-xs text-brand-text-muted">
+                    </TableCell>
+                    <TableCell className="tabular-nums text-xs text-brand-text-muted">
                       {c.modulesPassed}/{c.modulesTotal}
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums text-xs">
+                    </TableCell>
+                    <TableCell className="tabular-nums text-xs">
                       {c.quizAvg === null ? '—' : `${c.quizAvg}%`}
-                    </td>
-                    <td className="py-3">
+                    </TableCell>
+                    <TableCell>
                       <div className="flex items-center gap-2">
                         <div className="flex h-2 w-28 overflow-hidden rounded-full bg-brand-text/10">
                           <div style={{ width: `${(c.strong / memTotal) * 100}%`, background: '#10b981' }} />
@@ -259,12 +259,12 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                           {c.strong} strong · {c.weak} weak
                         </span>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </section>
     </div>

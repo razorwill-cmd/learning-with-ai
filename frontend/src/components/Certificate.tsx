@@ -8,6 +8,7 @@ import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { PrinterIcon } from './icons/PrinterIcon';
 import { useConfirm } from './Confirm';
 import { LoadingSpinner } from './LoadingSpinner';
+import { Button } from '@/src/components/ui/button';
 
 const publicUrl = (code: string) => `${window.location.origin}${paths.certificate(code)}`;
 const date = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
@@ -46,10 +47,10 @@ export const CertificatePage: React.FC<{ planId: string; eligible: boolean; onBa
   return createPortal(
     <div className="book fixed inset-0 z-50 overflow-auto bg-brand-bg">
       <div className="book-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-brand-border bg-brand-bg/95 px-4 py-3 backdrop-blur sm:px-8">
-        <button onClick={onBack} className="btn-quiet"><ArrowLeftIcon className="h-4 w-4" />Back to the course</button>
+        <Button variant="outline" onClick={onBack}><ArrowLeftIcon className="h-4 w-4" />Back to the course</Button>
         {cert && <div className="flex flex-wrap gap-2">
-          <button onClick={copy} className="btn-quiet">{copied ? 'Link copied' : 'Copy link'}</button>
-          <button onClick={() => window.print()} className="btn-primary"><PrinterIcon className="h-4 w-4" />Print or save as PDF</button>
+          <Button variant="outline" onClick={copy}>{copied ? 'Link copied' : 'Copy link'}</Button>
+          <Button onClick={() => window.print()}><PrinterIcon className="h-4 w-4" />Print or save as PDF</Button>
         </div>}
       </div>
       <div className="cert-wrap px-4 py-8 sm:px-8">
@@ -66,7 +67,7 @@ export const CertificatePage: React.FC<{ planId: string; eligible: boolean; onBa
           <div className="card mx-auto max-w-xl p-8 text-center">
             <p className="text-xl font-medium">{eligible ? 'You finished the course!' : 'Not finished yet'}</p>
             <p className="mt-2 text-brand-text-muted">{eligible ? 'Get a certificate with your name, the course and your quiz average, and a link anyone can open to check it.' : 'Pass every module\'s quiz to earn your certificate.'}</p>
-            {eligible && <button onClick={() => act(() => db.issueCertificate(planId))} className="btn-primary mt-6">Get my certificate</button>}
+            {eligible && <Button className="mt-6" onClick={() => act(() => db.issueCertificate(planId))}>Get my certificate</Button>}
           </div>
         )}
       </div>

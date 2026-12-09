@@ -6,6 +6,9 @@ import { LogoCropper } from './branding/LogoCropper';
 import { BrandPreview } from './branding/BrandPreview';
 import { Crop, IconBackground, backgroundFill, fitCrop, rgbTripletToHex } from '../lib/logoGeometry';
 import { ACCEPTED, LoadedImage, accentTriplet, loadImage, renderIcon, renderLogo, toPng } from '../lib/logoImage';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Toggle } from '@/src/components/ui/toggle';
 
 const DEFAULT_NAME = 'Learning with AI';
 const PREVIEW = 128;  // the preview tiles are small: drawing them at 128 px keeps dragging smooth; Save draws full size
@@ -54,8 +57,8 @@ const SlotView: React.FC<{
               if (file) onFile(file);
             }}
           />
-          <button type="button" disabled={disabled} onClick={() => input.current?.click()} className="btn-quiet px-3 py-1.5 text-xs">{uploadLabel}</button>
-          <button type="button" disabled={disabled || !canRemove} onClick={onRemove} className="btn-quiet px-3 py-1.5 text-xs">Remove</button>
+          <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" disabled={disabled} onClick={() => input.current?.click()}>{uploadLabel}</Button>
+          <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" disabled={disabled || !canRemove} onClick={onRemove}>Remove</Button>
         </div>
       </div>
       {slot.error && <p role="alert" className="mt-2 text-sm text-brand-bad">{slot.error}</p>}
@@ -191,26 +194,24 @@ export const BrandingPanel: React.FC = () => {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="brand-name" className="mb-1 block text-xs font-medium text-brand-text-muted">App name</label>
-            <input
+            <Input
               id="brand-name"
               type="text"
               value={appName}
               onChange={e => setAppName(e.target.value)}
               placeholder={DEFAULT_NAME}
               maxLength={80}
-              className="field"
             />
           </div>
           <div>
             <label htmlFor="brand-tagline" className="mb-1 block text-xs font-medium text-brand-text-muted">Login tagline (optional)</label>
-            <input
+            <Input
               id="brand-tagline"
               type="text"
               value={tagline}
               onChange={e => setTagline(e.target.value)}
               placeholder="Internal engineering academy"
               maxLength={140}
-              className="field"
             />
           </div>
         </div>
@@ -255,15 +256,15 @@ export const BrandingPanel: React.FC = () => {
               {BACKGROUNDS.map(([k, label]) => {
                 const on = k === 'custom' ? isCustom : bg === k;
                 return (
-                  <button
+                  <Toggle variant="segmented" pressed={on} size="auto"
                     key={k}
-                    type="button"
-                    aria-pressed={on}
+                   
+                   
                     onClick={() => changeBackground(k === 'custom' ? (customColour as IconBackground) : k)}
-                    className={`rounded-md px-3 py-1 font-medium transition ${on ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'}`}
+                    className="rounded-md px-3 py-1 font-medium text-brand-text-muted hover:text-brand-text"
                   >
                     {label}
-                  </button>
+                  </Toggle>
                 );
               })}
             </div>
@@ -289,9 +290,9 @@ export const BrandingPanel: React.FC = () => {
         </div>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={saving} className="btn-primary text-xs">
+          <Button className="text-xs" type="submit" disabled={saving}>
             {saving ? 'Saving…' : 'Save branding'}
-          </button>
+          </Button>
         </div>
       </form>
     </Panel>

@@ -6,6 +6,7 @@ import { LockClosedIcon } from './icons/LockClosedIcon';
 import { Ring } from './Ring';
 import { InterviewPreview } from './InterviewPreview';
 import { useBranding } from '../hooks/useBranding';
+import { Button } from '@/src/components/ui/button';
 
 interface Props { onNavigate: (view: 'LOGIN' | 'REGISTER') => void }
 
@@ -248,8 +249,8 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
               Drop a topic, textbook PDF, syllabus, or YouTube link. Get structured modules with page citations, runnable Python &amp; JS, 2-host podcasts with live call-in, Socratic mock interviews, hands-on projects, and spaced review.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first course</button>
-              <button onClick={() => onNavigate('LOGIN')} className="btn-quiet px-7 py-3.5 text-base">Sign in</button>
+              <Button className="px-7 py-3.5 text-base" onClick={() => onNavigate('REGISTER')}>Create your first course</Button>
+              <Button variant="outline" className="px-7 py-3.5 text-base" onClick={() => onNavigate('LOGIN')}>Sign in</Button>
             </div>
             <p className="mt-6 text-xs text-brand-text-muted">
               Claude, OpenAI, Gemini &amp; Ollama · 13 Offline Kokoro Voices · PDF Page Citations · Offline PWA
@@ -321,8 +322,8 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
             <p className="mt-1.5 text-brand-text-muted">Start from a topic, a textbook PDF, or a YouTube lecture — free to self-host and 100% yours.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <button onClick={() => onNavigate('REGISTER')} className="btn-primary px-7 py-3.5 text-base">Create your first course</button>
-            <button onClick={() => onNavigate('LOGIN')} className="btn-quiet px-6 py-3.5 text-base">Sign in</button>
+            <Button className="px-7 py-3.5 text-base" onClick={() => onNavigate('REGISTER')}>Create your first course</Button>
+            <Button variant="outline" className="px-6 py-3.5 text-base" onClick={() => onNavigate('LOGIN')}>Sign in</Button>
           </div>
         </div>
       </section>

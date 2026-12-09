@@ -4,6 +4,8 @@ import * as db from '../services/db';
 import { describe, locate, paint, unpaint } from '../lib/highlights';
 import { scrollBehavior } from '../lib/motion';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Textarea } from '@/src/components/ui/textarea';
 
 type Box = { top: number; bottom: number; left: number; width: number };
 type Editor = { kind: 'new'; anchor: db.Anchor; box: Box } | { kind: 'edit'; id: string; box: Box };
@@ -147,9 +149,9 @@ export const HighlightLayer: React.FC<{ planId: string; lessonId: string; root: 
       <div ref={pop} role="dialog" aria-label={editor.kind === 'new' ? 'Highlight with a note' : 'Highlight'} style={place(editor.box, 320, 260)}
         className="sheen appear fixed z-40 w-[320px] max-w-[calc(100vw-16px)] rounded-xl border border-brand-border bg-brand-surface p-4 text-brand-text shadow-float">
         <label htmlFor="highlight-note" className="text-sm text-brand-text-muted">Note</label>
-        <textarea id="highlight-note" ref={noteBox} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000} placeholder="Why this matters to you" className="field-sm mt-1.5 resize-y" />
+        <Textarea className="mt-1.5 resize-y" id="highlight-note" ref={noteBox} value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={4000} placeholder="Why this matters to you" />
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" disabled={busy} onClick={saveNote} className="btn-quiet px-4 py-2">Save</button>
+          <Button variant="outline" className="px-4 py-2" type="button" disabled={busy} onClick={saveNote}>Save</Button>
           {editor.kind === 'edit' && <button type="button" disabled={busy} onClick={remove} className="rounded-md px-3 py-2 text-sm text-brand-bad hover:bg-brand-bad/10">Remove highlight</button>}
           <button type="button" onClick={close} className="ml-auto rounded-md px-3 py-2 text-sm text-brand-text-muted hover:text-brand-text">Cancel</button>
         </div>

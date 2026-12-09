@@ -4,6 +4,9 @@ import { Modal } from './Modal';
 import { Panel } from './Page';
 import { useConfirm } from './Confirm';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Toggle } from '@/src/components/ui/toggle';
 
 type PresetId = 'anthropic' | 'gemini' | 'openai' | 'ollama' | 'custom';
 
@@ -271,7 +274,7 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
           <div>
             <label htmlFor="ai-key" className="mb-1 block text-xs font-medium text-brand-text-muted">Anthropic API key</label>
             <div className="flex flex-wrap gap-2">
-              <input
+              <Input className="h-8 min-w-0 flex-1 font-mono"
                 id="ai-key"
                 type="password"
                 autoComplete="off"
@@ -279,13 +282,12 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                 placeholder={preset.keyPlaceholder}
                 value={claudeKey}
                 onChange={e => setClaudeKey(e.target.value)}
-                className="field-sm min-w-0 flex-1 font-mono"
               />
-              <button type="submit" disabled={busy || !claudeKey.trim()} className="btn-primary px-4 text-xs">
+              <Button className="px-4 text-xs" type="submit" disabled={busy || !claudeKey.trim()}>
                 {busy ? <span className="shimmer">Checking…</span> : status?.source === 'admin' ? 'Replace key' : 'Save key'}
-              </button>
+              </Button>
               {status?.source === 'admin' && status?.provider !== 'openai-compatible' && (
-                <button type="button" onClick={removeClaudeKey} disabled={busy} className="btn-danger px-3 text-xs">Remove</button>
+                <Button variant="destructive" className="px-3 text-xs" type="button" onClick={removeClaudeKey} disabled={busy}>Remove</Button>
               )}
             </div>
             <p className="mt-1.5 text-xs text-brand-text-muted">{preset.keyHint}</p>
@@ -300,19 +302,15 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                 {preset.quickModels.map(q => {
                   const active = modelMain === q.main && modelFast === q.fast;
                   return (
-                    <button
-                      aria-pressed={active}
+                    <Toggle variant="chip" pressed={active} size="auto"
+                     
                       key={q.label}
-                      type="button"
+                     
                       onClick={() => { setModelMain(q.main); setModelFast(q.fast); }}
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                        active
-                          ? 'border chip-on'
-                          : 'border border-brand-border text-brand-text-muted hover:text-brand-text'
-                      }`}
+                      className="rounded-full px-2.5 py-1 text-xs font-medium border border-brand-border text-brand-text-muted hover:text-brand-text data-[state=on]:border"
                     >
                       {q.label}
-                    </button>
+                    </Toggle>
                   );
                 })}
               </div>
@@ -321,14 +319,13 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
 
           <div>
             <label htmlFor="ai-base-url" className="mb-1 block text-xs font-medium text-brand-text-muted">Endpoint URL</label>
-            <input
+            <Input className="h-8 w-full font-mono"
               id="ai-base-url"
               type="url"
               required
               placeholder="https://api.example.com/v1"
               value={baseUrl}
               onChange={e => setBaseUrl(e.target.value)}
-              className="field-sm w-full font-mono"
             />
           </div>
 
@@ -337,7 +334,7 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
               <label htmlFor="ai-openai-key" className="mb-1 block text-xs font-medium text-brand-text-muted">
                 {preset.name} API key {status?.provider === 'openai-compatible' ? '(leave blank to keep saved key)' : ''}
               </label>
-              <input
+              <Input className="h-8 w-full font-mono"
                 id="ai-openai-key"
                 type="password"
                 autoComplete="off"
@@ -345,7 +342,6 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                 placeholder={preset.keyPlaceholder}
                 value={openAiKey}
                 onChange={e => setOpenAiKey(e.target.value)}
-                className="field-sm w-full font-mono"
               />
             </div>
           )}
@@ -355,27 +351,25 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
               <label htmlFor="ai-model-main" className="mb-1 block text-xs font-medium text-brand-text-muted">
                 Main model <span className="font-normal opacity-75">(lessons, quizzes, tutor)</span>
               </label>
-              <input
+              <Input className="h-8 w-full font-mono"
                 id="ai-model-main"
                 type="text"
                 required
                 placeholder={preset.modelMain || 'e.g. gpt-4o'}
                 value={modelMain}
                 onChange={e => setModelMain(e.target.value)}
-                className="field-sm w-full font-mono"
               />
             </div>
             <div>
               <label htmlFor="ai-model-fast" className="mb-1 block text-xs font-medium text-brand-text-muted">
                 Fast model <span className="font-normal opacity-75">(checks, podcasts, tips)</span>
               </label>
-              <input
+              <Input className="h-8 w-full font-mono"
                 id="ai-model-fast"
                 type="text"
                 placeholder={preset.modelFast || 'Optional'}
                 value={modelFast}
                 onChange={e => setModelFast(e.target.value)}
-                className="field-sm w-full font-mono"
               />
             </div>
           </div>
@@ -383,9 +377,9 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
           <p className="text-xs text-brand-text-muted">{preset.keyHint}</p>
 
           <div className="flex items-center justify-end pt-1">
-            <button type="submit" disabled={busy || !baseUrl.trim() || !modelMain.trim()} className="btn-primary px-5 text-xs">
+            <Button className="px-5 text-xs" type="submit" disabled={busy || !baseUrl.trim() || !modelMain.trim()}>
               {busy ? 'Saving…' : `Save ${preset.name}`}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -468,9 +462,9 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-brand-text">{item.name}</span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${item.badgeCls}`}>
+                        <Badge variant="outline" className={`text-[10px] font-medium ${item.badgeCls}`}>
                           {item.badge}
-                        </span>
+                        </Badge>
                       </div>
                       <button
                         type="button"
@@ -545,9 +539,9 @@ export const AiKeyPanel: React.FC<{ onChange?: (status: db.AiStatus) => void }> 
 
             <div className="flex items-center justify-between border-t border-brand-border bg-brand-surface-light/30 px-5 py-3 text-[11px] text-brand-text-muted">
               <span>All API keys are encrypted at rest on your own server.</span>
-              <button type="button" onClick={() => setHelpOpen(false)} className="btn-quiet px-3 py-1 text-xs">
+              <Button variant="outline" className="px-3 py-1 text-xs" type="button" onClick={() => setHelpOpen(false)}>
                 Close
-              </button>
+              </Button>
             </div>
           </Modal>
       )}

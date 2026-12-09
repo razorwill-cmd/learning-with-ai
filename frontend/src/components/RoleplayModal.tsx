@@ -6,6 +6,13 @@ import { VoiceInputButton } from './VoiceInputButton';
 import { XIcon } from './icons/XIcon';
 import { PaperPlaneIcon } from './icons/PaperPlaneIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Badge } from '@/src/components/ui/badge';
 
 interface RoleplayModalProps {
   planId: string;
@@ -198,18 +205,17 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({ planId, planTitle,
 
           <div className="flex items-center gap-2">
             {stage === 'live' && (
-              <button
+              <Button className="px-3.5 py-1.5 text-xs"
                 type="button"
                 disabled={grading || busy || userTurnsCount < 1}
                 onClick={requestDebrief}
-                className="btn-primary px-3.5 py-1.5 text-xs"
               >
                 {grading ? 'Scoring…' : 'End & Get Debrief'}
-              </button>
+              </Button>
             )}
-            <button type="button" onClick={onClose} className="icon-btn h-8 w-8" aria-label="Close simulator">
+            <Button variant="ghost" size="icon" className="text-muted-foreground h-8 w-8" type="button" onClick={onClose} aria-label="Close simulator">
               <XIcon className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </header>
 
@@ -242,7 +248,7 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({ planId, planTitle,
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-brand-text">{pr.title}</span>
-                      <span className="chip text-[10px]">{pr.badge}</span>
+                      <Badge variant="secondary" className="text-[10px]">{pr.badge}</Badge>
                     </div>
                     <p className="mt-1 text-xs text-brand-text-muted">{pr.desc}</p>
                     <p className="mt-2 text-[11px] font-medium text-brand-gold-text">Counterpart: {pr.roleName}</p>
@@ -253,38 +259,33 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({ planId, planTitle,
 
             <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-4">
               <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-brand-text">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={useCustom}
-                  onChange={e => setUseCustom(e.target.checked)}
-                  className="h-4 w-4 accent-brand-gold"
-                />
+                  onCheckedChange={(c) => setUseCustom((c === true))} />
                 Or design a custom scenario
               </label>
               {useCustom && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <input
+                  <Input className="h-8 text-xs"
                     type="text"
                     value={customTitle}
                     onChange={e => setCustomTitle(e.target.value)}
                     placeholder="Scenario (e.g., Salary negotiation, System architecture review)"
-                    className="field-sm text-xs"
                   />
-                  <input
+                  <Input className="h-8 text-xs"
                     type="text"
                     value={customRole}
                     onChange={e => setCustomRole(e.target.value)}
                     placeholder="Counterpart role (e.g., VP of Engineering, Patient)"
-                    className="field-sm text-xs"
                   />
                 </div>
               )}
             </div>
 
             <div className="flex justify-end pt-1">
-              <button type="button" onClick={startScenario} className="btn-primary px-5 py-2.5 text-sm">
+              <Button className="px-5 py-2.5 text-sm" type="button" onClick={startScenario}>
                 Start simulation →
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -336,7 +337,7 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({ planId, planTitle,
                   <span>{activeScenario.roleName} is responding…</span>
                 </div>
               )}
-              {error && <p className="notice-bad">{error}</p>}
+              {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
               <div ref={endRef} />
             </div>
 
@@ -402,9 +403,7 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({ planId, planTitle,
                       <span className="text-brand-text">{r.dimension}</span>
                       <span className="tabular-nums text-brand-gold-text">{r.score}/100</span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-text/10">
-                      <div className="h-full rounded-full bg-brand-gold" style={{ width: `${r.score}%` }} />
-                    </div>
+                    <Progress value={r.score} className="mt-2 h-1.5" />
                     <p className="mt-2 text-xs text-brand-text-muted">{r.note}</p>
                   </div>
                 ))}
@@ -437,24 +436,23 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({ planId, planTitle,
                   <p className="mt-1 text-sm font-medium text-brand-text">{debrief.flashcardSuggestion.front}</p>
                   <p className="mt-0.5 text-xs text-brand-text-muted">{debrief.flashcardSuggestion.back}</p>
                 </div>
-                <button
+                <Button variant={cardSaved ? 'outline' : 'default'} className={cardSaved ? 'text-xs text-emerald-400' : 'text-xs'}
                   type="button"
                   disabled={cardSaved}
                   onClick={saveSuggestedCard}
-                  className={cardSaved ? 'btn-quiet text-xs text-emerald-400' : 'btn-primary text-xs'}
                 >
                   {cardSaved ? 'Saved to Flashcards ✓' : '+ Add Flashcard'}
-                </button>
+                </Button>
               </div>
             )}
 
             <div className="flex flex-wrap justify-end gap-2 border-t border-brand-border/60 pt-3">
-              <button type="button" onClick={() => setStage('pick')} className="btn-quiet text-xs">
+              <Button variant="outline" className="text-xs" type="button" onClick={() => setStage('pick')}>
                 Try another scenario
-              </button>
-              <button type="button" onClick={onClose} className="btn-primary text-xs">
+              </Button>
+              <Button className="text-xs" type="button" onClick={onClose}>
                 Done
-              </button>
+              </Button>
             </div>
           </div>
         )}

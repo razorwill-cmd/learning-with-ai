@@ -4,6 +4,10 @@ import * as db from '../services/db';
 import { LoadingSpinner } from './LoadingSpinner';
 import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
 
 export const PlacementModal: React.FC<{
   planId: string;
@@ -59,7 +63,7 @@ export const PlacementModal: React.FC<{
             <h2 className="mt-1 text-2xl font-semibold">Test out of what you already know</h2>
             <p className="mt-1 text-sm text-brand-text-muted">{planTitle}</p>
           </div>
-          <button onClick={onClose} className="icon-btn" aria-label="Close"><XMarkIcon className="h-5 w-5" /></button>
+          <Button variant="ghost" size="icon" className="text-muted-foreground" onClick={onClose} aria-label="Close"><XMarkIcon className="h-5 w-5" /></Button>
         </div>
 
         {loading ? (
@@ -69,8 +73,8 @@ export const PlacementModal: React.FC<{
           </div>
         ) : error && !session ? (
           <div className="mt-6 space-y-4">
-            <p className="notice-bad" role="alert">{error}</p>
-            <button onClick={onClose} className="btn-quiet">Close</button>
+            <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+            <Button variant="outline" onClick={onClose}>Close</Button>
           </div>
         ) : result ? (
           <div className="mt-6 space-y-6">
@@ -106,14 +110,12 @@ export const PlacementModal: React.FC<{
             </div>
 
             <div className="flex justify-end">
-              <button onClick={onClose} className="btn-primary">Back to course</button>
+              <Button onClick={onClose}>Back to course</Button>
             </div>
           </div>
         ) : current ? (
           <div className="mt-6 space-y-6">
-            <div className="h-1.5 overflow-hidden rounded-full bg-brand-text/10">
-              <div className="h-full rounded-full bg-brand-gold transition-all" style={{ width: `${((idx + 1) / Math.max(1, total)) * 100}%` }} />
-            </div>
+            <Progress value={((idx + 1) / Math.max(1, total)) * 100} className="h-1.5" />
             <div>
               <p className="text-xs text-brand-text-muted">Question {idx + 1} of {total} · {current.moduleTitle}</p>
               <h3 className="mt-2 text-lg font-medium leading-snug">{current.question}</h3>
@@ -134,15 +136,15 @@ export const PlacementModal: React.FC<{
                 );
               })}
             </div>
-            {error && <p className="notice-bad" role="alert">{error}</p>}
+            {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
             <div className="flex items-center justify-between border-t border-brand-border pt-4">
-              <button type="button" disabled={idx === 0} onClick={() => setIdx(i => Math.max(0, i - 1))} className="btn-quiet">← Back</button>
+              <Button variant="outline" type="button" disabled={idx === 0} onClick={() => setIdx(i => Math.max(0, i - 1))}>← Back</Button>
               {idx < total - 1 ? (
-                <button type="button" disabled={answers[current.id] === undefined} onClick={() => setIdx(i => i + 1)} className="btn-primary">Next →</button>
+                <Button type="button" disabled={answers[current.id] === undefined} onClick={() => setIdx(i => i + 1)}>Next →</Button>
               ) : (
-                <button type="button" disabled={submitting || answers[current.id] === undefined} onClick={submit} className="btn-primary">
+                <Button type="button" disabled={submitting || answers[current.id] === undefined} onClick={submit}>
                   {submitting ? <span className="shimmer">Grading…</span> : 'Finish & place me'}
-                </button>
+                </Button>
               )}
             </div>
           </div>

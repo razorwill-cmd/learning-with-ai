@@ -9,6 +9,13 @@ import { lessonsOf, shortTitle } from '../lib/progress';
 import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Slider } from '@/src/components/ui/slider';
+import { DatePicker } from './DatePicker';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { CalendarDays, CalendarClock } from 'lucide-react';
 
 interface StudyPlannerViewProps {
   plans: LearningPlan[];
@@ -316,28 +323,29 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
       >
         <div className="flex flex-wrap items-center gap-2">
           {computed.length > 0 && (
-            <button type="button" onClick={handleExportIcs} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={handleExportIcs}>
               Export .ics
-            </button>
+            </Button>
           )}
-          <Link to={paths.analytics} className="btn-quiet px-3 py-1.5 text-xs">
+          <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link to={paths.analytics}>
             Analytics →
-          </Link>
+          </Link></Button>
         </div>
       </PageHeader>
 
       {schedules === null ? (
         <LoadingSpinner />
       ) : plans.length === 0 ? (
-        <div className="card p-10 text-center">
-          <h2 className="text-lg font-semibold">No courses to schedule yet</h2>
-          <p className="mt-1 text-sm text-brand-text-muted">
-            Create your first course to build an auto-rebalancing daily study plan.
-          </p>
-          <Link to={paths.start()} className="btn-primary mt-5 inline-flex">
+        <Empty className="card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><CalendarDays /></EmptyMedia>
+            <EmptyTitle role="heading" aria-level={2}>No courses to schedule yet</EmptyTitle>
+            <EmptyDescription>Create your first course to build an auto-rebalancing daily study plan.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent><Button asChild className="inline-flex"><Link to={paths.start()}>
             Set up a course
-          </Link>
-        </div>
+          </Link></Button></EmptyContent>
+        </Empty>
       ) : (
         <>
           {/* 4-Stat KPI Strip */}
@@ -396,12 +404,11 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                     Up next in <strong>{shortTitle(kpis.todayFirst.plan.title)}</strong> · ~{kpis.todayFirst.mins} min
                   </p>
                 </div>
-                <Link
+                <Button asChild className="flex-shrink-0 px-5 py-2.5 text-sm"><Link
                   to={paths.lesson(kpis.todayFirst.plan.id, kpis.todayFirst.lesson.id)}
-                  className="btn-primary flex-shrink-0 px-5 py-2.5 text-sm"
                 >
                   Start today&apos;s lesson →
-                </Link>
+                </Link></Button>
               </div>
             </section>
           )}
@@ -438,18 +445,10 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
               </div>
 
               <div>
-                <label htmlFor="planner-date" className="mb-1 block text-xs font-medium text-brand-text-muted">
+                <label id="planner-date-label" htmlFor="planner-date" className="mb-1 block text-xs font-medium text-brand-text-muted">
                   Target finish date
                 </label>
-                <input
-                  id="planner-date"
-                  type="date"
-                  min={addDaysIso(1)}
-                  value={targetDate}
-                  onChange={e => setTargetDate(e.target.value)}
-                  className="field-sm w-full"
-                  required
-                />
+                <DatePicker id="planner-date" small required min={addDaysIso(1)} value={targetDate} onChange={setTargetDate} aria-labelledby="planner-date-label" />
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {PRESETS.map(pr => {
                     const presetIso = addDaysIso(pr.days);
@@ -474,21 +473,12 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
 
               <div>
                 <div className="mb-1 flex items-center justify-between text-xs">
-                  <label htmlFor="planner-mins" className="font-medium text-brand-text-muted">
+                  <label id="planner-mins-label" htmlFor="planner-mins" className="font-medium text-brand-text-muted">
                     Daily time budget
                   </label>
                   <span className="font-semibold tabular-nums text-brand-text">{minutesPerDay} min/day</span>
                 </div>
-                <input
-                  id="planner-mins"
-                  type="range"
-                  min={15}
-                  max={120}
-                  step={15}
-                  value={minutesPerDay}
-                  onChange={e => setMinutesPerDay(Number(e.target.value))}
-                  className="w-full accent-brand-gold"
-                />
+                <Slider min={15} max={120} step={15} value={[minutesPerDay]} onValueChange={([v]) => setMinutesPerDay(v)} id="planner-mins" aria-labelledby="planner-mins-label" className="w-full" />
                 <div className="mt-1 flex justify-between text-[10px] tabular-nums text-brand-text-muted">
                   <span>15m</span>
                   <span>45m</span>
@@ -502,21 +492,15 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                 <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-brand-text-muted">Live pace preview</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        formPreview.pace === 'done'
-                          ? 'bg-emerald-500/15 text-emerald-400'
-                          : formPreview.pace === 'comfortable'
-                            ? 'bg-sky-500/15 text-sky-400'
-                            : 'bg-amber-500/15 text-amber-400'
-                      }`}
+                    <Badge variant="secondary"
+                      className={`text-[10px] font-semibold ${ formPreview.pace === 'done' ? 'bg-emerald-500/15 text-emerald-400' : formPreview.pace === 'comfortable' ? 'bg-sky-500/15 text-sky-400' : 'bg-amber-500/15 text-amber-400' }`}
                     >
                       {formPreview.pace === 'done'
                         ? 'Completed'
                         : formPreview.pace === 'comfortable'
                           ? 'Comfortable pace'
                           : 'Tight for budget'}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="mt-1.5 text-brand-text">
                     <strong>{formPreview.remaining}</strong> of {formPreview.total} lessons left →{' '}
@@ -537,45 +521,37 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                 </div>
               )}
 
-              <button type="submit" disabled={saving} className="btn-primary w-full py-2.5 text-sm">
+              <Button className="w-full py-2.5 text-sm" type="submit" disabled={saving}>
                 {saving
                   ? 'Saving…'
                   : scheduleMap.has(selectedPlanId)
                     ? 'Update schedule'
                     : 'Create daily schedule'}
-              </button>
+              </Button>
             </form>
 
             {/* Right: Active Auto-Rebalancing Schedules */}
             <div className="space-y-4">
               {computed.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs">
-                    <button
-                      aria-pressed={viewMode === 'courses'}
-                      type="button"
+                  <ToggleGroup type="single" value={viewMode} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
+                    <ToggleGroupItem value="courses"
+                     
+                     
                       onClick={() => setViewMode('courses')}
-                      className={`rounded-full px-3.5 py-1 font-medium transition ${
-                        viewMode === 'courses'
-                          ? 'seg-on'
-                          : 'text-brand-text-muted hover:text-brand-text'
-                      }`}
+                      className="rounded-full px-3.5 py-1 font-medium"
                     >
                       By course ({computed.length})
-                    </button>
-                    <button
-                      aria-pressed={viewMode === 'agenda'}
-                      type="button"
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="agenda"
+                     
+                     
                       onClick={() => setViewMode('agenda')}
-                      className={`rounded-full px-3.5 py-1 font-medium transition ${
-                        viewMode === 'agenda'
-                          ? 'seg-on'
-                          : 'text-brand-text-muted hover:text-brand-text'
-                      }`}
+                      className="rounded-full px-3.5 py-1 font-medium"
                     >
                       7-day agenda ({unifiedAgenda.length})
-                    </button>
-                  </div>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                   <span className="text-xs text-brand-text-muted">
                     Auto-rebalances whenever you finish a lesson
                   </span>
@@ -583,12 +559,13 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
               )}
 
               {computed.length === 0 ? (
-                <div className="card p-10 text-center">
-                  <p className="text-base font-semibold">No study schedules yet</p>
-                  <p className="mx-auto mt-1 max-w-md text-sm text-brand-text-muted">
-                    Pick a course on the left, set a finish date and daily time budget, and your 7-day rolling roadmap will appear here.
-                  </p>
-                </div>
+                <Empty className="card">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon"><CalendarClock /></EmptyMedia>
+                    <EmptyTitle>No study schedules yet</EmptyTitle>
+                    <EmptyDescription>Pick a course on the left, set a finish date and daily time budget, and your 7-day rolling roadmap will appear here.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               ) : viewMode === 'agenda' ? (
                 unifiedAgenda.length === 0 ? (
                   <div className="card p-8 text-center">
@@ -652,16 +629,8 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-base font-semibold">{shortTitle(item.plan.title)}</h2>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              item.pace === 'done'
-                                ? 'bg-emerald-500/15 text-emerald-400'
-                                : item.pace === 'comfortable'
-                                  ? 'bg-sky-500/15 text-sky-400'
-                                  : item.pace === 'stretch'
-                                    ? 'bg-amber-500/15 text-amber-400'
-                                    : 'bg-red-500/15 text-red-400'
-                            }`}
+                          <Badge variant="secondary"
+                            className={`text-[11px] font-semibold ${ item.pace === 'done' ? 'bg-emerald-500/15 text-emerald-400' : item.pace === 'comfortable' ? 'bg-sky-500/15 text-sky-400' : item.pace === 'stretch' ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400' }`}
                           >
                             {item.pace === 'done'
                               ? 'Completed'
@@ -670,7 +639,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                                 : item.pace === 'stretch'
                                   ? 'Tight pace'
                                   : 'Target date reached'}
-                          </span>
+                          </Badge>
                         </div>
                         <p className="mt-1 text-xs text-brand-text-muted">
                           Target: <strong>{item.schedule.targetDate}</strong> ({item.rawDays}d left) ·{' '}
@@ -699,12 +668,7 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
 
                     {/* Course completion progress bar */}
                     <div className="mt-3 flex items-center gap-2.5 text-[11px] text-brand-text-muted">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10">
-                        <div
-                          className="h-full rounded-full bg-brand-gold transition-all duration-300"
-                          style={{ width: `${item.pct}%` }}
-                        />
-                      </div>
+                      <Progress value={item.pct} className="h-1.5 flex-1" />
                       <span className="tabular-nums font-medium">
                         {item.completedCount}/{item.total} ({item.pct}%)
                       </span>

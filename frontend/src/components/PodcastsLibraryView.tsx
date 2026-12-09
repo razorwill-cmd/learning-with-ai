@@ -8,6 +8,11 @@ import { useConfirm } from './Confirm';
 import { attempt } from '../lib/attempt';
 import * as db from '../services/db';
 import { LearningPlan } from '../types';
+import { Button } from '@/src/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
+import { Mic, Search } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 const LAST_PLAYED_KEY = 'lwa:podcast-last-played';
 
@@ -250,13 +255,12 @@ export const PodcastsLibraryView: React.FC<{
         onBack={onBack}
       >
         {plans.length > 0 && (
-          <button
+          <Button className="text-xs"
             type="button"
             onClick={() => setShowProducer(s => !s)}
-            className="btn-primary text-xs"
           >
             {showProducer ? 'Close producer' : '+ Produce episode'}
-          </button>
+          </Button>
         )}
       </PageHeader>
 
@@ -372,9 +376,9 @@ export const PodcastsLibraryView: React.FC<{
             <p className="text-xs text-brand-text-muted">
               Saved episodes replay instantly; new combinations are produced live in seconds.
             </p>
-            <button type="button" onClick={handleProduce} className="btn-primary text-xs">
+            <Button className="text-xs" type="button" onClick={handleProduce}>
               Record &amp; open studio →
-            </button>
+            </Button>
           </div>
         </section>
       )}
@@ -389,13 +393,11 @@ export const PodcastsLibraryView: React.FC<{
                   <MiniWave barClass="bg-brand-gold-text" active />
                   {spotlight.isResume ? 'Continue listening' : 'Latest episode'}
                 </Badge>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    STYLE_META[spotlight.ep.style]?.badge || STYLE_META.deep_dive.badge
-                  }`}
+                <Badge variant="outline"
+                  className={`text-[11px] font-medium ${ STYLE_META[spotlight.ep.style]?.badge || STYLE_META.deep_dive.badge }`}
                 >
                   {STYLE_META[spotlight.ep.style]?.label || 'Deep Dive'}
-                </span>
+                </Badge>
                 <span className="text-xs text-brand-text-muted">
                   ~{estMinutes(spotlight.ep.turnCount)} min · {spotlight.ep.turnCount} turns
                 </span>
@@ -409,13 +411,12 @@ export const PodcastsLibraryView: React.FC<{
               </p>
             </div>
 
-            <button
+            <Button className="flex-shrink-0 px-5 py-2.5 text-sm"
               type="button"
               onClick={() => openEpisode(spotlight.ep)}
-              className="btn-primary flex-shrink-0 px-5 py-2.5 text-sm"
             >
               ▶ Play in Studio
-            </button>
+            </Button>
           </div>
         </section>
       )}
@@ -424,36 +425,28 @@ export const PodcastsLibraryView: React.FC<{
       {!loading && items.length > 0 && (
         <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-brand-border bg-brand-surface-light/40 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex flex-wrap gap-1 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
-              <button
-                aria-pressed={styleFilter === 'all'}
-                type="button"
+            <ToggleGroup type="single" value={styleFilter} variant="segmented" size="auto" className="inline-flex flex-wrap gap-1 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+              <ToggleGroupItem value="all"
+               
+               
                 onClick={() => setStyleFilter('all')}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  styleFilter === 'all'
-                    ? 'seg-on'
-                    : 'text-brand-text-muted hover:text-brand-text'
-                }`}
+                className="rounded-full px-3 py-1 font-medium"
               >
                 All ({items.length})
-              </button>
+              </ToggleGroupItem>
               {STYLES.map(key => (
-                <button
-                  aria-pressed={styleFilter === key}
+                <ToggleGroupItem value={String(key)}
+                 
                   key={key}
-                  type="button"
+                 
                   onClick={() => setStyleFilter(key)}
-                  className={`rounded-full px-3 py-1 font-medium transition ${
-                    styleFilter === key
-                      ? 'seg-on'
-                      : 'text-brand-text-muted hover:text-brand-text'
-                  }`}
+                  className="rounded-full px-3 py-1 font-medium"
                 >
                   {STYLE_META[key].label}
                   {styleCounts[key] > 0 ? ` (${styleCounts[key]})` : ''}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
 
             <div className="flex flex-wrap items-center gap-2">
               {courseOptions.length > 1 && (
@@ -486,25 +479,22 @@ export const PodcastsLibraryView: React.FC<{
           </div>
 
           <div className="flex items-center gap-2">
-            <input
-              type="search"
+            <InputGroup className="flex-1"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="text-sm"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search episodes by title, course, or module…"
-              className="field flex-1 py-1.5 text-sm"
-            />
+            /></InputGroup>
             {hasActiveFilters && (
-              <button
+              <Button variant="outline" className="px-3 py-1.5 text-xs"
                 type="button"
                 onClick={() => {
                   setStyleFilter('all');
                   setCourseFilter('all');
                   setSearch('');
                 }}
-                className="btn-quiet px-3 py-1.5 text-xs"
               >
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -514,31 +504,31 @@ export const PodcastsLibraryView: React.FC<{
       {loading ? (
         <LoadingSpinner />
       ) : items.length === 0 ? (
-        <div className="card p-10 text-center">
-          <p className="text-base font-semibold">No recorded episodes yet</p>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-brand-text-muted">
-            {plans.length > 0
+        <Empty className="card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Mic /></EmptyMedia>
+            <EmptyTitle>No recorded episodes yet</EmptyTitle>
+            <EmptyDescription>{plans.length > 0
               ? 'Use the Episode Producer above to record your first 2-host podcast — it will be saved right here for instant replay, live voice call-ins, and audio export.'
-              : 'Start a course first, then generate a 2-host podcast for any module or the entire course.'}
-          </p>
-        </div>
+              : 'Start a course first, then generate a 2-host podcast for any module or the entire course.'}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : filtered.length === 0 ? (
         <div className="card p-8 text-center">
           <p className="font-medium">No episodes match your filters</p>
           <p className="mt-1 text-sm text-brand-text-muted">
             Try clearing your search or switching the style/course filter.
           </p>
-          <button
+          <Button variant="outline" className="mt-3 text-xs"
             type="button"
             onClick={() => {
               setStyleFilter('all');
               setCourseFilter('all');
               setSearch('');
             }}
-            className="btn-quiet mt-3 text-xs"
           >
             Reset filters
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -566,9 +556,9 @@ export const PodcastsLibraryView: React.FC<{
                           Full Course
                         </Badge>
                       )}
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.badge}`}>
+                      <Badge variant="outline" className={`text-[11px] font-medium ${meta.badge}`}>
                         {meta.label}
-                      </span>
+                      </Badge>
                     </div>
                   </div>
 

@@ -2,6 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { PageHeader } from './Page';
 import { Module } from '../types';
 import { CheckIcon } from './icons/CheckIcon';
+import { Button } from '@/src/components/ui/button';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface QuizViewProps {
   module: Module;
@@ -76,8 +81,8 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
   if (!currentQuestion) {
     return (
       <div className="page">
-        <p className="notice-bad">This quiz has no questions.</p>
-        <button className="btn-quiet mt-4" onClick={onBackToPlan}>Back to plan</button>
+        <Alert variant="destructive"><CircleAlert /><AlertDescription>This quiz has no questions.</AlertDescription></Alert>
+        <Button variant="outline" className="mt-4" onClick={onBackToPlan}>Back to plan</Button>
       </div>
     );
   }
@@ -187,21 +192,17 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
             <span className="font-medium uppercase tracking-wide">
               Question {currentIndex + 1} of {quiz.length}
             </span>
-            <button
-              type="button"
+            <Toggle pressed={isFlagged} size="auto"
+             
               onClick={toggleFlag}
-              aria-pressed={isFlagged}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                isFlagged
-                  ? 'border-brand-gold bg-brand-gold/15 text-brand-gold'
-                  : 'border-brand-border text-brand-text-muted hover:border-brand-text/40 hover:text-brand-text'
-              }`}
+             
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium border-brand-border text-brand-text-muted hover:border-brand-text/40 hover:text-brand-text data-[state=on]:border-brand-gold data-[state=on]:bg-brand-gold/15 data-[state=on]:text-brand-gold"
             >
               <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill={isFlagged ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 4v17M5 4h12l-2 5 2 5H5" />
               </svg>
               {isFlagged ? 'Flagged for review' : 'Flag for review'}
-            </button>
+            </Toggle>
           </div>
 
           <h2 className="mt-3 max-w-[60ch] text-2xl font-semibold leading-snug">
@@ -212,17 +213,13 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
             {currentQuestion.options.map((option, index) => {
               const isSelected = selectedOption === index;
               return (
-                <button
+                <Toggle pressed={isSelected} size="auto"
                   key={index}
-                  type="button"
+                 
                   onClick={() => selectOption(index)}
                   disabled={submitting}
-                  aria-pressed={isSelected}
-                  className={`w-full rounded-lg border p-4 text-left transition ${
-                    isSelected
-                      ? 'border-brand-accent bg-brand-accent/15 text-brand-text ring-1 ring-brand-accent/40'
-                      : 'border-brand-border bg-brand-text/[.04] hover:border-brand-text/40 hover:bg-brand-text/[.07]'
-                  }`}
+                 
+                  className="w-full rounded-lg border p-4 text-left border-brand-border bg-brand-text/[.04] hover:border-brand-text/40 hover:bg-brand-text/[.07] data-[state=on]:border-brand-accent data-[state=on]:bg-brand-accent/15 data-[state=on]:text-brand-text data-[state=on]:ring-1 data-[state=on]:ring-brand-accent/40"
                 >
                   <span
                     className={`mr-3 inline-grid h-7 w-7 place-items-center rounded-full text-sm font-medium ${
@@ -234,7 +231,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                     {String.fromCharCode(65 + index)}
                   </span>
                   {option}
-                </button>
+                </Toggle>
               );
             })}
           </div>
@@ -250,45 +247,42 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                 Unanswered questions count as incorrect. You can review them now or submit your test as is.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" onClick={jumpToNextUnansweredOrFlagged} className="btn-quiet text-xs">
+                <Button variant="outline" className="text-xs" type="button" onClick={jumpToNextUnansweredOrFlagged}>
                   Review remaining
-                </button>
-                <button type="button" onClick={submitExam} disabled={submitting} className="btn-primary text-xs">
+                </Button>
+                <Button className="text-xs" type="button" onClick={submitExam} disabled={submitting}>
                   {submitting ? <span className="shimmer">Grading…</span> : 'Submit anyway'}
-                </button>
+                </Button>
               </div>
             </div>
           )}
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-            <button
+            <Button variant="outline" className="px-5 py-2.5"
               type="button"
               onClick={() => { setCurrentIndex(i => Math.max(0, i - 1)); setConfirmingSubmit(false); }}
               disabled={currentIndex === 0 || submitting}
-              className="btn-quiet px-5 py-2.5"
             >
               ← Previous
-            </button>
+            </Button>
 
             <div className="flex items-center gap-2">
               {currentIndex < quiz.length - 1 ? (
-                <button
+                <Button className="px-7 py-3"
                   type="button"
                   onClick={() => { setCurrentIndex(i => i + 1); setConfirmingSubmit(false); }}
                   disabled={submitting}
-                  className="btn-primary px-7 py-3"
                 >
                   Next question →
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button className="px-7 py-3"
                   type="button"
                   onClick={handleSubmitClick}
                   disabled={submitting || (!allAnswered && selectedOption === null && !confirmingSubmit && quiz.length === 1)}
-                  className="btn-primary px-7 py-3"
                 >
                   {submitting ? <span className="shimmer">Grading…</span> : 'Finish quiz'}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -325,10 +319,10 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                   >
                     {isAns && !isCur ? <CheckIcon className="h-4 w-4" /> : i + 1}
                     {isFlg && (
-                      <span
-                        title="Flagged for review"
+                      <Tooltip><TooltipTrigger asChild><span
+                       
                         className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand-gold ring-2 ring-brand-surface"
-                      />
+                      /></TooltipTrigger><TooltipContent>Flagged for review</TooltipContent></Tooltip>
                     )}
                   </button>
                 </li>
@@ -341,14 +335,13 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
             <p>Answers are graded together when you submit. Need {need} of {quiz.length} ({Math.round(PASS_THRESHOLD * 100)}%) to pass.</p>
           </div>
 
-          <button
+          <Button variant="outline" className="mt-4 w-full py-2.5 text-sm"
             type="button"
             onClick={handleSubmitClick}
             disabled={submitting || answeredCount === 0}
-            className="btn-quiet mt-4 w-full py-2.5 text-sm"
           >
             {submitting ? <span className="shimmer">Grading…</span> : allAnswered ? 'Submit test' : `Submit test (${answeredCount}/${quiz.length})`}
-          </button>
+          </Button>
 
           <p className="mt-3 text-[11px] text-brand-text-muted/80">
             Shortcuts: A–D answer · ←/→ move · F flag

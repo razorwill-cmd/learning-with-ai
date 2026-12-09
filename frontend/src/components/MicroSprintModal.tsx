@@ -7,6 +7,9 @@ import { lessonsOf, shortTitle } from '../lib/progress';
 import { LoadingSpinner } from './LoadingSpinner';
 import { XIcon } from './icons/XIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 type SprintItem =
   | { kind: 'flashcard'; id: string; front: string; back: string; badge: string }
@@ -259,7 +262,7 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
 
           <div className="flex items-center gap-2">
             {!done && total > 0 && (
-              <button
+              <Tooltip><TooltipTrigger asChild><button
                 type="button"
                 onClick={() => setPaused(p => !p)}
                 className={`rounded-full border px-3 py-1 text-xs font-semibold tabular-nums transition ${
@@ -267,23 +270,21 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                     ? 'border-red-500/40 bg-red-500/15 text-red-400'
                     : 'border-brand-border bg-brand-surface-light text-brand-text'
                 }`}
-                title={paused ? 'Resume timer' : 'Pause timer'}
+               
               >
                 {paused ? 'Paused · ' : ''}{formatClock(secondsLeft)}
-              </button>
+              </button></TooltipTrigger><TooltipContent>{paused ? 'Resume timer' : 'Pause timer'}</TooltipContent></Tooltip>
             )}
-            <button type="button" onClick={onClose} className="icon-btn h-8 w-8" aria-label="Close sprint">
+            <Button variant="ghost" size="icon" className="text-muted-foreground h-8 w-8" type="button" onClick={onClose} aria-label="Close sprint">
               <XIcon className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </header>
 
         {/* Progress Bar */}
         {total > 0 && (
           <div className="flex items-center gap-2.5 border-b border-brand-border/50 px-5 py-2 text-[11px] text-brand-text-muted">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10">
-              <div className="h-full rounded-full bg-brand-gold transition-all duration-300" style={{ width: `${pct}%` }} />
-            </div>
+            <Progress value={pct} className="h-1.5 flex-1" />
             <span className="tabular-nums font-medium">{done ? total : idx + 1} / {total}</span>
           </div>
         )}
@@ -301,9 +302,9 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
               <p className="mx-auto mt-1 max-w-md text-sm text-brand-text-muted">
                 Start a course, finish a lesson, or add a few flashcards — then come back for a 5-minute rapid-fire session.
               </p>
-              <button type="button" onClick={onClose} className="btn-primary mt-5 text-xs">
+              <Button className="mt-5 text-xs" type="button" onClick={onClose}>
                 Got it
-              </button>
+              </Button>
             </div>
           ) : done ? (
             <div className="space-y-5 text-center">
@@ -331,12 +332,12 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                 </div>
               </dl>
               <div className="flex flex-wrap justify-center gap-2 pt-2">
-                <button type="button" onClick={loadSprint} className="btn-quiet text-xs">
+                <Button variant="outline" className="text-xs" type="button" onClick={loadSprint}>
                   Run another sprint
-                </button>
-                <button type="button" onClick={onClose} className="btn-primary text-xs">
+                </Button>
+                <Button className="text-xs" type="button" onClick={onClose}>
                   Back to Dashboard
-                </button>
+                </Button>
               </div>
             </div>
           ) : current ? (
@@ -372,12 +373,12 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                   </button>
                   {revealed && (
                     <div className="flex flex-wrap justify-end gap-2">
-                      <button type="button" disabled={busy} onClick={() => rateSelfTest(false)} className="btn-quiet text-xs">
+                      <Button variant="outline" className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(false)}>
                         1 · Need review
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => rateSelfTest(true)} className="btn-primary text-xs">
+                      </Button>
+                      <Button className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(true)}>
                         2 · Got it
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -390,9 +391,9 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                     <p className="mt-2 text-lg font-semibold leading-snug text-brand-text">{current.question}</p>
                   </div>
                   {!revealed ? (
-                    <button type="button" onClick={() => setRevealed(true)} className="btn-primary w-full py-2.5 text-sm">
+                    <Button className="w-full py-2.5 text-sm" type="button" onClick={() => setRevealed(true)}>
                       Reveal right answer
-                    </button>
+                    </Button>
                   ) : (
                     <div className="space-y-4">
                       <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/[.07] p-4">
@@ -400,12 +401,12 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                         <p className="mt-1 text-sm leading-relaxed text-brand-text">{current.answer}</p>
                       </div>
                       <div className="flex flex-wrap justify-end gap-2">
-                        <button type="button" disabled={busy} onClick={() => rateSelfTest(false)} className="btn-quiet text-xs">
+                        <Button variant="outline" className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(false)}>
                           1 · Still tricky
-                        </button>
-                        <button type="button" disabled={busy} onClick={() => rateSelfTest(true)} className="btn-primary text-xs">
+                        </Button>
+                        <Button className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(true)}>
                           2 · Nailed it
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -419,21 +420,21 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                     <p className="mt-2 text-sm text-brand-text-muted">{current.prompt}</p>
                   </div>
                   {!revealed ? (
-                    <button type="button" onClick={() => setRevealed(true)} className="btn-primary w-full py-2.5 text-sm">
+                    <Button className="w-full py-2.5 text-sm" type="button" onClick={() => setRevealed(true)}>
                       Reveal summary
-                    </button>
+                    </Button>
                   ) : (
                     <div className="space-y-4">
                       <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/[.07] p-4 text-sm text-brand-text">
                         {current.summary}
                       </div>
                       <div className="flex flex-wrap justify-end gap-2">
-                        <button type="button" disabled={busy} onClick={() => rateSelfTest(false)} className="btn-quiet text-xs">
+                        <Button variant="outline" className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(false)}>
                           1 · Review later
-                        </button>
-                        <button type="button" disabled={busy} onClick={() => rateSelfTest(true)} className="btn-primary text-xs">
+                        </Button>
+                        <Button className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(true)}>
                           2 · Got it
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -479,9 +480,9 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                         {reviewResult.explanation && <p className="mt-1 text-brand-text-muted">{reviewResult.explanation}</p>}
                       </div>
                       <div className="flex justify-end">
-                        <button type="button" onClick={advance} className="btn-primary text-xs">
+                        <Button className="text-xs" type="button" onClick={advance}>
                           {idx + 1 >= total ? 'Finish sprint →' : 'Next item →'}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}

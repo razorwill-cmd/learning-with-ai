@@ -30,6 +30,13 @@ import { SpeakerIcon } from './icons/SpeakerIcon';
 import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';
 import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Spinner } from '@/src/components/ui/spinner';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert } from 'lucide-react';
+import { Toggle } from '@/src/components/ui/toggle';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface LessonViewProps {
   plan: LearningPlan;
@@ -209,10 +216,10 @@ export const LessonView: React.FC<LessonViewProps> = ({
             {/* Written here, in place: the lesson stays on screen and the page doesn't move. */}
             <div aria-live="polite">
               {checkJob?.error
-                ? <><p ref={errorRef} tabIndex={-1} className="notice-bad mx-auto max-w-lg text-left focus:outline-none">{checkJob.error}</p><button onClick={() => { pressed.current = true; onRetryCheck?.(); }} className="btn-quiet mt-4">Try again</button></>
+                ? <><Alert variant="destructive" className="mx-auto max-w-lg focus:outline-none" ref={errorRef} tabIndex={-1}><CircleAlert /><AlertDescription>{checkJob.error}</AlertDescription></Alert><Button variant="outline" className="mt-4" onClick={() => { pressed.current = true; onRetryCheck?.(); }}>Try again</Button></>
                 : checkJob
-                ? <p ref={statusRef} tabIndex={-1} className="inline-flex items-center gap-2 text-brand-text-muted focus:outline-none"><span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-border border-t-brand-gold-text" aria-hidden="true" /><span className="shimmer">{checkJob.step || 'Writing your knowledge check…'}</span></p>
-                : <button onClick={() => { pressed.current = true; onGenerateExercises(lesson, plan); }} className="btn-quiet">Generate Knowledge Check</button>}
+                ? <p ref={statusRef} tabIndex={-1} className="inline-flex items-center gap-2 text-brand-text-muted focus:outline-none"><Spinner className="text-brand-gold-text" aria-hidden="true" /><span className="shimmer">{checkJob.step || 'Writing your knowledge check…'}</span></p>
+                : <Button variant="outline" onClick={() => { pressed.current = true; onGenerateExercises(lesson, plan); }}>Generate Knowledge Check</Button>}
             </div>
         </div>
     );
@@ -255,7 +262,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const drawerClose = useRef<HTMLButtonElement>(null);
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
   const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
-    ? <button disabled={isCompleting || Boolean(waitingFor)} onClick={complete} className="btn-primary min-w-0 px-4 text-center leading-tight sm:flex-shrink-0 sm:px-6" aria-live="polite">{waitingFor || completionButtonText}</button> : null;
+    ? <Button className="min-w-0 px-4 text-center leading-tight sm:flex-shrink-0 sm:px-6" disabled={isCompleting || Boolean(waitingFor)} onClick={complete} aria-live="polite">{waitingFor || completionButtonText}</Button> : null;
   const done = lessons.filter(l => l.completed).length;
 
   return (
@@ -268,12 +275,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <article ref={pdfExportRef} className="card p-6 sm:p-10">
               <div>
                 <div className="mb-5 flex flex-wrap items-center gap-2" data-html2canvas-ignore>
-                  <button ref={lessonsButton} onClick={() => setDrawer(true)} className="btn-quiet px-3 py-1.5"><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</button>
-                  <Menu place="below-start" panelClassName="w-48" buttonClassName="btn-quiet px-3 py-1.5" label={<><DownloadIcon className="h-4 w-4" />Export</>}>
+                  <Button variant="outline" className="px-3 py-1.5" ref={lessonsButton} onClick={() => setDrawer(true)}><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</Button>
+                  <Menu place="below-start" panelClassName="w-48" buttonClassName="px-3 py-1.5" label={<><DownloadIcon className="h-4 w-4" />Export</>}>
                     <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
-                  {written && (speechAvailable() || kokoro) && <button type="button" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }} aria-pressed={listening} className="btn-quiet px-3 py-1.5"><SpeakerIcon className="h-4 w-4" />Listen</button>}
+                  {written && (speechAvailable() || kokoro) && <Toggle pressed={listening} variant="outline" className="px-3 py-1.5" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }}><SpeakerIcon className="h-4 w-4" />Listen</Toggle>}
                   {written && (
                     <button
                       type="button"
@@ -296,7 +303,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                 </div>
                 <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
-                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><button type="button" title="Click to save as a flashcard" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></li>)}</ul></div>}
+                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><Tooltip><TooltipTrigger asChild><button type="button" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></TooltipTrigger><TooltipContent>Click to save as a flashcard</TooltipContent></Tooltip></li>)}</ul></div>}
               </div>
               <hr className="my-7 border-brand-border" />
               <div ref={textRoot} data-lesson-body className="max-w-[70ch]">{renderContent()}</div>
@@ -306,7 +313,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <section className="card mt-4 p-6 sm:px-10" aria-label="Sources">
               <h2 className="text-sm text-brand-text-muted">Sources</h2>
               {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
-              {isOwner && <div className="mt-5 flex flex-wrap gap-2"><button onClick={onUpdate} className="btn-quiet px-4 py-2">{lesson.sources?.length ? 'Check again' : 'Check against the web'}</button>{lesson.canRestore && <button onClick={onRestore} className="btn px-4 py-2 text-brand-text-muted hover:text-brand-text">Switch to the other version</button>}</div>}
+              {isOwner && <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" className="px-4 py-2" onClick={onUpdate}>{lesson.sources?.length ? 'Check again' : 'Check against the web'}</Button>{lesson.canRestore && <Button variant="ghost" className="px-4 py-2 text-brand-text-muted hover:text-brand-text" onClick={onRestore}>Switch to the other version</Button>}</div>}
             </section>
           </div>
 
@@ -325,8 +332,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <ContentsSheet parts={lesson.contentParts || []} lessonId={lesson.id} />
             <p className={`min-w-0 truncate text-sm text-brand-text-muted ${hasContents ? 'hidden sm:block' : ''}`}>Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
           </div>
-          {finish || (lesson.completed && nextUp ? <button onClick={() => onSelectLesson(nextUp)} className="btn-quiet flex-shrink-0">Next lesson<ArrowRightIcon className="h-4 w-4" /></button>
-            : lesson.completed && onTakeQuiz ? <button onClick={onTakeQuiz} className="btn-quiet flex-shrink-0">Take the quiz<ArrowRightIcon className="h-4 w-4" /></button> : null)}
+          {finish || (lesson.completed && nextUp ? <Button variant="outline" className="flex-shrink-0" onClick={() => onSelectLesson(nextUp)}>Next lesson<ArrowRightIcon className="h-4 w-4" /></Button>
+            : lesson.completed && onTakeQuiz ? <Button variant="outline" className="flex-shrink-0" onClick={onTakeQuiz}>Take the quiz<ArrowRightIcon className="h-4 w-4" /></Button> : null)}
         </div>
       </nav>
       </div>
@@ -337,9 +344,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
           <SheetTitle className="sr-only">Lessons in this module</SheetTitle>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><button onClick={() => { setDrawer(false); onBackToPlan(); }} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
-            <button ref={drawerClose} onClick={() => setDrawer(false)} className="icon-btn flex-shrink-0" aria-label="Close lessons"><XIcon className="h-5 w-5" /></button>
+            <Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0" ref={drawerClose} onClick={() => setDrawer(false)} aria-label="Close lessons"><XIcon className="h-5 w-5" /></Button>
           </div>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-text/10" role="progressbar" aria-label="Lessons finished" aria-valuenow={done} aria-valuemin={0} aria-valuemax={lessons.length}><div className="h-full rounded-full bg-brand-gold" style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></div>
+          <Progress value={lessons.length ? (done / lessons.length) * 100 : 0} className="mt-3 h-1.5" aria-label="Lessons finished" />
           <ol className="-mx-1 mt-4">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;

@@ -137,7 +137,7 @@ const App: React.FC = () => {
           </div>
           <ChatWidget
             isOpen={tutor.isOpen} onClose={() => tutor.setOpen(false)} subject={tutor.subject} messages={tutor.messages} isSending={tutor.isSending}
-            onSendMessage={tutor.send} onViewFullChat={() => { navigate(paths.tutor); tutor.setOpen(false); }}
+            onSendMessage={tutor.send} onReset={tutor.reset} onViewFullChat={() => { navigate(paths.tutor); tutor.setOpen(false); }}
           />
           <DirectMessageDrawer
             user={user}

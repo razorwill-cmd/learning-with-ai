@@ -3,6 +3,9 @@ import { Modal } from './Modal';
 import * as db from '../services/db';
 import { Avatar } from './Avatar';
 import { XIcon } from './icons/XIcon';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, CircleCheck, Search } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Row = { kind: 'person'; person: db.Person } | { kind: 'email'; email: string };
@@ -71,9 +74,9 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
         </div>
         <p className="mt-1 text-sm text-brand-text-muted">They’ll get an invite in the app, and can study this course with you, sharing progress.</p>
         <label htmlFor="invite-search" className="sr-only">Search by name, or type a whole email</label>
-        <input ref={input} id="invite-search" type="search" value={q} onChange={e => { setQ(e.target.value); setNote(''); setError(''); }} onKeyDown={keys}
+        <InputGroup className="h-8"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" className="mt-4"  ref={input} id="invite-search" value={q} onChange={e => { setQ(e.target.value); setNote(''); setError(''); }} onKeyDown={keys}
           role="combobox" aria-expanded={rows.length > 0} aria-controls={`${id}-list`} aria-activedescendant={rows[active] ? optionId(active) : undefined} aria-autocomplete="list"
-          placeholder="Search by name, or type a whole email" autoComplete="off" spellCheck={false} className="field-sm mt-4" />
+          placeholder="Search by name, or type a whole email" autoComplete="off" spellCheck={false} /></InputGroup>
         <ul id={`${id}-list`} role="listbox" aria-label="People" className="mt-2 max-h-72 overflow-y-auto">
           {rows.map((r, i) => {
             const on = i === active, ok = usable(r);
@@ -93,9 +96,9 @@ export const InviteDialog: React.FC<{ planId: string; onClose: () => void }> = (
         <div role="status" aria-live="polite" className="text-sm">
           {searched && searched === typed && searchError && <p className="px-3 py-2 text-brand-bad">{searchError}</p>}
           {searched && searched === typed && !searchError && !rows.length && <p className="px-3 py-2 text-brand-text-muted">No one found. Try a different name, or type their whole email.</p>}
-          {note && <p className="notice-good mt-2">{note}</p>}
+          {note && <Alert variant="success" className="mt-2"><CircleCheck /><AlertDescription>{note}</AlertDescription></Alert>}
         </div>
-        {error && <p role="alert" className="notice-bad mt-2">{error}</p>}
+        {error && <Alert variant="destructive" className="mt-2" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
         <p className="mt-3 text-xs text-brand-text-muted">People choose in Settings → Privacy whether they can be found by name or email.</p>
       </div>
     </Modal>

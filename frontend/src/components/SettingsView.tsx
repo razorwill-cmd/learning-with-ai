@@ -30,6 +30,15 @@ import {
   NotificationPrefs,
   saveNotificationPrefs,
 } from '../lib/notificationPrefs';
+import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { CircleAlert, CircleCheck } from 'lucide-react';
+import { Kbd } from '@/src/components/ui/kbd';
+import { Slider } from '@/src/components/ui/slider';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Item } from '@/src/components/ui/item';
+import { Badge } from '@/src/components/ui/badge';
 
 interface SettingsViewProps {
   user: AppUser;
@@ -279,9 +288,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         intro="Customize appearance, reading comfort, course defaults, voices, notifications, privacy, transcripts, and backups."
         onBack={onBack}
       >
-        <Link to={paths.profile} className="btn-quiet px-3 py-1.5 text-xs">
+        <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link to={paths.profile}>
           Edit profile →
-        </Link>
+        </Link></Button>
       </PageHeader>
 
       {/* Clean Tab Bar */}
@@ -315,58 +324,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="row cursor-pointer">
+                  <Item asChild variant="outline" className="justify-between cursor-pointer"><label>
                     <div>
                       <p className="text-sm font-medium text-brand-text">Dyslexia-friendly font</p>
                       <p className="text-xs text-brand-text-muted">Increases letter &amp; word spacing for easier scanning</p>
                     </div>
                     <Switch checked={comfort.dyslexia} onCheckedChange={v => updateComfort({ dyslexia: v })} />
-                  </label>
-                  <label className="row cursor-pointer">
+                  </label></Item>
+                  <Item asChild variant="outline" className="justify-between cursor-pointer"><label>
                     <div>
                       <p className="text-sm font-medium text-brand-text">High-contrast borders</p>
                       <p className="text-xs text-brand-text-muted">Sharper card outlines and stronger contrast</p>
                     </div>
                     <Switch checked={comfort.highContrast} onCheckedChange={v => updateComfort({ highContrast: v })} />
-                  </label>
+                  </label></Item>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <p className="mb-1.5 text-xs font-medium text-brand-text-muted">Lesson text size</p>
-                    <div className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-0.5">
+                    <ToggleGroup type="single" value={String(comfort.fontSize)} variant="segmented" size="auto" className="grid grid-cols-4 gap-1 rounded-lg bg-brand-text/[.06] p-0.5">
                       {(['sm', 'md', 'lg', 'xl'] as const).map(sz => (
-                        <button
+                        <ToggleGroupItem value={String(sz)}
                           key={sz}
-                          type="button"
+                         
                           onClick={() => updateComfort({ fontSize: sz })}
-                          aria-pressed={comfort.fontSize === sz}
-                          className={`rounded-md py-1.5 text-xs font-medium uppercase transition ${
-                            comfort.fontSize === sz ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                          }`}
+                         
+                          className="rounded-md py-1.5 text-xs font-medium uppercase"
                         >
                           {sz}
-                        </button>
+                        </ToggleGroupItem>
                       ))}
-                    </div>
+                    </ToggleGroup>
                   </div>
                   <div>
                     <p className="mb-1.5 text-xs font-medium text-brand-text-muted">Reading width</p>
-                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-brand-text/[.06] p-0.5">
+                    <ToggleGroup type="single" value={String(comfort.width)} variant="segmented" size="auto" className="grid grid-cols-3 gap-1 rounded-lg bg-brand-text/[.06] p-0.5">
                       {(['narrow', 'normal', 'wide'] as const).map(w => (
-                        <button
+                        <ToggleGroupItem value={String(w)}
                           key={w}
-                          type="button"
+                         
                           onClick={() => updateComfort({ width: w })}
-                          aria-pressed={comfort.width === w}
-                          className={`rounded-md py-1.5 text-xs font-medium capitalize transition ${
-                            comfort.width === w ? 'seg-on' : 'text-brand-text-muted hover:text-brand-text'
-                          }`}
+                         
+                          className="rounded-md py-1.5 text-xs font-medium capitalize"
                         >
                           {w}
-                        </button>
+                        </ToggleGroupItem>
                       ))}
-                    </div>
+                    </ToggleGroup>
                   </div>
                 </div>
 
@@ -446,23 +451,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="border-t border-brand-border/70 pt-3">
                   <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <label htmlFor="settings-daily-goal" className="font-medium text-brand-text-muted">
+                    <label id="settings-daily-goal-label" htmlFor="settings-daily-goal" className="font-medium text-brand-text-muted">
                       Daily study goal (Dashboard heatmap)
                     </label>
                     <span className="font-semibold tabular-nums text-brand-text">
                       {dailyGoal} {dailyGoal === 1 ? 'activity' : 'activities'}/day
                     </span>
                   </div>
-                  <input
-                    id="settings-daily-goal"
-                    type="range"
-                    min={1}
-                    max={10}
-                    step={1}
-                    value={dailyGoal}
-                    onChange={e => updateDailyGoal(Number(e.target.value))}
-                    className="w-full accent-brand-gold"
-                  />
+                  <Slider min={1} max={10} step={1} value={[dailyGoal]} onValueChange={([v]) => updateDailyGoal(v)} id="settings-daily-goal" aria-labelledby="settings-daily-goal-label" className="w-full" />
                   <div className="mt-1 flex justify-between text-[10px] tabular-nums text-brand-text-muted">
                     <span>1 (Light)</span>
                     <span>3 (Steady)</span>
@@ -475,19 +471,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <Panel title="AI models" intro="Models currently powering course creation, tutoring, quizzes, and podcasts.">
               <dl className="space-y-2">
-                <div className="row">
+                <Item variant="outline" className="justify-between">
                   <dt className="text-sm">Lessons, quizzes &amp; tutor</dt>
-                  <dd className="chip font-mono text-[11px]">{aiStatus?.modelMain || 'Main model'}</dd>
-                </div>
-                <div className="row">
+                  <Badge asChild variant="secondary" className="font-mono text-[11px]"><dd>{aiStatus?.modelMain || 'Main model'}</dd></Badge>
+                </Item>
+                <Item variant="outline" className="justify-between">
                   <dt className="text-sm">Research, checks &amp; podcasts</dt>
-                  <dd className="chip font-mono text-[11px]">{aiStatus?.modelFast || 'Fast model'}</dd>
-                </div>
+                  <Badge asChild variant="secondary" className="font-mono text-[11px]"><dd>{aiStatus?.modelFast || 'Fast model'}</dd></Badge>
+                </Item>
                 {aiStatus?.provider && (
-                  <div className="row">
+                  <Item variant="outline" className="justify-between">
                     <dt className="text-sm">Active provider</dt>
-                    <dd className="chip capitalize">{aiStatus.provider}</dd>
-                  </div>
+                    <Badge asChild variant="secondary" className="capitalize"><dd>{aiStatus.provider}</dd></Badge>
+                  </Item>
                 )}
               </dl>
               {user.isAdmin && (
@@ -511,23 +507,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="space-y-4">
                 <div>
                   <span className="mb-1.5 block text-xs font-medium text-brand-text-muted">Default playback speed</span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <ToggleGroup type="single" value={String(listenRate)} variant="chip" size="auto" className="flex flex-wrap gap-1.5">
                     {SPEEDS.map(sp => (
-                      <button
-                        aria-pressed={listenRate === sp}
+                      <ToggleGroupItem value={String(sp)}
+                       
                         key={sp}
-                        type="button"
+                       
                         onClick={() => updateListenRate(sp)}
-                        className={`rounded-md border px-3 py-1.5 text-xs font-medium tabular-nums transition ${
-                          listenRate === sp
-                            ? 'chip-on'
-                            : 'border-brand-border bg-brand-well text-brand-text-muted hover:text-brand-text'
-                        }`}
+                        className="rounded-md px-3 py-1.5 text-xs font-medium tabular-nums"
                       >
                         {sp}×
-                      </button>
+                      </ToggleGroupItem>
                     ))}
-                  </div>
+                  </ToggleGroup>
                 </div>
 
                 {voices.length > 0 ? (
@@ -597,13 +589,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <div className="space-y-2">
               {NOTIF_ITEMS.map(item => (
-                <label key={item.key} className="row cursor-pointer">
+                <Item asChild variant="outline" key={item.key} className="justify-between cursor-pointer"><label>
                   <div className="min-w-0 pr-3">
                     <p className="text-sm font-medium text-brand-text">{item.label}</p>
                     <p className="text-xs text-brand-text-muted">{item.desc}</p>
                   </div>
                   <Switch checked={notifPrefs[item.key]} onCheckedChange={() => toggleNotif(item.key)} className="flex-shrink-0" />
-                </label>
+                </label></Item>
               ))}
             </div>
             <button
@@ -631,7 +623,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate font-semibold text-brand-text">{user.name}</p>
-                    {user.isAdmin && <span className="chip text-[10px] font-semibold uppercase">Admin</span>}
+                    {user.isAdmin && <Badge variant="secondary" className="text-[10px] font-semibold uppercase">Admin</Badge>}
                   </div>
                   <p className="truncate text-xs text-brand-text-muted">
                     {user.username ? `@${user.username} · ` : ''}{user.email}
@@ -639,13 +631,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Link to={paths.profile} className="btn-quiet px-3.5 py-1.5 text-xs">
+                <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><Link to={paths.profile}>
                   Edit profile &amp; avatar
-                </Link>
+                </Link></Button>
                 {portfolioCode && (
-                  <Link to={paths.portfolio(portfolioCode)} className="btn-quiet px-3.5 py-1.5 text-xs">
+                  <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><Link to={paths.portfolio(portfolioCode)}>
                     View public portfolio →
-                  </Link>
+                  </Link></Button>
                 )}
               </div>
             </Panel>
@@ -657,9 +649,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span className="text-brand-text-muted">
                       <strong className="font-medium text-brand-text">{s.group}:</strong> {s.action}
                     </span>
-                    <kbd className="flex-shrink-0 rounded border border-brand-border bg-brand-surface px-1.5 py-0.5 font-mono text-[11px] text-brand-text">
+                    <Kbd className="flex-shrink-0">
                       {s.keys}
-                    </kbd>
+                    </Kbd>
                   </div>
                 ))}
               </dl>
@@ -684,26 +676,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {learningPlans.map(plan => {
                   const pct = planPercent(plan);
                   return (
-                    <li key={plan.id} className="row gap-3">
+                    <Item asChild variant="outline" key={plan.id} className="justify-between gap-3"><li>
                       <div className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{shortTitle(plan.title)}</span>
                         <div className="mt-1 flex items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-text/10">
-                            <div className="h-full rounded-full bg-brand-gold" style={{ width: `${pct}%` }} />
-                          </div>
+                          <Progress value={pct} className="h-1.5 flex-1" />
                           <span className="text-xs tabular-nums text-brand-text-muted">{pct}%</span>
                         </div>
                       </div>
-                      <button onClick={() => onDeletePlan(plan.id)} className="icon-btn flex-shrink-0 hover:text-brand-bad" aria-label={`Delete ${plan.title}`}>
+                      <Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0 hover:text-brand-bad" onClick={() => onDeletePlan(plan.id)} aria-label={`Delete ${plan.title}`}>
                         <TrashIcon className="h-4 w-4" />
-                      </button>
-                    </li>
+                      </Button>
+                    </li></Item>
                   );
                 })}
               </ul>
             )}
             {learningPlans.length > 0 && (
-              <button onClick={onDeleteAllPlans} className="btn-danger mt-4 text-xs">Delete all courses</button>
+              <Button variant="destructive" className="mt-4 text-xs" onClick={onDeleteAllPlans}>Delete all courses</Button>
             )}
           </Panel>
 
@@ -711,21 +701,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Panel title="Backup & restore" intro="Export all your courses, progress, and notes to a portable JSON file, or restore from one.">
               <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".json" className="hidden" />
               <div className="flex flex-wrap gap-2">
-                <button onClick={onExportData} className="btn-quiet"><DownloadIcon className="h-4 w-4" />Export backup</button>
-                <button onClick={handleImportClick} className="btn-quiet"><UploadIcon className="h-4 w-4" />Import backup</button>
+                <Button variant="outline" onClick={onExportData}><DownloadIcon className="h-4 w-4" />Export backup</Button>
+                <Button variant="outline" onClick={handleImportClick}><UploadIcon className="h-4 w-4" />Import backup</Button>
               </div>
               <p className="mt-3 text-xs text-brand-text-muted">Importing replaces your current courses and progress.</p>
-              {importMessage && <p className="notice-good mt-3">{importMessage}</p>}
-              {importError && <p className="notice-bad mt-3">{importError}</p>}
+              {importMessage && <Alert variant="success" className="mt-3"><CircleCheck /><AlertDescription>{importMessage}</AlertDescription></Alert>}
+              {importError && <Alert variant="destructive" className="mt-3"><CircleAlert /><AlertDescription>{importError}</AlertDescription></Alert>}
             </Panel>
 
             <Panel
               title="Local browser drafts & caches"
               intro="Clear unsaved project drafts, notification read markers, and last-played podcast state stored only in this browser."
             >
-              <button type="button" onClick={clearLocalDrafts} className="btn-quiet text-xs">
+              <Button variant="outline" className="text-xs" type="button" onClick={clearLocalDrafts}>
                 Clear local drafts &amp; read markers
-              </button>
+              </Button>
               <p className="mt-2 text-xs text-brand-text-muted">
                 Does not affect your account, courses, notes, or server data.
               </p>
@@ -733,7 +723,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {user.isAdmin && (
               <Panel title="Danger zone · Reset server" intro="Deletes every user, course, and post on the server for everyone. Cannot be undone.">
-                <button onClick={onClearDatabase} className="btn-danger text-xs">Reset everything</button>
+                <Button variant="destructive" className="text-xs" onClick={onClearDatabase}>Reset everything</Button>
               </Panel>
             )}
           </div>

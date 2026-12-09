@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import * as db from '../services/db';
 import { AiSetup } from '../hooks/useAiSetup';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
 
 const CONSOLE = 'https://console.anthropic.com/settings/keys';
 
@@ -38,8 +40,8 @@ export const SetupView: React.FC<{ setup: AiSetup; onLater: () => void; onStart:
         <h1 className="text-3xl font-semibold tracking-tight">You’re all set</h1>
         <p className="mt-2 text-brand-text-muted">{saved ? 'Key checked with Anthropic and saved. Lessons, quizzes and the tutor are ready.' : 'This site already has a Claude key.'} You can change it any time on the Admin page.</p>
         <div className="mt-7 flex flex-wrap gap-2">
-          <button type="button" onClick={onStart} className="btn-primary">Start your first plan</button>
-          {inviteOnly && <button type="button" onClick={onInvite} className="btn-quiet">Make an invite link</button>}
+          <Button type="button" onClick={onStart}>Start your first plan</Button>
+          {inviteOnly && <Button variant="outline" type="button" onClick={onInvite}>Make an invite link</Button>}
         </div>
       </section>
     </div>
@@ -56,8 +58,8 @@ export const SetupView: React.FC<{ setup: AiSetup; onLater: () => void; onStart:
           <Step n={2} title="Create a key">Under <span className="font-medium text-brand-text">API keys</span>, press <span className="font-medium text-brand-text">Create key</span> and copy it. It starts with “sk-ant-”.</Step>
           <Step n={3} title={<label htmlFor="setup-key">Paste it here</label>}>
             <form onSubmit={save} className="flex flex-wrap gap-2">
-              <input id="setup-key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={e => setKey(e.target.value)} className="field-sm min-w-0 flex-1 basis-48 font-mono" aria-describedby="setup-key-note" />
-              <button type="submit" disabled={busy || !key.trim()} className="btn-primary">{busy ? <span className="shimmer">Checking…</span> : 'Save key'}</button>
+              <Input className="h-8 min-w-0 flex-1 basis-48 font-mono" id="setup-key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={e => setKey(e.target.value)} aria-describedby="setup-key-note" />
+              <Button type="submit" disabled={busy || !key.trim()}>{busy ? <span className="shimmer">Checking…</span> : 'Save key'}</Button>
             </form>
             {error && <p role="alert" className="mt-2 text-brand-bad">{error}</p>}
             <p id="setup-key-note" className="mt-2">The key is checked with Anthropic, then stored encrypted on this server.</p>
@@ -65,7 +67,7 @@ export const SetupView: React.FC<{ setup: AiSetup; onLater: () => void; onStart:
         </ol>
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-5">
           <p className="text-sm text-brand-text-muted">You can also add or change it later on the Admin page.</p>
-          <button type="button" onClick={onLater} className="btn-quiet">Do this later</button>
+          <Button variant="outline" type="button" onClick={onLater}>Do this later</Button>
         </div>
       </section>
     </div>
@@ -79,6 +81,6 @@ export const FinishSetup: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
       <h2 className="font-semibold">Finish setting up</h2>
       <p className="mt-0.5 text-sm text-brand-text-muted">Add your Claude key so lessons, quizzes and the tutor work.</p>
     </div>
-    <button type="button" onClick={onOpen} className="btn-quiet">Add the key</button>
+    <Button variant="outline" type="button" onClick={onOpen}>Add the key</Button>
   </section>
 );

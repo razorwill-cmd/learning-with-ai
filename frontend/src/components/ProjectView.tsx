@@ -5,6 +5,14 @@ import { PageHeader } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { CheckIcon } from './icons/CheckIcon';
 import { notify } from './Toast';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Progress } from '@/src/components/ui/progress';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { ChevronRight, CircleAlert } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/src/components/ui/collapsible';
+import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const VERDICT: Record<db.ProjectFeedback['verdict'], { label: string; tone: string }> = {
   great: { label: 'Great work', tone: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400' },
@@ -165,14 +173,14 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                 {VERDICT[latest.feedback.verdict]?.label ?? latest.feedback.verdict}
               </span>
             )}
-            <button type="button" onClick={exportBrief} className="btn-quiet px-3 py-1.5 text-xs">
+            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={exportBrief}>
               Export brief (.md)
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
-      {error && <p role="alert" className="notice-bad">{error}</p>}
+      {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
 
       {!state ? (!error && <LoadingSpinner />) : !p ? (
         <div className="card mx-auto max-w-2xl p-10 text-center">
@@ -183,13 +191,12 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
           <p className="mx-auto mt-2 max-w-prose text-sm text-brand-text-muted">
             Generate a tailored real-world project brief with step-by-step milestones and rubric criteria. Hand in your work as many times as you like for structured teacher feedback.
           </p>
-          <button
+          <Button className="mt-6 px-6 py-2.5 text-sm"
             onClick={() => run('making', () => db.makeProject(planId, moduleId))}
             disabled={!!busy}
-            className="btn-primary mt-6 px-6 py-2.5 text-sm"
           >
             {busy === 'making' ? 'Designing your project…' : 'Create the project'}
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -203,9 +210,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                 <h2 className="text-base font-semibold">Build checklist</h2>
                 <span className="text-xs tabular-nums text-brand-text-muted">{stepsDone} / {p.steps.length} done</span>
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-brand-text/10">
-                <div className="h-full rounded-full bg-brand-accent transition-all duration-300" style={{ width: `${stepsPct}%` }} />
-              </div>
+              <Progress value={stepsPct} className="mt-2 h-1.5" />
               <ol className="mt-3 space-y-2">
                 {p.steps.map((s, i) => {
                   const done = checkedSteps.has(i);
@@ -214,11 +219,10 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                       <label className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition ${
                         done ? 'border-emerald-500/30 bg-emerald-500/[.07] text-brand-text-muted line-through' : 'border-brand-border bg-brand-text/[.02] hover:bg-brand-surface-light/50'
                       }`}>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={done}
-                          onChange={() => toggleStep(i)}
-                          className="mt-1 h-4 w-4 flex-shrink-0 accent-brand-gold"
+                          onCheckedChange={() => toggleStep(i)}
+                          className="mt-1 flex-shrink-0"
                         />
                         <span dangerouslySetInnerHTML={md(s)} className="[&>p]:inline" />
                       </label>
@@ -256,32 +260,31 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                 </div>
                 <div className="flex items-center gap-1.5">
                   {latest && !work.trim() && (
-                    <button
+                    <Button variant="outline" className="px-2.5 py-1 text-xs"
                       type="button"
                       onClick={() => setWork(latest.work)}
-                      className="btn-quiet px-2.5 py-1 text-xs"
                     >
                       Load last attempt
-                    </button>
+                    </Button>
                   )}
-                  <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
-                    <button
-                      aria-pressed={editorMode === 'write'}
-                      type="button"
+                  <ToggleGroup type="single" value={editorMode} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px] gap-0">
+                    <ToggleGroupItem value="write"
+                     
+                     
                       onClick={() => setEditorMode('write')}
-                      className={`rounded-full px-2.5 py-0.5 transition ${editorMode === 'write' ? 'seg-on' : 'text-brand-text-muted'}`}
+                      className="rounded-full px-2.5 py-0.5"
                     >
                       Write
-                    </button>
-                    <button
-                      aria-pressed={editorMode === 'preview'}
-                      type="button"
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="preview"
+                     
+                     
                       onClick={() => setEditorMode('preview')}
-                      className={`rounded-full px-2.5 py-0.5 transition ${editorMode === 'preview' ? 'seg-on' : 'text-brand-text-muted'}`}
+                      className="rounded-full px-2.5 py-0.5"
                     >
                       Preview
-                    </button>
-                  </div>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                 </div>
               </div>
 
@@ -307,25 +310,24 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border bg-brand-surface-light/25 px-5 py-3">
                 <div className="flex items-center gap-2 text-xs text-brand-text-muted">
-                  <button
+                  <Tooltip><TooltipTrigger asChild><button
                     type="button"
                     onClick={() => setWork(prev => `${prev}${prev && !prev.endsWith('\n') ? '\n' : ''}\`\`\`\n\n\`\`\``)}
                     className="rounded border border-brand-border px-2 py-0.5 font-mono hover:text-brand-text"
-                    title="Insert code block"
+                   
                   >
                     {'</>'}
-                  </button>
+                  </button></TooltipTrigger><TooltipContent>Insert code block</TooltipContent></Tooltip>
                   <span className="tabular-nums">
                     {work.trim().length} chars {work.trim().length < 20 ? '(min 20)' : '✓'}
                   </span>
                 </div>
-                <button
+                <Button className="px-5 py-2 text-sm"
                   onClick={() => run('checking', () => db.submitProject(planId, moduleId, work))}
                   disabled={!!busy || work.trim().length < 20}
-                  className="btn-primary px-5 py-2 text-sm"
                 >
                   {busy === 'checking' ? <span className="shimmer">Grading your work…</span> : 'Submit for feedback'}
-                </button>
+                </Button>
               </div>
             </section>
 
@@ -340,10 +342,9 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
             )}
 
             {state.submissions.length > 1 && (
-              <details className="card p-5">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  Earlier attempts ({state.submissions.length - 1})
-                </summary>
+              <Collapsible className="card p-5">
+                <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 text-sm font-semibold"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" aria-hidden="true" />Earlier attempts ({state.submissions.length - 1})</CollapsibleTrigger>
+                <CollapsibleContent>
                 <ol className="mt-4 space-y-6">
                   {state.submissions.slice(1).map((s, idx) => (
                     <li key={s.id} className="border-t border-brand-border pt-4">
@@ -355,7 +356,8 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                     </li>
                   ))}
                 </ol>
-              </details>
+              </CollapsibleContent>
+              </Collapsible>
             )}
           </div>
         </div>

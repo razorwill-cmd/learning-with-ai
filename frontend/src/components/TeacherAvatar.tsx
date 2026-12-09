@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getAudioTap, sampleVisemes, VisemeFrame } from '../lib/audioTap';
 import { XIcon } from './icons/XIcon';
+import { Button } from '@/src/components/ui/button';
 
 export type AvatarPersona = 'mentor' | 'bot' | 'classic';
 
@@ -514,9 +515,9 @@ export const TeacherAvatar: React.FC<TeacherAvatarProps> = ({
               {p.label}
             </button>
           ))}
-          <button type="button" onClick={onClose} aria-label="Hide teacher avatar" className="icon-btn ml-0.5 p-0.5">
+          <Button variant="ghost" size="icon" className="text-muted-foreground ml-0.5 p-0.5" type="button" onClick={onClose} aria-label="Hide teacher avatar">
             <XIcon className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
 

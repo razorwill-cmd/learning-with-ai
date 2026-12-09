@@ -1,7 +1,7 @@
 import React, { RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { Dropdown } from './Dropdown';
 import { Piece, chunks, kokoroVoices, readable, sharedAudio, speechAvailable } from '../lib/speech';
-import { VisemeFrame, visemeForWord } from '../lib/audioTap';
+import { getAudioTap, VisemeFrame, visemeForWord } from '../lib/audioTap';
 import * as db from '../services/db';
 import { scrollBehavior } from '../lib/motion';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
@@ -38,6 +38,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const [voices, setVoices] = useState<db.Voice[]>([]);
   const [voice, setVoice] = useState(''); // '' while the voices are being looked up
   const [preparing, setPreparing] = useState(false); // the part to be heard is still being made
+  const [spokenChunk, setSpokenChunk] = useState(''); // exact sentence chunk currently playing on audio
   const [showAvatar, setShowAvatar] = useState(savedAvatar);
   const speaking = useRef<SpeechSynthesisUtterance | null>(null); // held, or some browsers drop it before it ends
   const deviceViseme = useRef<VisemeFrame>({ energy: 0, jawOpen: 0, mouthWide: 0, mouthRound: 0, sibilant: 0 });
@@ -117,6 +118,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
         if (!live) return;
         if (k >= parts.length) { setAt(a => a + 1); return; }
         const seg = parts[k++];
+        setSpokenChunk(seg);
         const u = new SpeechSynthesisUtterance(seg);
         u.rate = rate; // the device's own voice and language
         u.onboundary = e => {
@@ -139,6 +141,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
       if (!live) return;
       if (k >= partsOf(at).length) { resume.current = { at: -1, k: 0 }; audio.dataset.clip = ''; setAt(a => a + 1); return; }
       const key = `${voice} ${at}.${k}`;
+      const chunkText = partsOf(at)[k] || '';
       resume.current = { at, k };
       // Wanted now: this part and the next few. Anything else still being made is given up.
       const want: [number, number][] = [[at, k]];
@@ -152,6 +155,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
       clip(at, k, voice).then(url => {
         if (!live) return;
         setPreparing(false);
+        setSpokenChunk(chunkText);
         if (audio.dataset.clip !== key) { audio.src = url; audio.dataset.clip = key; } // else: carry on where it was paused
         audio.playbackRate = rate;
         audio.onended = () => { k++; playPart(); };
@@ -173,12 +177,13 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   }, [ready, voice, playing, at, rate, clip, giveUp, partsOf, device]);
 
   const finished = ready && at >= pieces.current.length;
-  const go = (step: number) => { setNote(''); setAt(a => Math.min(Math.max(0, a + step), Math.max(0, pieces.current.length - 1))); setPlaying(true); };
-  const toggle = () => { setProblem(''); setNote(''); if (finished) { setAt(0); setPlaying(true); } else setPlaying(p => !p); };
+  const go = (step: number) => { if (showAvatar) getAudioTap(); setNote(''); setAt(a => Math.min(Math.max(0, a + step), Math.max(0, pieces.current.length - 1))); setPlaying(true); };
+  const toggle = () => { if (showAvatar) getAudioTap(); setProblem(''); setNote(''); if (finished) { setAt(0); setPlaying(true); } else setPlaying(p => !p); };
   const speed = (r: number) => { setRate(r); try { localStorage.setItem(RATE_KEY, String(r)); } catch { /* private window */ } };
-  const choose = (v: string) => { setVoice(v); setProblem(''); setNote(''); setPlaying(true); try { localStorage.setItem(VOICE_KEY, v); } catch { /* private window */ } };
+  const choose = (v: string) => { if (showAvatar) getAudioTap(); setVoice(v); setProblem(''); setNote(''); setPlaying(true); try { localStorage.setItem(VOICE_KEY, v); } catch { /* private window */ } };
   const toggleAvatar = () => setShowAvatar(prev => {
     const next = !prev;
+    if (next) getAudioTap();
     try { localStorage.setItem(AVATAR_KEY, next ? 'on' : 'off'); } catch { /* private window */ }
     return next;
   });
@@ -199,6 +204,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           voiceLabel={voiceLabel}
           rate={rate}
           caption={now}
+          spokenText={spokenChunk || now}
           currentIndex={Math.min(at, Math.max(0, pieces.current.length - 1))}
           totalCount={pieces.current.length}
           useDeviceSpeech={voice === DEVICE}

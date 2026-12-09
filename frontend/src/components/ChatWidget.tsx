@@ -101,7 +101,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = React.memo(({ isOpen, onClo
             data-chat
             role="dialog"
             aria-label="Tutor"
-            className="fixed bottom-4 right-4 z-50 h-[70vh] max-h-[600px] w-[calc(100%-2rem)] max-w-lg gap-0 py-0 shadow-float sm:bottom-6 sm:right-6"
+            className="fixed bottom-4 right-4 z-50 h-[70vh] max-h-[600px] w-[calc(100%-2rem)] max-w-lg gap-0 py-0 ring-foreground/20 shadow-float dark:ring-white/15 sm:bottom-6 sm:right-6"
             style={{ transform: `translate(${position.x}px, ${position.y}px)`, right: 'max(1rem, calc((100vw - 1720px) / 2 + 1.25rem))' }}
         >
             <CardHeader className="cursor-move select-none border-b py-3" onMouseDown={handleMouseDown}>

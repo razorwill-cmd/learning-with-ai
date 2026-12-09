@@ -83,16 +83,15 @@
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
 }
 
-/* Light & Mixed pages: crisp borders + soft elevation so white cards stand out cleanly from the calm canvas. */
-:root:not([data-theme='dark']) .card,
-:root:not([data-theme='dark']) [data-slot='card'] {
+/* Light & Mixed pages: zero-specificity (:where = 0,0,0) card defaults outside @layer so Tailwind never emits
+   !important variants and utilities like shadow-float / shadow-xl / ring-* always win cleanly. */
+:where(:root:not([data-theme='dark'])) :where(.card, [data-slot='card']) {
   --tw-ring-color: rgb(15 23 42 / 0.14);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.04);
+  --tw-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.04);
 }
-:root[data-theme='mixed'] [data-shell] .card,
-:root[data-theme='mixed'] [data-shell] [data-slot='card'] {
+:where(:root[data-theme='mixed'] [data-shell]) :where(.card, [data-slot='card']) {
   --tw-ring-color: rgb(250 250 250 / 0.10);
-  box-shadow: none;
+  --tw-shadow: 0 0 #0000;
 }
 :root:not([data-theme='dark']) .inset-card {
   background-color: rgb(var(--well));

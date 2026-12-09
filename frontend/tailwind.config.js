@@ -36,7 +36,7 @@ export default {
       borderRadius: { lg: 'var(--radius)', md: 'calc(var(--radius) - 2px)', sm: 'calc(var(--radius) - 4px)' },
       keyframes: { 'accordion-down': { from: { height: '0' }, to: { height: 'var(--radix-accordion-content-height)' } }, 'accordion-up': { from: { height: 'var(--radix-accordion-content-height)' }, to: { height: '0' } } },
       animation: { 'accordion-down': 'accordion-down 0.2s ease-out', 'accordion-up': 'accordion-up 0.2s ease-out' },
-      boxShadow: { card: '0 1px 3px 0 rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1)', float: '0 24px 60px -20px rgb(var(--shadow) / .45)' },
+      boxShadow: { card: '0 1px 3px 0 rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1)', float: '0 25px 65px -12px rgb(var(--shadow) / .32), 0 12px 28px -6px rgb(var(--shadow) / .18), 0 0 0 1px rgb(var(--shadow) / .14)' },
       typography: {
         DEFAULT: {
           css: {

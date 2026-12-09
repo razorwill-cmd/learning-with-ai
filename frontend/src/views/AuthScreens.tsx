@@ -32,7 +32,7 @@ export const AuthScreens: React.FC<{ auth: ReturnType<typeof useAuth> }> = ({ au
     <div className="h-full w-full">
       <PublicHeader currentView={screen} onNavigate={go} />
       <Suspense fallback={null}>
-        {screen === 'LOGIN' ? <Login onLogin={auth.login} successMessage={auth.notice} />
+        {screen === 'LOGIN' ? <Login onLogin={auth.login} onRegister={() => go('REGISTER')} successMessage={auth.notice} />
           : screen === 'REGISTER' ? <Register invite={new URLSearchParams(search).get('invite') ?? ''} onSignIn={() => go('LOGIN')} onRegister={async (...a) => { const r = await auth.register(...a); if (r.success) navigate(paths.login, { replace: true }); return r; }} />
           : <LandingPage onNavigate={go} />}
       </Suspense>

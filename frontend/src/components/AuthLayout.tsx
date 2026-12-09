@@ -2,26 +2,62 @@ import React from 'react';
 import { useBranding } from '../hooks/useBranding';
 import { BrandLogo } from './BrandLogo';
 import { Input } from '@/src/components/ui/input';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/src/components/ui/card';
+import { cn } from '@/src/lib/utils';
 
-export const AuthLayout: React.FC<{ title: string; intro: string; children: React.ReactNode }> = ({ title, intro, children }) => {
+interface AuthLayoutProps {
+  title: string;
+  intro: string;
+  action?: React.ReactNode;
+  footer?: React.ReactNode;
+  maxWidth?: 'sm' | 'md';
+  children?: React.ReactNode;
+}
+
+export const AuthLayout: React.FC<AuthLayoutProps> = ({
+  title,
+  intro,
+  action,
+  footer,
+  maxWidth = 'sm',
+  children,
+}) => {
   const branding = useBranding();
+  const showBrandBar = Boolean(branding.logoUrl || branding.tagline);
 
   return (
-    <div className="h-full overflow-y-auto px-4 pb-10 pt-24">
-      <div className="card rise mx-auto w-full max-w-md p-7 sm:p-9">
-        {(branding.logoUrl || branding.appName !== 'Learning with AI' || branding.tagline) && (
-          <div className="mb-5 flex items-center gap-2.5">
-            {branding.logoUrl && <BrandLogo branding={branding} className="h-8 w-8 rounded-md" />}
-            <div>
-              <p className="text-sm font-semibold">{branding.appName}</p>
-              {branding.tagline && <p className="text-xs text-brand-text-muted">{branding.tagline}</p>}
-            </div>
-          </div>
+    <div className="flex min-h-full flex-col items-center justify-center overflow-y-auto px-4 pb-10 pt-24">
+      {showBrandBar && (
+        <div className="mb-5 flex flex-col items-center gap-1.5 text-center">
+          {branding.logoUrl && <BrandLogo branding={branding} className="h-9 w-9 rounded-lg" />}
+          {branding.tagline && <p className="max-w-sm text-sm text-muted-foreground">{branding.tagline}</p>}
+        </div>
+      )}
+      <Card
+        style={{ '--card-spacing': '1.5rem' } as React.CSSProperties}
+        className={cn(
+          'rise w-full shadow-sm',
+          maxWidth === 'md' ? 'max-w-md' : 'max-w-sm',
         )}
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-2 text-brand-text-muted">{intro}</p>
-        <div className="mt-7">{children}</div>
-      </div>
+      >
+        <CardHeader>
+          <CardTitle>
+            <h1 className="text-lg font-semibold leading-snug tracking-tight">{title}</h1>
+          </CardTitle>
+          <CardDescription>{intro}</CardDescription>
+          {action && <CardAction>{action}</CardAction>}
+        </CardHeader>
+        {children !== undefined && <CardContent>{children}</CardContent>}
+        {footer && <CardFooter className="flex-col gap-2">{footer}</CardFooter>}
+      </Card>
     </div>
   );
 };

@@ -1,481 +1,659 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  GripHorizontal,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  X,
+} from 'lucide-react';
 import { getAudioTap, sampleVisemes, VisemeFrame } from '../lib/audioTap';
-import { XIcon } from './icons/XIcon';
+import { sharedAudio } from '../lib/speech';
 import { Button } from '@/src/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
-export type AvatarPersona = 'mentor' | 'bot' | 'classic';
+import marcusIdle from '../assets/avatars/marcus-idle.webp';
+import marcusTalk from '../assets/avatars/marcus-talk.webp';
+import marcusRound from '../assets/avatars/marcus-round.webp';
+import marcusBlink from '../assets/avatars/marcus-blink.webp';
+import marcusThumb from '../assets/avatars/marcus-thumb.webp';
+
+import elenaIdle from '../assets/avatars/elena-idle.webp';
+import elenaTalk from '../assets/avatars/elena-talk.webp';
+import elenaRound from '../assets/avatars/elena-round.webp';
+import elenaBlink from '../assets/avatars/elena-blink.webp';
+import elenaThumb from '../assets/avatars/elena-thumb.webp';
+
+import professorIdle from '../assets/avatars/professor-idle.webp';
+import professorTalk from '../assets/avatars/professor-talk.webp';
+import professorRound from '../assets/avatars/professor-round.webp';
+import professorBlink from '../assets/avatars/professor-blink.webp';
+import professorThumb from '../assets/avatars/professor-thumb.webp';
+
+export type AvatarPersona = 'marcus' | 'elena' | 'professor';
 
 interface TeacherAvatarProps {
   playing: boolean;
+  active?: boolean;
+  preparing?: boolean;
+  finished?: boolean;
+  voiceId?: string;
   voiceLabel: string;
+  rate?: number;
   caption?: string;
+  currentIndex?: number;
+  totalCount?: number;
   useDeviceSpeech: boolean;
   deviceVisemeRef?: React.MutableRefObject<VisemeFrame>;
+  onTogglePlay?: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
   onClose: () => void;
 }
 
-const PERSONA_KEY = 'listen-avatar-persona';
-const PERSONAS: { id: AvatarPersona; label: string }[] = [
-  { id: 'mentor', label: 'Mentor' },
-  { id: 'bot', label: 'Studio Bot' },
-  { id: 'classic', label: 'Classic' },
+interface MaskBounds {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+}
+
+interface PersonaConfig {
+  id: AvatarPersona;
+  name: string;
+  role: string;
+  idle: string;
+  talk: string;
+  round: string;
+  blink: string;
+  thumb: string;
+  mouthMask: MaskBounds;
+  eyeMask: MaskBounds;
+}
+
+const PERSONA_KEY = 'listen-avatar-persona-v2';
+const EXPAND_KEY = 'listen-avatar-expanded';
+
+const PERSONAS: PersonaConfig[] = [
+  {
+    id: 'marcus',
+    name: 'Marcus',
+    role: 'Mentor',
+    idle: marcusIdle,
+    talk: marcusTalk,
+    round: marcusRound,
+    blink: marcusBlink,
+    thumb: marcusThumb,
+    mouthMask: { cx: 0.492, cy: 0.580, rx: 0.145, ry: 0.145 },
+    eyeMask: { cx: 0.492, cy: 0.366, rx: 0.145, ry: 0.055 },
+  },
+  {
+    id: 'elena',
+    name: 'Elena',
+    role: 'Guide',
+    idle: elenaIdle,
+    talk: elenaTalk,
+    round: elenaRound,
+    blink: elenaBlink,
+    thumb: elenaThumb,
+    mouthMask: { cx: 0.495, cy: 0.555, rx: 0.150, ry: 0.135 },
+    eyeMask: { cx: 0.495, cy: 0.352, rx: 0.145, ry: 0.055 },
+  },
+  {
+    id: 'professor',
+    name: 'Dr. Lin',
+    role: 'Professor',
+    idle: professorIdle,
+    talk: professorTalk,
+    round: professorRound,
+    blink: professorBlink,
+    thumb: professorThumb,
+    mouthMask: { cx: 0.492, cy: 0.572, rx: 0.140, ry: 0.130 },
+    eyeMask: { cx: 0.493, cy: 0.355, rx: 0.140, ry: 0.050 },
+  },
 ];
 
-const savedPersona = (): AvatarPersona => {
-  try {
-    const v = localStorage.getItem(PERSONA_KEY);
-    if (v === 'mentor' || v === 'bot' || v === 'classic') return v;
-  } catch { /* ignore */ }
-  return 'mentor';
+const PERSONA_MAP: Record<AvatarPersona, PersonaConfig> = {
+  marcus: PERSONAS[0],
+  elena: PERSONAS[1],
+  professor: PERSONAS[2],
 };
 
-const readCssRgb = (varName: string, fallback: [number, number, number]): [number, number, number] => {
+const FEMALE_VOICE_RE = /^(af_|bf_)|^(bella|heart|nicole|aoede|kore|sarah|emma|isabella)$/i;
+const PROFESSOR_VOICE_RE = /^(bm_george|george)$/i;
+
+const inferPersonaForVoice = (voiceId?: string, voiceLabel?: string): AvatarPersona => {
+  const id = (voiceId || '').trim();
+  const label = (voiceLabel || '').trim();
+  if (FEMALE_VOICE_RE.test(id) || FEMALE_VOICE_RE.test(label)) return 'elena';
+  if (PROFESSOR_VOICE_RE.test(id) || PROFESSOR_VOICE_RE.test(label)) return 'professor';
+  return 'marcus';
+};
+
+const readSavedPersona = (): AvatarPersona | null => {
+  try {
+    const v = localStorage.getItem(PERSONA_KEY);
+    if (v === 'marcus' || v === 'elena' || v === 'professor') return v;
+  } catch { /* ignore */ }
+  return null;
+};
+
+const readSavedExpanded = (): boolean => {
+  try {
+    return localStorage.getItem(EXPAND_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const readCssRgbString = (varName: string, fallback: string): string => {
   try {
     const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
     const parts = raw.split(/\s+/).map(Number);
     if (parts.length >= 3 && parts.every(n => Number.isFinite(n))) {
-      return [parts[0] / 255, parts[1] / 255, parts[2] / 255];
+      return `${parts[0]}, ${parts[1]}, ${parts[2]}`;
     }
   } catch { /* ignore */ }
   return fallback;
 };
 
-const VERT_SRC = `
-attribute vec2 aPos;
-varying vec2 vUv;
-void main() {
-  vUv = aPos * 0.5 + 0.5;
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}
-`;
-
-// Real-time 3D raymarched SDF Teacher Avatar driven by live speech visemes.
-const FRAG_SRC = `
-precision highp float;
-varying vec2 vUv;
-
-uniform vec2 uRes;
-uniform float uTime;
-uniform vec4 uViseme;   // x: jawOpen, y: mouthWide, z: mouthRound, w: sibilant
-uniform float uEnergy;
-uniform float uBlink;   // 0 = open, 1 = closed
-uniform vec2 uLook;     // -1..1 eye & head look target
-uniform vec3 uAccent;
-uniform vec3 uBg;
-uniform int uPersona;   // 0: mentor, 1: bot, 2: classic
-
-mat2 rot2(float a) {
-  float c = cos(a), s = sin(a);
-  return mat2(c, -s, s, c);
+interface PreparedLayers {
+  idle: HTMLImageElement;
+  talkLayer: HTMLCanvasElement | null;
+  roundLayer: HTMLCanvasElement | null;
+  blinkLayer: HTMLCanvasElement | null;
+  width: number;
+  height: number;
 }
 
-float smin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
+const loadImage = (src: string): Promise<HTMLImageElement> =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
 
-float sdEllipsoid(vec3 p, vec3 r) {
-  float k0 = length(p / r);
-  float k1 = length(p / (r * r));
-  return k0 * (k0 - 1.0) / max(k1, 1e-4);
-}
+// Pre-composite an expression image with a soft elliptical alpha feather so only the
+// mouth/jaw or eyelids blend onto the base frame with zero visible seams.
+const buildMaskedLayer = (img: HTMLImageElement, mask: MaskBounds): HTMLCanvasElement => {
+  const w = img.naturalWidth || 720;
+  const h = img.naturalHeight || 540;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) return c;
 
-float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
-  vec3 pa = p - a, ba = b - a;
-  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-  return length(pa - ba * h) - r;
-}
+  ctx.drawImage(img, 0, 0, w, h);
+  ctx.globalCompositeOperation = 'destination-in';
 
-float sdTorus(vec3 p, vec2 t) {
-  vec2 q = vec2(length(p.xy) - t.x, p.z);
-  return length(q) - t.y;
-}
+  const cx = mask.cx * w;
+  const cy = mask.cy * h;
+  const rx = mask.rx * w;
+  const ry = mask.ry * h;
 
-// Returns vec2(distance, materialId)
-// matId: 1 = head/skin, 2 = eye sclera/visor, 3 = pupil/glow, 4 = brow/hair, 5 = mouth cavity, 6 = glasses/accent, 7 = shoulders
-vec2 mapScene(vec3 p) {
-  // Subtle head nod & turn driven by speech energy and cursor gaze
-  vec3 q = p;
-  float yaw = uLook.x * 0.24 + sin(uTime * 0.9) * 0.04;
-  float pitch = uLook.y * 0.14 - uEnergy * 0.08 * sin(uTime * 6.0);
-  float roll = sin(uTime * 0.7) * 0.03 + uLook.x * 0.04;
-  q.xz *= rot2(yaw);
-  q.yz *= rot2(pitch);
-  q.xy *= rot2(roll);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, ry / rx);
+  const grad = ctx.createRadialGradient(0, 0, rx * 0.42, 0, 0, rx);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.68, 'rgba(0,0,0,0.92)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
-  // Shoulders (less head rotation)
-  vec3 ps = p - vec3(0.0, -0.96, -0.05);
-  float shoulders = sdEllipsoid(ps, vec3(0.72, 0.34, 0.32));
-  float neck = sdCapsule(q, vec3(0.0, -0.45, -0.03), vec3(0.0, -0.78, -0.04), 0.145);
-
-  // Sculpted 3D head
-  float cranium = sdEllipsoid(q - vec3(0.0, 0.08, 0.0), vec3(0.42, 0.50, 0.44));
-  float jawDrop = uViseme.x * 0.065;
-  float jaw = sdEllipsoid(q - vec3(0.0, -0.22 - jawDrop, 0.05), vec3(0.31, 0.26, 0.33));
-  float head = smin(cranium, jaw, 0.14);
-
-  // Nose bridge
-  float nose = sdCapsule(q, vec3(0.0, 0.06, 0.41), vec3(0.0, -0.06, 0.47), 0.042);
-  if (uPersona != 1) {
-    head = smin(head, nose, 0.055);
-  }
-
-  // Ears
-  vec3 pe = vec3(abs(q.x), q.y, q.z) - vec3(0.41, 0.02, -0.03);
-  float ears = sdEllipsoid(pe, vec3(0.055, 0.11, 0.065));
-  head = smin(head, ears, 0.035);
-  head = smin(head, neck, 0.07);
-
-  // Articulated 3D mouth cavity (carved into lower face based on visemes)
-  float mOpen = 0.012 + uViseme.x * 0.105 + uViseme.w * 0.022;
-  float mWide = 0.115 + uViseme.y * 0.055 - uViseme.z * 0.048;
-  vec3 pm = q - vec3(0.0, -0.225 - uViseme.x * 0.028, 0.385);
-  // Slight friendly smile curve at rest
-  pm.y -= (pm.x * pm.x) * (1.2 - uViseme.z * 1.1);
-  float mouthCut = sdEllipsoid(pm, vec3(mWide, mOpen, 0.11));
-  float headWithMouth = max(head, -mouthCut);
-
-  vec2 res = vec2(headWithMouth, 1.0);
-
-  // Inner mouth cavity
-  float mouthInner = sdEllipsoid(pm + vec3(0.0, 0.0, 0.03), vec3(mWide * 0.96, mOpen * 0.94, 0.08));
-  if (mouthInner < res.x && mouthCut < 0.01) {
-    res = vec2(mouthInner, 5.0);
-  }
-
-  // Shoulders
-  if (shoulders < res.x) {
-    res = vec2(shoulders, 7.0);
-  }
-
-  // Eyes (symmetrical)
-  vec3 pEye = vec3(abs(q.x), q.y, q.z) - vec3(0.155, 0.10, 0.365);
-  float eyeScaleY = max(0.012, 0.068 * (1.0 - uBlink * 0.92));
-  float eyeBall = sdEllipsoid(pEye, vec3(0.072, eyeScaleY, 0.055));
-  if (eyeBall < res.x) {
-    // Check if near pupil center
-    vec2 gaze = uLook * 0.024;
-    vec3 pPupil = pEye - vec3(gaze.x * sign(q.x), gaze.y, 0.042);
-    float dPupil = length(pPupil.xy);
-    res = vec2(eyeBall, (dPupil < 0.032 && uBlink < 0.75) ? 3.0 : 2.0);
-  }
-
-  // Expressive eyebrows (lift slightly with speech energy)
-  float browLift = uEnergy * 0.028;
-  vec3 pb = vec3(abs(q.x), q.y - browLift, q.z);
-  float brow = sdCapsule(pb, vec3(0.085, 0.215, 0.375), vec3(0.225, 0.202, 0.335), 0.017);
-  if (brow < res.x) {
-    res = vec2(brow, 4.0);
-  }
-
-  // Hair cap (Mentor & Classic) or antenna/halo ring (Studio Bot)
-  if (uPersona == 0 || uPersona == 2) {
-    float hair = sdEllipsoid(q - vec3(0.0, 0.20, -0.04), vec3(0.435, 0.38, 0.44));
-    hair = max(hair, -(q.y - 0.19 - 0.08 * cos(q.x * 5.0)));
-    hair = max(hair, -(q.z - 0.22));
-    if (hair < res.x) res = vec2(hair, 4.0);
-  }
-  if (uPersona == 0) {
-    // Stylized Mentor glasses
-    vec3 pg = vec3(abs(q.x), q.y, q.z) - vec3(0.16, 0.10, 0.425);
-    float rim = sdTorus(pg, vec2(0.105, 0.010));
-    float bridge = sdCapsule(q, vec3(-0.055, 0.11, 0.425), vec3(0.055, 0.11, 0.425), 0.009);
-    float glasses = min(rim, bridge);
-    if (glasses < res.x) res = vec2(glasses, 6.0);
-  } else if (uPersona == 1) {
-    // Studio Bot headset ring
-    vec3 ph = vec3(abs(q.x), q.y, q.z) - vec3(0.43, 0.04, -0.01);
-    float earCup = sdEllipsoid(ph, vec3(0.045, 0.11, 0.09));
-    if (earCup < res.x) res = vec2(earCup, 6.0);
-  }
-
-  return res;
-}
-
-vec3 calcNormal(vec3 p) {
-  vec2 e = vec2(0.0025, -0.0025);
-  return normalize(
-    e.xyy * mapScene(p + e.xyy).x +
-    e.yyx * mapScene(p + e.yyx).x +
-    e.yxy * mapScene(p + e.yxy).x +
-    e.xxx * mapScene(p + e.xxx).x
-  );
-}
-
-void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
-
-  // Soft studio backdrop gradient with subtle reactive accent glow
-  float rad = length(uv);
-  vec3 bg = mix(uBg * 1.15 + uAccent * (0.08 + uEnergy * 0.10), uBg * 0.82, smoothstep(0.1, 0.95, rad));
-
-  vec3 ro = vec3(0.0, -0.04, 1.85);
-  vec3 rd = normalize(vec3(uv, -1.65));
-
-  float t = 0.0;
-  float mat = -1.0;
-  for (int i = 0; i < 64; i++) {
-    vec3 p = ro + rd * t;
-    vec2 h = mapScene(p);
-    if (h.x < 0.002) {
-      mat = h.y;
-      break;
-    }
-    t += h.x;
-    if (t > 4.0) break;
-  }
-
-  vec3 col = bg;
-  if (mat > 0.0) {
-    vec3 p = ro + rd * t;
-    vec3 n = calcNormal(p);
-    vec3 v = -rd;
-
-    vec3 keyDir = normalize(vec3(0.55, 0.75, 0.9));
-    vec3 fillDir = normalize(vec3(-0.7, 0.25, 0.55));
-    float diff = max(dot(n, keyDir), 0.0);
-    float fill = max(dot(n, fillDir), 0.0);
-    float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    vec3 halfVec = normalize(keyDir + v);
-    float spec = pow(max(dot(n, halfVec), 0.0), 36.0);
-
-    vec3 baseCol = vec3(0.92, 0.78, 0.68);
-    float specAmt = 0.18;
-
-    if (uPersona == 1) {
-      // Studio Bot ceramic palette
-      baseCol = vec3(0.88, 0.91, 0.96);
-      specAmt = 0.45;
-    } else if (uPersona == 2) {
-      // Classic sculpted marble bust
-      baseCol = vec3(0.87, 0.85, 0.81);
-      specAmt = 0.22;
-    }
-
-    if (mat > 1.5 && mat < 2.5) {
-      // Eye sclera / bot lens
-      baseCol = uPersona == 1 ? vec3(0.08, 0.11, 0.16) : vec3(0.98, 0.98, 0.99);
-      specAmt = 0.65;
-    } else if (mat > 2.5 && mat < 3.5) {
-      // Pupil / glowing eye
-      baseCol = uPersona == 1 ? uAccent * (1.2 + uEnergy * 0.5) : vec3(0.11, 0.16, 0.24);
-      specAmt = 0.85;
-    } else if (mat > 3.5 && mat < 4.5) {
-      // Hair / brows
-      baseCol = uPersona == 2 ? vec3(0.76, 0.73, 0.69) : (uPersona == 1 ? uAccent * 0.85 : vec3(0.20, 0.17, 0.16));
-      specAmt = 0.12;
-    } else if (mat > 4.5 && mat < 5.5) {
-      // Mouth cavity
-      baseCol = uPersona == 1 ? uAccent * (0.45 + uEnergy * 0.7) : vec3(0.32, 0.12, 0.14);
-      specAmt = 0.05;
-    } else if (mat > 5.5 && mat < 6.5) {
-      // Glasses / headset accent
-      baseCol = mix(vec3(0.18, 0.20, 0.24), uAccent, 0.55);
-      specAmt = 0.75;
-    } else if (mat > 6.5) {
-      // Shoulders / studio jacket
-      baseCol = uPersona == 2 ? vec3(0.80, 0.78, 0.74) : mix(vec3(0.18, 0.22, 0.28), uAccent, 0.35);
-      specAmt = 0.10;
-    }
-
-    vec3 lit = baseCol * (0.28 + 0.74 * diff + 0.24 * fill);
-    lit += vec3(1.0) * spec * specAmt;
-    lit += uAccent * rim * (0.35 + uEnergy * 0.35);
-
-    // Emissive accent boost on Studio Bot eyes/mouth
-    if (uPersona == 1 && (mat > 2.5 && mat < 3.5 || mat > 4.5 && mat < 5.5)) {
-      lit = max(lit, baseCol * 0.9);
-    }
-
-    col = lit;
-  }
-
-  // Subtle gamma & vignette
-  col = pow(max(col, 0.0), vec3(0.92));
-  gl_FragColor = vec4(col, 1.0);
-}
-`;
-
-const compile = (gl: WebGLRenderingContext, type: number, src: string): WebGLShader => {
-  const s = gl.createShader(type);
-  if (!s) throw new Error('Shader creation failed');
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const msg = gl.getShaderInfoLog(s) || 'Shader compile error';
-    gl.deleteShader(s);
-    throw new Error(msg);
-  }
-  return s;
+  return c;
 };
 
-export const TeacherAvatar: React.FC<TeacherAvatarProps> = ({
+const layerCache = new Map<AvatarPersona, Promise<PreparedLayers>>();
+
+const loadPersonaLayers = (cfg: PersonaConfig): Promise<PreparedLayers> => {
+  const existing = layerCache.get(cfg.id);
+  if (existing) return existing;
+
+  const pending = Promise.all([
+    loadImage(cfg.idle),
+    loadImage(cfg.talk).catch(() => null),
+    loadImage(cfg.round).catch(() => null),
+    loadImage(cfg.blink).catch(() => null),
+  ]).then(([idle, talk, round, blink]) => ({
+    idle,
+    talkLayer: talk ? buildMaskedLayer(talk, cfg.mouthMask) : null,
+    roundLayer: round ? buildMaskedLayer(round, cfg.mouthMask) : null,
+    blinkLayer: blink ? buildMaskedLayer(blink, cfg.eyeMask) : null,
+    width: idle.naturalWidth || 720,
+    height: idle.naturalHeight || 540,
+  }));
+
+  pending.catch(() => {
+    if (layerCache.get(cfg.id) === pending) layerCache.delete(cfg.id);
+  });
+
+  layerCache.set(cfg.id, pending);
+  return pending;
+};
+
+export const TeacherAvatar: React.FC<TeacherAvatarProps> = React.memo(({
   playing,
+  active,
+  preparing = false,
+  finished = false,
+  voiceId,
   voiceLabel,
+  rate = 1,
   caption,
+  currentIndex = 0,
+  totalCount = 0,
   useDeviceSpeech,
   deviceVisemeRef,
+  onTogglePlay,
+  onPrev,
+  onNext,
   onClose,
 }) => {
+  const [manualPersona, setManualPersona] = useState<AvatarPersona | null>(readSavedPersona);
+  const [expanded, setExpanded] = useState<boolean>(readSavedExpanded);
+  const [captionExpanded, setCaptionExpanded] = useState<boolean>(false);
+  const [canvasReady, setCanvasReady] = useState<boolean>(false);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState<boolean>(false);
+
+  const inferredPersona = useMemo(
+    () => inferPersonaForVoice(voiceId, voiceLabel),
+    [voiceId, voiceLabel],
+  );
+  const persona: AvatarPersona = manualPersona ?? inferredPersona;
+  const activeConfig = PERSONA_MAP[persona];
+
+  const cardRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [persona, setPersona] = useState<AvatarPersona>(savedPersona);
-  const [fallback2d, setFallback2d] = useState(false);
+  const layersRef = useRef<PreparedLayers | null>(null);
+  const eqBarRefs = useRef<(HTMLSpanElement | null)[]>([null, null, null, null]);
+  const dragStateRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  } | null>(null);
 
   const propsRef = useRef({ playing, useDeviceSpeech, persona });
   propsRef.current = { playing, useDeviceSpeech, persona };
 
-  const selectPersona = (p: AvatarPersona) => {
-    setPersona(p);
+  const selectPersona = useCallback((p: AvatarPersona) => {
+    setManualPersona(p);
     try { localStorage.setItem(PERSONA_KEY, p); } catch { /* ignore */ }
-  };
+  }, []);
 
+  const toggleExpand = useCallback(() => {
+    setExpanded(prev => {
+      const next = !prev;
+      try { localStorage.setItem(EXPAND_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+
+  // Load and prepare photorealistic expression layers for the selected instructor.
+  useEffect(() => {
+    let cancelled = false;
+    setCanvasReady(false);
+    loadPersonaLayers(activeConfig)
+      .then(layers => {
+        if (cancelled) return;
+        layersRef.current = layers;
+        setCanvasReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) layersRef.current = null;
+      });
+    return () => { cancelled = true; };
+  }, [activeConfig]);
+
+  // Reset caption expansion when advancing to a new paragraph.
+  useEffect(() => {
+    setCaptionExpanded(false);
+  }, [caption]);
+
+  // Smooth drag-to-reposition on the header bar with viewport clamping.
+  const onHeaderPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const card = cardRef.current;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const pad = 12;
+    dragStateRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: dragOffset.x,
+      origY: dragOffset.y,
+      minX: dragOffset.x - (rect.left - pad),
+      maxX: dragOffset.x + (window.innerWidth - rect.right - pad),
+      minY: dragOffset.y - (rect.top - pad),
+      maxY: dragOffset.y + (window.innerHeight - rect.bottom - pad),
+    };
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }, [dragOffset]);
+
+  const onHeaderPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    if (!st) return;
+    const nx = Math.min(st.maxX, Math.max(st.minX, st.origX + (e.clientX - st.startX)));
+    const ny = Math.min(st.maxY, Math.max(st.minY, st.origY + (e.clientY - st.startY)));
+    setDragOffset({ x: Math.round(nx), y: Math.round(ny) });
+  }, []);
+
+  const onHeaderPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current) return;
+    dragStateRef.current = null;
+    setDragging(false);
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+  }, []);
+
+  // 60fps real-person living portrait compositor driven by live audio visemes.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const gl = (canvas.getContext('webgl', { antialias: true, alpha: false })
-      || canvas.getContext('experimental-webgl', { antialias: true, alpha: false })) as WebGLRenderingContext | null;
-    if (!gl) {
-      setFallback2d(true);
-      return;
-    }
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return;
 
     let alive = true;
     let raf = 0;
+    const reducedMotion = typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    let prog: WebGLProgram;
-    let vs: WebGLShader;
-    let fs: WebGLShader;
-    let vbo: WebGLBuffer | null = null;
-    try {
-      vs = compile(gl, gl.VERTEX_SHADER, VERT_SRC);
-      fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
-      const p = gl.createProgram();
-      if (!p) throw new Error('Program creation failed');
-      prog = p;
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        throw new Error(gl.getProgramInfoLog(prog) || 'Link error');
-      }
-      gl.useProgram(prog);
-      vbo = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const aPos = gl.getAttribLocation(prog, 'aPos');
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-    } catch {
-      setFallback2d(true);
-      return;
-    }
-
-    const uRes = gl.getUniformLocation(prog, 'uRes');
-    const uTime = gl.getUniformLocation(prog, 'uTime');
-    const uViseme = gl.getUniformLocation(prog, 'uViseme');
-    const uEnergy = gl.getUniformLocation(prog, 'uEnergy');
-    const uBlink = gl.getUniformLocation(prog, 'uBlink');
-    const uLook = gl.getUniformLocation(prog, 'uLook');
-    const uAccent = gl.getUniformLocation(prog, 'uAccent');
-    const uBg = gl.getUniformLocation(prog, 'uBg');
-    const uPersona = gl.getUniformLocation(prog, 'uPersona');
-
-    let accent = readCssRgb('--accent', [0.25, 0.78, 0.88]);
-    let bg = readCssRgb('--surface', [0.10, 0.12, 0.16]);
+    let accentRgb = readCssRgbString('--accent', '45, 212, 191');
     const mo = new MutationObserver(() => {
-      accent = readCssRgb('--accent', [0.25, 0.78, 0.88]);
-      bg = readCssRgb('--surface', [0.10, 0.12, 0.16]);
+      accentRgb = readCssRgbString('--accent', '45, 212, 191');
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
 
     const look = { tx: 0, ty: 0, x: 0, y: 0 };
     const onPointer = (e: PointerEvent) => {
+      if (reducedMotion) return;
       const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.5;
-      look.tx = Math.max(-1, Math.min(1, (e.clientX - cx) / 380));
-      look.ty = Math.max(-1, Math.min(1, (cy - e.clientY) / 380));
+      look.tx = Math.max(-1, Math.min(1, (e.clientX - cx) / 480));
+      look.ty = Math.max(-1, Math.min(1, (e.clientY - cy) / 480));
     };
     window.addEventListener('pointermove', onPointer, { passive: true });
 
     const smooth: VisemeFrame = { energy: 0, jawOpen: 0, mouthWide: 0, mouthRound: 0, sibilant: 0 };
-    let nextBlink = performance.now() + 2600;
+    let headEnergy = 0;
+    let talkBlend = 0;
+    let roundBlend = 0;
+    let quietSince = 0;
+    let nextBlink = performance.now() + 2400 + Math.random() * 2000;
+    let doubleBlinkQueued = false;
     let blinkVal = 0;
+    let lastPaint = 0;
     const t0 = performance.now();
 
-    const resize = () => {
+    const syncSize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(1, Math.round(rect.width * dpr));
       const h = Math.max(1, Math.round(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
       }
-      gl.viewport(0, 0, canvas.width, canvas.height);
     };
-    resize();
+    syncSize();
+
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
+    ro?.observe(canvas);
 
     const frame = (now: number) => {
       if (!alive) return;
-      const { playing: isPlaying, useDeviceSpeech: isDevice, persona: curPersona } = propsRef.current;
 
+      // Skip painting when tab is hidden; throttle idle breathing gently to ~24fps to save CPU.
+      const { playing: isPlaying, useDeviceSpeech: isDevice } = propsRef.current;
+      const minInterval = isPlaying || smooth.energy > 0.02 || blinkVal > 0.01 ? 0 : 42;
+      if (document.hidden || (minInterval > 0 && now - lastPaint < minInterval)) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastPaint = now;
+
+      // Sample real-time speech visemes from Kokoro WebAudio tap or device speech cadence.
       let target: VisemeFrame = { energy: 0, jawOpen: 0, mouthWide: 0, mouthRound: 0, sibilant: 0 };
       if (isPlaying) {
         if (isDevice) {
           const dv = deviceVisemeRef?.current;
-          const pulse = 0.55 + 0.45 * Math.sin(now * 0.017);
+          const syl = 0.52 + 0.48 * Math.sin(now * 0.019 + Math.sin(now * 0.005));
           if (dv && dv.energy > 0.01) {
             target = {
-              energy: dv.energy * pulse,
-              jawOpen: dv.jawOpen * pulse,
+              energy: dv.energy * syl,
+              jawOpen: dv.jawOpen * syl,
               mouthWide: dv.mouthWide,
               mouthRound: dv.mouthRound,
               sibilant: dv.sibilant,
             };
             dv.energy *= 0.94;
           } else {
-            target = { energy: 0.35 * pulse, jawOpen: 0.32 * pulse, mouthWide: 0.25, mouthRound: 0.2, sibilant: 0.1 };
+            const roundWave = Math.max(0, Math.sin(now * 0.009));
+            target = {
+              energy: 0.42 * syl,
+              jawOpen: 0.45 * syl * (1 - roundWave * 0.4),
+              mouthWide: 0.25 * (1 - roundWave),
+              mouthRound: 0.42 * roundWave * syl,
+              sibilant: 0.12,
+            };
           }
         } else {
           const tap = getAudioTap();
-          target = sampleVisemes(tap);
+          const raw = sampleVisemes(tap);
+          const audio = sharedAudio();
+          const audioActive = !audio.paused && !audio.ended && audio.readyState >= 2;
+          if (raw.energy > 0.015) {
+            quietSince = 0;
+            // Gentle perceptual curve so conversational voice levels clearly articulate mouth shapes.
+            const lift = (v: number) => (v > 0.001 ? Math.min(1, Math.pow(v, 0.76) * 1.15) : 0);
+            target = {
+              energy: lift(raw.energy),
+              jawOpen: lift(raw.jawOpen),
+              mouthWide: lift(raw.mouthWide),
+              mouthRound: lift(raw.mouthRound),
+              sibilant: lift(raw.sibilant),
+            };
+          } else if (audioActive && (!tap || tap.ctx.state !== 'running')) {
+            // Audio is playing while Web Audio is suspended/unavailable: use organic syllable cadence.
+            const syl = 0.5 + 0.5 * Math.sin(now * 0.021 + Math.sin(now * 0.006) * 2.2);
+            const roundWave = Math.max(0, Math.sin(now * 0.0095));
+            target = {
+              energy: 0.48 * syl,
+              jawOpen: 0.56 * syl * (1 - roundWave * 0.45),
+              mouthWide: 0.25 * (1 - roundWave),
+              mouthRound: 0.5 * roundWave * syl,
+              sibilant: 0.12,
+            };
+          } else if (audioActive) {
+            // If PCM stays zero while audio advances (e.g. browser-muted AudioContext), fall back after 220ms.
+            if (!quietSince) quietSince = now;
+            if (now - quietSince > 220) {
+              const syl = 0.48 + 0.52 * Math.sin(now * 0.02 + Math.cos(now * 0.0055) * 1.8);
+              const roundWave = Math.max(0, Math.sin(now * 0.009));
+              target = {
+                energy: 0.44 * syl,
+                jawOpen: 0.52 * syl * (1 - roundWave * 0.42),
+                mouthWide: 0.22 * (1 - roundWave),
+                mouthRound: 0.45 * roundWave * syl,
+                sibilant: 0.1,
+              };
+            }
+          } else {
+            quietSince = 0;
+          }
         }
+      } else {
+        quietSince = 0;
       }
 
-      // Fast attack, smooth release for natural lip sync
-      const mixVal = (cur: number, dst: number) => cur + (dst - cur) * (dst > cur ? 0.42 : 0.2);
-      smooth.energy = mixVal(smooth.energy, target.energy);
-      smooth.jawOpen = mixVal(smooth.jawOpen, target.jawOpen);
-      smooth.mouthWide = mixVal(smooth.mouthWide, target.mouthWide);
-      smooth.mouthRound = mixVal(smooth.mouthRound, target.mouthRound);
-      smooth.sibilant = mixVal(smooth.sibilant, target.sibilant);
+      // Fast attack / natural release smoothing for authentic lip articulation.
+      const mix = (cur: number, dst: number, atk = 0.46, rel = 0.22) =>
+        cur + (dst - cur) * (dst > cur ? atk : rel);
+      smooth.energy = mix(smooth.energy, target.energy);
+      smooth.jawOpen = mix(smooth.jawOpen, target.jawOpen);
+      smooth.mouthWide = mix(smooth.mouthWide, target.mouthWide, 0.35, 0.2);
+      smooth.mouthRound = mix(smooth.mouthRound, target.mouthRound, 0.4, 0.22);
+      smooth.sibilant = mix(smooth.sibilant, target.sibilant, 0.45, 0.28);
+      headEnergy = mix(headEnergy, smooth.energy, 0.12, 0.06);
 
-      // Natural blinking every 2.5–5.5 seconds
+      // Update live 4-bar studio equalizer directly via refs (0 React re-renders).
+      const bars = eqBarRefs.current;
+      const tSec = (now - t0) * 0.001;
+      for (let i = 0; i < bars.length; i++) {
+        const el = bars[i];
+        if (!el) continue;
+        const band = isPlaying
+          ? Math.min(1, 0.24 + smooth.energy * (0.58 + 0.42 * Math.abs(Math.sin(tSec * (9.5 + i * 2.9) + i * 1.5))))
+          : 0.22;
+        el.style.transform = `scaleY(${band.toFixed(3)})`;
+      }
+
+      // Asymmetric realistic eye blink with occasional natural double-blink.
       if (now >= nextBlink) {
         const dt = now - nextBlink;
-        if (dt < 140) {
-          blinkVal = Math.sin((dt / 140) * Math.PI);
+        const closeMs = 68;
+        const holdMs = 24;
+        const openMs = 108;
+        const totalMs = closeMs + holdMs + openMs;
+        if (dt < closeMs) {
+          const p = dt / closeMs;
+          blinkVal = p * p * (3 - 2 * p);
+        } else if (dt < closeMs + holdMs) {
+          blinkVal = 1;
+        } else if (dt < totalMs) {
+          const p = (dt - closeMs - holdMs) / openMs;
+          blinkVal = 1 - p * p * (3 - 2 * p);
         } else {
           blinkVal = 0;
-          nextBlink = now + 2400 + Math.random() * 3200;
+          if (doubleBlinkQueued) {
+            doubleBlinkQueued = false;
+            nextBlink = now + 180;
+          } else {
+            doubleBlinkQueued = Math.random() < 0.16;
+            nextBlink = now + 2800 + Math.random() * 3400;
+          }
         }
       }
 
-      look.x += (look.tx - look.x) * 0.08;
-      look.y += (look.ty - look.y) * 0.08;
+      // Compute balanced photographic mouth blends (idle -> open talk / rounded oh-oo).
+      const openRaw = Math.min(1, smooth.jawOpen * 1.18 + smooth.mouthWide * 0.25 + smooth.sibilant * 0.22);
+      const roundRaw = Math.min(1, smooth.mouthRound * (0.62 + smooth.energy * 0.55));
+      const sumRaw = openRaw + roundRaw;
+      let targetTalk = openRaw;
+      let targetRound = roundRaw;
+      if (sumRaw > 1) {
+        targetTalk = openRaw / sumRaw;
+        targetRound = roundRaw / sumRaw;
+      }
+      talkBlend = mix(talkBlend, targetTalk, 0.48, 0.24);
+      roundBlend = mix(roundBlend, targetRound, 0.44, 0.24);
 
-      resize();
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uTime, (now - t0) * 0.001);
-      gl.uniform4f(uViseme, smooth.jawOpen, smooth.mouthWide, smooth.mouthRound, smooth.sibilant);
-      gl.uniform1f(uEnergy, smooth.energy);
-      gl.uniform1f(uBlink, blinkVal);
-      gl.uniform2f(uLook, look.x, look.y);
-      gl.uniform3f(uAccent, accent[0], accent[1], accent[2]);
-      gl.uniform3f(uBg, bg[0], bg[1], bg[2]);
-      gl.uniform1i(uPersona, curPersona === 'bot' ? 1 : curPersona === 'classic' ? 2 : 0);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      look.x += (look.tx - look.x) * 0.065;
+      look.y += (look.ty - look.y) * 0.065;
+
+      const layers = layersRef.current;
+      if (layers && canvas.width > 0 && canvas.height > 0) {
+        const cw = canvas.width;
+        const ch = canvas.height;
+        const imgAspect = layers.width / layers.height;
+
+        // Cover-fit with subtle 5.5% overscan so breathing & parallax never expose borders.
+        const overscan = reducedMotion ? 1.0 : 1.055;
+        let drawW = cw * overscan;
+        let drawH = drawW / imgAspect;
+        if (drawH < ch * overscan) {
+          drawH = ch * overscan;
+          drawW = drawH * imgAspect;
+        }
+
+        // Subtle living-portrait motion: calm breathing, conversational micro-nod, soft cursor parallax.
+        const breathY = reducedMotion ? 0 : Math.sin(tSec * 1.45) * (ch * 0.0045);
+        const breathScale = reducedMotion ? 1 : 1 + Math.sin(tSec * 1.45 - 0.5) * 0.0032;
+        const speakNodY = reducedMotion
+          ? 0
+          : -headEnergy * (ch * 0.0085) * (0.4 + 0.6 * Math.sin(tSec * 4.4));
+        const speakTilt = reducedMotion
+          ? 0
+          : headEnergy * 0.015 * Math.sin(tSec * 2.3 + Math.cos(tSec * 1.1))
+            + Math.sin(tSec * 0.65) * 0.0045
+            + look.x * 0.011;
+        const parallaxX = reducedMotion ? 0 : look.x * (cw * 0.012);
+        const parallaxY = reducedMotion ? 0 : look.y * (ch * 0.008);
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.fillStyle = '#0c0f14';
+        ctx.fillRect(0, 0, cw, ch);
+
+        ctx.translate(cw * 0.5 + parallaxX, ch * 0.5 + breathY + speakNodY + parallaxY);
+        ctx.rotate(speakTilt);
+        ctx.scale(breathScale, breathScale);
+
+        const ox = -drawW * 0.5;
+        const oy = -drawH * 0.5;
+
+        // 1. Base photorealistic studio portrait.
+        ctx.globalAlpha = 1;
+        ctx.drawImage(layers.idle, ox, oy, drawW, drawH);
+
+        // 2. Photographic open-vowel speaking mouth layer (with tiny organic jaw-drop shift on peaks).
+        if (layers.talkLayer && talkBlend > 0.01) {
+          ctx.globalAlpha = Math.min(1, talkBlend);
+          const jawMicroDrop = reducedMotion ? 0 : smooth.jawOpen * (drawH * 0.0032);
+          ctx.drawImage(layers.talkLayer, ox, oy + jawMicroDrop, drawW, drawH);
+        }
+
+        // 3. Photographic rounded-vowel ("oh"/"oo") mouth layer.
+        if (layers.roundLayer && roundBlend > 0.01) {
+          ctx.globalAlpha = Math.min(1, roundBlend);
+          ctx.drawImage(layers.roundLayer, ox, oy, drawW, drawH);
+        }
+
+        // 4. Independent natural closed-eyelid blink layer.
+        if (layers.blinkLayer && blinkVal > 0.01) {
+          ctx.globalAlpha = Math.min(1, blinkVal);
+          ctx.drawImage(layers.blinkLayer, ox, oy, drawW, drawH);
+        }
+
+        ctx.restore();
+
+        // 5. Subtle audio-reactive studio rim light along bottom-right edge when speaking.
+        if (headEnergy > 0.02) {
+          ctx.save();
+          const glow = ctx.createRadialGradient(
+            cw * 0.82,
+            ch * 0.88,
+            cw * 0.05,
+            cw * 0.82,
+            ch * 0.88,
+            cw * 0.72,
+          );
+          const a = Math.min(0.14, headEnergy * 0.14);
+          glow.addColorStop(0, `rgba(${accentRgb}, ${a.toFixed(3)})`);
+          glow.addColorStop(1, `rgba(${accentRgb}, 0)`);
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.restore();
+        }
+      }
 
       raf = requestAnimationFrame(frame);
     };
@@ -485,57 +663,284 @@ export const TeacherAvatar: React.FC<TeacherAvatarProps> = ({
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       mo.disconnect();
       window.removeEventListener('pointermove', onPointer);
-      if (vbo) gl.deleteBuffer(vbo);
-      gl.deleteProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
     };
   }, [deviceVisemeRef]);
 
+  const isActive = active ?? playing;
+  const statusLabel = preparing
+    ? 'Preparing…'
+    : finished
+      ? 'Finished'
+      : playing
+        ? 'Speaking'
+        : 'Paused';
+  const progressPct = totalCount > 0
+    ? Math.min(100, Math.max(0, ((Math.min(currentIndex + 1, totalCount)) / totalCount) * 100))
+    : 0;
+  const voiceTag = voiceLabel && voiceLabel !== 'Teacher' ? voiceLabel : 'Voice';
+  const showControls = Boolean(onTogglePlay || onPrev || onNext);
+
   return (
     <aside
-      aria-label="Teacher avatar"
-      className="fixed bottom-16 right-4 z-40 w-64 overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-xl"
+      ref={cardRef}
+      aria-label="Teacher studio"
+      style={{
+        transform: dragOffset.x !== 0 || dragOffset.y !== 0
+          ? `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`
+          : undefined,
+      }}
+      className={`fixed bottom-[7.25rem] right-4 z-40 overflow-hidden rounded-2xl border border-brand-border/90 bg-brand-surface/95 backdrop-blur-md shadow-2xl ring-1 ring-black/10 dark:ring-white/10 transition-[width] duration-200 ease-out ${
+        expanded ? 'w-[min(92vw,430px)]' : 'w-[min(92vw,344px)]'
+      }`}
     >
-      <div className="flex items-center justify-between border-b border-brand-border/70 px-3 py-1.5 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-brand-text">
-          <span className={`h-2 w-2 rounded-full ${playing ? 'animate-pulse bg-brand-accent' : 'bg-brand-text-muted/40'}`} />
-          <span className="truncate">{voiceLabel || 'Teacher'}</span>
+      {/* Draggable studio header */}
+      <div
+        onPointerDown={onHeaderPointerDown}
+        onPointerMove={onHeaderPointerMove}
+        onPointerUp={onHeaderPointerUp}
+        onPointerCancel={onHeaderPointerUp}
+        onDoubleClick={() => setDragOffset({ x: 0, y: 0 })}
+        className={`flex items-center justify-between gap-2 border-b border-brand-border/70 px-3 py-2 select-none ${
+          dragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <GripHorizontal className="h-3.5 w-3.5 flex-shrink-0 text-brand-text-muted/50" aria-hidden="true" />
+          <span className="relative flex h-2 w-2 flex-shrink-0">
+            {playing && (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            )}
+            <span
+              className={`relative inline-flex h-2 w-2 rounded-full ${
+                playing
+                  ? 'bg-emerald-400'
+                  : preparing
+                    ? 'animate-pulse bg-amber-400'
+                    : 'bg-brand-text-muted/40'
+              }`}
+            />
+          </span>
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate text-xs font-semibold tracking-tight text-brand-text">
+              {activeConfig.name}
+            </span>
+            <span className="text-[10px] text-brand-text-muted/50" aria-hidden="true">·</span>
+            <span className="truncate text-[11px] text-brand-text-muted">
+              {voiceTag}{rate !== 1 ? ` · ${rate}×` : ''}
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-1">
-          {PERSONAS.map(p => (
+
+        <div className="flex flex-shrink-0 items-center gap-0.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={toggleExpand}
+                aria-label={expanded ? 'Compact teacher view' : 'Expand teacher view'}
+                className="h-7 w-7 text-brand-text-muted hover:text-brand-text"
+              >
+                {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{expanded ? 'Compact view' : 'Expand view'}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onClose}
+                aria-label="Hide teacher avatar"
+                className="h-7 w-7 text-brand-text-muted hover:text-brand-text"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Hide teacher</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
+
+      {/* 4:3 Photorealistic Living Portrait Stage */}
+      <div className="group relative aspect-[4/3] w-full overflow-hidden bg-neutral-950">
+        {/* Instant base portrait paint before Canvas finishes decoding expression layers */}
+        <img
+          src={activeConfig.idle}
+          alt={`${activeConfig.name}, ${activeConfig.role}`}
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
+            canvasReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        />
+        <canvas
+          ref={canvasRef}
+          className="block h-full w-full"
+          aria-hidden="true"
+        />
+
+        {/* Subtle top & bottom studio vignette for crisp HUD legibility */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/45 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/30 to-transparent"
+        />
+
+        {/* Active speaking studio ring */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 ring-1 ring-inset transition-colors duration-300 ${
+            playing ? 'ring-brand-accent/45' : 'ring-white/10'
+          }`}
+        />
+
+        {/* Top-left live status & equalizer pill */}
+        <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 backdrop-blur-md">
+          <span className="flex h-3 items-end gap-[2.5px]" aria-hidden="true">
+            {[0, 1, 2, 3].map(i => (
+              <span
+                key={i}
+                ref={el => { eqBarRefs.current[i] = el; }}
+                style={{ transform: 'scaleY(0.22)' }}
+                className={`h-3 w-[2.5px] origin-bottom rounded-full transition-colors ${
+                  playing ? 'bg-brand-accent' : 'bg-white/45'
+                }`}
+              />
+            ))}
+          </span>
+          <span className="text-[10px] font-medium tracking-wide text-white/95">
+            {statusLabel}
+          </span>
+        </div>
+
+        {/* Top-right paragraph progress pill */}
+        {totalCount > 0 && (
+          <div className="pointer-events-none absolute right-2.5 top-2.5 rounded-full border border-white/15 bg-black/55 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white/90 backdrop-blur-md">
+            {Math.min(currentIndex + 1, totalCount)} / {totalCount}
+          </div>
+        )}
+
+        {/* Floating direct studio playback controls */}
+        {showControls && (
+          <div className="absolute inset-x-3 bottom-3 flex items-center justify-center gap-2">
+            {onPrev && (
+              <button
+                type="button"
+                onClick={onPrev}
+                disabled={currentIndex <= 0}
+                aria-label="Previous paragraph"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition hover:bg-black/75 hover:text-white disabled:opacity-35"
+              >
+                <SkipBack className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onTogglePlay && (
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                aria-label={isActive ? 'Pause' : 'Play'}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-primary text-primary-foreground shadow-lg shadow-black/40 transition hover:brightness-110 active:scale-95"
+              >
+                {isActive ? (
+                  <Pause className="h-4 w-4 fill-current" />
+                ) : (
+                  <Play className="ml-0.5 h-4 w-4 fill-current" />
+                )}
+              </button>
+            )}
+            {onNext && (
+              <button
+                type="button"
+                onClick={onNext}
+                disabled={totalCount > 0 && currentIndex >= totalCount - 1}
+                aria-label="Next paragraph"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition hover:bg-black/75 hover:text-white disabled:opacity-35"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Sleek lesson progress rail along bottom of video stage */}
+        {totalCount > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-white/15">
+            <div
+              className="h-full bg-brand-accent transition-[width] duration-300 ease-out"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Real-Person Instructor Switcher (zero wrapping, photo thumbnails) */}
+      <div className="grid grid-cols-3 gap-1.5 border-t border-brand-border/70 bg-brand-surface px-2.5 py-2">
+        {PERSONAS.map(p => {
+          const selected = persona === p.id;
+          return (
             <button
               key={p.id}
               type="button"
               onClick={() => selectPersona(p.id)}
-              className={`rounded px-1.5 py-0.5 text-[11px] transition ${persona === p.id ? 'bg-brand-accent/20 text-brand-accent font-medium' : 'text-brand-text-muted hover:text-brand-text'}`}
+              aria-pressed={selected}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition ${
+                selected
+                  ? 'border-brand-accent/55 bg-brand-accent/15 text-brand-text shadow-sm'
+                  : 'border-transparent bg-brand-well/55 text-brand-text-muted hover:border-brand-border/70 hover:bg-brand-well hover:text-brand-text'
+              }`}
             >
-              {p.label}
+              <img
+                src={p.thumb}
+                alt=""
+                aria-hidden="true"
+                className={`h-5 w-5 flex-shrink-0 rounded-full object-cover ring-1 ${
+                  selected ? 'ring-brand-accent' : 'ring-brand-border'
+                }`}
+              />
+              <span className="min-w-0 truncate text-[11px] font-medium whitespace-nowrap">
+                {p.name}
+              </span>
             </button>
-          ))}
-          <Button variant="ghost" size="icon" className="text-muted-foreground ml-0.5 p-0.5" type="button" onClick={onClose} aria-label="Hide teacher avatar">
-            <XIcon className="h-3.5 w-3.5" />
-          </Button>
-        </div>
+          );
+        })}
       </div>
 
-      <div className="relative h-52 w-full bg-brand-well">
-        {fallback2d ? (
-          <div className="flex h-full w-full items-center justify-center text-xs text-brand-text-muted">
-            3D avatar requires WebGL
-          </div>
-        ) : (
-          <canvas ref={canvasRef} className="h-full w-full block" aria-hidden="true" />
-        )}
-      </div>
-
+      {/* Clean, Unclipped Live Caption Panel */}
       {caption && (
-        <p className="line-clamp-2 border-t border-brand-border/70 px-3 py-2 text-[11px] leading-snug text-brand-text-muted">
-          {caption}
-        </p>
+        <div
+          onClick={() => setCaptionExpanded(v => !v)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setCaptionExpanded(v => !v);
+            }
+          }}
+          title={captionExpanded ? 'Collapse caption' : 'Click to read full caption'}
+          className="cursor-pointer border-t border-brand-border/70 bg-brand-well/45 px-3.5 py-2.5 transition-colors hover:bg-brand-well/70"
+        >
+          <p
+            className={`text-xs leading-[1.55] text-brand-text/90 ${
+              captionExpanded
+                ? 'max-h-36 overflow-y-auto pr-1'
+                : 'line-clamp-3'
+            }`}
+          >
+            {caption}
+          </p>
+        </div>
       )}
     </aside>
   );
-};
+});
+
+TeacherAvatar.displayName = 'TeacherAvatar';

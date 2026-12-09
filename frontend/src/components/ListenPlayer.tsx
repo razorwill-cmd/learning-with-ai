@@ -192,10 +192,20 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
       {showAvatar && (
         <TeacherAvatar
           playing={playing && !finished && !preparing}
+          active={playing && !finished}
+          preparing={preparing && playing}
+          finished={finished}
+          voiceId={voice}
           voiceLabel={voiceLabel}
+          rate={rate}
           caption={now}
+          currentIndex={Math.min(at, Math.max(0, pieces.current.length - 1))}
+          totalCount={pieces.current.length}
           useDeviceSpeech={voice === DEVICE}
           deviceVisemeRef={deviceViseme}
+          onTogglePlay={toggle}
+          onPrev={() => go(-1)}
+          onNext={() => go(1)}
           onClose={toggleAvatar}
         />
       )}
@@ -227,7 +237,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
             className="order-4 flex-shrink-0 rounded-md border px-2 py-1 text-xs font-medium sm:order-none border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text data-[state=on]:border-brand-accent data-[state=on]:bg-brand-accent/15 data-[state=on]:text-brand-accent"
           >
             Avatar
-          </Toggle></TooltipTrigger><TooltipContent>Show or hide the 3D talking teacher avatar</TooltipContent></Tooltip>
+          </Toggle></TooltipTrigger><TooltipContent>Show or hide the talking teacher</TooltipContent></Tooltip>
           <Button variant="ghost" size="icon" className="text-muted-foreground order-2 flex-shrink-0 sm:order-none" type="button" onClick={onClose} aria-label="Stop listening"><XIcon className="h-4 w-4" /></Button>
         </div>
       </div>

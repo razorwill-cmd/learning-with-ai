@@ -66,14 +66,15 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
     await line.getByRole('link', { name: 'Open SCORM Courses' }).click();
     await expect(page).toHaveURL(/\/scorm-courses$/);
 
-    // Arrive by the sidebar link (in the phone menu on a phone), which counts what a class assigned and isn't done.
+    // Arrive by the sidebar link (in the phone sheet on a phone), which counts what a class assigned and isn't done.
     await page.goto('/');
     await page.waitForLoadState('networkidle');
+    const nav = page.getByRole('navigation', { name: 'Main' });
     if (width >= 1024) {
-      await page.getByRole('link', { name: 'SCORM Courses, 4 to do' }).click();
+      await nav.getByRole('link', { name: 'SCORM Courses, 4 to do' }).click();
     } else {
-      await page.getByRole('button', { name: 'Open menu' }).click();
-      await page.getByRole('navigation', { name: 'Mobile' }).getByRole('link', { name: 'SCORM Courses, 4 to do' }).click();
+      await page.getByRole('button', { name: 'Show or hide the menu' }).click();
+      await nav.getByRole('link', { name: 'SCORM Courses, 4 to do' }).click();
     }
     await expect(page).toHaveURL(/\/scorm-courses$/);
     await expect(page.getByRole('heading', { name: 'SCORM Courses', level: 1 })).toBeVisible();
@@ -92,7 +93,7 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
     const freeClass = await admin.api.post('/api/admin/cohorts', { data: { name: `PW ${run} Free class`, scormPackageId: ids.Free, dueAt: null, memberIds: [learner.user.id] } });
     expect(freeClass.status(), 'class for Free').toBe(201);
     await expect(page.getByText(`"PW ${run} Free" is ready in SCORM Courses.`)).toBeVisible();
-    if (width >= 1024) await expect(page.getByRole('link', { name: 'SCORM Courses, 5 to do' })).toBeVisible();
+    if (width >= 1024) await expect(nav.getByRole('link', { name: 'SCORM Courses, 5 to do' })).toBeVisible();
     const nudge = await admin.api.post(`/api/admin/scorm/${ids.Overdue}/nudge`, { data: { userId: learner.user.id } });
     expect((await nudge.json()).sent, 'reminder sent').toBe(1);
     const threads = await (await learner.api.get('/api/inbox/threads')).json();
@@ -121,7 +122,7 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
   // With no SCORM courses at all (this copy has no others): the page says so, and the sidebar has no link.
   await expect(page.getByText('No SCORM courses yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Upload one in Admin' })).toHaveCount(0);
-  if (width >= 1024) await expect(page.getByRole('link', { name: /^SCORM Courses/ })).toHaveCount(0);
+  if (width >= 1024) await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^SCORM Courses/ })).toHaveCount(0);
   await page.goto('/'); // and the dashboard has no due-soon line
   await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'SCORM courses due soon' })).toHaveCount(0);
@@ -133,7 +134,7 @@ test('SCORM courses have a page of their own', async ({ page, browser, playwrigh
   // The admin's own help says where learners find SCORM courses now.
   await adminPage.goto('/admin');
   await adminPage.getByRole('tab', { name: 'Gradebook & LMS' }).click();
-  await adminPage.getByRole('button', { name: 'SCORM 1.2 / 2004' }).click();
+  await adminPage.getByRole('radio', { name: 'SCORM 1.2 / 2004' }).click();
   await expect(adminPage.getByText(/Learners launch it from SCORM Courses/)).toBeVisible();
   await adminPage.getByRole('tab', { name: 'Cohorts' }).click();
   await adminPage.getByRole('button', { name: /How it works/ }).click();

@@ -19,7 +19,7 @@ test('lesson code runs in the browser', async ({ page, request }) => {
   await page.goto(`/plans/${plan.id}/lessons/${plan.modules[0].lessons[0].id}`);
   const run = page.getByRole('button', { name: 'Run', exact: true });
   await expect(run).toHaveCount(2); // not for bash
-  const output = page.locator('[aria-live=polite]');
+  const output = page.locator('[data-slot=code-block-footer][aria-live=polite]');
   await run.nth(0).click();
   await expect(output.nth(0)).toContainText('[0 2 4]', { timeout: 90_000 });
   await run.nth(1).click();

@@ -171,7 +171,7 @@ export const StudyHeatmap: React.FC = React.memo(() => {
               style={{ gridTemplateColumns: `repeat(${numWeeks}, minmax(0, 1fr))` }}
             >
               {monthLabels.map((lbl, i) => (
-                <span key={i} className="truncate text-[10px] leading-none text-brand-text-muted">
+                <span key={i} className="overflow-visible whitespace-nowrap text-[10px] leading-none text-brand-text-muted">
                   {lbl || ''}
                 </span>
               ))}

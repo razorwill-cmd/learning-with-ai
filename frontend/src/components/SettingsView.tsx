@@ -429,9 +429,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={e => updateCourseDefaults({ depth: e.target.value as PlanPreferences['depth'] })}
                       className="field-sm w-full"
                     >
-                      <option value="overview">Quick overview (3–4 modules)</option>
-                      <option value="standard">Full course (6–8 modules)</option>
-                      <option value="deep">In depth (9–12 modules)</option>
+                      <option value="overview">Quick overview (3–4 mod.)</option>
+                      <option value="standard">Full course (6–8 mod.)</option>
+                      <option value="deep">In depth (9–12 mod.)</option>
                     </Dropdown>
                   </label>
 
@@ -442,19 +442,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={e => updateCourseDefaults({ minutes: Number(e.target.value) as PlanPreferences['minutes'] })}
                       className="field-sm w-full"
                     >
-                      <option value={10}>{LESSON_MINUTES[10]} minutes (short)</option>
-                      <option value={20}>{LESSON_MINUTES[20]} minutes (in-depth)</option>
-                      <option value={40}>{LESSON_MINUTES[40]} minutes (comprehensive)</option>
+                      <option value={10}>{LESSON_MINUTES[10]} min (short)</option>
+                      <option value={20}>{LESSON_MINUTES[20]} min (in-depth)</option>
+                      <option value={40}>{LESSON_MINUTES[40]} min (comprehensive)</option>
                     </Dropdown>
                   </label>
                 </div>
 
                 <div className="border-t border-brand-border/70 pt-3">
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <label id="settings-daily-goal-label" htmlFor="settings-daily-goal" className="font-medium text-brand-text-muted">
                       Daily study goal (Dashboard heatmap)
                     </label>
-                    <span className="font-semibold tabular-nums text-brand-text">
+                    <span className="flex-shrink-0 font-semibold tabular-nums text-brand-text">
                       {dailyGoal} {dailyGoal === 1 ? 'activity' : 'activities'}/day
                     </span>
                   </div>

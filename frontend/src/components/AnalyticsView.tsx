@@ -192,24 +192,28 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </div>
           ) : (
             <ul className="mt-4 space-y-2">
-              {atRisk.slice(0, 8).map(item => (
-                <li key={item.id}>
-                  <Link
-                    to={paths.lesson(item.planId, item.lessonId)}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-text/[.03] px-3.5 py-2.5 transition hover:border-brand-accent/60 hover:bg-brand-surface-light"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-brand-text">{item.label}</p>
-                      <p className="truncate text-xs text-brand-text-muted">{shortTitle(item.planTitle)} · {item.moduleTitle}</p>
-                    </div>
-                    <Badge variant="secondary"
-                      className={`flex-shrink-0 text-[11px] font-medium ${ item.urgency === 'weak' ? 'bg-red-500/15 text-red-400' : item.urgency === 'overdue' ? 'bg-amber-500/15 text-amber-400' : 'bg-brand-accent/15 text-brand-gold-text' }`}
+              {atRisk.slice(0, 8).map(item => {
+                const shortReason = item.reason === 'Ready for spaced review now' ? 'Review due' : item.reason;
+                return (
+                  <li key={item.id}>
+                    <Link
+                      to={paths.lesson(item.planId, item.lessonId)}
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-brand-border bg-brand-text/[.03] px-3.5 py-2.5 transition hover:border-brand-accent/60 hover:bg-brand-surface-light"
                     >
-                      {item.reason}
-                    </Badge>
-                  </Link>
-                </li>
-              ))}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-brand-text" title={item.label}>{item.label}</p>
+                        <p className="truncate text-xs text-brand-text-muted">{shortTitle(item.planTitle)} · {item.moduleTitle}</p>
+                      </div>
+                      <Badge variant="secondary"
+                        title={item.reason}
+                        className={`flex-shrink-0 text-[11px] font-medium ${ item.urgency === 'weak' ? 'bg-red-500/15 text-red-400' : item.urgency === 'overdue' ? 'bg-amber-500/15 text-amber-400' : 'bg-brand-accent/15 text-brand-gold-text' }`}
+                      >
+                        {shortReason}
+                      </Badge>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -250,13 +254,18 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <div className="flex h-2 w-28 overflow-hidden rounded-full bg-brand-text/10">
+                        <div
+                          className="flex h-2 w-28 flex-shrink-0 overflow-hidden rounded-full bg-brand-text/10"
+                          title={`${c.strong} strong · ${c.fading} fading · ${c.weak} weak`}
+                        >
                           <div style={{ width: `${(c.strong / memTotal) * 100}%`, background: '#10b981' }} />
                           <div style={{ width: `${(c.fading / memTotal) * 100}%`, background: '#f59e0b' }} />
                           <div style={{ width: `${(c.weak / memTotal) * 100}%`, background: '#ef4444' }} />
                         </div>
-                        <span className="text-[11px] text-brand-text-muted">
-                          {c.strong} strong · {c.weak} weak
+                        <span className="whitespace-nowrap text-[11px] text-brand-text-muted">
+                          {c.strong + c.fading + c.weak === 0
+                            ? 'Not started'
+                            : `${c.strong} strong${c.fading > 0 ? ` · ${c.fading} fading` : ''} · ${c.weak} weak`}
                         </span>
                       </div>
                     </TableCell>

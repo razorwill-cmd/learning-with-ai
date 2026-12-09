@@ -368,7 +368,7 @@ export const WeakSpotsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                   {n === 1 ? '1 question' : `${n} questions`} ready for targeted drilling
                 </p>
                 <p className="mt-0.5 text-xs text-brand-text-muted">
-                  Practising early doesn’t reset your spaced-repetition schedule — or turn on Self-Test mode to quiz yourself right here.
+                  Practicing early doesn’t reset your spaced-repetition schedule — or turn on Self-Test mode to quiz yourself right here.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

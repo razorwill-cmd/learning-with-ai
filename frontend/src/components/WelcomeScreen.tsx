@@ -53,11 +53,11 @@ const TopicBuilder: React.FC<{
   };
   return (
     <div className="w-full lg:w-[420px]">
-      <form onSubmit={handleSubmit} className="flex w-full items-center gap-2 rounded-lg border border-brand-text/20 bg-brand-surface p-1.5 pl-4 shadow-sm focus-within:border-brand-gold-text">
+      <form onSubmit={handleSubmit} className="flex w-full items-center gap-1.5 rounded-lg border border-brand-text/20 bg-brand-surface p-1.5 pl-3 shadow-sm focus-within:border-brand-gold-text sm:gap-2 sm:pl-4">
         <label htmlFor="topic" className="sr-only">What do you want to learn?</label>
-        <input ref={inputRef} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent placeholder:text-brand-text-muted focus:outline-none" style={{ outline: 'none' }} />
+        <input ref={inputRef} id="topic" value={topic} maxLength={300} onChange={e => setTopic(e.target.value)} placeholder="What do you want to learn?" className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-brand-text-muted focus:outline-none sm:text-base" style={{ outline: 'none' }} />
         {/* The course card's button is the main action; this one takes the accent only when there is nothing to continue. */}
-        <Button variant={hasFocus ? 'outline' : 'default'} className="flex-shrink-0" type="submit">Set up course</Button>
+        <Button variant={hasFocus ? 'outline' : 'default'} className="flex-shrink-0 px-3 sm:px-4" type="submit">Set up course</Button>
       </form>
       <div className="mt-1.5 flex justify-end px-1">
         <Link to={paths.start()} className="text-xs text-brand-text-muted transition-colors hover:text-brand-text hover:underline">

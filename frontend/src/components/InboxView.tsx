@@ -159,7 +159,7 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
         <div className="flex flex-wrap gap-2">
           <InputGroup className="h-8 min-w-0 flex-1 basis-48">
             <InputGroupAddon><SearchIcon className="h-4 w-4" /></InputGroupAddon>
-            <InputGroupInput type="search" aria-label="Search the Inbox" value={q} onChange={e => setQ(e.target.value)} placeholder="Search subjects and messages" />
+            <InputGroupInput type="search" aria-label="Search the Inbox" value={q} onChange={e => setQ(e.target.value)} placeholder="Search messages…" />
           </InputGroup>
           <Dropdown aria-label="Filter by course" className="field-sm w-auto max-w-full" value={planId} onChange={e => setPlanId(e.target.value)}>
             <option value="">All courses</option>

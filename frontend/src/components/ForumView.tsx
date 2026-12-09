@@ -179,7 +179,12 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
       <dl className="grid grid-cols-3 gap-3">
         <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Discussions</dt>
-          <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{posts.length}</dd>
+          <dd className="mt-1 flex items-baseline gap-1.5">
+            <span className="text-xl font-semibold tracking-tight text-brand-text">{regularPosts.length}</span>
+            {pinnedPosts.length > 0 && (
+              <span className="text-xs text-brand-text-muted">+ {pinnedPosts.length} pinned</span>
+            )}
+          </dd>
         </div>
         <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
           <dt className="text-xs text-brand-text-muted">Replies</dt>

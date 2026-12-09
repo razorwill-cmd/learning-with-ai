@@ -20,7 +20,7 @@ export const CurrentPlanDropdown: React.FC<CurrentPlanDropdownProps> = ({ plan, 
   return (
     <div className="min-w-0">
         <label htmlFor="lesson-select" className="sr-only">Lesson</label>
-        <Dropdown id="lesson-select" value={activeLesson.id} onChange={handleSelectChange} className="w-full max-w-[220px] truncate rounded-lg border border-brand-border bg-brand-surface px-4 py-2 text-sm sm:max-w-sm">
+        <Dropdown id="lesson-select" value={activeLesson.id} onChange={handleSelectChange} className="h-9 w-full min-w-[140px] max-w-[260px] truncate rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm sm:max-w-sm">
           {plan.modules.map((module, mi) => isUnlocked(plan, mi) && module.lessons.length > 0 && (
             <optgroup key={module.id} label={module.title}>
               {module.lessons.map((lesson, i) => <option key={lesson.id} value={lesson.id} disabled={!canOpen(module, i)}>{lesson.title}{canOpen(module, i) ? '' : ' (locked)'}</option>)}

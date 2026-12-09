@@ -91,11 +91,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   };
 
   return (
-    <header data-shell="bar" className="z-20 flex h-14 flex-shrink-0 items-center justify-between gap-3 border-b bg-brand-bar px-3 sm:px-4">
-      <div className="flex min-w-0 items-center gap-2">
+    <header data-shell="bar" className="z-20 flex h-14 flex-shrink-0 items-center justify-between gap-2 border-b bg-brand-bar px-3 sm:gap-3 sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <SidebarTrigger aria-label="Show or hide the menu" />
         <Separator orientation="vertical" className="mr-1 h-4" />
-        {picker && <div className="min-w-0 xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}
+        {picker && <div className="min-w-0 flex-1 xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}
         {crumbs.length > 0 && (
           <Breadcrumb aria-label="You are here" className={`min-w-0 ${picker ? 'hidden xl:block' : 'hidden sm:block'}`}>
             <BreadcrumbList className="flex-nowrap">
@@ -127,25 +127,24 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             size="sm"
             onClick={onToggleDm}
             aria-label={dmUnread > 0 ? `Messages, ${dmUnread} unread` : 'Messages'}
-           
           >
             <MessagesSquare />
-            <span className="hidden sm:inline">Messages</span>
+            <span className="hidden xl:inline">Messages</span>
             {dmUnread > 0 && <Badge className="h-5 min-w-5 justify-center rounded-full px-1 tabular-nums">{dmUnread > 9 ? '9+' : dmUnread}</Badge>}
           </Button></TooltipTrigger><TooltipContent>Private Admin ↔ Learner messages</TooltipContent></Tooltip>
         )}
-        <Button type="button" variant="outline" size="sm" onClick={onToggleChat} aria-label="Ask the tutor"><MessageSquare /><span className="hidden sm:inline">Ask the tutor</span></Button>
+        <Tooltip><TooltipTrigger asChild><Button type="button" variant="outline" size="sm" onClick={onToggleChat} aria-label="Ask the tutor"><MessageSquare /><span className="hidden lg:inline">Ask the tutor</span></Button></TooltipTrigger><TooltipContent>Ask the tutor</TooltipContent></Tooltip>
         <NotificationCenter
           pendingInvitationCount={pendingInvitationCount}
           onViewInvitations={onViewInvitations}
           onViewSettings={onViewSettings}
         />
-        <div className="hidden sm:block"><AppearanceButton variant="icon" /></div>
+        <AppearanceButton variant="icon" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" className="h-auto gap-2 rounded-full p-1 pr-1 md:pr-3" aria-label="Account menu">
+            <Button type="button" variant="ghost" className="h-auto gap-2 rounded-full p-1 pr-1 xl:pr-3" aria-label="Account menu">
               <Avatar avatar={user.avatar} className="h-8 w-8 rounded-full" />
-              <span className="hidden max-w-[130px] truncate text-sm font-medium md:block">{user.username || user.name}</span>
+              <span className="hidden max-w-[120px] truncate text-sm font-medium xl:block">{user.username || user.name}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent data-shell="menu" align="end" className="w-56">

@@ -4,7 +4,7 @@ import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 
 const NAMES: Record<string, string> = {
-  [paths.home]: 'Dashboard', '/start': 'New course', [paths.review]: 'Review', [paths.notes]: 'Notes', [paths.planner]: 'Study planner',
+  [paths.home]: 'Dashboard', '/start': 'New course', [paths.review]: 'Review', [paths.inbox]: 'Inbox', [paths.notes]: 'Notes', [paths.planner]: 'Study planner',
   [paths.podcasts]: 'Podcasts', [paths.scormCourses]: 'SCORM Courses', [paths.projects]: 'Projects', [paths.analytics]: 'Analytics', [paths.knowledgeMap]: 'Knowledge map',
   [paths.weakSpots]: 'Weak spots', [paths.forum]: 'Forum', [paths.liveChat]: 'Live Meet', [paths.tutor]: 'Tutor',
   [paths.invitations]: 'Invitations', [paths.profile]: 'Profile', [paths.settings]: 'Settings', [paths.admin]: 'Admin',
@@ -23,7 +23,7 @@ export const modulePageName = (pathname: string, plan: LearningPlan | null): str
 
 // The name of the page at this address, for the browser tab and the top bar.
 export const pageName = (pathname: string, plan: LearningPlan | null, lesson: Lesson | null, post: ForumPost | null): string | undefined =>
-  lesson?.title || modulePageName(pathname, plan) || (pathname.startsWith('/plans/') && plan ? shortTitle(plan.title) : pathname.startsWith('/forum/') ? post?.title : pathname.startsWith('/new/') ? 'New course' : pathname.startsWith('/help-desk/') ? 'Your report' : NAMES[pathname]);
+  lesson?.title || modulePageName(pathname, plan) || (pathname.startsWith('/plans/') && plan ? shortTitle(plan.title) : pathname.startsWith('/forum/') ? post?.title : pathname.startsWith('/inbox/') ? 'Inbox' : pathname.startsWith('/new/') ? 'New course' : pathname.startsWith('/help-desk/') ? 'Your report' : NAMES[pathname]);
 
 // The app's name after the page's in the tab: Learning with AI, or the name an admin set in Branding (white label).
 const DEFAULT_APP_NAME = 'Learning with AI';

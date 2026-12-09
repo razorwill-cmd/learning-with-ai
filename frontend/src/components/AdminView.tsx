@@ -344,7 +344,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       </dl>
 
       {/* Clean Tab Bar */}
-      <Tabs value={tab} activationMode="manual"><TabsList aria-label="Admin sections" className="h-auto flex-wrap justify-start">
+      <Tabs value={tab} activationMode="manual"><TabsList aria-label="Admin sections" className="h-auto max-w-full flex-nowrap justify-start overflow-x-auto">
         {([
           ['ai', `AI & System${kpis.runningJobs > 0 ? ` (${kpis.runningJobs})` : ''}`],
           ['users', `Users & Invites (${users.length})`],
@@ -356,6 +356,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           <TabsTrigger value={id}
             key={id}
             onClick={() => setTab(id)}
+            className="flex-shrink-0 px-2.5 text-xs sm:text-sm"
           >
             {label}
           </TabsTrigger>

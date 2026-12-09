@@ -364,7 +364,17 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
               { key: 'all' as const, label: 'Total concepts', value: graph.summary.totalConcepts, dot: 'bg-brand-gold', sub: `${masteryPct}% mastered · ${graph.courses.length} courses` },
               { key: 'strong' as const, label: 'Strong', value: graph.summary.strong, dot: 'bg-emerald-500', sub: 'Locked in' },
               { key: 'fading' as const, label: 'Fading soon', value: graph.summary.fading, dot: 'bg-amber-500', sub: 'Review soon' },
-              { key: 'weak' as const, label: 'Weak spots', value: graph.summary.weak, dot: 'bg-red-500', sub: 'Needs practice' },
+              {
+                key: 'weak' as const,
+                label: 'Weak concepts',
+                value: graph.summary.weak,
+                dot: 'bg-red-500',
+                sub: graph.summary.weak > 0
+                  ? 'Needs practice'
+                  : (graph.summary.weakQuestions ?? 0) > 0
+                    ? `${graph.summary.weakQuestions} missed quiz ${graph.summary.weakQuestions === 1 ? 'Q' : 'Qs'}`
+                    : 'All clear',
+              },
             ]).map(card => {
               const active = filter === card.key;
               return (
@@ -435,7 +445,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
             </div>
 
             <div className="flex w-full items-center gap-2 sm:w-auto">
-              <InputGroup className="h-8 w-full sm:w-64"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
+              <InputGroup className="h-8 w-full sm:w-72"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Search concepts, modules, or courses…"
@@ -456,25 +466,25 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                   fullscreen ? 'fixed inset-4 z-50 flex flex-col bg-brand-surface shadow-float' : 'relative'
                 }`}
               >
-                {/* Floating hover HUD + zoom & fullscreen controls */}
-                <div className="pointer-events-none absolute left-4 right-4 top-4 z-10 flex items-start justify-between gap-2">
-                  <div className="pointer-events-auto">
+                {/* Non-overlapping top bar: hover HUD + zoom & fullscreen controls above the constellation SVG */}
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
                     {activeNode ? (
-                      <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface/95 px-3 py-1.5 text-xs shadow-sm backdrop-blur">
+                      <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-brand-border bg-brand-surface/95 px-3 py-1 text-xs shadow-sm">
                         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: COLORS[activeNode.strength].fill }} />
                         <span className="max-w-[260px] truncate font-medium text-brand-text">{activeNode.label}</span>
                         <span className="hidden text-brand-text-muted sm:inline">· {ellipsize(activeNode.planTitle, 24)}</span>
                       </div>
                     ) : (
-                      <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface/85 px-3 py-1 text-[11px] text-brand-text-muted backdrop-blur">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface/85 px-3 py-1 text-[11px] text-brand-text-muted">
                         {focusedCourse
                           ? `Focused on ${shortTitle(focusedCourse.title)} (grouped by module)`
-                          : 'Click a course hub to zoom in · Hover any dot to spotlight connections'}
+                          : 'Click a course hub to zoom in · Hover any dot to spotlight links'}
                       </div>
                     )}
                   </div>
 
-                  <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 p-0.5 text-xs shadow-sm backdrop-blur">
+                  <div className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-brand-border bg-brand-surface/95 p-0.5 text-xs shadow-sm">
                     <button
                       type="button"
                       onClick={() => setZoom(z => Math.max(0.6, Number((z - 0.2).toFixed(2))))}
@@ -912,7 +922,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
               ) : (
                 <div className="space-y-4 text-sm">
                   {graph.summary.weak + graph.summary.fading > 0 && (
-                    <div className="rounded-xl border border-red-500/25 bg-red-500/[.07] p-3.5">
+                    <div className={`rounded-xl border p-3.5 ${graph.summary.weak > 0 ? 'border-red-500/25 bg-red-500/[.07]' : 'border-amber-500/25 bg-amber-500/[.07]'}`}>
                       <p className="font-medium text-brand-text">
                         {graph.summary.weak + graph.summary.fading} concepts need a refresh
                       </p>
@@ -930,7 +940,7 @@ export const KnowledgeGraphView: React.FC<{ onBack: () => void }> = ({ onBack })
                               {due > 0 && <Button asChild className="px-3 py-1.5 text-xs"><Link to={paths.review}>Start review</Link></Button>}
                               {weakQ > 0 && (
                                 <Button asChild variant={due > 0 ? 'outline' : 'default'} className="px-3 py-1.5 text-xs"><Link to={paths.practiceWeak}>
-                                  Practice {weakQ === 1 ? '1 weak spot' : `${weakQ} weak spots`}
+                                  Practice {weakQ === 1 ? '1 missed question' : `${weakQ} missed questions`}
                                 </Link></Button>
                               )}
                             </div>

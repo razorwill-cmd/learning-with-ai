@@ -125,14 +125,15 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
     const remaining = all.filter(l => !l.completed).length;
     const lessonMins = plan.preferences?.minutes || 20;
     const daysLeft = Math.max(1, daysBetween(targetDate));
+    const totalMins = remaining * lessonMins;
+    const avgMins = remaining ? Math.max(1, Math.round(totalMins / daysLeft)) : 0;
     const perDay = remaining ? Math.max(1, Math.ceil(remaining / daysLeft)) : 0;
-    const estMins = perDay * lessonMins;
+    const perWeek = remaining ? Math.max(1, Math.round((remaining / daysLeft) * 7)) : 0;
     const pace: 'done' | 'comfortable' | 'stretch' =
-      remaining === 0 ? 'done' : estMins <= minutesPerDay * 1.25 ? 'comfortable' : 'stretch';
-    const lessonsPerBudgetDay = Math.max(1, Math.floor(minutesPerDay / lessonMins));
-    const recommendedDays = remaining ? Math.max(1, Math.ceil(remaining / lessonsPerBudgetDay)) : 1;
+      remaining === 0 ? 'done' : avgMins <= minutesPerDay * 1.15 ? 'comfortable' : 'stretch';
+    const recommendedDays = remaining ? Math.max(1, Math.ceil(totalMins / Math.max(10, minutesPerDay))) : 1;
     const recommendedDate = addDaysIso(recommendedDays);
-    return { remaining, total: all.length, lessonMins, daysLeft, perDay, estMins, pace, recommendedDate, recommendedDays };
+    return { remaining, total: all.length, lessonMins, daysLeft, perDay, perWeek, avgMins, pace, recommendedDate, recommendedDays };
   }, [plans, selectedPlanId, targetDate, minutesPerDay]);
 
   // Compute live auto-rebalancing plan for every scheduled course
@@ -149,20 +150,25 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
         const daysLeft = Math.max(1, rawDays);
         const perDay = remaining.length ? Math.max(1, Math.ceil(remaining.length / daysLeft)) : 0;
         const lessonMins = plan.preferences?.minutes || 20;
+        const avgMinsPerDay = remaining.length ? Math.max(1, Math.round((remaining.length * lessonMins) / daysLeft)) : 0;
         const estMinutesToday = remaining.slice(0, perDay).length * lessonMins;
         const pace: 'done' | 'comfortable' | 'stretch' | 'overdue' =
           remaining.length === 0
             ? 'done'
             : rawDays === 0
               ? 'overdue'
-              : estMinutesToday <= s.minutesPerDay * 1.25
+              : avgMinsPerDay <= s.minutesPerDay * 1.15
                 ? 'comfortable'
                 : 'stretch';
 
-        // Build next 7-day rolling buckets
+        // Build next 7-day rolling buckets (evenly spaced across daysLeft, starting Today)
         const days: { offset: number; dateIso: string; dateLabel: string; lessons: Lesson[]; mins: number }[] = [];
-        let cursor = 0;
-        for (let d = 0; d < 7 && cursor < remaining.length; d++) {
+        for (let d = 0; d < 7; d++) {
+          const startIdx = Math.min(remaining.length, Math.ceil((d * remaining.length) / daysLeft));
+          const endIdx = Math.min(remaining.length, Math.ceil(((d + 1) * remaining.length) / daysLeft));
+          if (startIdx >= remaining.length) break;
+          const slice = remaining.slice(startIdx, endIdx);
+          if (slice.length === 0) continue;
           const dt = new Date();
           dt.setDate(dt.getDate() + d);
           const lbl =
@@ -171,8 +177,6 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
               : d === 1
                 ? 'Tomorrow'
                 : dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-          const slice = remaining.slice(cursor, cursor + perDay);
-          cursor += perDay;
           days.push({
             offset: d,
             dateIso: addDaysIso(d),
@@ -505,11 +509,13 @@ export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBac
                   <p className="mt-1.5 text-brand-text">
                     <strong>{formPreview.remaining}</strong> of {formPreview.total} lessons left →{' '}
                     <strong>
-                      ~{formPreview.perDay} {formPreview.perDay === 1 ? 'lesson' : 'lessons'}/day
+                      {formPreview.remaining >= formPreview.daysLeft
+                        ? `~${formPreview.perDay} ${formPreview.perDay === 1 ? 'lesson' : 'lessons'}/day`
+                        : `~${formPreview.perWeek} ${formPreview.perWeek === 1 ? 'lesson' : 'lessons'}/wk`}
                     </strong>{' '}
-                    (~{formPreview.estMins} min/day)
+                    (~{formPreview.avgMins} min/day)
                   </p>
-                  {formPreview.pace === 'stretch' && (
+                  {formPreview.pace === 'stretch' && formPreview.recommendedDays > formPreview.daysLeft && (
                     <button
                       type="button"
                       onClick={() => setTargetDate(formPreview.recommendedDate)}

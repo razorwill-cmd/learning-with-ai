@@ -312,7 +312,7 @@ OPENAI_MODEL_FAST=qwen2.5:3b
 
 ## Natural Voices & Talking Teacher
 
-**Listen**, **Talking Teacher Studio** (**Marcus**, **Elena**, and **Dr. Lin**), **Two-Way Voice Tutor**, **Explainer Videos**, and **2-Host Podcasts** are powered by 13 natural English voices (9 American, 4 British) from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) — running 100% offline in a compact Rust + ONNX Runtime service with zero per-use cost.
+**Listen**, **Talking Teacher Studio** (**Marcus**, **Elena**, and **Dr. Lin**), **Two-Way Voice Tutor**, **Explainer Videos**, and **2-Host Podcasts** are powered by 32 natural English voices (28 native + 4 curated studio blends; 23 American, 9 British) from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) — running 100% offline in a compact Rust + ONNX Runtime service with zero per-use cost.
 
 Enable in `.env` and start:
 

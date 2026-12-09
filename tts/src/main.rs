@@ -106,7 +106,11 @@ fn main() {
     });
 
     if std::env::args().any(|a| a == "--smoke") {
-        for (voice, text) in [("af_heart", "Spaced practice beats cramming."), ("bm_george", "Teach it back: Kubernetes, copied.")] {
+        for (voice, text) in [
+            ("af_heart", "Spaced practice beats cramming."),
+            ("am_mentor", "Warm studio blends sound natural too."),
+            ("bm_george", "Teach it back: Kubernetes, copied."),
+        ] {
             let start = std::time::Instant::now();
             match engine.speak(text, voice).and_then(|s| mp3::encode(&s, RATE).map(|m| (s.len(), m.len()))) {
                 Ok((samples, bytes)) => println!(

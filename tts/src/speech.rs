@@ -1,7 +1,7 @@
 //! Kokoro-82M on ort: phoneme ids in pieces of at most 510, each with its voice's style row, 24 kHz samples out.
 
 use crate::phonemes::{Phonemizer, Vocab, chunks};
-use crate::voices::{VOICES, is_british};
+use crate::voices::{BLENDS, VOICES, is_blend, is_british};
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
@@ -98,14 +98,23 @@ impl Engine {
             },
         };
         let config = std::fs::read_to_string(dir.join("config.json")).map_err(|e| format!("config.json: {e}"))?;
-        let mut voices = HashMap::new();
+        let mut voices: HashMap<&'static str, Vec<f32>> = HashMap::new();
         for (id, _, _) in VOICES {
+            if is_blend(id) {
+                continue;
+            }
             let raw = std::fs::read(dir.join("voices").join(format!("{id}.bin"))).map_err(|e| format!("{id}: {e}"))?;
             if raw.len() != 510 * STYLE * 4 {
                 return Err(format!("{id}: {} bytes, expected {}", raw.len(), 510 * STYLE * 4));
             }
-            let table = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+            let table: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
             voices.insert(id, table);
+        }
+        for (id, a_id, wa, b_id, wb) in BLENDS {
+            let a = voices.get(a_id).ok_or_else(|| format!("{id}: missing blend base {a_id}"))?;
+            let b = voices.get(b_id).ok_or_else(|| format!("{id}: missing blend base {b_id}"))?;
+            let blended: Vec<f32> = a.iter().zip(b.iter()).map(|(&x, &y)| x * wa + y * wb).collect();
+            voices.insert(id, blended);
         }
         Ok(Engine { session: Mutex::new(session), device: used, phonemizer: Phonemizer::new(), vocab: Vocab::from_config(&config), voices })
     }

@@ -162,8 +162,8 @@ const PERSONA_MAP: Record<AvatarPersona, PersonaConfig> = {
   professor: PERSONAS[2],
 };
 
-const FEMALE_VOICE_RE = /^(af_|bf_)|^(bella|heart|nicole|aoede|kore|sarah|emma|isabella)$/i;
-const PROFESSOR_VOICE_RE = /^(bm_george|george)$/i;
+const FEMALE_VOICE_RE = /^(af_|bf_)|^(bella|heart|warm|studio|nicole|aoede|kore|sarah|nova|alloy|sky|jessica|river|emma|isabella|alice|lily)$/i;
+const PROFESSOR_VOICE_RE = /^(bm_george|bm_daniel|bm_lewis|bm_oxford|george|daniel|lewis|oxford)$/i;
 
 const inferPersonaForVoice = (voiceId?: string, voiceLabel?: string): AvatarPersona => {
   const id = (voiceId || '').trim();

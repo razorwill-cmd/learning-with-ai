@@ -95,8 +95,8 @@ const assemble = async (planRows: any[], userId: string, summary = false): Promi
     if (!arr) { arr = []; byPlan.set(m.planId, arr); }
     arr.push(module);
   }
-  const [mats]: any[] = planRows.length ? await pool.query('SELECT planId, name FROM plan_materials WHERE planId IN (?)', [planRows.map(p => p.id)]) : [[]];
-  const material = new Map<string, string>(mats.map((m: any) => [m.planId, m.name]));
+  const [mats]: any[] = planRows.length ? await pool.query("SELECT planId, name, LEFT(text, 6) = '[Page ' AS hasPages FROM plan_materials WHERE planId IN (?)", [planRows.map(p => p.id)]) : [[]];
+  const material = new Map<string, { material: string; hasMaterialPages: boolean }>(mats.map((m: any) => [m.planId, { material: m.name, hasMaterialPages: Boolean(m.hasPages) }]));
 
   // Attach cohort assignment info (name, due date, instructor, member count) when this learner belongs to a cohort for the plan
   const cohortByPlan = new Map<string, { id: string; name: string; dueAt: number | null; addedAt: number; assignedByName: string; memberCount: number }>();
@@ -128,7 +128,7 @@ const assemble = async (planRows: any[], userId: string, summary = false): Promi
   } catch { /* cohorts table may not exist on older DBs */ }
 
   return planRows.map(p => ({
-    ...(material.has(p.id) ? { material: material.get(p.id) } : {}),
+    ...material.get(p.id),
     ...(cohortByPlan.has(p.id) ? { cohort: cohortByPlan.get(p.id) } : {}),
     ...(summary ? { summary: true } : {}),
     id: p.id, ownerId: p.ownerId, topic: p.topic, title: p.title, chatPersona: p.chatPersona,

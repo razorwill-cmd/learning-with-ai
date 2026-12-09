@@ -4,6 +4,7 @@ import { AppUser, LearningPlan, Module } from '../types';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Learning } from '../hooks/useLearning';
 import { isUnlocked, lessonsOf } from '../lib/progress';
+import { rememberActivity } from '../lib/lastActivity';
 import { paths } from '../lib/paths';
 import { Notice } from './Notice';
 
@@ -81,6 +82,10 @@ export const LessonPage: React.FC = () => {
   const lesson = lessonsOf(plan).find(l => l.id === lessonId);
   const i = plan.modules.findIndex(m => m.lessons?.some(l => l.id === lessonId));
   const toPlan = () => navigate(paths.plan(plan.id));
+  const readingId = lesson?.contentParts?.length && isUnlocked(plan, i) ? lesson.id : undefined;
+  useEffect(() => {
+    if (readingId) rememberActivity(user.id, plan.id, readingId);
+  }, [user.id, plan.id, readingId]);
   if (!lesson) return <Notice title="Lesson not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
   if (!isUnlocked(plan, i)) return <Notice title="This lesson is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
   if (plan.summary && lesson.hasContent) return PlanFallback;

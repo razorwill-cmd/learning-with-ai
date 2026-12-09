@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import { createPortal } from 'react-dom';
 import { AppUser, FormattedCodePart, LearningPlan } from '../types';
-import { renderMarkdown } from '../lib/markdown';
+import { TextbookProse } from './TextbookProse';
 import { CodeBlock } from './CodeBlock';
 import { Diagram, LessonImage } from './LessonMedia';
 import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
@@ -18,7 +18,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/too
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 import { Search } from 'lucide-react';
 
-const md = (t: string) => ({ __html: renderMarkdown(t) });
 
 type PaperTheme = 'white' | 'sepia' | 'night';
 type FontScale = 'sm' | 'md' | 'lg';
@@ -92,8 +91,9 @@ const countWords = (parts?: FormattedCodePart[]) =>
 
 const readMins = (words: number) => Math.max(1, Math.round(words / 220));
 
-const Part: React.FC<{ part: FormattedCodePart; condensed: boolean; fontScale: FontScale }> = ({
+const Part: React.FC<{ part: FormattedCodePart; textbookPlanId?: string; condensed: boolean; fontScale: FontScale }> = ({
   part,
+  textbookPlanId,
   condensed,
   fontScale,
 }) => {
@@ -110,7 +110,7 @@ const Part: React.FC<{ part: FormattedCodePart; condensed: boolean; fontScale: F
             </h3>
           )}
           {content && (
-            <div className={`prose max-w-none ${sizeCls}`} dangerouslySetInnerHTML={md(content)} />
+            <TextbookProse text={content} planId={textbookPlanId} className={`prose max-w-none ${sizeCls}`} />
           )}
         </section>
       );
@@ -708,7 +708,7 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
 
                       <div className="mt-4">
                         {l.contentParts!.map((p, k) => (
-                          <Part key={k} part={p} condensed={condensed} fontScale={fontScale} />
+                          <Part key={k} textbookPlanId={plan.hasMaterialPages ? plan.id : undefined} part={p} condensed={condensed} fontScale={fontScale} />
                         ))}
                       </div>
 

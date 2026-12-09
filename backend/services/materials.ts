@@ -210,6 +210,18 @@ export const planMaterial = async (planId: string): Promise<{ name: string; text
   const [rows]: any[] = await pool.query('SELECT name, text FROM plan_materials WHERE planId = ? LIMIT 1', [planId]);
   return rows[0] ?? null;
 };
+// Existing uploads store the PDF reader's page markers on lines of their own.
+export const indexedPage = (text: string, page: number): string | null => {
+  if (!text.startsWith('[Page ')) return null;
+  const markers = /^\[Page (\d+)\]$/gm;
+  let start: number | undefined;
+  for (const marker of text.matchAll(markers)) {
+    if (start !== undefined) return text.slice(start, marker.index).trim() || null;
+    if (Number(marker[1]) === page) start = marker.index! + marker[0].length;
+  }
+  return start === undefined ? null : text.slice(start).trim() || null;
+};
+
 export const planMaterialName = async (planId: string): Promise<string | null> => {
   const [rows]: any[] = await pool.query('SELECT name FROM plan_materials WHERE planId = ? LIMIT 1', [planId]);
   return rows[0]?.name ?? null;

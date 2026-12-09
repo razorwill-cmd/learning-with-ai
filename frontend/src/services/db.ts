@@ -423,6 +423,8 @@ export const clearEntireDatabase = (): Promise<void> => {
 
 // The learner's own material for a new course: a file (as base64), pasted text, or a web/YouTube URL.
 export interface MaterialInfo { id: string; name: string; chars: number; pages?: number }
+export const getTextbookPage = (planId: string, page: number, signal: AbortSignal): Promise<{ name: string; text: string }> =>
+  apiFetch(`/plans/${encodeURIComponent(planId)}/material/pages/${page}`, { signal });
 export const uploadMaterial = (m: { name?: string; data?: string; text?: string; url?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
 
 // Module projects: the brief, and this learner's attempts with feedback (newest first).

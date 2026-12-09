@@ -15,7 +15,7 @@ import * as flashcards from '../services/flashcards';
 import * as projects from '../services/projectService';
 import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
-import { MaterialError, saveMaterial } from '../services/materials';
+import { indexedPage, MaterialError, planMaterial, saveMaterial } from '../services/materials';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
 import { assertBudget, explainQuestion, generateAudioOverview, generateExplainerScene, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
@@ -40,6 +40,14 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.delete('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => { await plans.deleteAllPlansForUser(req.params.userId); res.status(204).send(); });
 
   app.get('/api/plans/:planId', authMiddleware, planMember, async (req, res) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
+  app.get('/api/plans/:planId/material/pages/:page', authMiddleware, planMember, async (req, res) => {
+    const page = Number(req.params.page);
+    if (!/^[1-9]\d{0,3}$/.test(req.params.page) || page > 1000) return res.status(400).json({ message: 'Invalid textbook page.' });
+    const material = await planMaterial(req.params.planId);
+    const passage = material && indexedPage(material.text, page);
+    if (!material || !passage) return res.status(404).json({ message: 'There is no indexed text for this page.' });
+    res.set('Cache-Control', 'private, no-store').json({ name: material.name, text: passage });
+  });
   app.get('/api/plans/:planId/export', authMiddleware, planMember, async (req, res) => res.json(await plans.exportSingleCourse(req.params.planId, req.user!.id)));
   app.post('/api/plans/import', authMiddleware, async (req, res) => {
     try { res.status(201).json(await plans.importSingleCourse(req.user!.id, req.body)); } catch (e: any) { sendError(res, e); }

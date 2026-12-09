@@ -8,6 +8,7 @@ import { shortTitle } from '../lib/progress';
 import { useConfirm } from '../components/Confirm';
 import { notify } from '../components/Toast';
 import { exportBackup } from '../lib/backup';
+import { rememberActivity } from '../lib/lastActivity';
 import { useJobs } from './useJobs';
 
 // Plans, lessons and quizzes: everything about studying a course.
@@ -89,18 +90,8 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   }, [userId]);
 
   // --- Plans ---
-  const rememberActivity = (planId: string, lessonId?: string) => {
-    try {
-      const prev = JSON.parse(localStorage.getItem('lwa:last-activity') || '{}');
-      localStorage.setItem('lwa:last-activity', JSON.stringify({
-        planId,
-        lessonId: lessonId ?? (prev.planId === planId ? prev.lessonId : undefined),
-      }));
-    } catch { /* ignore */ }
-  };
-
   const openPlan = (plan: LearningPlan) => {
-    rememberActivity(plan.id);
+    if (userId) rememberActivity(userId, plan.id);
     navigate(paths.plan(plan.id));
     reload(plan.id).catch(error => console.error('Refreshing the plan failed', error));
   };
@@ -126,7 +117,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
 
   // --- Lessons ---
   const startLesson = (lesson: Lesson, plan: LearningPlan) => {
-    rememberActivity(plan.id, lesson.id);
+    if (userId) rememberActivity(userId, plan.id, lesson.id);
     if (lesson.contentParts?.length || lesson.hasContent) {
       if (plan.summary) void ensurePlan(plan.id);
       navigate(paths.lesson(plan.id, lesson.id));

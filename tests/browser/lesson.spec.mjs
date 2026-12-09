@@ -29,5 +29,15 @@ test('a long lesson fits the screen', async ({ page, request }) => {
   await expect(last).toBeInViewport({ ratio: 1 });
   // ...and not hidden under the pinned lesson bar.
   expect(await last.evaluate(a => { const r = a.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a === top || a.contains(top); })).toBe(true);
+  // A bookmarked lesson is also an entry point. Returning home should resume it even when earlier lessons are unfinished.
+  const later = plan.modules[0].lessons[3];
+  const laterPath = `/plans/${plan.id}/lessons/${later.id}`;
+  await page.goto(laterPath);
+  await expect(page.getByRole('heading', { name: later.title, exact: true })).toBeVisible();
+  await page.goto('/');
+  const card = page.getByRole('region', { name: 'Current plan' });
+  await expect(card.getByText(later.title, { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Continue learning' }).click();
+  await expect(page).toHaveURL(new RegExp(laterPath + '$'));
   expect(errors).toEqual([]);
 });

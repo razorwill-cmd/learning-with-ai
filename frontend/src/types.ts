@@ -83,6 +83,7 @@ export interface PlanCohortInfo {
 
 export interface LearningPlan {
   id: string;
+  hasMaterialPages?: boolean;
   material?: string; // name of the learner's own material the course is built from
   ownerId: string;
   topic: string;

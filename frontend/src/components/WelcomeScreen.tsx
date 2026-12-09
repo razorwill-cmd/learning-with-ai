@@ -16,6 +16,7 @@ import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, Pl
 import { AppUser, LearningPlan, Lesson, Module, ForumComment } from '../types';
 import { SharedCourseAction } from './SharedCourseAction';
 import { paths } from '../lib/paths';
+import { lastActivity } from '../lib/lastActivity';
 import { isSample } from '../lib/sample';
 import * as db from '../services/db';
 import { StarIcon } from './icons/StarIcon';
@@ -99,17 +100,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
   }, [user.id]);
 
   // The course to continue: most recently opened course first, else one under way, else any with a lesson left, else newest.
-  const lastActivity = useMemo<{ planId?: string }>(() => {
-    try { return JSON.parse(localStorage.getItem('lwa:last-activity') || '{}'); } catch { return {}; }
-  }, []);
+  const recentActivity = useMemo(() => lastActivity(user.id), [user.id]);
 
   const focus = useMemo(() => {
     const unfinished = (p: LearningPlan) => lessonsOf(p).some(l => !l.completed);
-    const recent = lastActivity.planId ? learningPlans.find(p => p.id === lastActivity.planId) : undefined;
+    const recent = learningPlans.find(p => p.id === recentActivity.planId && (!recentActivity.legacy || p.ownerId === user.id));
     if (recent && unfinished(recent)) return recent;
     return learningPlans.find(p => planStatus(p) === 'active' && unfinished(p)) || recent || learningPlans.find(p => planStatus(p) === 'active')
       || learningPlans.find(unfinished) || learningPlans[learningPlans.length - 1];
-  }, [learningPlans, lastActivity.planId]);
+  }, [learningPlans, recentActivity, user.id]);
 
   const handleSuggestionClick = (suggestion: string) => {
     onCreatePlan(suggestion);
@@ -194,7 +193,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
       {/* What to do now */}
       <div className={`grid gap-4 ${review && review.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="flex min-w-0 flex-col gap-4">
-          <ContinueCard plan={focus} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />
+          <ContinueCard plan={focus} savedLessonId={recentActivity.planId === focus.id && (!recentActivity.legacy || focus.ownerId === user.id) ? recentActivity.lessonId : undefined} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />
           {scores.length >= 3 && <section className="card p-5" aria-label="Best quiz scores"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><Suspense fallback={<div className="h-44" />}><ScoreBars scores={scores} /></Suspense></div></section>}
         </div>
         {review && review.total > 0 && (

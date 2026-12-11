@@ -1,217 +1,265 @@
 <div align="center">
 
-<img src="docs/logo.svg" width="84" alt="Learning with AI logo">
+<img src="docs/logo.svg" alt="Learning with AI" width="88">
 
-<h1>Learning with AI</h1>
+# Learning with AI
 
-<p>
-  <strong>Name anything you want to learn. AI builds the course, teaches it like a real mentor,<br>quizzes you, and brings concepts back right before you forget.</strong>
-</p>
+### Learn anything. Understand it deeply. Remember it longer.
 
-<p>
-  A fast, calm, self-hosted learning platform for individuals, families, classrooms, and teams.<br>
-  Your server. Your data. Your choice of AI (<strong>Claude</strong>, <strong>OpenAI</strong>, <strong>Gemini</strong>, or local <strong>Ollama</strong>).
-</p>
+A self-hosted AI learning platform that turns your curiosity, documents, and study materials into structured courses, interactive lessons, and personalized practice.
 
-<p>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-40c8e0?style=flat-square&logo=docker&logoColor=white" alt="Runs with Docker"></a>
-  <a href="#ai-providers"><img src="https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Gemini%20%7C%20Ollama-40c8e0?style=flat-square" alt="AI Providers"></a>
-  <a href="#natural-voices--talking-teacher"><img src="https://img.shields.io/badge/Voices-Kokoro--82M%20Offline-40c8e0?style=flat-square" alt="Offline Kokoro Voices"></a>
-  <a href="https://github.com/razorwill-cmd/learning-with-ai/releases"><img src="https://img.shields.io/github/v/release/razorwill-cmd/learning-with-ai?style=flat-square&color=40c8e0" alt="Latest Release"></a>
-  <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?label=CI&style=flat-square" alt="CI Status"></a>
-  <a href="#license"><img src="https://img.shields.io/badge/License-Free%20Personal%20%7C%20Paid%20Business-40c8e0?style=flat-square" alt="License"></a>
-</p>
+**Your learning workspace. Your server. Your choice of AI.**
 
-<p>
-  <a href="#quick-start"><strong>Quick Start</strong></a> ·
-  <a href="#visual-tour"><strong>Visual Tour</strong></a> ·
-  <a href="#whats-inside"><strong>Features</strong></a> ·
-  <a href="#how-learning-with-ai-compares"><strong>Compare</strong></a> ·
-  <a href="#ai-providers"><strong>AI Providers</strong></a> ·
-  <a href="#natural-voices--talking-teacher"><strong>Natural Voices</strong></a> ·
-  <a href="#architecture--development"><strong>Architecture</strong></a> ·
-  <a href="docs/MANUAL.md"><strong>Complete Manual</strong></a>
-</p>
+[![CI](https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/razorwill-cmd/learning-with-ai/actions/workflows/ci.yml)
+[![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?style=flat-square&logo=docker&logoColor=white)](#quick-start)
+[![AI providers](https://img.shields.io/badge/AI-Claude%20%7C%20OpenAI%20%7C%20Gemini%20%7C%20Ollama-0e7490?style=flat-square)](#choose-your-ai)
+[![Kokoro](https://img.shields.io/badge/Kokoro-32%20English%20voices-0e7490?style=flat-square)](#natural-voices-and-talking-teacher)
+[![License](https://img.shields.io/badge/License-Personal%20%7C%20Commercial-0e7490?style=flat-square)](#licensing)
+
+[Quick start](#quick-start) · [Features](#the-learning-platform) · [Visual tour](#visual-tour) · [Architecture](#system-architecture--deployment) · [Full manual](docs/MANUAL.md) · [Commercial licensing](COMMERCIAL-LICENSE.md)
+
+<img src="docs/screenshots/dashboard.webp" alt="Learning with AI dashboard with course progress, quiz mastery, review queue, weak spots, and study activity" width="100%">
+
+<sub>One place to continue a course, review what you have learned, revisit weak concepts, and see your progress.</sub>
 
 </div>
 
-<br>
+---
 
-<p align="center">
-  <img src="docs/screenshots/dashboard.webp" alt="Learning with AI Dashboard in Dark Teal theme showing active course progress, module quiz score trend, Review queue, Weak spots, and 52-week Study activity heatmap">
-  <br>
-  <sub><b>Your calm command center.</b> Resume your active lesson, track quiz mastery, clear spaced reviews, drill weak spots, and build momentum on a 52-week study heatmap.</sub>
-</p>
+## A complete learning environment, not just another chatbot
+
+Learning with AI brings course creation, teaching, practice, retention, and collaboration into a single application. Start with a subject you want to understand or build a course around material you already have. Learn through structured lessons, work through exercises, ask a contextual tutor for help, and revisit concepts using spaced review.
+
+The same platform supports personal study and licensed organizational deployments. Run it on your own hardware using Docker Compose, choose a cloud AI provider or a compatible local model, and optionally enable dedicated offline Rust services for natural speech, interactive depth effects, and narrated explainers.
+
+| Learn | Practice | Remember | Collaborate |
+| :--- | :--- | :--- | :--- |
+| AI-generated courses, source imports, talking teachers | Quizzes, projects, code labs, roleplay | Spaced reviews, flashcards, weak spots, knowledge maps | Cohorts, messaging, meetings, gradebooks, course sharing |
+
+## Contents
+
+- [The learning platform](#the-learning-platform)
+- [Visual tour](#visual-tour)
+- [Quick start](#quick-start)
+- [Choose your AI](#choose-your-ai)
+- [Natural voices and talking teacher](#natural-voices-and-talking-teacher)
+- [System architecture & deployment](#system-architecture--deployment)
+- [Configuration](#configuration)
+- [Hosting and security](#hosting-and-security)
+- [Updates, backups and recovery](#updates-backups-and-recovery)
+- [Development and testing](#development-and-testing)
+- [Licensing](#licensing)
 
 ---
 
-## Why Learning with AI?
+## The learning platform
 
-Generic chatbots hand you a wall of text and forget what you missed tomorrow. Static course platforms can't adapt to what you already know or turn your own textbooks, PDFs, and notes into guided practice.
+### 01 · AI Learning Engine
 
-**Learning with AI** turns any subject — or any **PDF (up to 1,000 pages), Word doc, Markdown note, web article, or YouTube video** — into a structured, interactive course with a **photorealistic talking teacher**, live code execution, spaced repetition, and team LMS tools, all running privately on your own hardware.
+Build a guided course around your goals, starting knowledge, and preferred pace.
+
+- Four-step course builder with multilingual course generation, module outlines, structured lessons, and progress tracking.
+- **Test Out** placement assessment: a five-question diagnostic to help skip material you already know.
+- Material-based course creation from PDF textbooks, Word documents (`.docx`), Markdown, plain text, web articles, and YouTube captions.
+- Page references for extracted PDF material and contextual research citations when supported by the selected provider.
+- Context-aware AI tutor, alternate explanations, quizzes, exams, and practical projects.
+- **Grill me** mock interviews, rubric-based roleplay practice, and **Teach It Back** feedback.
+
+> [!NOTE]
+> Material uploads are limited to 7 MB. PDF extraction supports up to 1,000 pages, with up to 400,000 characters of extracted text retained per imported material. Image-only scans need OCR before upload. YouTube imports require accessible captions; otherwise, paste a transcript. AI output and citations should be checked for accuracy.
+
+### 02 · Learning Studio
+
+Explore a subject through reading, listening, conversation, and hands-on work.
+
+- **Talking Teacher Studio** with three photorealistic animated instructor personas: Marcus, Elena, and Dr. Lin.
+- GPU-accelerated WebGL portrait morphing, phoneme-aligned lip sync, audio-driven expressions and blinking, with a Canvas2D fallback.
+- **32 English Kokoro voices** when the optional speech service is enabled, including four curated studio blends.
+- Listen player, voice tutor, two-host Podcast Studio, and narrated explainer videos.
+- Podcast formats: Deep Dive, Debate, Rapid Cram, and ELI5 Story; voice call-in and MP3/WAV export.
+- Shiki syntax highlighting, Mermaid diagrams, interactive Python and JavaScript runners, simulation labs, and optional 3D Depth Explorer.
+
+Optional local services and browser support determine which media features are available. The talking teachers are animated digital portraits, not live human instructors.
+
+### 03 · Learning Intelligence
+
+Turn completed lessons into an ongoing study routine.
+
+- **Today's Review**: a keyboard-friendly queue that combines due quiz questions and flashcards.
+- Spaced repetition, 3D flashcard flips, Anki CSV import/export, and short practice sprints.
+- Weak Spots drills and adaptive mini-lessons based on missed questions.
+- Cross-course Knowledge Map, concept memory-strength estimates, and learning analytics.
+- Forgetting-curve forecasts, quiz mastery, study velocity, and a 52-week activity heatmap.
+- Study Planner with target dates, time budgets, rolling schedules, and `.ics` calendar export.
+
+Retention forecasts and memory strength are estimates; quiz and activity records provide separate measures of performance.
+
+### 04 · Learning Workspace
+
+Keep the resources for learning together instead of scattering them across different tools.
+
+- Course route maps, course libraries, project libraries, and a dedicated podcasts library.
+- Personal notes, highlights, searchable content, and reading-comfort controls.
+- Printable course books, public portfolios, and shareable course copies.
+- Installable PWA with offline access to previously cached learning materials.
+- Light, Dark, and Mixed appearances with ten accent colors: **30 theme combinations**, plus account-synced appearance preferences.
+
+### 05 · Learning Community
+
+Bring discussion and collaboration into the learning experience.
+
+- Community forum with discussions and course sharing.
+- Learner Inbox for teacher messages and course notices.
+- Integrated help desk, invitations, and real-time notifications.
+- Self-hosted WebRTC Live Meet with pre-join Green Room, screen sharing, active-speaker highlighting, spotlight pinning, host controls, reactions, local recording, and side chat.
+- Optional Coturn relay for networks where direct peer-to-peer calls cannot connect.
+
+### 06 · Education & Enterprise
+
+Tools for licensed classroom, team, and organizational deployments.
+
+- Cohorts, assigned courses, due dates, AI-generated cohort quizzes, gradebooks, nudges, and CSV export.
+- Dedicated SCORM course library, SCORM 1.2/2004 package import and playback, and progress/score tracking.
+- Export generated courses as **SCORM 1.2** packages; xAPI Learning Record Store functionality.
+- Verifiable transcripts, certificates, and learner portfolios.
+- OIDC/SSO integration and administration, with configurable signup and invitations.
+- White-label branding, app name, light/dark logos, favicon, and PWA icon.
+- AI provider management, usage tracking, and configurable daily spend limits.
+
+SCORM runtime support is not a claim of formal standards certification. See the [complete manual](docs/MANUAL.md) for supported workflows.
+
+---
+
+## Visual tour
+
+### A focused learning experience
 
 <table>
 <tr>
 <td width="50%" valign="top">
-
-### Learn Deeper, Faster
-- **4-Step Course Builder & PDF Remixer** — Generate structured courses in **11 languages**, upload textbooks/syllabi with inline page citations `(p. 14)`, or take a 5-question **Test Out** diagnostic to skip what you already know.
-- **Photorealistic Talking Teacher & Offline Voices** — Listen to any lesson with real studio human instructors (**Marcus**, **Elena**, **Dr. Lin**) featuring real-time Web Audio lip-sync, natural blinking, and 13 offline **Kokoro-82M** voices (CPU or NVIDIA GPU).
-- **Interactive Lessons, Labs & Code Runner** — Web-checked lessons with Shiki syntax highlighting, on-demand Mermaid diagrams, **3D Depth Explorer**, narrated **Explainer videos**, and sandboxed browser **Python (NumPy/pandas/Matplotlib/scikit-learn), JS & Simulation Labs**.
-- **2-Host Podcast Studio** — Produce on-demand episodes (*Deep Dive, Debate, Rapid Cram, ELI5*) with live **Interrupt & Ask** voice call-in, customizable hosts, and one-click MP3/WAV export.
-
+<img src="docs/screenshots/setup-wizard.webp" alt="Course setup wizard"><br><b>Start with an idea or your own material.</b><br>Build a course around your starting point, goals, and study pace.
 </td>
 <td width="50%" valign="top">
-
-### Remember, Practice & Host
-- **Spaced Retention Engine** — Keyboard-driven **Today's Review**, perspective-flipping **3D Flashcards** (Anki CSV + TTS), **5-Min Sprint**, **Weak Spots** adaptive mini-lessons, and **2 weekly Streak Freezes**.
-- **Knowledge Map, Analytics & AI Study Planner** — Explore cross-course concept constellations colored by live memory strength, inspect forgetting-curve forecasts, and auto-rebalance deadlines with `.ics` export.
-- **Socratic AI Tutor & Roleplay Simulator** — Context-aware shadcn chat drawer with **Mock Interview ("Grill me")**, realistic voice/text **Roleplay Scenarios** with 4-dimension rubric debriefs, and **Teach It Back** feedback.
-- **Teams, Classrooms & White-Label Hosting** — Self-hosted **WebRTC Live Meet** (Green Room, screen share, recording, side chat), **Cohorts & AI Quizzes**, **SCORM 1.2/2004 + xAPI LRS**, **Verifiable Transcripts**, **OIDC/SSO**, and live **White-Label Logo & Branding** upload.
-
+<img src="docs/screenshots/course-map.webp" alt="Interactive course map"><br><b>See the route ahead.</b><br>Navigate course modules, track progress, and access course tools.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/screenshots/lesson-code.webp" alt="Lesson with syntax-highlighted code"><br><b>Understand through examples.</b><br>Read structured lessons, inspect code, and work through interactive practice.
+</td>
+<td valign="top">
+<img src="docs/screenshots/tutor-chat.webp" alt="Contextual AI tutor drawer"><br><b>Ask as you learn.</b><br>Get contextual explanations and switch into interview-style practice.
 </td>
 </tr>
 </table>
 
----
-
-## Visual Tour
-
-> All screenshots below use the **Dark + Teal** theme — one of 30 built-in look combinations (`Light`, `Dark`, or `Mixed` × 10 accent colors).
-
-### Spotlight: Photorealistic Talking Teacher Studio
+### A teacher that comes with you
 
 <p align="center">
-  <img src="docs/screenshots/teacher-avatar.webp" alt="Lesson view with Listen player and photorealistic Talking Teacher Studio card showing Marcus speaking with live audio equalizer, playback controls, and caption">
-  <br>
-  <sub><b>A real-person presence while you listen.</b> Switch between <b>Marcus</b>, <b>Elena</b>, and <b>Dr. Lin</b> (auto-matched to your Kokoro voice), drag or expand the studio card, control playback directly on-screen, and follow crisp unclipped live captions.</sub>
+<img src="docs/screenshots/teacher-avatar.webp" alt="Talking Teacher Studio with animated digital instructor, captions and playback controls" width="100%"><br>
+<sub><b>Talking Teacher Studio.</b> Follow a spoken lesson with an animated portrait, captions and playback controls. Select from three instructor personas and the supported speech voices.</sub>
 </p>
-
-### Desktop Experience
 
 <table>
 <tr>
 <td width="50%" valign="top">
-  <img src="docs/screenshots/setup-wizard.webp" alt="4-step course setup wizard with PDF, Word, Markdown, text, and URL or YouTube import">
-  <br><b>Set up any course in four steps.</b> Name a topic or drop in a textbook PDF, Word document, Markdown notes, web article, or YouTube link — then choose your starting level and lesson pace.
+<img src="docs/screenshots/podcasts.webp" alt="Two-host podcast studio"><br><b>Podcast Studio.</b><br>Turn course material into a conversation you can listen to and interact with.
 </td>
 <td width="50%" valign="top">
-  <img src="docs/screenshots/course-map.webp" alt="Interactive Course Route Map showing module stops, progress, and quick actions">
-  <br><b>Every course is a route.</b> Navigate modules as an interactive map or outline, jump into <b>Test Out</b>, <b>Roleplay Simulator</b>, <b>Course Podcast</b>, <b>Course Book</b>, or one-click <b>SCORM 1.2</b> export.
-</td>
-</tr>
-<tr>
-<td valign="top">
-  <img src="docs/screenshots/lesson-code.webp" alt="Lesson reading view with syntax-highlighted Rust code block and right-hand On this page progress rail">
-  <br><b>Lessons built for comprehension.</b> Crisp Shiki syntax highlighting, web-verified sources, inline interactive Python/JS runners, <i>Explain differently</i>, and an interactive <b>On this page</b> progress rail.
-</td>
-<td valign="top">
-  <img src="docs/screenshots/tutor-chat.webp" alt="Rebuilt shadcn AI Tutor floating drawer with Tutor and Grill me modes alongside a lesson">
-  <br><b>Context-aware AI Tutor &amp; Grill Me mode.</b> Ask questions with full awareness of your current lesson, switch into Socratic <b>Grill me</b> interview mode, change languages mid-chat, or speak by voice.
-</td>
-</tr>
-<tr>
-<td valign="top">
-  <img src="docs/screenshots/knowledge-map.webp" alt="Personal Knowledge Map constellation displaying 144 concepts across courses colored by live memory strength">
-  <br><b>Your personal Knowledge Map.</b> Every concept across all your courses in one interactive constellation — colored by live memory strength (strong, fading, weak) with cross-course bridges and SVG export.
-</td>
-<td valign="top">
-  <img src="docs/screenshots/analytics.webp" alt="Learning Analytics showing retention rate, quiz average, 8-week learning velocity chart, and forgetting-curve forecast">
-  <br><b>Learning Analytics &amp; forgetting-curve forecast.</b> Track estimated retention vs. measured quiz mastery, monitor 8-week velocity, rescue at-risk concepts in one click, or export a Markdown report.
-</td>
-</tr>
-<tr>
-<td valign="top">
-  <img src="docs/screenshots/review.webp" alt="Today's Review keyboard-driven spaced repetition quiz screen">
-  <br><b>Today's Review &amp; 3D Flashcards.</b> One keyboard-driven queue (<code>1–4</code>) interleaves due quiz questions and 3D flip flashcards right before you forget them, with TTS read-aloud and streaks.
-</td>
-<td valign="top">
-  <img src="docs/screenshots/weak-spots.webp" alt="Weak spots drill screen with adaptive mini-lessons and flashcard capture">
-  <br><b>Weak spots &amp; Adaptive Mini-Lessons.</b> Missed questions stay here until you nail them twice in a row — with Self-Test mode, 1-click <code>+ Flashcard</code>, and AI-diagnosed adaptive re-explanations.
-</td>
-</tr>
-<tr>
-<td valign="top">
-  <img src="docs/screenshots/podcasts.webp" alt="2-Host Podcast Studio with Deep Dive, Debate, Rapid Cram, and ELI5 Story formats">
-  <br><b>2-Host Podcast Studio.</b> Produce full-course or module episodes in <i>Deep Dive</i>, <i>Debate</i>, <i>Rapid Cram</i>, or <i>ELI5 Story</i> format — with live audio-reactive Studio Cams, voice call-in, and MP3/WAV download.
-</td>
-<td valign="top">
-  <img src="docs/screenshots/planner.webp" alt="AI Study Planner with target finish date, daily time budget slider, and live pace preview">
-  <br><b>AI Study Planner.</b> Pick a course, target deadline, and daily time budget — see live pace previews, auto-rebalance your 7-day rolling schedule as you learn, and export to <code>.ics</code> calendar.
-</td>
-</tr>
-<tr>
-<td valign="top">
-  <img src="docs/screenshots/admin-branding.webp" alt="Admin Console White-Label Branding and Logo Upload with live 5-surface preview">
-  <br><b>Admin Console &amp; White-Label Branding.</b> Upload custom light/dark logos with live 5-surface previews (sidebar, sign-in, favicon, PWA icon), manage cohorts, gradebooks, AI spend limits, and OIDC/SSO.
-</td>
-<td valign="top">
-  <img src="docs/screenshots/login-card.webp" alt="Clean shadcn base Card Login screen in Dark Teal theme">
-  <br><b>Polished shadcn/ui throughout.</b> Fast, distraction-free authentication cards, keyboard command search (<code>Ctrl+K</code>), real-time SSE notifications, and crisp dark/light contrast everywhere.
+<img src="docs/screenshots/planner.webp" alt="Study planner with target date and daily time budget"><br><b>Study at your pace.</b><br>Plan a course around your available time and target finish date.
 </td>
 </tr>
 </table>
 
-### Installable Mobile PWA
+### Retention you can see
 
 <table>
 <tr>
-<td width="33%" valign="top">
-  <img src="docs/screenshots/phone-dashboard.webp" alt="Mobile PWA Home Dashboard in Dark Teal theme">
-  <br><b>Study anywhere.</b> Install straight to your home screen like a native app and read opened lessons offline.
+<td width="50%" valign="top">
+<img src="docs/screenshots/knowledge-map.webp" alt="Cross-course knowledge map"><br><b>Knowledge Map.</b><br>Explore concept relationships and estimated memory strength across your courses.
 </td>
-<td width="33%" valign="top">
-  <img src="docs/screenshots/phone-lesson.webp" alt="Mobile PWA Lesson screen with Interactive Lab, Explainer, and Listen controls">
-  <br><b>Full lesson toolkit on phone.</b> Interactive labs, explainers, reading comfort controls, and section drawer.
+<td width="50%" valign="top">
+<img src="docs/screenshots/analytics.webp" alt="Learning analytics dashboard"><br><b>Learning Analytics.</b><br>Track measured quiz results, study activity, and retention forecasts.
 </td>
-<td width="33%" valign="top">
-  <img src="docs/screenshots/phone-listen.webp" alt="Mobile PWA Lesson with Kokoro Listen audio player bar active">
-  <br><b>Hands-free listening.</b> Offline Kokoro voices (<b>Puck</b>, <b>Bella</b>, and 11 more) with speed controls and live scrolling.
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/screenshots/review.webp" alt="Spaced repetition review queue"><br><b>Today's Review.</b><br>Work through due practice without searching through old lessons.
+</td>
+<td valign="top">
+<img src="docs/screenshots/weak-spots.webp" alt="Weak spots practice screen"><br><b>Weak Spots.</b><br>Revisit challenging questions and turn mistakes into focused practice.
 </td>
 </tr>
 </table>
 
-### Themes & Accent Colors
+### Built for your environment
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/screenshots/admin-branding.webp" alt="White-label branding admin console"><br><b>Make it your own.</b><br>Manage branding, learners, course administration, and AI settings.
+</td>
+<td width="50%" valign="top">
+<img src="docs/screenshots/login-card.webp" alt="Dark Teal sign-in screen"><br><b>A consistent interface.</b><br>Focused authentication, coherent navigation, and accessible controls.
+</td>
+</tr>
+</table>
+
+### Study on the go
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-dashboard.webp" alt="Mobile dashboard"><br><b>Dashboard</b></td>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-lesson.webp" alt="Mobile lesson"><br><b>Lessons</b></td>
+<td width="33%" valign="top"><img src="docs/screenshots/phone-listen.webp" alt="Mobile Listen player"><br><b>Listening</b></td>
+</tr>
+</table>
 
 <p align="center">
-  <img src="docs/screenshots/appearance.webp" width="800" alt="Appearance picker showing Light, Dark, and Mixed themes with ten accent color swatches and Dark Teal selected">
-  <br>
-  <sub><b>Light, Dark, or Mixed</b> — paired with ten accent colors synced to your account across devices.</sub>
+<img src="docs/screenshots/appearance.webp" alt="Light, Dark and Mixed theme picker with ten accent colors" width="800"><br>
+<sub>Personalize the interface with three appearances and ten accents. Screenshots show an example deployment; the exact interface may evolve between versions.</sub>
 </p>
 
 ---
 
-## Quick Start
+## Quick start
 
-**Requirements:** [Docker](https://docs.docker.com/get-docker/) (with Docker Compose v2) and Git.
+### Requirements
 
-Install and start everything with one command:
+- Docker with Docker Compose v2, and Git.
+- A supported AMD64 or ARM64 environment capable of running Linux containers.
+- Internet access for the initial download/build and cloud-provider features, if used.
+- An AI provider key or a reachable compatible local model server for AI generation.
+- Sufficient memory and disk space for your selected models and optional services. A dedicated GPU is not required for the base application.
+
+### Install with the setup script
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh
+# Review the installer before running it.
+sh install.sh
 ```
 
-The installer checks Git and Docker, asks where to install (default `~/learning-with-ai`), lets you enable optional local AI extras, generates `.env` with fresh random secrets (`chmod 600`), starts the stack, and prints your one-time admin setup code.
+The installer checks prerequisites, prepares the application directory (default `~/learning-with-ai`), generates `.env` with random secrets, starts the Compose stack, and provides your one-time administrator setup code.
 
-### Optional Offline Extras
-
-All extras run privately inside isolated internal Docker networks on your own machine — **no GPU required**:
-
-| Extra | What It Adds | Image Size |
-|---|---|---|
-| **Natural Voices (`--tts`)** | 13 offline [Kokoro-82M](#natural-voices--talking-teacher) voices for Listen, Talking Teacher, Voice Tutor, Podcasts & Explainers | ~850 MB *(~6 GB w/ NVIDIA CUDA)* |
-| **3D Depth Explorer (`--depth`)** | Interactive 3D parallax tilt for lesson illustrations (Depth Anything V2 Small ONNX) | ~210 MB |
-| **Explainer Videos (`--explainer`)** | `▶ Explainer` — short narrated visual animations generated per lesson (Rust renderer) | ~750 MB |
-
-Want a completely unattended install with every extra enabled?
+For an unattended installation with every optional learning-media extra enabled:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/razorwill-cmd/learning-with-ai/main/install.sh | sh -s -- --yes --all
+sh install.sh --yes --all
 ```
+
+### Optional services
+
+| Installer option | Service | Purpose |
+| :--- | :--- | :--- |
+| `--tts` | Kokoro speech | 32 English voices, local speech generation, teacher, voice and podcast tools |
+| `--depth` | Depth Anything V2 | Interactive depth and parallax for lesson imagery |
+| `--explainer` | Rust video renderer | Narrated visual lesson explainers |
+
+These services run on separate internal Docker networks. They do not need a GPU for their CPU configurations. Initial images and model assets require downloads; disk usage varies with platform and build options.
 
 <details>
-<summary><strong>Or install manually with Git &amp; Docker Compose</strong></summary>
+<summary><b>Manual installation with Git and Docker Compose</b></summary>
 
 ```bash
 git clone https://github.com/razorwill-cmd/learning-with-ai.git
@@ -219,77 +267,55 @@ cd learning-with-ai
 cp .env.example .env
 ```
 
-Edit `.env` and fill in:
-- `DB_PASSWORD` and `JWT_SECRET` — generate each with `openssl rand -hex 32`.
-- `ANTHROPIC_API_KEY` — optional; you can enter your Claude key (or configure OpenAI / Gemini / Ollama) inside the web UI on first sign-in.
+Edit `.env` and set strong, distinct `DB_PASSWORD` and `JWT_SECRET` values. Generate each independently with:
 
-Build and start the stack:
+```bash
+openssl rand -hex 32
+```
+
+Optionally set `ANTHROPIC_API_KEY`, or configure your AI provider from the application later. Restrict access to `.env` on your system (on Unix, `chmod 600 .env`).
 
 ```bash
 docker compose up -d --build --wait
+docker compose logs backend | grep 'Setup code' | tail -n 1
 ```
 
 </details>
 
-### First Run: Claim Your Admin Account
+### First sign-in
 
-1. Open **http://localhost:8095** (if installing manually, fetch your one-time setup code with `docker compose logs backend | grep "Setup code" | tail -n 1`).
-2. Click **Sign Up**, enter the setup code along with your details, and sign in.
-3. Add your **Claude API key** on the guided setup screen — or click **Do this later** to configure **OpenAI, Gemini, or local Ollama** under **Admin → AI & System**.
+1. Open **[http://localhost:8095](http://localhost:8095)** on the host.
+2. Choose **Sign Up**, enter the one-time setup code, and create your administrator account.
+3. Sign in and configure your AI provider. You can skip initial AI setup and return to **Admin → AI & System** later.
+4. Create your first course or explore the sample course.
 
-> [!TIP]
-> Pre-built multi-architecture Docker images (`linux/amd64` and `linux/arm64` for Apple Silicon / Raspberry Pi) are published automatically to GitHub Container Registry (`ghcr.io/razorwill-cmd/learning-with-ai-backend` and `ghcr.io/razorwill-cmd/learning-with-ai-frontend`).
+Prebuilt frontend and backend images are published to GitHub Container Registry for AMD64 and ARM64 through the project's image-publishing workflow:
 
----
+- `ghcr.io/razorwill-cmd/learning-with-ai-frontend`
+- `ghcr.io/razorwill-cmd/learning-with-ai-backend`
 
-## What's Inside
-
-| Learn & Create | Practice & Retain | Host, Teach & Share |
-|---|---|---|
-| **4-step course wizard** tailored to topic, prior knowledge, depth, and 11 output languages | **Test Out placement** — 5-question diagnostic skips modules you already know | **Team & Classroom Cohorts** — course assignments, due-date countdowns, **AI Cohort Quizzes + downloadable Admin Cheat Sheets**, live A–F gradebook, instant nudges & CSV export |
-| **Textbook & Syllabus Remixer** — PDFs up to 1,000 pages with inline page citations, `.docx`, Markdown, web URLs, and YouTube links | **Knowledge Map & Learning Analytics** — live concept constellation, 8-week velocity, forgetting-curve forecast & **52-week Study Heatmap** | **Self-Hosted WebRTC Live Meet & Chat** — Pre-Join Green Room, active speaker glow, spotlight pin, screen sharing, host moderation, reactions, local recording & 25 MB side-chat attachments |
-| **Photorealistic Talking Teacher & Offline TTS** — Marcus, Elena, and Dr. Lin animated at 60fps from live Web Audio visemes + 13 Kokoro voices | **Today's Review, 3D Flashcards & Weak Spots** — interleaved queue, Anki CSV import/export, 5-Min Sprint, adaptive mini-lessons & Streak Freezes | **White-Label Branding & OIDC/SSO** — live app name/logo upload (light & dark variants, dynamic favicon & PWA icon) + Authentik, Authelia, Pocket ID, or Google login |
-| **2-Host Podcast Studio** — 4 episode formats, live Studio Cams, voice call-in (*Interrupt & Ask*), and MP3/WAV export | **Socratic Tutor & Roleplay Simulator** — *Grill me* mock interviews, rubric-scored voice/text scenarios, Exam mode & spoken *Teach it back* | **SCORM 1.2/2004 + xAPI LRS**, **Verifiable Official Transcripts**, **Public Portfolios**, **Printable Course Books (PDF)**, and zero-AI-cost **Cloneable Share Links** |
+See [Releases](https://github.com/razorwill-cmd/learning-with-ai/releases) and the [publishing workflow](.github/workflows/publish.yml) for distribution details.
 
 ---
 
-## How Learning with AI Compares
+## Choose your AI
 
-<p align="center">
-  <img src="docs/screenshots/comparison-chart.png" alt="Feature Comparison Matrix comparing Learning with AI against Moodle, Canvas LMS, NotebookLM, Quizlet Plus, TalentLMS, Teachable, and Khanmigo">
-</p>
+Learning with AI supports Anthropic's native API and configurable OpenAI-compatible endpoints, giving you control over the model, provider, and hosting arrangement.
 
-<details>
-<summary><strong>View full feature comparison table</strong></summary>
+| Provider | Connection | Best suited to |
+| :--- | :--- | :--- |
+| Anthropic Claude | Native Anthropic API | Cloud course generation and supported web research |
+| OpenAI | OpenAI-compatible API | Cloud models and configurable main/fast models |
+| Google Gemini | OpenAI-compatible Gemini endpoint | Alternative cloud model selection |
+| Ollama | Local OpenAI-compatible endpoint | Local inference and reduced reliance on cloud AI |
 
-| Capability | **Learning with AI** | **Moodle** | **Canvas LMS** | **NotebookLM** | **Quizlet Plus** | **TalentLMS** | **Teachable** | **Khanmigo** |
-|---|---|---|---|---|---|---|---|---|
-| **Self-hosted &amp; data ownership** | ✅ 1-command Docker (`amd64`/`arm64`) | ✅ Self-hosted (heavier) | ⚠️ Mostly SaaS | ❌ Cloud only | ❌ Cloud only | ❌ Cloud SaaS | ❌ Cloud SaaS | ❌ Cloud only |
-| **Pricing** | Free personal / commercial license | Free OSS (+ hosting) | Free OSS / SaaS | Free / Google One AI | ~$36/yr | $119–$579+/mo | $59–$249+/mo | $4/mo per learner |
-| **AI models + Local Ollama** | ✅ Claude, OpenAI, Gemini, Ollama | ⚠️ Paid plugins | ⚠️ Vendor add-on | ❌ Gemini only | ❌ Locked | ❌ Locked | ❌ Locked | ❌ OpenAI only |
-| **PDF / Doc / YouTube / URL → Course** | ✅ Up to 1,000-page PDFs + citations | ❌ Manual authoring | ❌ Manual authoring | ⚠️ Study guides only | ⚠️ Flashcards | ⚠️ Basic AI draft | ⚠️ Basic outline | ❌ Fixed curriculum |
-| **In-browser Code &amp; Sim Labs** | ✅ Sandboxed Python + JS + Sim Labs | ⚠️ Plugins | ⚠️ External LTI | ❌ None | ❌ None | ❌ None | ❌ None | ⚠️ Limited |
-| **Talking Teacher &amp; 2-Host Podcasts** | ✅ Photorealistic studio avatar + offline Kokoro TTS + live call-in | ❌ None | ❌ None | ✅ Cloud Audio Overviews | ❌ None | ❌ None | ❌ None | ❌ None |
-| **Native Live Video Meetings** | ✅ Built-in WebRTC (optional TURN) | ❌ Needs BBB / Zoom | ❌ Needs Zoom / Teams | ❌ None | ❌ None | ❌ Needs Zoom / Teams | ❌ Needs Zoom | ❌ None |
-| **Cohorts, Deadlines &amp; Gradebook** | ✅ Weighted grading, AI quizzes, nudges, CSV | ✅ Full enterprise | ✅ Full enterprise | ❌ None | ❌ None | ✅ Corporate LMS | ⚠️ Basic completion | ⚠️ Teacher dashboard |
-| **3D Flashcards + Spaced Rep + Weak Spots** | ✅ 3D + TTS + Anki CSV + Weak Spots | ⚠️ Plugin | ❌ None | ⚠️ Basic cards | ✅ Best-in-class | ❌ None | ❌ None | ❌ None |
-| **Knowledge Map &amp; Analytics** | ✅ Constellation + 52-week heatmap + forgetting forecast | ❌ None | ❌ None | ⚠️ Single-notebook map | ❌ None | ⚠️ Reports | ❌ None | ⚠️ Mastery bars |
-| **Roleplay &amp; Voice Tutor** | ✅ Rubric-scored roleplay + voice | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ❌ None | ✅ Socratic text tutor |
-| **Verifiable Transcripts &amp; Course Books** | ✅ Public verification + PDF Course Books | ⚠️ Certificates | ⚠️ External credentials | ❌ None | ❌ None | ✅ Certificates | ✅ Certificates | ❌ None |
-| **Offline PWA + White-Label + OIDC** | ✅ Installable PWA + live logo upload + OIDC | ✅ Mobile app + themes | ✅ Mobile app + themes | ❌ Online only | ✅ Paid offline | ✅ Higher tiers | ⚠️ Higher tiers | ❌ Online only |
-| **SCORM / xAPI** | ✅ SCORM 1.2/2004 + xAPI LRS | ✅ Full support | ✅ Full support | ❌ None | ❌ None | ✅ Full support | ❌ None | ❌ None |
+Configure the provider in **Admin → AI & System** or through `.env`. Feature availability and quality depend on the selected model, API compatibility, and provider capabilities. The current native web-research implementation uses Anthropic's web-search tool; the OpenAI-compatible research path does not perform that same search.
 
-</details>
+### Example: local Ollama
 
----
+With Ollama running on the host and the selected models installed, configure:
 
-## AI Providers
-
-By default, Learning with AI uses **Claude** (Anthropic): Sonnet for lessons, quizzes, projects, and tutoring; Haiku for web verification, grading checks, and quick summaries. A complete lesson typically costs just a few cents.
-
-Switch to **OpenAI**, **Google Gemini**, or a free local **Ollama** instance anytime in **Admin → AI & System** or via `.env`:
-
-```env
+```dotenv
 AI_PROVIDER=openai-compatible
 OPENAI_BASE_URL=http://host.docker.internal:11434/v1
 OPENAI_API_KEY=
@@ -297,36 +323,58 @@ OPENAI_MODEL_MAIN=qwen2.5:7b
 OPENAI_MODEL_FAST=qwen2.5:3b
 ```
 
-### Recommended Local Models (Ollama)
+Ensure the Ollama endpoint is reachable from the backend container. Use the appropriate host-gateway address or network configuration for your Docker environment; do not expose a local model server publicly without suitable protections.
 
-| Hardware | `OPENAI_MODEL_MAIN` | `OPENAI_MODEL_FAST` | Best For |
-|---|---|---|---|
-| **4 GB VRAM** *(or 8 GB RAM CPU)* | `qwen2.5:3b` (~2.0 GB) | `qwen2.5:3b` | Lightweight setup — reliable JSON for short lessons &amp; quizzes |
-| **6–8 GB VRAM** *(or 16 GB Apple Silicon)* | **`qwen2.5:7b`** (~4.7 GB) | `qwen2.5:3b` | **Best minimal pick** — solid lessons, code examples, Mermaid diagrams &amp; exams |
-| **12–16 GB VRAM** *(or 24 GB+ unified RAM)* | `qwen2.5:14b` or `gemma3:12b` | `qwen2.5:7b` | Deep explanations, strong exam distractors &amp; PDF/YouTube synthesis |
-| **24 GB+ VRAM** *(or 32 GB+ unified RAM)* | `qwen2.5:32b` or `mistral-small:24b` | `qwen2.5:7b` | Closest to cloud models completely offline |
+### Local model sizing examples
 
-*(Tip: set Ollama's context window to at least `8192` when importing long PDFs or YouTube transcripts.)*
+| Available resources | Illustrative model choice |
+| :--- | :--- |
+| 4 GB VRAM / modest CPU system | `qwen2.5:3b` |
+| 6–8 GB VRAM | `qwen2.5:7b` |
+| 12–16 GB VRAM | `qwen2.5:14b` or `gemma3:12b` |
+| 24 GB+ VRAM | `qwen2.5:32b` or `mistral-small:24b` |
+
+These are starting points, not guaranteed hardware requirements or quality benchmarks. Quantization, context length, concurrency, available system RAM, and GPU offload affect feasibility. Large materials may require a larger context window.
 
 ---
 
-## Natural Voices & Talking Teacher
+## Natural voices and talking teacher
 
-**Listen**, **Talking Teacher Studio** (**Marcus**, **Elena**, and **Dr. Lin**), **Two-Way Voice Tutor**, **Explainer Videos**, and **2-Host Podcasts** are powered by 32 natural English voices (28 native + 4 curated studio blends; 23 American, 9 British) from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) — running 100% offline in a compact Rust + ONNX Runtime service with zero per-use cost.
+The optional Rust speech service runs [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) with ONNX Runtime. Once its assets are installed, speech synthesis can run locally without a cloud speech subscription or per-use API charge.
 
-Enable in `.env` and start:
+| Voice catalog | Count |
+| :--- | ---: |
+| Native English voices | 28 |
+| Curated studio blends (Warm, Studio, Mentor, Oxford) | 4 |
+| American English | 23 |
+| British English | 9 |
+| **Total** | **32** |
 
-```env
+Enable the speech service in `.env`:
+
+```dotenv
 COMPOSE_PROFILES=tts
 TTS_URL=http://tts:8880
 ```
+
+If other profiles are already enabled, keep them in the comma-separated `COMPOSE_PROFILES` list.
 
 ```bash
 docker compose up -d --build
 ```
 
-- **Compact & isolated:** ~850 MB Rust service (`tts/`) on an internal-only Docker network; spoken passages cache on disk (`TTS_CACHE_MB`, default 1 GB) for instant replay.
-- **Optional NVIDIA GPU acceleration:** With [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) (`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, driver 580+), add a `compose.override.yaml` (~14× real-time on a GTX 1650 Super):
+The service has a persistent speech cache (`TTS_CACHE_MB`, default 1 GB). If Kokoro is unavailable, the Listen player can use the device's supported speech voices instead.
+
+<details>
+<summary><b>Optional NVIDIA GPU acceleration</b></summary>
+
+Install a compatible NVIDIA driver and [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). Generate CDI configuration if required by your setup:
+
+```bash
+sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+```
+
+Add or merge the following into `compose.override.yaml`:
 
 ```yaml
 services:
@@ -341,11 +389,147 @@ services:
 docker compose up -d --build tts
 ```
 
+CUDA builds are larger than CPU builds. Actual synthesis speed depends on the hardware, drivers, input and configuration.
+
+</details>
+
 ---
 
-## Putting It Online
+## System architecture & deployment
 
-The stack binds to `127.0.0.1:8095` by default. Put a reverse proxy with HTTPS in front — for example, with **Caddy**:
+Learning with AI is a **Docker Compose–orchestrated, self-hosted application**. The browser runs the React interface; Nginx serves its built assets and proxies API traffic to the Node.js backend. MySQL stores application data, and separate Rust services isolate file extraction and optional media processing. AI inference can use an external provider or a reachable local model server.
+
+```mermaid
+flowchart TB
+    USER["Desktop browser / mobile PWA"]
+    EDGE["Optional HTTPS reverse proxy"]
+    USER -->|Local access| FRONTEND
+    USER -->|HTTPS| EDGE
+    EDGE --> FRONTEND
+
+    subgraph COMPOSE["Docker Compose · Self-hosted application"]
+        direction TB
+        FRONTEND["Frontend<br/>Nginx + React + TypeScript"]
+        BACKEND["Backend<br/>Node.js 22 + Express + SSE"]
+        DB[("MySQL 8.4")]
+        DATA[("db-data volume")]
+        FRONTEND -->|REST / SSE / signaling| BACKEND
+        BACKEND --> DB
+        DB --> DATA
+
+        subgraph FILES["Internal files network"]
+            READER["Rust reader<br/>PDFium / DOCX / SCORM"]
+        end
+        subgraph SPEECH["Internal speech network"]
+            TTS["Optional Rust TTS<br/>Kokoro-82M / ONNX"]
+            TC[("tts-cache")]
+            TTS --> TC
+        end
+        subgraph VISION["Internal vision network"]
+            DEPTH["Optional Rust depth<br/>Depth Anything V2"]
+            DC[("depth-cache")]
+            DEPTH --> DC
+        end
+        subgraph RENDER["Internal render network"]
+            EXPLAINER["Optional Rust explainer<br/>Narrated video renderer"]
+            EC[("explainer-cache")]
+            EXPLAINER --> EC
+        end
+        BACKEND --> READER
+        BACKEND --> TTS
+        BACKEND --> DEPTH
+        BACKEND --> EXPLAINER
+        TURN["Optional Coturn relay"]
+    end
+
+    subgraph AI["Configured AI provider"]
+        CLAUDE["Anthropic Claude"]
+        COMPAT["OpenAI-compatible endpoint<br/>OpenAI / Gemini / Ollama"]
+    end
+    BACKEND --> CLAUDE
+    BACKEND --> COMPAT
+    USER -. WebRTC relay if needed .-> TURN
+    classDef container fill:#123047,stroke:#2496ed,color:#ffffff
+    classDef rust fill:#3a261a,stroke:#d97706,color:#ffffff
+    classDef storage fill:#15332d,stroke:#34d399,color:#ffffff
+    class FRONTEND,BACKEND,TURN container
+    class READER,TTS,DEPTH,EXPLAINER rust
+    class DB,DATA,TC,DC,EC storage
+```
+
+The AI provider paths are alternatives selected by configuration. The internal service networks shown above are distinct; the backend joins them to communicate with the relevant services. The optional Coturn relay supports WebRTC media connectivity, rather than acting as an AI processing service.
+
+### Technology stack
+
+| Layer | Implementation |
+| :--- | :--- |
+| Container orchestration | Docker Compose v2, service profiles, health checks, named volumes |
+| Distribution | Linux AMD64/ARM64 container builds, GitHub Actions, GitHub Container Registry |
+| Frontend | React, TypeScript, Vite, shadcn/ui, Radix UI, Tailwind CSS |
+| Web server | Nginx, static asset serving, gzip, Content Security Policy |
+| Application API | Node.js 22, Express, TypeScript, REST, Server-Sent Events |
+| Database | MySQL 8.4, idempotent startup migrations |
+| File processing | Rust reader, PDFium, DOCX extraction, SCORM ZIP processing |
+| Interactive code | Pyodide Python and JavaScript in an opaque-origin sandboxed iframe |
+| Teacher rendering | WebGL portrait morphing, Canvas2D fallback, Web Audio, phoneme timelines |
+| Speech synthesis | Rust, Kokoro-82M, ONNX Runtime, optional NVIDIA CUDA |
+| Depth estimation | Rust, Depth Anything V2 |
+| Explainer rendering | Rust narrated-video service |
+| Real-time communication | WebRTC, signaling, SSE, optional Coturn |
+| Authentication | Session cookies, OIDC/SSO, invite and setup workflows |
+| Maintenance | Database backups, migration rehearsal, health checks, rollback scripts |
+| Testing | TypeScript, ESLint, ShellCheck, Rust tests, Playwright |
+
+### Repository layout
+
+```text
+learning-with-ai/
+├── frontend/          React application, PWA, Nginx, browser runners
+├── backend/           Express API, AI orchestration, learning services
+├── db/                MySQL schema
+├── reader/            Rust PDF, DOCX and SCORM extraction
+├── tts/               Optional Rust Kokoro speech service
+├── depth/             Optional Rust depth estimation service
+├── explainer/         Optional Rust narrated video renderer
+├── scripts/           Deployment, update, backup and rollback tooling
+├── tests/             Browser, integration and service tests
+├── docs/              Manual, screenshots and design documentation
+├── .github/workflows/ CI and image publishing
+├── compose.yaml       Container services, networks and volumes
+└── install.sh         Installation entry point
+```
+
+---
+
+## Configuration
+
+The complete server configuration reference is in [`.env.example`](.env.example). Supported application-level settings can also be managed through the Admin Console.
+
+| Setting | Example/default | Purpose |
+| :--- | :--- | :--- |
+| `DB_PASSWORD` | Set a strong random value | MySQL credentials |
+| `JWT_SECRET` | Set a separate strong random value | Session signing and stored-secret protection |
+| `APP_URL` | `http://localhost` | Public application URL for links, cookies and OIDC |
+| `SIGNUP` | `invite` | Initial registration policy |
+| `SAMPLE_COURSE` | `on` | Starter course for new accounts |
+| `AI_PROVIDER` | `anthropic` | AI provider selection |
+| `ANTHROPIC_API_KEY` | Optional | Native Anthropic API credential |
+| `CLAUDE_MODEL_MAIN` | `claude-sonnet-5-5` | Main teaching model |
+| `CLAUDE_MODEL_FAST` | `claude-haiku-5-5` | Fast model for supported checks and summaries |
+| `OPENAI_BASE_URL` | Provider-specific | OpenAI-compatible endpoint |
+| `OPENAI_MODEL_MAIN` / `OPENAI_MODEL_FAST` | Model-specific | Compatible provider model selection |
+| `AI_DAILY_LIMIT_PER_USER_USD` | `1` | Per-user AI spend limit |
+| `AI_DAILY_LIMIT_TOTAL_USD` | `3` | Application-wide AI spend limit |
+| `COMPOSE_PROFILES` | Optional | Enable additional Docker services |
+| `TTS_CACHE_MB` | `1024` | Speech cache size in MB |
+
+Cloud model availability and provider pricing can change. Treat application-side cost controls and estimates as safeguards, not as guarantees of the provider's final invoice.
+
+## Hosting and security
+
+The default frontend port is bound to loopback (`127.0.0.1:8095`). For a remote deployment, put an HTTPS reverse proxy in front and configure `APP_URL` to the real public URL.
+
+Example Caddy configuration:
 
 ```caddyfile
 learn.example.com {
@@ -353,15 +537,23 @@ learn.example.com {
 }
 ```
 
-Set `APP_URL=https://learn.example.com` in `.env` and restart. HTTPS unlocks browser push reminders, PWA installation, WebRTC camera/mic access, and `Secure` `HttpOnly` session cookies.
+```dotenv
+APP_URL=https://learn.example.com
+```
+
+```bash
+docker compose up -d
+```
+
+The application includes isolated file/media services, sandboxed browser code execution, configurable access controls, and session-cookie protections. HTTPS is important for production cookie security, camera/microphone access, PWA functionality, and browser notifications. See the [manual](docs/MANUAL.md) for deployment and authentication guidance.
 
 <details>
-<summary><strong>Optional Coturn TURN relay for WebRTC Live Meet behind strict firewalls</strong></summary>
+<summary><b>Optional TURN relay for Live Meet</b></summary>
 
-Peer-to-peer WebRTC works out of the box on home and office networks. For learners behind strict corporate or campus NAT firewalls, enable the built-in `turn` profile in `.env`:
+For users behind restrictive NAT or firewalls, enable the Coturn profile and provide your own deployment-specific credentials and external IP:
 
-```env
-COMPOSE_PROFILES=turn        # or COMPOSE_PROFILES=tts,turn
+```dotenv
+COMPOSE_PROFILES=turn
 TURN_URL=turn:learn.example.com:3478
 TURN_REALM=learn.example.com
 TURN_USERNAME=lwa
@@ -369,116 +561,140 @@ TURN_PASSWORD=replace-with-a-long-random-secret
 TURN_EXTERNAL_IP=your-public-server-ip
 ```
 
-Run `docker compose up -d` and open UDP/TCP `3478` plus UDP `49152–49200` on your firewall. Live Meet detects the TURN relay automatically via `/api/chat/meetings/ice-config`.
+Preserve existing enabled profiles when adding `turn`. Open the required TCP/UDP port `3478` and UDP range `49152–49200` on your firewall, then run `docker compose up -d`. Clients obtain relay configuration through `/api/chat/meetings/ice-config`.
 
 </details>
 
+### What stays local?
+
+| Function | Data and connectivity |
+| :--- | :--- |
+| Accounts, course records, notes, progress | Stored in the self-hosted application |
+| Cached PWA reading | Previously cached supported content can be read offline |
+| Local speech, depth, file extraction and rendering | Processed by local services when enabled and available |
+| Cloud AI generation | Relevant prompts and learning content are sent to the configured provider |
+| Local AI generation | Requests go to your configured local model endpoint |
+| Web research, web imports, external media | Require network access and may contact external services |
+
+Self-hosting is not the same as complete offline operation. Review provider privacy terms, keep secrets and backups protected, and review your deployment's access controls before handling sensitive learner data. Browser speech and voice input may depend on device or browser services.
+
 ---
 
-## Updating, Rollbacks & Backups
+## Updates, backups and recovery
 
-### Zero-Guesswork Updates with Automatic Rollback
+### Update with migration rehearsal and rollback
 
 ```bash
 git pull
 scripts/update.sh
 ```
 
-`scripts/update.sh` backs up your database, records row counts, builds the new images while your app stays online, rehearses pending DB migrations on a throwaway clone of your data, preserves the prior version as `:previous`, and automatically rolls back if health checks fail. Active extras (`tts` with CUDA, `depth`, `explainer`) rebuild automatically whenever their source changes.
-
-- Pass `--yes` for unattended updates or `--app-dir /path` to target an app directory outside the checkout.
-- Run `scripts/rollback.sh` to revert immediately to `:previous`.
-
-### Backups & Restore
-
-- `scripts/backup.sh` — saves a compressed MySQL dump to `~/learning-with-ai-backups` (retains the newest 14).
-- `scripts/backup-to-drive.sh` — creates an offline archive (DB + git bundle + Docker images) on `BACKUP_DRIVE`.
-- Keep a separate safe copy of `.env` — it is never written into backups.
+The update script prepares a database backup, builds replacement images, rehearses pending migrations against an isolated database copy when required, retains the previous application version, and runs health checks. It attempts to roll back if the updated deployment fails verification. Enabled optional services are rebuilt when required by their source changes.
 
 ```bash
-# Restore any backup archive
-gunzip -c BACKUP.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db'
+# Unattended update
+scripts/update.sh --yes
+
+# Revert to the retained previous application version
+scripts/rollback.sh
 ```
 
----
+Always maintain independent backups before upgrades. Automatic rollback is not a substitute for a tested disaster recovery plan.
 
-## Configuration
+### Backup and restore
 
-Full reference in [`.env.example`](.env.example). Most settings can also be changed live inside the **Admin Console** (including AI provider switching, daily spend caps, invite/password-reset link generation with no SMTP needed, and `scripts/make-admin.sh their@email`).
+| Command | Purpose |
+| :--- | :--- |
+| `scripts/backup.sh` | Compressed MySQL backup; retains the newest 14 routine dumps |
+| `scripts/backup-to-drive.sh` | Offline archive of database, repository bundle, and Docker images using `BACKUP_DRIVE` |
+| `scripts/update.sh --app-dir /path` | Update a deployment in a specified app directory |
+
+Keep a separate secure copy of `.env` and any deployment-specific configuration. The backup scripts do not include `.env`.
 
 <details>
-<summary><strong>Key <code>.env</code> server settings</strong></summary>
+<summary><b>Restore a compatible compressed SQL dump</b></summary>
 
-| Setting | Default | Description |
-|---|---|---|
-| `DB_PASSWORD` | — | MySQL password (generate with `openssl rand -hex 32`) |
-| `JWT_SECRET` | — | Signs `HttpOnly` session cookies and encrypts stored secrets |
-| `ANTHROPIC_API_KEY` | — | Optional; can also be configured inside the Admin UI |
-| `APP_URL` | `http://localhost` | Public URL used for links, OIDC callbacks, and cookies |
-| `SIGNUP` | `invite` | Initial mode (`invite` or `open`); Admin UI overrides later |
-| `SAMPLE_COURSE` | `on` | Seeds new accounts with the starter *Learn How to Learn* course |
-| `AI_DAILY_LIMIT_PER_USER_USD` | `1` | Per-user daily AI spend cap (USD) |
-| `AI_DAILY_LIMIT_TOTAL_USD` | `3` | Global daily AI spend cap (USD) |
-| `CLAUDE_MODEL_MAIN` / `FAST` | `claude-sonnet-5-5` / `haiku-5-5` | Models for long-form teaching vs. fast checks |
-| `AI_PROVIDER` / `OPENAI_*` | `anthropic` | Optional OpenAI, Gemini, or local Ollama configuration |
+This operation changes the database. Stop learner writes, verify the backup, and create a fresh backup of the current database first. Use a compatible application/database version.
+
+```bash
+gunzip -c BACKUP.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db'
+```
 
 </details>
 
 ---
 
-## Architecture & Development
+## Development and testing
 
-```mermaid
-flowchart LR
-  Browser["Web App & PWA<br>(React + shadcn/ui)"] --> Nginx["nginx<br>(gzip + CSP + SSL)"]
-  Nginx --> Backend["Node.js 22 API<br>(Express + TypeScript + SSE)"]
-  Backend --> DB[("MySQL 8.4")]
-  Backend -. "internal: files" .-> Reader["reader (Rust)<br>PDFium / DOCX / SCORM"]
-  Backend -. "internal: speech" .-> TTS["tts (Rust, optional)<br>Kokoro-82M ONNX / CUDA"]
-  Backend -. "internal: vision" .-> Depth["depth (Rust, optional)<br>Depth Anything V2"]
-  Backend -. "internal: render" .-> Explainer["explainer (Rust, optional)<br>Narrated Video Renderer"]
-```
-
-| Layer | Stack & Highlights |
-|---|---|
-| **Frontend** | React, TypeScript, Vite (lazy-split routes & modals), **shadcn/ui** (Radix primitives + Tailwind CSS), Shiki, Mermaid, PWA Service Worker — served via `nginx` with gzip & strict CSP |
-| **Backend** | Node.js 22, Express, TypeScript (`routes/`, `services/`, `lib/validate.ts`), async gzip JSON responses, real-time SSE notifications & WebRTC signaling |
-| **Database** | MySQL 8.4 with automatic idempotent startup migrations (`backend/services/migrations.ts`) |
-| **File Reader** | Always-on Rust service (`reader/`, ~136 MB) isolating PDF (PDFium), `.docx`, and SCORM extraction per process on an internal network |
-| **Code Runner** | Sandboxed Pyodide (Python) + JS inside an opaque-origin `<iframe sandbox="allow-scripts">` |
-| **Optional Local AI Services** | Isolated Rust microservices on internal-only networks: `tts/` (Kokoro-82M CPU/CUDA), `depth/` (3D Depth Anything V2), `explainer/` (narrated video animations) |
-
-### Checks & Test Suites
+Docker is the primary deployment path. Node.js and Rust tooling are used for local development and service builds. The production frontend is delivered as built assets through Nginx.
 
 ```bash
-npm install          # local dev & lint tooling only
-npm run check        # TypeScript, ESLint, and ShellCheck
-tests/e2e/run.sh     # full stack & security suite with fake AI (port 8091, zero API cost)
-tests/browser/run.sh # Playwright tests across desktop, laptop, and phone viewports
-tests/update/run.sh  # update & rollback script tests on a throwaway stack (port 8094)
-tests/tts/run.sh     # offline Kokoro speech service test
-tests/reader/run.sh  # offline file reader test (PDF, DOCX, SCORM, hostile files)
+npm install
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run check
 ```
 
+| Test command | Coverage |
+| :--- | :--- |
+| `npm run check` | Static checks and configured lint tooling |
+| `tests/e2e/run.sh` | Full-stack and security tests with fake AI |
+| `tests/browser/run.sh` | Playwright browser tests |
+| `tests/update/run.sh` | Update and rollback on an isolated stack |
+| `tests/tts/run.sh` | Local Kokoro service testing |
+| `tests/reader/run.sh` | PDF, DOCX, SCORM and hostile-file testing |
+
+Run test scripts with their documented dependencies. The fake-AI browser and integration suites exercise application behavior without requiring paid AI calls; they do not establish every live provider's output quality.
+
+The [CI workflow](.github/workflows/ci.yml) builds frontend/backend images, validates Nginx, runs code checks, exercises the Rust reader and voice implementations, and runs the Playwright Chromium browser suite. The separate [publishing workflow](.github/workflows/publish.yml) builds and distributes container images.
+
+For details, see the [complete manual](docs/MANUAL.md). Report reproducible problems through [GitHub Issues](https://github.com/razorwill-cmd/learning-with-ai/issues), without including secrets or private learner records.
+
 ---
 
-## Commercial Licensing & Custom Development
+## Why self-host Learning with AI?
 
-Learning with AI is **free for personal, noncommercial use**. Businesses, schools, and organizations require a paid [commercial license](COMMERCIAL-LICENSE.md).
+| Need | Learning with AI approach |
+| :--- | :--- |
+| Personalized teaching | Structured courses plus contextual tutoring, practice and projects |
+| Long-term learning | Spaced review, flashcards, weak spots and estimated retention analytics |
+| Flexible AI | Native Anthropic or configurable OpenAI-compatible providers, including local Ollama |
+| Media-rich instruction | Local natural speech, digital teachers, podcasts, depth exploration and explainers |
+| Ownership and deployment | Docker Compose, your database, optional isolated local services, backup and update tooling |
+| Organizational learning | Cohorts, gradebooks, messaging, SCORM, xAPI, OIDC and branding under commercial licensing |
 
-Custom engineering projects — branded deployments, onboarding workflows, and tailored integrations — are available and quoted per scope.
+## Licensing
 
-**Private live evaluation (commercial inquiries only):** For organizations evaluating a commercial license or custom build, I can spin up a temporary private live instance with a dedicated test account so your team can experience live AI course generation, interactive labs, talking teachers, and real-time tutoring. Mention a live trial when requesting a quote below.
+Learning with AI is **source-available and free for personal, noncommercial use** under the [Personal Use License](LICENSE). It is not an unrestricted open-source release under its current licensing terms.
 
-👉 **[Request a commercial quote or private evaluation](https://github.com/razorwill-cmd/learning-with-ai/issues/new?title=Commercial+License+Inquiry)** with a short note on your use case and expected learner count *(please keep confidential details out of public issues)*.
+| Personal | Commercial |
+| :--- | :--- |
+| Individual learning, hobbies and private household study | Businesses, schools, nonprofits, government and other organizational deployments |
+| Free under the Personal Use License | Separate paid commercial license required |
+| Self-host on your own hardware | Licensed self-hosting, organizational use and agreed deployment rights |
+
+Business and organizational use requires a paid license, including internal training, pilots, and deployments offered to learners without charge. Prior releases issued under GNU AGPL remain governed by the terms of those releases.
+
+### Commercial evaluation and custom development
+
+Commercial licensing, white-label deployments, onboarding workflows, and tailored integrations can be discussed based on your organization's needs. A private live evaluation can be requested for commercial inquiries, subject to availability.
+
+**[Request a commercial quote or private evaluation →](https://github.com/razorwill-cmd/learning-with-ai/issues/new?title=Commercial+License+Inquiry)**
+
+Include your intended use, organization type, and approximate learner count. Do not include confidential information in a public GitHub issue. See [Commercial Licensing](COMMERCIAL-LICENSE.md) for details.
 
 ---
 
-## License
+<div align="center">
 
-Copyright © 2026 William McFarland.
+<img src="docs/logo.svg" alt="Learning with AI" width="48">
 
-- **Personal use is free.** Self-host for personal learning, hobbies, or private household study under the [Personal Use License](LICENSE).
-- **Business and organizational use requires a paid license** — including internal training and pilots, even when self-hosted or unmodified. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+**Learning with AI**
 
-Versions previously released under the GNU AGPL remain available under the terms of those releases.
+*Learn with purpose. Practice with confidence. Build knowledge that lasts.*
+
+[Get started](#quick-start) · [Read the manual](docs/MANUAL.md) · [Report an issue](https://github.com/razorwill-cmd/learning-with-ai/issues) · [Licensing](#licensing)
+
+<sub>Copyright © 2026 William McFarland.</sub>
+
+</div>

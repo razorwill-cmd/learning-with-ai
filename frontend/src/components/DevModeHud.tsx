@@ -135,7 +135,7 @@ export const DevModeHud: React.FC<DevModeHudProps> = ({ user }) => {
   return (
     <div className="pointer-events-none fixed bottom-3 left-3 z-50 flex flex-col items-start gap-2 font-mono text-xs">
       {open && (
-        <div className="pointer-events-auto flex w-[min(92vw,540px)] flex-col overflow-hidden rounded-xl border border-amber-500/35 bg-zinc-950/95 text-zinc-100 shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-auto flex w-[min(92vw,540px)] flex-col overflow-hidden rounded-xl border border-amber-400/75 bg-zinc-900/95 text-zinc-100 ring-1 ring-amber-400/30 shadow-[0_12px_40px_rgba(0,0,0,0.65),0_0_20px_rgba(251,191,36,0.18)] backdrop-blur-md">
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-amber-500/10 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -356,7 +356,7 @@ export const DevModeHud: React.FC<DevModeHudProps> = ({ user }) => {
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
-        className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-zinc-950/90 px-3 py-1.5 text-[11px] font-medium text-zinc-100 shadow-lg backdrop-blur-md transition hover:border-amber-400/70 hover:bg-zinc-900"
+        className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-400/80 bg-zinc-900/95 px-3 py-1.5 text-[11px] font-medium text-zinc-100 ring-1 ring-amber-400/35 shadow-[0_4px_18px_rgba(0,0,0,0.6),0_0_16px_rgba(251,191,36,0.22)] backdrop-blur-md transition hover:border-amber-300 hover:bg-zinc-800"
         title="Toggle Dev Mode HUD"
       >
         <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />

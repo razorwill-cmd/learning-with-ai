@@ -20,8 +20,8 @@
 }
 :root[data-theme='dark'], :root[data-theme='mixed'] [data-shell], [data-dark-preview] {
   color-scheme: dark;
-  --bg: 10 10 10; --well: 10 10 10; --surface: 14 14 16; --surface-2: 38 38 38; --border: 66 66 72;
-  --sidebar: 20 20 22; --bar: 10 10 10; --key: 14 14 16; --ring: 212 212 212;
+  --bg: 10 10 10; --well: 10 10 10; --surface: 14 14 16; --surface-2: 34 34 38; --border: 48 48 54;
+  --sidebar: 16 16 18; --bar: 10 10 10; --key: 14 14 16; --ring: 212 212 212;
   --text: 250 250 250; --muted: 163 163 163;
   --accent: 59 130 246; --accent-2: 96 165 250; --ink: 255 255 255; --accent-text: 96 165 250;
   --good: 74 222 128; --bad: 248 113 113; --amber: 251 191 36;
@@ -63,7 +63,7 @@
   /* Corners (Mac): 10px cards and panels, 6px buttons and inputs; fully round only for tags, badges, avatars and swatches. */
   /* Soft diagonal sheen: a see-through fade from the top-left corner, so cards with their own tint keep it.
      A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
-  .card { @apply min-w-0 rounded-xl border border-transparent bg-card text-card-foreground ring-1 ring-foreground/10; } /* shadcn Card (radix-nova) */
+  .card { @apply min-w-0 rounded-xl border border-border bg-card text-card-foreground; } /* unified 1px border across cards, items, and controls */
   /* An uploaded logo's dark version shows on dark surfaces (the whole page in Dark, the sidebar and headers in Mixed). */
   .brand-logo-dark { display: none; }
   :root[data-theme='dark'] .brand-logo-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-dark { display: inline-block; }
@@ -83,17 +83,11 @@
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
 }
 
-/* Light & Mixed pages: zero-specificity (:where = 0,0,0) card defaults outside @layer so Tailwind never emits
-   !important variants and utilities like shadow-float / shadow-xl / ring-* always win cleanly. */
+/* Light & Mixed pages: zero-specificity (:where = 0,0,0) card shadow defaults outside @layer so utilities win cleanly. */
 :where(:root:not([data-theme='dark'])) :where(.card, [data-slot='card']) {
-  --tw-ring-color: rgb(15 23 42 / 0.14);
   --tw-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.04);
 }
-:where(:root[data-theme='dark']) :where(.card, [data-slot='card']) {
-  --tw-ring-color: rgb(255 255 255 / 0.22);
-}
 :where(:root[data-theme='mixed'] [data-shell]) :where(.card, [data-slot='card']) {
-  --tw-ring-color: rgb(250 250 250 / 0.18);
   --tw-shadow: 0 0 #0000;
 }
 :root:not([data-theme='dark']) .inset-card {

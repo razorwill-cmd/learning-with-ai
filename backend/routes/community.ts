@@ -5,7 +5,7 @@ import * as plans from '../services/planService';
 import * as courseShares from '../services/courseShares';
 import { SHARE_PLAN_POST_ID } from '../constants';
 import { pool } from '../services/database';
-import { isLiveChatEnabled } from '../services/settings';
+import { isDevModeEnabled, isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
 import { joinRoomSse, handleRoomSignal, closeRoom } from '../services/webrtcSignaling';
 import { subscribeUserEvents, pushUserEvent } from '../services/userEvents';
@@ -236,7 +236,11 @@ export const mountCommunityRoutes = (app: express.Express) => {
   };
 
   app.get('/api/features', authMiddleware, async (req, res) => {
-    res.json(await userHasMeetOrDmAccess(req.user!));
+    const [access, devMode] = await Promise.all([
+      userHasMeetOrDmAccess(req.user!),
+      isDevModeEnabled().catch(() => false),
+    ]);
+    res.json({ ...access, devMode });
   });
 
   app.get('/api/notifications', authMiddleware, async (req, res) => {

@@ -15,7 +15,10 @@ import { mountAdminAndAiRoutes } from './routes/admin';
 import { mountBrandingRoutes } from './routes/branding';
 import { mountInboxRoutes } from './routes/inbox';
 import { ensureDemoUser, isDemoMode } from './services/demo';
+import { debugHttpMiddleware, installConsoleCapture, loadPersistedDebugErrors, logUnhandledError } from './services/debugLog';
 import { AppUser } from './types';
+
+installConsoleCapture();
 
 declare global {
   namespace Express {
@@ -45,6 +48,7 @@ for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
 app.set('trust proxy', 1); // nginx is the only client
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
+app.use('/api', debugHttpMiddleware);
 
 // Compress JSON API responses >= 1 KB when the client accepts gzip (never touches SSE or binary streams).
 app.use('/api', (req, res, next) => {
@@ -98,11 +102,12 @@ mountBrandingRoutes(app);  // after the admin routes, so their demo-mode guard o
 
 // --- Errors ---
 app.use('/api', (_req, res) => res.status(404).json({ message: 'Not found.' }));
-app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (res.headersSent) return next(err);
   if (err?.type === 'entity.too.large') return res.status(413).json({ message: 'That is too large to upload.' });
   if (err?.type === 'entity.parse.failed' || err instanceof URIError) return res.status(400).json({ message: 'Invalid request.' });
   if (err?.status === 400) return res.status(400).json({ message: err.message });
+  logUnhandledError(err, req);
   console.error('Unhandled error:', err);
   return res.status(500).json({ message: 'Something went wrong. Please try again.' });
 });
@@ -110,6 +115,7 @@ app.use((err: any, _req: express.Request, res: express.Response, next: express.N
 // --- Start the server ---
 connectToDatabase().then(async () => {
   await runMigrations();
+  await loadPersistedDebugErrors();
   await loadApiKey();
   if (isDemoMode()) await ensureDemoUser();
   await announceSetup(); // prints the setup code while the site has no admin

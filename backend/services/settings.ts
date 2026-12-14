@@ -64,6 +64,12 @@ export const setLearnerConversationsAllowed = async (on: boolean): Promise<void>
   await setSetting('learner_conversations', on ? 'on' : 'off');
 };
 
+// Dev Mode HUD on the frontend is off by default; admins can toggle it on/off in the Admin Console.
+export const isDevModeEnabled = async (): Promise<boolean> => (await getSetting('dev_mode')) === 'on';
+export const setDevModeEnabled = async (enabled: boolean): Promise<void> => {
+  await setSetting('dev_mode', enabled ? 'on' : 'off');
+};
+
 export interface BrandingConfig {
   appName: string;
   tagline: string;

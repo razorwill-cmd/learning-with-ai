@@ -9,13 +9,14 @@ import * as xapi from '../services/xapi';
 import { buildScorm12Package } from '../services/scormExport';
 import * as scormPlayer from '../services/scormPlayer';
 import { isDemoMode } from '../services/demo';
-import { isLiveChatEnabled, learnerConversationsAllowed, setLearnerConversationsAllowed, setLiveChatEnabled } from '../services/settings';
+import { isDevModeEnabled, isLiveChatEnabled, learnerConversationsAllowed, setDevModeEnabled, setLearnerConversationsAllowed, setLiveChatEnabled } from '../services/settings';
 import { pushUserEvent } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
 import { pool } from '../services/database';
+import * as debugLog from '../services/debugLog';
 import { parseBody, v } from '../lib/validate';
-import { adminMiddleware, authMiddleware, text } from './shared';
+import { adminMiddleware, authMiddleware, limited, text } from './shared';
 
 const signupModeSchema = v.object({ mode: v.oneOf(['invite', 'open'] as const, "The mode must be 'invite' or 'open'.") });
 const found = (res: express.Response, val: unknown) => (val ? res.json(val) : res.status(404).json({ message: 'That report isn’t here.' }));
@@ -289,11 +290,27 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
 
   app.get('/api/admin/invites', authMiddleware, adminMiddleware, async (_req, res) => res.json({ inviteOnly: await isInviteOnly(), invites: await listInvites() }));
-  const features = async () => ({ liveChat: await isLiveChatEnabled(), learnerConversations: await learnerConversationsAllowed() });
+  const features = async () => ({
+    liveChat: await isLiveChatEnabled(),
+    learnerConversations: await learnerConversationsAllowed(),
+    devMode: await isDevModeEnabled(),
+  });
   app.get('/api/admin/features', authMiddleware, adminMiddleware, async (_req, res) => res.json(await features()));
   // Changes only the switches that are sent.
   app.put('/api/admin/features', authMiddleware, adminMiddleware, async (req, res) => {
     if (typeof req.body?.learnerConversations === 'boolean') await setLearnerConversationsAllowed(req.body.learnerConversations);
+    if (typeof req.body?.devMode === 'boolean') {
+      const devMode = req.body.devMode;
+      await setDevModeEnabled(devMode);
+      debugLog.pushLog({
+        level: 'info',
+        source: 'system',
+        message: `Dev Mode ${devMode ? 'enabled' : 'disabled'} by ${req.user?.name || req.user?.email || 'Admin'}`,
+        userId: req.user?.id,
+        userEmail: req.user?.email,
+      });
+      pushUserEvent('all', 'features', { devMode }, req.user!.id);
+    }
     if (typeof req.body?.liveChat === 'boolean') {
       const liveChat = req.body.liveChat;
       await setLiveChatEnabled(liveChat);
@@ -490,5 +507,107 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
     } catch (error: any) {
       res.status(502).json({ message: error?.message || 'Could not reach host update webhook.' });
     }
+  });
+
+  // --- Admin Debug Logs & Live Telemetry ---
+  app.get('/api/admin/debug/logs', authMiddleware, adminMiddleware, (req, res) => {
+    const level = typeof req.query.level === 'string' ? req.query.level : undefined;
+    const source = typeof req.query.source === 'string' ? req.query.source : undefined;
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const minDuration = req.query.minDuration ? Number(req.query.minDuration) : undefined;
+    const limit = req.query.limit ? Number(req.query.limit) : 400;
+    const sinceId = req.query.sinceId ? Number(req.query.sinceId) : undefined;
+    const hidePolls = req.query.hidePolls === '1' || req.query.hidePolls === 'true';
+    res.json(debugLog.queryLogs({ level, source, q, status, minDuration, limit, sinceId, hidePolls }));
+  });
+
+  app.get('/api/admin/debug/diagnostics', authMiddleware, adminMiddleware, async (_req, res) => {
+    res.json(await debugLog.getSystemDiagnostics());
+  });
+
+  app.get('/api/admin/debug/stream', authMiddleware, adminMiddleware, (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
+
+    const unsubscribe = debugLog.subscribeLogs(entry => {
+      if (res.writableEnded) return;
+      res.write(`event: log\ndata: ${JSON.stringify(entry)}\n\n`);
+    });
+
+    const heartbeat = setInterval(() => {
+      if (res.writableEnded) return;
+      res.write(`: ping ${Date.now()}\n\n`);
+    }, 20_000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      if (!res.writableEnded) res.end();
+    });
+  });
+
+  app.post('/api/admin/debug/test', authMiddleware, adminMiddleware, (req, res) => {
+    const rawLevel = String(req.body?.level || 'info').toLowerCase();
+    const level: debugLog.LogLevel =
+      rawLevel === 'debug' || rawLevel === 'info' || rawLevel === 'warn' || rawLevel === 'error'
+        ? rawLevel
+        : 'info';
+    const message = text(req.body?.message, 240) || `Synthetic ${level.toUpperCase()} test event triggered by ${req.user?.name || 'Admin'}`;
+    const entry = debugLog.pushLog({
+      level,
+      source: level === 'error' ? 'error' : 'system',
+      message,
+      userId: req.user?.id,
+      userEmail: req.user?.email,
+      ip: req.ip || req.socket?.remoteAddress || undefined,
+      ...(level === 'error' ? { stack: new Error(message).stack } : {}),
+      meta: { synthetic: true, triggeredBy: req.user?.name || req.user?.email || 'admin' },
+    });
+    res.status(201).json(entry);
+  });
+
+  app.delete('/api/admin/debug/logs', authMiddleware, adminMiddleware, (req, res) => {
+    debugLog.clearLogs(req.user?.name || req.user?.email || 'Admin');
+    res.json(debugLog.queryLogs({ limit: 50 }));
+  });
+
+  // Frontend browser error intake (authenticated, rate-limited) -> feeds straight into Admin Debug & Logs
+  app.post('/api/debug/client-error', authMiddleware, (req, res) => {
+    const key = `client-err:${req.user!.id}`;
+    if (limited(key, 30, 60_000)) return res.status(429).json({ message: 'Too many error reports.' });
+    const message = text(req.body?.message, 600);
+    if (!message) return res.status(400).json({ message: 'Error message is required.' });
+    const rawLevel = String(req.body?.level || 'error').toLowerCase();
+    const level: debugLog.LogLevel = rawLevel === 'warn' ? 'warn' : 'error';
+    const stack = typeof req.body?.stack === 'string' ? req.body.stack.slice(0, 4000) : undefined;
+    const route = text(req.body?.route, 300) || undefined;
+    const kind = text(req.body?.kind, 40) || 'runtime';
+    const ua = String(req.headers['user-agent'] || '').slice(0, 180);
+    const entry = debugLog.pushLog({
+      level,
+      source: 'client',
+      message: `[client:${kind}] ${message}`,
+      path: route,
+      userId: req.user?.id,
+      userEmail: req.user?.email,
+      ip: req.ip || req.socket?.remoteAddress || undefined,
+      stack,
+      meta: {
+        kind,
+        ...(route ? { route } : {}),
+        ...(req.body?.filename ? { filename: text(req.body.filename, 300) } : {}),
+        ...(typeof req.body?.lineno === 'number' ? { lineno: req.body.lineno } : {}),
+        ...(typeof req.body?.colno === 'number' ? { colno: req.body.colno } : {}),
+        ...(req.body?.viewport ? { viewport: text(req.body.viewport, 40) } : {}),
+        ...(ua ? { userAgent: ua } : {}),
+      },
+    });
+    res.status(201).json({ id: entry.id });
   });
 };

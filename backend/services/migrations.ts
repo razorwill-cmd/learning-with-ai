@@ -659,6 +659,30 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    // Persisted error-level debug logs (backend + frontend client crashes) so critical issues survive container restarts.
+    id: '044-debug-error-logs',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS debug_error_logs (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        ts BIGINT NOT NULL,
+        level VARCHAR(16) NOT NULL,
+        source VARCHAR(24) NOT NULL,
+        message TEXT NOT NULL,
+        requestId VARCHAR(40),
+        method VARCHAR(12),
+        path VARCHAR(512),
+        status INT,
+        durationMs DOUBLE,
+        userId VARCHAR(255),
+        userEmail VARCHAR(255),
+        ip VARCHAR(64),
+        stack MEDIUMTEXT,
+        metaJson MEDIUMTEXT,
+        INDEX idx_debug_error_logs_ts (ts)
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

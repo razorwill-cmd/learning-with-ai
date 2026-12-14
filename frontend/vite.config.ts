@@ -1,10 +1,25 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath, URL } from 'url';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const swCacheBustPlugin = () => ({
+  name: 'lwa-sw-cache-bust',
+  closeBundle() {
+    const swPath = path.resolve(fileURLToPath(new URL('.', import.meta.url)), 'dist/sw.js');
+    if (!fs.existsSync(swPath)) return;
+    const buildId = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
+    const src = fs.readFileSync(swPath, 'utf8');
+    fs.writeFileSync(swPath, src.replace(/__BUILD_ID__/g, buildId), 'utf8');
+  },
+});
 
 export default defineConfig(() => {
     const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
     return {
+      plugins: [swCacheBustPlugin()],
       resolve: {
         alias: {
           '@': projectRoot

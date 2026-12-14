@@ -1,5 +1,5 @@
 // Service Worker: daily reminder push notifications + offline reading cache for courses, lessons, flashcards & notes.
-const STATIC_CACHE = 'lwa-static-v3';
+const STATIC_CACHE = 'lwa-static-__BUILD_ID__';
 const API_CACHE = 'lwa-api-v3';
 
 self.addEventListener('install', () => { self.skipWaiting(); });

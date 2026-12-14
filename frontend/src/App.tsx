@@ -21,6 +21,7 @@ import * as db from './services/db';
 import { AppUser } from './types';
 import { AuthScreens } from './views/AuthScreens';
 import { Search } from './components/Search';
+import { DevModeHud } from './components/DevModeHud';
 
 const MainView = React.lazy(() => import('./views/MainView').then(m => ({ default: m.MainView })));
 const DirectMessageDrawer = React.lazy(() => import('./components/DirectMessageDrawer').then(m => ({ default: m.DirectMessageDrawer })));
@@ -203,6 +204,7 @@ const App: React.FC = () => {
             </div>
             <FloatingTutor />
             <DmHost user={user} />
+            <DevModeHud user={user} />
           </SidebarProvider>
         </TutorProvider>
       )}

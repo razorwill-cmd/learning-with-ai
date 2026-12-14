@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { LoadingSpinner } from './LoadingSpinner';
 import { AppUser, ForumPost } from '../types';
@@ -17,6 +17,7 @@ import { CohortsPanel } from './CohortsPanel';
 import { GradebookPanel } from './GradebookPanel';
 import { BrandingPanel } from './BrandingPanel';
 import { UpdatesPanel } from './UpdatesPanel';
+import { DebugLogsPanel } from './DebugLogsPanel';
 import { notify } from './Toast';
 import { paths } from '../lib/paths';
 import { lessonsOf, planPercent, shortTitle } from '../lib/progress';
@@ -37,7 +38,7 @@ interface AdminViewProps {
   onKeyChange?: (status: db.AiStatus) => void;
 }
 
-type AdminTab = 'ai' | 'users' | 'cohorts' | 'gradebook' | 'branding' | 'content';
+type AdminTab = 'ai' | 'users' | 'cohorts' | 'gradebook' | 'branding' | 'content' | 'debug';
 
 const csvCell = (val: string | number | boolean | undefined) => {
   const s = String(val ?? '');
@@ -46,7 +47,18 @@ const csvCell = (val: string | number | boolean | undefined) => {
 
 export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange }) => {
   const confirm = useConfirm();
-  const [tab, setTab] = useState<AdminTab>('ai');
+  const [searchParams] = useSearchParams();
+  const initialTab = ((): AdminTab => {
+    const t = searchParams.get('tab');
+    return t === 'ai' || t === 'users' || t === 'cohorts' || t === 'gradebook' || t === 'branding' || t === 'content' || t === 'debug' ? t : 'ai';
+  })();
+  const [tab, setTab] = useState<AdminTab>(initialTab);
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'ai' || t === 'users' || t === 'cohorts' || t === 'gradebook' || t === 'branding' || t === 'content' || t === 'debug') {
+      setTab(t);
+    }
+  }, [searchParams]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [plans, setPlans] = useState<db.AdminPlan[]>([]);
   const [posts, setPosts] = useState<ForumPost[]>([]);
@@ -57,7 +69,35 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
   const [liveChat, setLiveChat] = useState(false);
   const [learnerConvos, setLearnerConvos] = useState<boolean | null>(null);
   const [savingConvos, setSavingConvos] = useState(false);
-  useEffect(() => { db.getAdminFeatures().then(f => setLearnerConvos(f.learnerConversations)).catch(() => undefined); }, []);
+  const [devMode, setDevMode] = useState<boolean | null>(null);
+  const [savingDevMode, setSavingDevMode] = useState(false);
+  useEffect(() => {
+    const loadAdminFeatures = () => {
+      db.getAdminFeatures()
+        .then(f => {
+          setLearnerConvos(f.learnerConversations);
+          setDevMode(Boolean(f.devMode));
+        })
+        .catch(() => undefined);
+    };
+    loadAdminFeatures();
+    window.addEventListener('lwa:features-changed', loadAdminFeatures);
+    return () => window.removeEventListener('lwa:features-changed', loadAdminFeatures);
+  }, []);
+  const toggleDevMode = async () => {
+    if (devMode === null) return;
+    setSavingDevMode(true);
+    try {
+      const res = await db.setDevModeEnabled(!devMode);
+      setDevMode(res.devMode);
+      window.dispatchEvent(new Event('lwa:features-changed'));
+      notify(res.devMode ? 'Frontend Dev Mode enabled.' : 'Frontend Dev Mode disabled.');
+    } catch (error: any) {
+      notify(error?.message || 'Could not update Dev Mode.');
+    } finally {
+      setSavingDevMode(false);
+    }
+  };
   const toggleLearnerConvos = async () => {
     setSavingConvos(true);
     try {
@@ -352,6 +392,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           ['gradebook', 'Gradebook & LMS'],
           ['branding', 'Branding & Features'],
           ['content', `Content & Help Desk${kpis.openReports > 0 ? ` (${kpis.openReports})` : ''}`],
+          ['debug', 'Debug & Logs'],
         ] as const).map(([id, label]) => (
           <TabsTrigger value={id}
             key={id}
@@ -601,6 +642,17 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                 {savingConvos ? 'Saving…' : learnerConvos === null ? '…' : learnerConvos ? 'On (click to turn off)' : 'Off (click to turn on)'}
               </Toggle>
             </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
+              <div>
+                <p className="font-medium">Frontend Dev Mode HUD</p>
+                <p className="text-sm text-brand-text-muted">
+                  Off by default. Turn on to show a floating developer HUD on the frontend with live API request timings, Request IDs, browser errors, and quick access to Admin Debug &amp; Logs.
+                </p>
+              </div>
+              <Toggle pressed={Boolean(devMode)} variant="outline" onClick={toggleDevMode} disabled={savingDevMode || devMode === null}>
+                {savingDevMode ? 'Saving…' : devMode === null ? '…' : devMode ? 'On (click to turn off)' : 'Off (click to turn on)'}
+              </Toggle>
+            </div>
           </Panel>
         </div>
       )}
@@ -736,6 +788,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           )}
         </div>
       )}
+
+      {/* Tab 6: Live Debug Logs & System Telemetry */}
+      {tab === 'debug' && <DebugLogsPanel />}
     </div>
   );
 };

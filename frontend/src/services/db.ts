@@ -272,15 +272,17 @@ export const setDoc = async <T extends { id: string }>(collectionName: string, i
 
 // --- Features & Live Chat ---
 
-export const getFeatures = (): Promise<{ liveChat: boolean; liveMeet?: boolean }> => apiFetch('/features');
+export const getFeatures = (): Promise<{ liveChat: boolean; liveMeet?: boolean; devMode?: boolean }> => apiFetch('/features');
 
 export const setLiveChatEnabled = (liveChat: boolean): Promise<{ liveChat: boolean }> =>
     apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ liveChat }) });
 
 // Admins: whether learners may start Inbox conversations with a teacher.
-export const getAdminFeatures = (): Promise<{ liveChat: boolean; learnerConversations: boolean }> => apiFetch('/admin/features');
-export const setLearnerConversations = (learnerConversations: boolean): Promise<{ liveChat: boolean; learnerConversations: boolean }> =>
+export const getAdminFeatures = (): Promise<{ liveChat: boolean; learnerConversations: boolean; devMode: boolean }> => apiFetch('/admin/features');
+export const setLearnerConversations = (learnerConversations: boolean): Promise<{ liveChat: boolean; learnerConversations: boolean; devMode: boolean }> =>
     apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ learnerConversations }) });
+export const setDevModeEnabled = (devMode: boolean): Promise<{ liveChat: boolean; learnerConversations: boolean; devMode: boolean }> =>
+    apiFetch('/admin/features', { method: 'PUT', body: JSON.stringify({ devMode }) });
 
 export const getLiveChatMessages = (since?: number, channel: string = 'general'): Promise<LiveChatMessage[]> => {
     const q = new URLSearchParams({ channel });
@@ -1394,3 +1396,124 @@ export const getInboxUnread = (kind?: 'conversation'): Promise<{ count: number }
 export const getInboxRecipients = (): Promise<InboxRecipients> => apiFetch('/inbox/recipients');
 // Tell the sidebar, top bar and open Inbox that something changed.
 export const inboxChanged = () => window.dispatchEvent(new Event('lwa:inbox-changed'));
+
+// --- Admin Debug Logs & Live Telemetry ---
+export type DebugLogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type DebugLogSource = 'http' | 'client' | 'console' | 'error' | 'system' | 'ai' | 'db' | 'service';
+
+export interface DebugLogEntry {
+  id: number;
+  ts: number;
+  level: DebugLogLevel;
+  source: DebugLogSource;
+  message: string;
+  requestId?: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  durationMs?: number;
+  userId?: string;
+  userEmail?: string;
+  ip?: string;
+  stack?: string;
+  meta?: Record<string, unknown>;
+}
+
+export interface DebugLogCounts {
+  byLevel: Record<DebugLogLevel, number>;
+  bySource: Record<DebugLogSource, number>;
+  total: number;
+  capacity: number;
+  subscribers: number;
+}
+
+export interface DebugTrafficMetrics {
+  totalRequests: number;
+  requestsPerMin: number;
+  status: { s2xx: number; s3xx: number; s4xx: number; s5xx: number };
+  slowCount: number;
+  latencyMs: { avg: number; p50: number; p95: number; max: number };
+}
+
+export interface DebugLogsResponse {
+  logs: DebugLogEntry[];
+  counts: DebugLogCounts;
+  metrics: DebugTrafficMetrics;
+}
+
+export interface DebugServiceProbe {
+  id: string;
+  name: string;
+  url: string | null;
+  status: 'healthy' | 'degraded' | 'offline' | 'unconfigured';
+  latencyMs: number | null;
+  httpStatus?: number;
+  detail?: string;
+  version?: string;
+  activeJobs?: number;
+}
+
+export interface DebugDiagnostics {
+  timestamp: number;
+  runtime: {
+    nodeVersion: string;
+    platform: string;
+    pid: number;
+    uptimeSeconds: number;
+    startedAt: number;
+    eventLoopLagMs: number;
+    loadAvg: number[];
+    cpuCount: number;
+    memory: {
+      rssBytes: number;
+      heapUsedBytes: number;
+      heapTotalBytes: number;
+      externalBytes: number;
+    };
+  };
+  services: DebugServiceProbe[];
+  metrics: DebugTrafficMetrics;
+  logs: DebugLogCounts;
+  environment: {
+    nodeEnv: string;
+    appUrl: string;
+    signupMode: string;
+    demoMode: boolean;
+    aiDailyLimitPerUserUsd: number;
+    aiDailyLimitTotalUsd: number;
+    claudeModelMain: string;
+    claudeModelFast: string;
+    jwtConfigured: boolean;
+    envApiKeySet: boolean;
+  };
+}
+
+export const getAdminDebugLogs = (params: {
+  level?: string;
+  source?: string;
+  q?: string;
+  status?: string;
+  minDuration?: number;
+  limit?: number;
+  hidePolls?: boolean;
+} = {}): Promise<DebugLogsResponse> => {
+  const qs = new URLSearchParams();
+  if (params.level && params.level !== 'all') qs.set('level', params.level);
+  if (params.source && params.source !== 'all') qs.set('source', params.source);
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  if (params.minDuration) qs.set('minDuration', String(params.minDuration));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.hidePolls) qs.set('hidePolls', '1');
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return apiFetch(`/admin/debug/logs${suffix}`);
+};
+
+export const getAdminDebugDiagnostics = (): Promise<DebugDiagnostics> =>
+  apiFetch('/admin/debug/diagnostics');
+
+export const emitAdminDebugTestLog = (level: DebugLogLevel, message?: string): Promise<DebugLogEntry> =>
+  apiFetch('/admin/debug/test', { method: 'POST', body: JSON.stringify({ level, message }) });
+
+export const clearAdminDebugLogs = (): Promise<DebugLogsResponse> =>
+  apiFetch('/admin/debug/logs', { method: 'DELETE' });

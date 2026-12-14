@@ -2,8 +2,10 @@ import '@fontsource-variable/geist'; // app font, course book, certificate and t
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import { applyReadingComfort } from './lib/readingComfort';
+import { installClientTelemetry } from './lib/clientTelemetry';
 import React from 'react';
 applyReadingComfort();
+installClientTelemetry();
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';

@@ -33,10 +33,17 @@ const refusal = async (p: Promise<unknown>): Promise<[number, string]> => {
 
 test('a PDF comes back as its pages, sent as the raw bytes', async () => {
   reply = { status: 200, body: JSON.stringify({ pages: ['one', '', 'three'] }) };
-  assert.deepEqual(await readPdf(Buffer.from('%PDF-1.4 x')), ['one', '', 'three']);
+  assert.deepEqual(await readPdf(Buffer.from('%PDF-1.4 x')), { pages: ['one', '', 'three'], scanned: [] });
   assert.equal(seen.method, 'POST');
   assert.equal(seen.url, '/pdf');
   assert.equal(seen.body.toString(), '%PDF-1.4 x');
+});
+
+test('pages that are pictures come back by number, and impossible numbers are not believed', async () => {
+  reply = { status: 200, body: JSON.stringify({ pages: ['one', ''], scanned: [2] }) };
+  assert.deepEqual((await readPdf(Buffer.from('%PDF-1.4 x'))).scanned, [2]);
+  reply = { status: 200, body: JSON.stringify({ pages: ['one', ''], scanned: [3] }) };
+  assert.deepEqual(await refusal(readPdf(Buffer.from('x'))), [503, UNAVAILABLE]);
 });
 
 test('a Word file comes back as its text', async () => {

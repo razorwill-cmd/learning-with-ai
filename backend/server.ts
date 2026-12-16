@@ -3,7 +3,9 @@ import express from 'express';
 import { gzip } from 'zlib';
 import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
+import { recoverImports } from './services/imports';
 import { drainJobs, recoverJobs } from './services/jobs';
+import { cleanUploads } from './services/uploads';
 import { runMigrations } from './services/migrations';
 import { announceSetup } from './services/setup';
 import { loadApiKey } from './services/aiService';
@@ -121,6 +123,9 @@ connectToDatabase().then(async () => {
   await announceSetup(); // prints the setup code while the site has no admin
   await startReminders();
   await recoverJobs();
+  await recoverImports();
+  await cleanUploads(true);
+  setInterval(() => { cleanUploads().catch(e => console.error('Could not clean up old uploads:', e?.code)); }, 900_000).unref();
   await mysql.seedStaticPosts();
   const server = app.listen(port, () => {
     console.log(`Backend server is listening at http://localhost:${port}`);

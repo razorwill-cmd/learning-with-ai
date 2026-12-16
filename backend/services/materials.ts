@@ -7,41 +7,72 @@ import { v4 as uuid } from 'uuid';
 import { pool } from './database';
 import { readDocx, readPdf, ReaderError } from './reader';
 
-export const MAX_FILE_BYTES = 7_000_000; // sent as base64 within the 10 MB request limit
-const MAX_CHARS = 400_000; // about 100,000 words, roughly a 300-page book
+const MAX_INLINE_BYTES = 7_000_000; // sent as base64 within the 10 MB request limit; bigger files come in pieces (uploads.ts)
+export const MAX_CHARS = 4_000_000; // about 700,000 words, roughly ten long books; MEDIUMTEXT holds it at 4 bytes each
 
 export class MaterialError extends Error { constructor(public status: number, message: string) { super(message); } }
 const bad = (m: string) => new MaterialError(400, m);
 
 const clean = (t: string) => t.replace(/\r\n?/g, '\n').replace(/[ \t\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
-const MAX_PENDING_PER_USER = 20;
+export const MAX_PENDING_PER_USER = 20;
+export const TOO_MANY_UNUSED = 'You have too many unused uploads right now. Start a course with one or try again later.';
 
-// Plain text from an uploaded file, or pasted text.
-const readText = async (name: string, data?: string, text?: string): Promise<{ text: string; pages?: number }> => {
-  if (typeof text === 'string' && text.trim()) return { text };
-  if (typeof data !== 'string' || !data) throw bad('Choose a file or paste some text.');
-  const bytes = Buffer.from(data, 'base64');
-  if (!bytes.length) throw bad('That file is empty.');
-  if (bytes.length > MAX_FILE_BYTES) throw bad('That file is too large. The limit is 7 MB.');
+const thousands = (n: number) => n.toLocaleString('en-US');
+
+// Keeps at most MAX_CHARS, ending at a whole page (or a paragraph), and says what was left out.
+export const fitText = (text: string, pages?: number): { text: string; note?: string } => {
+  if (text.length <= MAX_CHARS) return { text };
+  const marks = [...text.matchAll(/^\[Page (\d+)\]$/gm)];
+  const rest = 'The rest is too long for one course.';
+  if (text.startsWith('[Page ')) {
+    // The first mark past the limit starts the first page left out.
+    const cut = marks.findIndex((m, i) => i > 0 && (marks[i + 1]?.index ?? text.length) > MAX_CHARS);
+    if (cut > 0) return { text: text.slice(0, marks[cut].index).trim(), note: `Kept pages 1 to ${thousands(Number(marks[cut - 1][1]))} of ${thousands(pages ?? Number(marks[marks.length - 1][1]))}. ${rest}` };
+  }
+  const at = text.lastIndexOf('\n\n', MAX_CHARS);
+  const kept = text.slice(0, at > MAX_CHARS / 2 ? at : MAX_CHARS).trim();
+  return { text: kept, note: `Kept about the first ${Math.max(1, Math.round((kept.length / text.length) * 100))}%. ${rest}` };
+};
+
+// A book's pages as one text, each under a mark of its own. A page that itself has a line like "[Page 7]" must not
+// pass for another page, so such a line gets round brackets.
+export const joinPages = (pages: string[]): string => pages
+  .map((p, i) => (p.trim() ? `[Page ${i + 1}]\n${clean(p).replace(/^\[(Page \d+)\]$/gm, '($1)')}` : ''))
+  .filter(Boolean)
+  .join('\n\n');
+
+// What an uploaded file says: a PDF's pages, or the text of anything else.
+export const readFile = async (name: string, bytes: Buffer, signal?: AbortSignal): Promise<{ text: string } | { pages: string[]; scanned: number[] }> => {
   const ext = name.toLowerCase().split('.').pop();
-  // PDF and Word files are read by the reader service (its limits: 1000 pages; 2000 entries and 25 MB unpacked).
+  // PDF and Word files are read by the reader service, which has limits of its own.
   try {
-    if (ext === 'pdf' || bytes.subarray(0, 5).toString() === '%PDF-') {
-      const pageList = await readPdf(bytes);
-      const tagged = pageList
-        .map((p, idx) => (p && p.trim() ? `[Page ${idx + 1}]\n${p.trim()}` : ''))
-        .filter(Boolean)
-        .join('\n\n');
-      return { text: tagged, pages: pageList.length };
-    }
-    if (ext === 'docx') return { text: await readDocx(bytes) };
+    if (ext === 'pdf' || bytes.subarray(0, 5).toString() === '%PDF-') return await readPdf(bytes, signal);
+    if (ext === 'docx') return { text: await readDocx(bytes, signal) };
   } catch (e) {
     if (e instanceof ReaderError) throw new MaterialError(e.status, e.message);
     throw e;
   }
   if (['txt', 'md', 'markdown', 'text', 'csv'].includes(ext || '')) return { text: bytes.toString('utf8') };
   throw bad('Use a PDF, Word (.docx), text or Markdown file.');
+};
+
+// Text ready to keep, or a refusal when there is nearly none.
+export const usable = (raw: string, pages?: number): { text: string; note?: string } => {
+  const text = clean(raw);
+  if (text.length < 200) throw bad('There is too little text in that to build a course from.');
+  return fitText(text, pages);
+};
+
+// Pasted text, or a small file sent with the request (pages opened before files came in pieces still do that).
+const readText = async (name: string, data?: string, text?: string): Promise<{ text: string; pages?: number }> => {
+  if (typeof text === 'string' && text.trim()) return { text };
+  if (typeof data !== 'string' || !data) throw bad('Choose a file or paste some text.');
+  const bytes = Buffer.from(data, 'base64');
+  if (!bytes.length) throw bad('That file is empty.');
+  if (bytes.length > MAX_INLINE_BYTES) throw bad('That file is too large to send this way. Refresh the page and try again.');
+  const read = await readFile(name, bytes);
+  return 'pages' in read ? { text: joinPages(read.pages), pages: read.pages.length } : read;
 };
 
 const MAX_URL_BYTES = 2_000_000;
@@ -172,13 +203,13 @@ const fetchUrlMaterial = async (rawUrl: string): Promise<{ name: string; text: s
   return { name: parsed.title || finalUrl.hostname, text: parsed.text };
 };
 
-export interface Material { id: string; name: string; chars: number; pages?: number }
+export interface Material { id: string; name: string; chars: number; pages?: number; message?: string }
 
 export const saveMaterial = async (userId: string, body: any): Promise<Material> => {
   // Uploads that never became a course are removed after a day.
   await pool.query('DELETE FROM plan_materials WHERE planId IS NULL AND createdAt < ?', [Date.now() - 86_400_000]);
   const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM plan_materials WHERE userId = ? AND planId IS NULL', [userId]);
-  if (Number(n) >= MAX_PENDING_PER_USER) throw new MaterialError(429, 'You have too many unused uploads right now. Start a course with one or try again later.');
+  if (Number(n) >= MAX_PENDING_PER_USER) throw new MaterialError(429, TOO_MANY_UNUSED);
   let name = String(body?.name || 'My notes').replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'My notes';
   let rawText: string;
   let pages: number | undefined;
@@ -191,18 +222,17 @@ export const saveMaterial = async (userId: string, body: any): Promise<Material>
     rawText = read.text;
     pages = read.pages;
   }
-  const text = clean(rawText);
-  if (text.length < 200) throw bad('There is too little text in that to build a course from. Scanned pages without real text cannot be read.');
-  const kept = text.slice(0, MAX_CHARS);
+  const { text, note } = usable(rawText, pages);
   const id = `mat-${uuid()}`;
-  await pool.query('INSERT INTO plan_materials SET ?', [{ id, userId, planId: null, name, text: kept, createdAt: Date.now() }]);
-  return pages ? { id, name, chars: kept.length, pages } : { id, name, chars: kept.length };
+  await pool.query('INSERT INTO plan_materials SET ?', [{ id, userId, planId: null, name, text, pages: pages ?? null, message: note ?? null, createdAt: Date.now() }]);
+  return { id, name, chars: text.length, ...(pages ? { pages } : {}), ...(note ? { message: note } : {}) };
 };
 
 export const ownMaterial = async (id: unknown, userId: string): Promise<{ id: string; name: string; text: string } | null> => {
   if (typeof id !== 'string' || !id) return null;
-  const [rows]: any[] = await pool.query('SELECT id, name, text FROM plan_materials WHERE id = ? AND userId = ? AND planId IS NULL', [id, userId]);
-  if (!rows.length) throw bad('That material is no longer available. Please add it again.');
+  const [rows]: any[] = await pool.query('SELECT id, name, text, status FROM plan_materials WHERE id = ? AND userId = ? AND planId IS NULL', [id, userId]);
+  if (rows[0]?.status === 'reading') throw new MaterialError(409, 'Your file is still being read. Please wait for it to finish.');
+  if (rows[0]?.status !== 'ready') throw bad('That material is no longer available. Please add it again.');
   return rows[0];
 };
 export const attachMaterial = async (id: string, planId: string) => { await pool.query('UPDATE plan_materials SET planId = ? WHERE id = ? AND planId IS NULL', [planId, id]); };
@@ -249,12 +279,21 @@ const passages = (text: string): string[] => {
   return out;
 };
 
-// The whole material if it is short, otherwise an even sample of it, for planning the course.
+// The whole material if it is short. For planning a course from a longer one: its start (title, contents,
+// introduction), then passages spread evenly over the rest.
 export const overview = (text: string, max = 120_000): string => {
   if (text.length <= max) return text;
-  const ps = passages(text), step = Math.max(1, ps.length / Math.max(1, Math.floor(max / 1500)));
-  const picked: string[] = [];
-  for (let i = 0; i < ps.length && picked.join('').length < max; i += step) picked.push(ps[Math.floor(i)]);
+  const ps = passages(text), picked: string[] = [];
+  let size = 0, i = 0;
+  while (i < ps.length && size + ps[i].length <= 15_000) size += ps[i++].length;
+  picked.push(ps.slice(0, i).join('\n\n'));
+  const rest = ps.slice(i), each = rest.reduce((n, p) => n + p.length, 0) / rest.length;
+  const step = Math.max(1, rest.length / Math.max(1, Math.floor((max - size) / each)));
+  for (let at = i; at < ps.length; at += step) {
+    const p = ps[Math.floor(at)];
+    if (size + p.length > max) break;
+    picked.push(p); size += p.length;
+  }
   return picked.join('\n\n[...]\n\n');
 };
 

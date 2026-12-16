@@ -360,6 +360,17 @@ These are starting points, not guaranteed hardware requirements or quality bench
 
 The optional Rust speech service runs [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) with ONNX Runtime. Once its assets are installed, speech synthesis can run locally without a cloud speech subscription or per-use API charge.
 
+The voices are not handed out ready-made. Turning them on (`--tts` in the setup script) downloads these parts from their own projects and builds the service on your computer. Each part keeps its own licence, whichever Learning with AI licence you use:
+
+| Part | What it does | Licence |
+| :--- | :--- | :--- |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) ([ONNX version](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)) | The voices | Apache-2.0 |
+| [espeak-ng](https://github.com/espeak-ng/espeak-ng) | How unusual words are pronounced | GPL-3.0 |
+| [misaki-rs](https://crates.io/crates/misaki-rs) | How all other words are pronounced | MIT |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs the voice model | MIT |
+
+The built voices image has espeak-ng inside it, so passing that image on to someone else falls under the GPL-3.0.
+
 | Voice catalog | Count |
 | :--- | ---: |
 | Native English voices | 28 |

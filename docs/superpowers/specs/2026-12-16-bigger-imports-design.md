@@ -55,7 +55,8 @@ Found while reading the code:
 - The browser sends the raw file in pieces of 8 MB, so no proxy limit (the app's own 26 MB, or Cloudflare's) matters.
 - Three calls: start (name, size), one per piece, finish. Pieces go to the backend container's temporary folder, under
   a server-made name. The size is checked at the start and again as pieces arrive.
-- One unfinished upload per person; leftovers are deleted after an hour, at startup, and when the import ends.
+- One unfinished upload per person; leftovers are deleted after an hour, at startup, and when the import ends. A scanned
+  file is kept for up to an hour after its import, so **Read again** can work. *(My call, made while planning.)*
 - The old single-request call keeps working for pasted text, addresses and open pages from before an update.
 
 ### Importing in the background

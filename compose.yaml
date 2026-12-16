@@ -68,7 +68,7 @@ services:
     build: ./frontend
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8095:80"
+      - "127.0.0.1:${APP_PORT:-8095}:80"
     depends_on:
       - backend
   # The file reader: the text of uploaded PDFs and Word files, and the files of SCORM packages, read in Rust

@@ -63,7 +63,7 @@ asked() { # name, answers (one per line), then install.sh options
   name=$1
   answers=$2
   shift 2
-  python3 -I - "$answers" sh "$work/src/install.sh" --no-start --repo "$work/src" --dir "$work/$name" "$@" >"$work/$name.log" 2>&1 <<'PYEOF' \
+  TERM=dumb python3 -I - "$answers" sh "$work/src/install.sh" --no-start --repo "$work/src" --dir "$work/$name" "$@" >"$work/$name.log" 2>&1 <<'PYEOF' \
     || { echo "FAIL $name: install.sh exited with an error"; cat "$work/$name.log"; fails=$((fails + 1)); return 1; }
 import os, pty, select, signal, sys, time
 answers, cmd = sys.argv[1], sys.argv[2:]
@@ -83,9 +83,9 @@ while True:
     if not chunk:
         break
     out += chunk
-    if chunk.rstrip().endswith((b"]:",)) and queue:
+    if chunk.rstrip().endswith((b"]:",)):  # once the answers run out, Enter takes the default
         time.sleep(0.05)
-        os.write(fd, (queue.pop(0) + "\n").encode())
+        os.write(fd, ((queue.pop(0) if queue else "") + "\n").encode())
 sys.stdout.write(out.decode(errors="replace"))
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 PYEOF

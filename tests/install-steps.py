@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Tests the steps of install.sh: what it checks, what it offers to fix, the menu, carrying on, and how it fails.
+docker, sudo, the package manager and the rest are stand-ins in a throwaway folder, and nothing else is on PATH:
+it never touches this computer's Docker. Run: python3 tests/install-steps.py   (INSTALL_SH_SHELL=dash to try another shell)"""
+import os, pty, re, select, shutil, signal, subprocess, tempfile, time, unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+SHELL = shutil.which(os.environ.get("INSTALL_SH_SHELL", "sh"))
+REAL = "awk basename cat chmod cut date dd df dirname env git grep head ls mkdir mktemp od openssl ps rm sed sh sleep sort stty tail tee touch tr uname cp kill true".split()
+FAKES = {
+    "docker": r'''
+[ "$1 $2" = "compose version" ] || [ "$1 $2" = "buildx version" ] && { [ -e "$S/compose" ]; exit; }
+[ -e "$S/running" ] || { echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock" >&2; exit 1; }
+[ -e "$S/access" ] || [ -n "$FRESH" ] || { echo "permission denied while trying to connect to the docker API" >&2; exit 1; }
+case "$*" in
+  *service=backend*) [ ! -e "$S/backend_up" ] || echo abc ;;
+  "ps -a"*) [ ! -e "$S/home" ] || cat "$S/home" ;;
+  "volume inspect"*) [ -e "$S/volume" ] ;;
+  *" build") echo "#5 [backend build 2/6] RUN npm ci"; sleep "$(cat "$S/build_takes" 2>/dev/null || echo 0.3)"
+             [ ! -e "$S/build_fails" ] || { cat "$S/build_fails"; exit 1; } ;;
+  *"logs"*) echo "backend-1  | Setup code: ABCD-2345" ;;
+esac''',
+    "sudo": r'''
+case "$1" in -v) exit 0 ;; -n) shift; [ "$1" != -v ] || exit 0 ;; esac
+if [ "$1 $2" = "-H -u" ]; then shift 3; [ ! -e "$S/member" ] || export FRESH=1; fi
+exec "$@"''',
+    "pacman": r'''echo "installing $*"; cp "$S/docker" "$B/docker"; touch "$S/compose"''',
+    "systemctl": 'touch "$S/running"',
+    "service": 'touch "$S/running"',
+    "usermod": 'touch "$S/member"',
+    "getent": "exit 0",
+    "id": r'''case "$1" in -u) echo 1000 ;; -un) echo me ;; *) [ -e "$S/member" ] && echo "me docker" || echo me ;; esac''',
+    "ss": r'''[ ! -e "$S/port_busy" ] || echo "LISTEN 0 1 127.0.0.1:8095 0.0.0.0:*"''',
+}
+READY = ("compose", "running", "access")
+
+
+class Install(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.origin_dir = tempfile.TemporaryDirectory()
+        cls.origin = Path(cls.origin_dir.name, "origin")
+        cls.origin.mkdir()
+        for name in ("install.sh", "compose.yaml", ".env.example"):
+            shutil.copy(REPO / name, cls.origin / name)
+        for command in (["init", "-q", "-b", "main"], ["add", "-f", "."], ["commit", "-qm", "one"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *command], cwd=cls.origin, check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.origin_dir.cleanup()
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home, self.bin, self.state = Path(tmp.name, "home"), Path(tmp.name, "bin"), Path(tmp.name, "state")
+        for folder in (self.home, self.bin, self.state):
+            folder.mkdir()
+        for name in REAL:
+            if shutil.which(name):
+                (self.bin / name).symlink_to(shutil.which(name))
+        for name, body in FAKES.items():
+            target = (self.state if name == "docker" else self.bin) / name
+            target.write_text(f'#!{SHELL}\nS={self.state} B={self.bin}\necho "{name} $*" >> "$S/calls"\n{body}\n')
+            target.chmod(0o755)
+        self.app = self.home / "learning-with-ai"
+
+    def given(self, *names, docker=True, **contents):
+        if docker:
+            shutil.copy(self.state / "docker", self.bin / "docker")
+        for name in names:
+            (self.state / name).touch()
+        for name, text in contents.items():
+            (self.state / name).write_text(str(text))
+
+    def calls(self):
+        path = self.state / "calls"
+        return path.read_text() if path.exists() else ""
+
+    def env(self):
+        return (self.app / ".env").read_text()
+
+    def install(self, *options, keys=(), rich=True, expect=0):
+        """Runs the installer in a terminal. keys: (text to wait for, what to type), in order."""
+        env = {"PATH": str(self.bin), "HOME": str(self.home), "TMPDIR": str(self.home), "TERM": "xterm-256color" if rich else "dumb", "LANG": "C.UTF-8"}
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execve(SHELL, [SHELL, str(self.origin / "install.sh"), "--repo", str(self.origin), *options], env)
+        out, seen, keys, end = "", 0, list(keys), time.time() + 60
+        while time.time() < end:
+            if select.select([fd], [], [], 0.1)[0]:
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                out += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", chunk.decode(errors="replace"))
+            while keys and keys[0][0] in out[seen:]:
+                seen = out.index(keys[0][0], seen) + len(keys[0][0])
+                time.sleep(0.15)
+                os.write(fd, keys.pop(0)[1].encode())
+        else:
+            os.kill(pid, signal.SIGKILL)
+        code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        os.close(fd)
+        self.assertEqual(code, expect, out)
+        self.assertEqual(keys, [], "never asked:\n" + out)
+        return out
+
+    def test_a_computer_with_nothing_set_up(self):
+        self.given(docker=False)
+        out = self.install(keys=[("Install Docker now? [Y/n]", "\n"), ("Start it now", "\n"), ("docker group now? [Y/n]", "\n"),
+                                 ("Install folder", "\n"), ("Enter goes on", "\x1b[B \n"), ("Install now?", "\n")])
+        calls = self.calls()
+        for command in ("pacman -S --needed --noconfirm docker docker-compose docker-buildx", "systemctl enable --now docker", "usermod -aG docker me"):
+            self.assertIn(command, calls)
+        self.assertIn("as powerful as administrator access", out)
+        self.assertIn("ABCD-2345", out)
+        self.assertIn("Restart this computer when it suits you", out)
+        self.assertIn("\nCOMPOSE_PROFILES=tts,explainer\n", self.env())  # the second was turned off in the menu
+        self.assertEqual((self.app / ".env").stat().st_mode & 0o777, 0o600)
+        self.assertEqual([p.name for p in self.home.iterdir()], ["learning-with-ai"], "nothing is left behind")
+
+    def test_saying_no_changes_nothing(self):
+        self.given(docker=False)
+        out = self.install(keys=[("Install Docker now?", "n\n")], expect=1)
+        self.assertIn("It carries on from here", out)
+        self.assertNotIn("pacman", self.calls())
+        self.given(*READY)
+        self.install(keys=[("Install folder", "\n"), ("Enter goes on", "\n"), ("Install now?", "n\n")])
+        self.assertFalse(self.app.exists())
+
+    def test_unattended_only_sets_up_docker_when_told_to(self):
+        self.given(docker=False)
+        self.install("--yes", rich=False, expect=1)
+        self.assertNotIn("pacman", self.calls())
+        self.install("--yes", "--setup-docker", "--all", rich=False)
+        self.assertIn("\nCOMPOSE_PROFILES=tts,depth,explainer\n", self.env())
+
+    def test_check_only_looks(self):
+        self.given(docker=False)
+        self.assertIn("1 thing(s) to fix", self.install("--check", expect=1))
+        self.given(*READY)
+        self.assertIn("is ready", self.install("--check"))
+        self.assertNotRegex(self.calls(), "pacman|usermod|systemctl")
+        self.assertFalse(self.app.exists())
+
+    def test_a_login_older_than_the_docker_group(self):
+        self.given("compose", "running", "member")
+        out = self.install("--yes")
+        self.assertIn("may use Docker", out)
+        self.assertNotIn("usermod", self.calls())
+        self.assertIn("ABCD-2345", out)
+
+    def test_never_takes_over_a_running_app(self):
+        self.given(*READY, "backend_up", home="/srv/other")
+        out = self.install("--yes", "--dir", str(self.home / "second"))
+        self.assertIn("already installed and running", out)
+        self.assertNotRegex(self.calls(), " build\\n|up -d")
+        self.assertFalse((self.home / "second").exists())
+
+    def test_carries_on_after_a_failed_build(self):
+        self.given(*READY, build_fails="write /layer: no space left on device\n")
+        out = self.install(keys=[("Install folder", "\n"), ("Enter goes on", "a\n"), ("Install now?", "\n"), ("Try again?", "n\n")], expect=1)
+        self.assertIn("disk is full", out)
+        self.assertIn("docker builder prune", out)
+        before = self.env()
+        (self.state / "build_fails").unlink()
+        out = self.install(keys=[("Install folder", "\n"), ("Install now?", "\n")])
+        self.assertIn("Carrying on", out)
+        self.assertEqual(self.env(), before)
+        self.assertNotIn("\nCOMPOSE_PROFILES=", before)  # A turned them all off
+
+    def test_data_without_its_settings(self):
+        self.given(*READY, "volume")
+        out = self.install("--yes", expect=1)
+        self.assertIn("data from an earlier install", out)
+        self.assertNotRegex(self.calls(), "volume rm| build\\n")
+
+    def test_another_port(self):
+        self.given(*READY, "port_busy")
+        out = self.install(keys=[("Use port 8096", "\n"), ("Install folder", "\n"), ("Enter goes on", "\n"), ("Install now?", "\n")])
+        self.assertIn("http://localhost:8096", out)
+        self.assertIn("\nAPP_PORT=8096\n", self.env())
+
+    def test_a_folder_with_other_things_in_it(self):
+        self.given(*READY)
+        self.app.mkdir()
+        (self.app / "mine.txt").write_text("keep")
+        out = self.install(keys=[("Install folder", "\n"), ("Install folder", f"{self.home}/studio\n"), ("Enter goes on", "\n"), ("Install now?", "\n")])
+        self.assertIn("not empty", out)
+        self.assertTrue((self.home / "studio" / ".env").exists())
+        self.assertEqual([p.name for p in self.app.iterdir()], ["mine.txt"])
+
+    def test_ctrl_c_in_a_build(self):
+        self.given(*READY, build_takes="47.25")
+        out = self.install("--tts", keys=[("Install folder", "\n"), ("Enter goes on", "\n"), ("Install now?", "\n"), ("backend build 2/6", "\x03")], expect=130)
+        self.assertIn("Nothing is lost", out)
+        time.sleep(0.3)
+        self.assertNotIn("sleep 47.25", subprocess.run(["ps", "-A", "-o", "args="], capture_output=True, text=True).stdout.splitlines())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,6 +19,12 @@ jobs:
       - run: npm ci --prefix backend
       - run: npm ci --prefix frontend
       - run: npm run check
+      - name: Test the installer and the updater (stand-ins for Docker; nothing is installed)
+        run: |
+          INSTALL_SH_SHELL=dash python3 tests/install-steps.py
+          INSTALL_SH_SHELL=bash python3 tests/install-steps.py
+          sh tests/install.sh
+          python3 tests/update/updater.py
 
   voices:
     runs-on: ubuntu-latest

@@ -226,7 +226,7 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 
 ### Requirements
 
-- Docker with Docker Compose v2, and Git.
+- Docker with Docker Compose v2, and Git. The setup script can install them on Linux.
 - A supported AMD64 or ARM64 environment capable of running Linux containers.
 - Internet access for the initial download/build and cloud-provider features, if used.
 - An AI provider key or a reachable compatible local model server for AI generation.
@@ -240,13 +240,28 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/razorwill-cmd/learning-
 sh install.sh
 ```
 
-The installer checks prerequisites, prepares the application directory (default `~/learning-with-ai`), generates `.env` with random secrets, starts the Compose stack, and provides your one-time administrator setup code.
+The installer walks you through four steps:
+
+1. **Checks this computer:** Git, Docker, whether Docker runs and your account may use it, Compose, the port, disk space and memory. When something is missing it shows the exact command and offers to run it for you, such as installing Docker or joining the `docker` group.
+2. **Asks for your choices:** the folder (default `~/learning-with-ai`) and the optional extras.
+3. **Downloads the app** and creates `.env` with random secrets.
+4. **Builds and starts it,** then shows your one-time administrator setup code.
+
+It asks before it changes anything on your computer, and it is safe to run again: after a failure or Ctrl+C it carries on where it stopped. Linux is set up for you; on macOS and Windows (WSL) it tells you how to get Docker Desktop.
+
+To only see whether a computer is ready, without changing anything:
+
+```bash
+sh install.sh --check
+```
 
 For an unattended installation with every optional learning-media extra enabled:
 
 ```bash
 sh install.sh --yes --all
 ```
+
+`--yes` never changes the computer's own setup. Add `--setup-docker` to let it install and start Docker too. `--port 8096` uses another port (`APP_PORT` in `.env`), and `--help` lists the rest.
 
 ### Optional services
 

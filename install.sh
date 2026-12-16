@@ -762,8 +762,8 @@ finished() {
   fi
   say ""
   note "Installed in $INSTALL_DIR"
-  note "Keep a safe copy of $INSTALL_DIR/.env: it isn't part of the app's backups."
-  note "To update later: cd \"$INSTALL_DIR\" && git pull && scripts/update.sh"
+  note "Keep a safe copy of the .env file in there: the app's backups leave it out."
+  note "To update later, run this in that folder: git pull && scripts/update.sh"
   if [ -n "${SSH_CONNECTION:-}" ]; then
     say ""
     line "You are connected from another computer. To open the app there, run this on it first:"
@@ -941,8 +941,11 @@ main() {
   fi
 
   step 4 "Getting the app and starting it"
-  if [ -n "$PICKED" ] || [ -n "$BUILD" ]; then note "This takes a while the first time, as parts are built on this computer. You can leave it running."
+  if [ -n "$PICKED" ] || [ -n "$BUILD" ]; then
+    note "Some parts are built on this computer, which takes a while the first time."
+    note "You can leave it running."
   else note "This takes a few minutes the first time. You can leave it running."; fi
+  say ""
   get_parts
   must "Starting the app" compose up -d --wait
   finished

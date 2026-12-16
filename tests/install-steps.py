@@ -2,12 +2,12 @@
 """Tests the steps of install.sh: what it checks, what it offers to fix, the menu, carrying on, and how it fails.
 docker, sudo, the package manager and the rest are stand-ins in a throwaway folder, and nothing else is on PATH:
 it never touches this computer's Docker. Run: python3 tests/install-steps.py   (INSTALL_SH_SHELL=dash to try another shell)"""
-import os, pty, re, select, shutil, signal, subprocess, tempfile, time, unittest
+import fcntl, os, pty, re, select, shutil, signal, struct, subprocess, tempfile, termios, time, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SHELL = shutil.which(os.environ.get("INSTALL_SH_SHELL", "sh"))
-REAL = "awk basename cat chmod cut date dd df dirname env git grep head ls mkdir mktemp od openssl ps rm sed sh sleep sort stty tail tee touch tr uname cp kill true".split()
+REAL = "awk basename cat chmod cut date dd df dirname env git grep head ls mkdir mktemp od openssl ps rm sed sh sleep sort stty tail tee touch tr uname wc cp kill true".split()
 FAKES = {
     "docker": r'''
 [ "$1 $2" = "compose version" ] || [ "$1 $2" = "buildx version" ] && { [ -e "$S/compose" ]; exit; }
@@ -17,7 +17,8 @@ case "$*" in
   *service=backend*) [ ! -e "$S/backend_up" ] || echo abc ;;
   "ps -a"*) [ ! -e "$S/home" ] || cat "$S/home" ;;
   "volume inspect"*) [ -e "$S/volume" ] ;;
-  "pull "*) [ ! -e "$S/no_images" ] || { echo "manifest unknown"; exit 1; } ;;
+  "pull "*) [ ! -e "$S/no_images" ] || { echo "manifest unknown"; exit 1; }
+             echo "0a1b2c3d4e5f: Pulling fs layer"; echo "1a1b2c3d4e5f: Already exists"; sleep "$(cat "$S/pull_takes" 2>/dev/null || echo 0)" ;;
   "image inspect"*) cat "$S/revision" ;;
   *"config --services") printf 'db\nreader\nbackend\nfrontend\ntts\n' ;;
   *" build"*) echo "#5 [backend build 2/6] RUN npm ci"; sleep "$(cat "$S/build_takes" 2>/dev/null || echo 0.3)"
@@ -96,11 +97,12 @@ class Install(unittest.TestCase):
     def env(self):
         return (self.app / ".env").read_text()
 
-    def install(self, *options, keys=(), rich=True, expect=0):
+    def install(self, *options, keys=(), rich=True, expect=0, columns=80):
         """Runs the installer in a terminal. keys: (text to wait for, what to type), in order."""
         env = {"PATH": str(self.bin), "HOME": str(self.home), "TMPDIR": str(self.home), "TERM": "xterm-256color" if rich else "dumb", "LANG": "C.UTF-8"}
         pid, fd = pty.fork()
         if pid == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 40, columns, 0, 0))
             os.execve(SHELL, [SHELL, str(self.origin / "install.sh"), "--repo", self.repo, *options], env)
         out, seen, keys, end = "", 0, list(keys), time.time() + 60
         while time.time() < end:
@@ -200,6 +202,32 @@ class Install(unittest.TestCase):
         self.assertRegex(calls, r"compose --project-directory \S+ build tts\n")
         self.assertIn("Downloading the app", out)
         self.assertIn("ABCD-2345", out)
+
+    def test_progress_is_what_docker_reports(self):
+        self.from_github(pull_takes=2)
+        out = self.install("--yes")
+        # One of the first part's two layers is there: half of one of three parts.
+        self.assertIn(" 16%", out)
+        shares = [int(n) for n in re.findall(r"(\d+)%", out[out.index("Downloading the app"):out.index("Building the rest")])]
+        self.assertEqual(shares, sorted(shares), "a bar never runs backwards")
+
+    def test_a_narrow_window_has_no_frames_and_nothing_wraps(self):
+        self.from_github()
+        out = self.install(keys=[("Install folder", "\n"), ("Enter goes on", " \n"), ("Install now?", "\n")], columns=50)
+        self.assertNotIn("╭", out)
+        self.assertIn("\nCOMPOSE_PROFILES=depth,explainer\n", self.env())
+        self.assertIn("ABCD-2345", out)
+        self.install("--check")
+
+    def test_cards_line_up(self):
+        self.from_github()
+        out = self.install(keys=[("Install folder", "\n"), ("Enter goes on", "\x1b[B \n"), ("Install now?", "\n")])
+        framed = [line.strip("\r") for line in re.split("[\n\r]", out) if re.match("  [╭│├╰]", line)]
+        self.assertGreater(len(framed), 20)
+        for line in framed:
+            if str(self.home) not in line:  # a long folder may run past the frame
+                self.assertEqual(len(line), 64, line)
+                self.assertIn(line[-1], "╮│┤╯")
 
     def test_builds_when_there_is_nothing_to_download(self):
         self.from_github()

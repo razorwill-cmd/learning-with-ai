@@ -59,17 +59,32 @@ EOF
 # ---------- What you see ----------
 
 setup_ui() {
-  RICH="" UTF8="" B="" D="" A="" G="" R="" Y="" N=""
+  RICH="" UTF8="" B="" D="" A="" G="" R="" Y="" N="" TILE="" EDGE="" TRACK="" COLOURS=0
   if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && [ -z "$PLAIN" ]; then RICH=1; fi
   case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]8*|*[Uu][Tt][Ff]-8*) [ -z "$RICH" ] || UTF8=1 ;; esac
+  [ "${TERM:-}" != linux ] || UTF8="" # the bare console's font lacks most of these signs
+  esc=$(printf '\033')
   if [ -n "$RICH" ] && [ -z "${NO_COLOR:-}" ]; then
-    esc=$(printf '\033')
-    B="${esc}[1m" D="${esc}[2m" A="${esc}[36m" G="${esc}[32m" R="${esc}[31m" Y="${esc}[33m" N="${esc}[0m"
+    B="${esc}[1m" D="${esc}[2m" G="${esc}[32m" R="${esc}[31m" Y="${esc}[33m" N="${esc}[0m"
+    # The app's own blue, as close as this terminal can show it. TILE and EDGE draw the logo.
+    case "${COLORTERM:-}:${TERM:-}" in
+      truecolor:*|24bit:*) COLOURS=3 A="${esc}[38;2;96;165;250m" TRACK="${esc}[38;2;71;80;95m"
+        TILE="${esc}[48;2;0;113;237m${esc}[38;2;255;255;255m" EDGE="${esc}[38;2;0;113;237m" ;;
+      *256*) COLOURS=2 A="${esc}[38;5;75m" TRACK="${esc}[38;5;240m" TILE="${esc}[48;5;33m${esc}[38;5;231m" EDGE="${esc}[38;5;33m" ;;
+      *) COLOURS=1 A="${esc}[36m" TRACK=$D TILE="${esc}[44m${esc}[37m" EDGE="${esc}[34m" ;;
+    esac
   fi
-  if [ -n "$UTF8" ]; then OK="✓" BAD="✗" WARN="!" DOT="•" RULE="─" ON="◉" OFF="○" POINT="❯"
-  else OK="ok" BAD="x" WARN="!" DOT="-" RULE="-" ON="[x]" OFF="[ ]" POINT=">"; fi
+  if [ -n "$UTF8" ]; then
+    OK="✓" BAD="✗" WARN="!" DOT="•" ON="━━●" OFF="●━━" POINT="❯" HERE="●" LATER="○" BAR="━" REST="━"
+    H="─" V="│" TL="╭" TR="╮" BL="╰" BR="╯" ML="├" MR="┤"
+  else
+    OK="ok" BAD="x" WARN="!" DOT="-" ON="[x]" OFF="[ ]" POINT=">" HERE="*" LATER="." BAR="#" REST="-"
+    H="-" V="|" TL="+" TR="+" BL="+" BR="+" ML="+" MR="+"
+  fi
   COLS=$( (stty size < /dev/tty) 2>/dev/null | cut -d' ' -f2) || COLS=""
   case "$COLS" in ''|0|*[!0-9]*) COLS=80 ;; esac
+  CARDS=""
+  if [ -n "$RICH" ] && [ "$COLS" -ge 68 ]; then CARDS=1; fi
 }
 
 say() { printf '%s\n' "$*"; }
@@ -79,22 +94,69 @@ bad() { printf '  %s%s%s %s\n' "$R" "$BAD" "$N" "$*"; }
 warn() { printf '  %s%s%s %s\n' "$Y" "$WARN" "$N" "$*"; }
 note() { printf '    %s%s%s\n' "$D" "$*" "$N"; }
 command_line() { printf '      %s%s%s\n' "$A" "$*" "$N"; }
-rule() {
-  i=0 bar=""
-  while [ "$i" -lt 58 ]; do bar="$bar$RULE"; i=$((i + 1)); done
-  printf '  %s%s%s\n' "$D" "$bar" "$N"
+repeat() { # text, times
+  made="" i=0
+  while [ "$i" -lt "$2" ]; do made="$made$1"; i=$((i + 1)); done
+  printf '%s' "$made"
+}
+
+# A card: a frame around some rows. On a narrow or simple terminal only the rows are left.
+INSIDE=60
+card_edge() { # left corner, right corner
+  [ -n "$CARDS" ] || return 0
+  printf '  %s%s%s%s%s\n' "$TRACK" "$1" "$(repeat "$H" "$INSIDE")" "$2" "$N"
+}
+card_top() { card_edge "$TL" "$TR"; }
+card_split() { card_edge "$ML" "$MR"; }
+card_end() { card_edge "$BL" "$BR"; }
+card_row() { # text as shown, how many characters of it are visible
+  if [ -z "$CARDS" ]; then printf '  %s\033[K\n' "$1"; return; fi
+  room=$((INSIDE - 2 - $2))
+  if [ "$room" -lt 0 ]; then printf '  %s%s%s  %s\n' "$TRACK" "$V" "$N" "$1" # too long to frame
+  else printf '  %s%s%s  %s%*s%s%s%s\n' "$TRACK" "$V" "$N" "$1" "$room" '' "$TRACK" "$V" "$N"; fi
+}
+card_gap() { [ -z "$CARDS" ] || card_row "" 0; }
+fact() { # name, value, style of the value
+  if [ -n "$RICH" ]; then card_row "$D$(printf '%-12s' "$1")$N${3:-}$2$N" $((12 + ${#2}))
+  else printf '  %-12s%s\n' "$1" "$2"; fi
+}
+
+trail() { # the number of the step we are at: done steps are ticked, later ones are faint
+  n=0
+  printf '  '
+  for name in Check Choose Download Start; do
+    n=$((n + 1))
+    if [ "$n" -gt 1 ]; then
+      if [ "$n" -le "$1" ]; then printf ' %s%s%s ' "$A" "$(repeat "$BAR" 4)" "$N"; else printf ' %s%s%s ' "$TRACK" "$(repeat "$REST" 4)" "$N"; fi
+    fi
+    if [ "$n" -lt "$1" ]; then printf '%s%s%s %s' "$A" "$OK" "$N" "$name"
+    elif [ "$n" = "$1" ]; then printf '%s%s%s%s %s%s%s' "$A" "$B" "$HERE" "$N" "$B" "$name" "$N"
+    else printf '%s%s %s%s' "$D" "$LATER" "$name" "$N"; fi
+  done
+  printf '\n\n'
 }
 step() { # number, title
-  printf '\n%s%sStep %s of 4%s  %s%s%s\n\n' "$A" "$B" "$1" "$N" "$B" "$2" "$N"
+  printf '\n'
+  [ -z "$CARDS" ] || [ -n "$CHECK" ] || trail "$1"
+  printf '  %s%s%s  %sStep %s of 4%s\n\n' "$B" "$2" "$N" "$D" "$1" "$N"
 }
 die() { printf '\n%sError:%s %s\n' "$R" "$N" "$1" >&2; exit 1; }
 
 banner() {
+  title="${B}Learning with AI$N"
+  tagline="Your own learning studio, on your own computer."
   printf '\n'
-  rule
-  printf '  %s%sLearning with AI%s\n' "$B" "$A" "$N"
-  printf '  Your own learning studio, on your own computer.\n'
-  rule
+  if [ -z "$CARDS" ] || [ -z "$UTF8" ] || [ -z "$TILE" ]; then
+    printf '  %s\n  %s\n' "$A$title" "$tagline"
+    return
+  fi
+  # The app's icon: white stairs on a blue tile.
+  printf '  %s▟%s          %s▙%s\n' "$EDGE" "$TILE" "$N$EDGE" "$N"
+  printf '  %s         ▄  %s\n' "$TILE" "$N"
+  printf '  %s       ▄▄█  %s   %s\n' "$TILE" "$N" "$title"
+  printf '  %s     ▄▄█    %s   %s%s%s\n' "$TILE" "$N" "$D" "$tagline" "$N"
+  printf '  %s   ▄▄█      %s\n' "$TILE" "$N"
+  printf '  %s▜%s          %s▛%s\n' "$EDGE" "$TILE" "$N$EDGE" "$N"
 }
 
 # Puts the terminal back as it was, however the installer ends.
@@ -145,10 +207,61 @@ duration() { # seconds
   if [ "$1" -lt 60 ]; then printf '%ss' "$1"; else printf '%sm %02ds' $(($1 / 60)) $(($1 % 60)); fi
 }
 
+# What this task has written to the log so far.
+task_log() { tail -c "+$((LOG_FROM + 1))" "$LOG" 2>/dev/null | tr '\r' '\n' | LC_ALL=C tr -cd '\n -~'; }
+
 # The newest thing a build or start says it is doing.
 activity() {
-  tail -c 20000 "$LOG" 2>/dev/null | tr '\r' '\n' | LC_ALL=C tr -cd '\n -~' \
-    | sed -n -e 's/^#[0-9]* \[\([^]]*\)\] \(.*\)/\1: \2/p' -e 's/^ *\(Container .*\)/\1/p' -e 's/^\(Downloading part .*\)/\1/p' | tail -n 1 | cut -c "1-$((COLS - 8))"
+  task_log | tail -c 20000 | sed -n -e 's/^#[0-9]* \[\([^]]*\)\] \(.*\)/\1: \2/p' -e 's/^ *Container .*-\([a-z]*\)-[0-9]* \(.*\)/\1: \2/p' \
+    -e 's/^ *Image \(.* Pulling\).*/\1/p' -e 's/^\(Downloading part .*\)/\1/p' | tail -n 1 | cut -c "1-$((COLS - 8))"
+}
+
+# How far the task is, in percent, counted from what Docker reports: layers downloaded, build steps done, and
+# containers created, started and healthy. 0 when it says nothing that can be counted.
+percent() {
+  # shellcheck disable=SC2086 # a list of names
+  task_log | awk -v parts="$(set -- $READY_MADE; echo $#)" '
+    /^Downloading part / { part++; layers = got = 0; next }
+    part && /^[0-9a-f]+: (Pulling fs layer|Already exists)/ { layers++ }
+    part && /^[0-9a-f]+: (Pull complete|Already exists)/ { got++ }
+    /^#[0-9]+ \[.* [0-9]+\/[0-9]+\]/ {
+      name = $0; sub(/^#[0-9]+ \[/, "", name); sub(/\].*/, "", name)
+      count = name; sub(/.*\//, "", count); sub(/ [0-9]+\/[0-9]+$/, "", name)
+      if (!(name in stage)) { stage[name] = 1; all += count }
+      counted[$1] = 1
+    }
+    /^#[0-9]+ (DONE|CACHED)/ && counted[$1] == 1 { counted[$1] = 2; done++ }
+    $1 == "Container" {
+      if (!($2 in at)) { at[$2] = 0; all += 3 }
+      to = $3 == "Created" ? 1 : $3 == "Started" ? 2 : ($3 == "Healthy" || $3 == "Running") ? 3 : 0
+      if (to > at[$2]) { done += to - at[$2]; at[$2] = to }
+    }
+    END {
+      if (part) { done = part - 1 + (layers ? got / layers : 0); all = parts }
+      p = all ? int(100 * done / all) : 0
+      if (p > 99) p = 99
+      print p
+    }' 2>/dev/null
+}
+
+draw_bar() { # percent, or 0 for a light that runs along it. Sets DRAWN
+  wide=$((COLS < 60 ? COLS - 16 : 44))
+  DRAWN="" i=0 last="" lit=$(($1 * wide / 100)) head=$((tick % (wide + 12)))
+  while [ "$i" -lt "$wide" ]; do
+    if [ "$1" -gt 0 ]; then on=$((i < lit)); else on=$((i <= head && i > head - 12)); fi
+    if [ "$on" = 0 ]; then
+      [ "$last" = off ] || DRAWN="$DRAWN$TRACK"
+      DRAWN="$DRAWN$REST" last=off
+    elif [ "$COLOURS" = 3 ]; then # from the app's blue to a light cyan
+      DRAWN="$DRAWN${esc}[38;2;$((37 + 66 * i / wide));$((99 + 133 * i / wide));$((235 + 14 * i / wide))m$BAR" last=on
+    else
+      [ "$last" = on ] || DRAWN="$DRAWN$A"
+      DRAWN="$DRAWN$BAR" last=on
+    fi
+    i=$((i + 1))
+  done
+  DRAWN="$DRAWN$N"
+  [ "$1" = 0 ] || DRAWN="$DRAWN  $1%"
 }
 
 # Runs a long command with a live line; everything it prints goes to the log.
@@ -156,6 +269,7 @@ run_task() { # label, command...
   label=$1
   shift
   began=$(seconds)
+  LOG_FROM=$(($(wc -c < "$LOG")))
   if [ -z "$RICH" ]; then
     say "  $label..."
     rc_file="$SCRATCH/rc"
@@ -165,17 +279,22 @@ run_task() { # label, command...
     "$@" >> "$LOG" 2>&1 < /dev/null &
     TASK_PID=$!
     printf '\033[?25l'
-    tick=0 doing=""
+    tick=0 doing="" far=0
     while kill -0 "$TASK_PID" 2>/dev/null; do
       if [ -n "$UTF8" ]; then
         case $((tick % 10)) in 0) f=⠋ ;; 1) f=⠙ ;; 2) f=⠹ ;; 3) f=⠸ ;; 4) f=⠼ ;; 5) f=⠴ ;; 6) f=⠦ ;; 7) f=⠧ ;; 8) f=⠇ ;; *) f=⠏ ;; esac
       else
         case $((tick % 4)) in 0) f="|" ;; 1) f="/" ;; 2) f="-" ;; *) f="\\" ;; esac
       fi
-      [ $((tick % 10)) -ne 0 ] || doing=$(activity)
+      if [ $((tick % 10)) = 0 ]; then
+        doing=$(activity)
+        now=$(percent) || now=0
+        [ "${now:-0}" -le "$far" ] || far=$now # never backwards, when Docker finds more to do
+      fi
+      draw_bar "$far"
       # Keeps sudo from asking for the password again in the middle of a long build.
       [ -z "$FRESH_GROUPS" ] || [ $((tick % 400)) -ne 399 ] || sudo -n -v 2>/dev/null || true
-      printf '\r\033[K  %s%s%s %s %s%s%s\n\033[K    %s%s%s\033[1A' "$A" "$f" "$N" "$label" "$D" "$(duration $(($(seconds) - began)))" "$N" "$D" "$doing" "$N"
+      printf '\r\033[K  %s%s%s %s %s%s%s\n\033[K    %s\n\033[K    %s%s%s\033[2A' "$A" "$f" "$N" "$label" "$D" "$(duration $(($(seconds) - began)))" "$N" "$DRAWN" "$D" "$doing" "$N"
       tick=$((tick + 1))
       sleep 0.12 2>/dev/null || sleep 1
     done
@@ -546,6 +665,14 @@ extra_label() {
     explainer) printf 'Narrated explainer videos' ;;
   esac
 }
+extra_name() { case "$1" in tts) printf 'Natural voices' ;; depth) printf '3D depth' ;; explainer) printf 'Explainer videos' ;; esac; }
+extra_about() {
+  case "$1" in
+    tts) printf 'Lessons read aloud, in 32 English voices' ;;
+    depth) printf 'Lesson pictures you can look around in' ;;
+    explainer) printf 'Short videos that explain a lesson, with a voice' ;;
+  esac
+}
 extra_size() { case "$1" in tts) printf '850 MB' ;; depth) printf '200 MB' ;; explainer) printf '750 MB' ;; esac; }
 is_on() { case ",$PICKED," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 toggle() { # keeps the order of EXTRAS
@@ -577,19 +704,27 @@ read_key() { # sets KEY to up, down, space, enter, 1-9, a or other
 
 menu_extras() { # OPEN: the extras still to choose
   count=$# at=1
-  note "Arrow keys move, Space turns on or off, A is all or none, Enter goes on."
-  say ""
   TTY_STATE=$(stty -g < /dev/tty)
   stty -icanon -echo min 1 time 0 < /dev/tty
   printf '\033[?25l'
   while :; do
-    n=0
+    n=0 total=0 chosen=0
+    printf '\r'
+    card_top
     for e in "$@"; do
-      n=$((n + 1))
-      if is_on "$e"; then mark="$G$ON$N"; else mark="$D$OFF$N"; fi
-      if [ "$n" = "$at" ]; then p="$A$POINT$N" name="$B$(extra_label "$e")$N"; else p=" " name=$(extra_label "$e"); fi
-      printf '\r\033[K  %s %s %s %s(about %s)%s\n' "$p" "$mark" "$name" "$D" "$(extra_size "$e")" "$N"
+      n=$((n + 1)) size=$(extra_size "$e") title=$(extra_label "$e")
+      if is_on "$e"; then mark="$G$ON$N" chosen=$((chosen + 1)) total=$((total + ${size% MB})); else mark="$TRACK$OFF$N"; fi
+      if [ "$n" = "$at" ]; then p="$A$POINT$N" shown="$B$title$N"; else p=" " shown=$title; fi
+      card_row "$p $mark  $shown$(printf '%*s' $((48 - ${#title} - ${#size})) '')$D$size$N" 55
+      about=$(extra_about "$e")
+      [ -z "$CARDS" ] || card_row "       $D$about$N" $((7 + ${#about}))
     done
+    card_split
+    if [ "$total" -ge 1000 ]; then size="$((total / 1000)).$((total % 1000 / 100)) GB"; else size="$total MB"; fi
+    foot="$chosen of $count on"
+    card_row "$D$foot$(printf '%*s' $((49 - ${#foot} - ${#size})) '')about $size$N" 55
+    card_end
+    printf '\033[K  %sArrows move   Space turns on or off   A all or none   Enter goes on%s\n' "$D" "$N"
     read_key
     case "$KEY" in
       up) at=$((at > 1 ? at - 1 : count)) ;;
@@ -600,7 +735,7 @@ menu_extras() { # OPEN: the extras still to choose
          for e in "$@"; do if [ -n "$all" ] || ! is_on "$e"; then toggle "$e"; fi; done ;;
       enter) break ;;
     esac
-    printf '\033[%dA' "$count"
+    if [ -n "$CARDS" ]; then printf '\033[%dA' $((count * 2 + 5)); else printf '\033[%dA' $((count + 2)); fi
   done
   restore_tty
 }
@@ -744,17 +879,19 @@ finished() {
   url="http://localhost:$PORT"
   code=$(find_setup_code) || code=""
   say ""
-  rule
-  printf '  %s%s Learning with AI is running%s  %sin %s%s\n' "$G" "$B" "$N" "$D" "$(duration $(($(seconds) - STARTED)))" "$N"
-  rule
-  say ""
-  printf '  Open         %s%s%s%s\n' "$A" "$B" "$url" "$N"
+  card_top
+  took="ready in $(duration $(($(seconds) - STARTED)))"
+  if [ -n "$RICH" ]; then card_row "$G$B$OK Learning with AI is running$N$(printf '%*s' $((26 - ${#took})) '')$D$took$N" 55
+  else line "Learning with AI is running, $took"; fi
+  card_split
+  fact Open "$url" "$A$B"
+  [ -z "$code" ] || fact "Setup code" "$code" "$B"
+  card_end
   if [ -n "$code" ]; then
-    printf '  Setup code   %s%s%s\n' "$B" "$code" "$N"
     say ""
-    line "1. Open the address and choose Sign Up."
-    line "2. Enter the setup code. It makes you the administrator."
-    line "3. The app then helps you connect an AI provider."
+    line "${A}1$N  Open the address and choose Sign Up."
+    line "${A}2$N  Enter the setup code. It makes you the administrator."
+    line "${A}3$N  The app then helps you connect an AI provider."
   else
     say ""
     line "If nobody has signed up yet, this shows the code for the first administrator:"
@@ -902,12 +1039,14 @@ main() {
     fi
   fi
 
-  say ""
-  printf '  Folder   %s\n' "$INSTALL_DIR"
-  printf '  Address  http://localhost:%s\n' "$PORT"
   names=""
-  for e in $EXTRAS; do if is_on "$e"; then names="${names:+$names, }$(extra_label "$e")"; fi; done
-  printf '  Extras   %s\n' "${names:-none (you can add them later, see the README)}"
+  for e in $EXTRAS; do if is_on "$e"; then names="${names:+$names, }$(extra_name "$e")"; fi; done
+  say ""
+  card_top
+  fact Folder "$INSTALL_DIR"
+  fact Address "http://localhost:$PORT" "$A"
+  fact Extras "${names:-none (the README says how to add them)}"
+  card_end
   if [ -n "$INTERACTIVE" ]; then
     say ""
     ask_yes "Install now?" y || { line "Nothing was installed."; exit 0; }

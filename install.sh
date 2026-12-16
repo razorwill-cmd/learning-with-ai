@@ -17,6 +17,7 @@
 #   --yes, -y     Accept defaults without asking (extras stay off unless named). Never changes
 #                 this computer's own setup, unless you add --setup-docker
 #   --setup-docker  Install and start Docker, and allow your account to use it, without asking
+#   --build       Build every part on this computer instead of downloading ready-made ones
 #   --plain       Simple text: no colours, menus or animation
 #   --no-start    Clone and create .env, but don't build or start Docker yet
 #   --repo URL    Git repository to clone
@@ -46,6 +47,7 @@ Options:
   --yes, -y     Accept defaults without asking (extras stay off unless named). Never changes
                 this computer's own setup, unless you add --setup-docker
   --setup-docker  Install and start Docker, and allow your account to use it, without asking
+  --build       Build every part on this computer instead of downloading ready-made ones
   --plain       Simple text: no colours, menus or animation
   --no-start    Clone and create .env, but don't build or start Docker yet
   --repo URL    Git repository to clone
@@ -146,7 +148,7 @@ duration() { # seconds
 # The newest thing a build or start says it is doing.
 activity() {
   tail -c 20000 "$LOG" 2>/dev/null | tr '\r' '\n' | LC_ALL=C tr -cd '\n -~' \
-    | sed -n -e 's/^#[0-9]* \[\([^]]*\)\] \(.*\)/\1: \2/p' -e 's/^ *\(Container .*\)/\1/p' | tail -n 1 | cut -c "1-$((COLS - 8))"
+    | sed -n -e 's/^#[0-9]* \[\([^]]*\)\] \(.*\)/\1: \2/p' -e 's/^ *\(Container .*\)/\1/p' -e 's/^\(Downloading part .*\)/\1/p' | tail -n 1 | cut -c "1-$((COLS - 8))"
 }
 
 # Runs a long command with a live line; everything it prints goes to the log.
@@ -184,6 +186,8 @@ run_task() { # label, command...
   fi
   if [ "$rc" = 0 ]; then
     good "$label $D$(duration $(($(seconds) - began)))$N"
+  elif [ -n "$MAY_FAIL" ]; then
+    warn "$label: $MAY_FAIL"
   else
     bad "$label"
   fi
@@ -664,6 +668,55 @@ write_env() {
   chmod 600 "$env_dst"
 }
 
+# ---------- The app's parts ----------
+
+# GitHub builds these from every version on the main branch and every release (.github/workflows/publish.yml).
+READY_MADE="backend frontend reader"
+
+# Where this copy's ready-made images are: next to the GitHub repository it was cloned from, and nowhere else.
+image_source() {
+  [ -e "$INSTALL_DIR/.git" ] || return 1
+  from=$(git -C "$INSTALL_DIR" config --get remote.origin.url) || return 1
+  from=$(printf '%s' "$from" | sed -n 's#^https://github\.com/\([A-Za-z0-9-]*\)/learning-with-ai\(\.git\)\{0,1\}/\{0,1\}$#\1#p' | tr '[:upper:]' '[:lower:]')
+  [ -n "$from" ] && printf 'ghcr.io/%s/learning-with-ai' "$from"
+}
+
+# Downloads each part that was made from exactly the code in the install folder, and names it as a build here would,
+# so Compose, updates and rollbacks see no difference. The parts it got are listed in $SCRATCH/ready.
+download_parts() {
+  source=$(image_source) && commit=$(git -C "$INSTALL_DIR" rev-parse HEAD) || return 1
+  for part in $READY_MADE; do
+    [ -f "$INSTALL_DIR/$part/Dockerfile" ] || continue
+    if [ -n "$(git -C "$INSTALL_DIR" status --porcelain -- "$part")" ]; then echo "$part was changed here: it will be built."; continue; fi
+    echo "Downloading part $part"
+    image=$source-$part:sha-$(printf '%s' "$commit" | cut -c 1-7)
+    dk pull "$image" || continue
+    made_from=$(dk image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") || made_from=""
+    if [ "$made_from" = "$commit" ]; then
+      dk tag "$image" "$PROJECT-$part:latest" && printf '%s\n' "$part" >> "$SCRATCH/ready"
+    else echo "$image was made from another version ($made_from): $part will be built."; fi
+    dk rmi "$image" || true # only this name of it
+  done
+  [ -s "$SCRATCH/ready" ]
+}
+
+get_parts() { # downloads what it can, and builds the rest
+  : > "$SCRATCH/ready"
+  if [ -z "$BUILD" ] && image_source > /dev/null; then
+    MAY_FAIL="no ready-made parts for this version, so they are built here instead"
+    run_task "Downloading the app" download_parts || true
+    MAY_FAIL=""
+  fi
+  if [ ! -s "$SCRATCH/ready" ]; then must "Building the app" compose build; return; fi
+  left=""
+  for part in $(compose config --services); do
+    grep -qx "$part" "$SCRATCH/ready" || [ ! -f "$INSTALL_DIR/$part/Dockerfile" ] || left="$left $part"
+  done
+  [ -n "$left" ] || return 0
+  # shellcheck disable=SC2086 # a list of names
+  must "Building the rest:$left" compose build $left
+}
+
 # ---------- Ready ----------
 
 find_setup_code() {
@@ -731,7 +784,7 @@ main() {
   REPO_REF=${REPO_REF:-}
   PROJECT=${COMPOSE_PROJECT_NAME:-learning-with-ai} # the name in compose.yaml
   PORT=8095 PORT_SET="" DIR_SET="" PICKED="" SETTLED="" ALL=""
-  YES="" NO_START="" CHECK="" PLAIN="" SETUP_DOCKER=""
+  YES="" NO_START="" CHECK="" PLAIN="" SETUP_DOCKER="" BUILD="" MAY_FAIL=""
   FRESH_GROUPS="" SIGN_OUT="" PROBLEMS=0 home=""
   if [ -f "$0" ]; then RERUN="sh $0"; else RERUN="curl -fsSL $RAW_URL | sh -s --"; fi
 
@@ -752,6 +805,7 @@ main() {
       --yes|-y) YES=1 ;;
       --check) CHECK=1 ;;
       --setup-docker) SETUP_DOCKER=1 ;;
+      --build) BUILD=1 ;;
       --plain) PLAIN=1 ;;
       --no-start) NO_START=1 ;;
       --repo) [ $# -ge 2 ] || die "--repo needs a URL"; REPO_URL=$2; shift ;;
@@ -886,9 +940,10 @@ main() {
     exit 0
   fi
 
-  step 4 "Building and starting"
-  note "The first time takes a while, longer with extras. You can leave it running."
-  must "Building the app" compose build
+  step 4 "Getting the app and starting it"
+  if [ -n "$PICKED" ] || [ -n "$BUILD" ]; then note "This takes a while the first time, as parts are built on this computer. You can leave it running."
+  else note "This takes a few minutes the first time. You can leave it running."; fi
+  get_parts
   must "Starting the app" compose up -d --wait
   finished
 }

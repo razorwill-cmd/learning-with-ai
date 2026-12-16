@@ -39,6 +39,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          # As scripts/update.sh does, so Admin and the next update know which version a downloaded image is.
+          build-args: APP_COMMIT=${{ github.sha }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.learning-with-ai.commit=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -17,7 +17,10 @@ case "$*" in
   *service=backend*) [ ! -e "$S/backend_up" ] || echo abc ;;
   "ps -a"*) [ ! -e "$S/home" ] || cat "$S/home" ;;
   "volume inspect"*) [ -e "$S/volume" ] ;;
-  *" build") echo "#5 [backend build 2/6] RUN npm ci"; sleep "$(cat "$S/build_takes" 2>/dev/null || echo 0.3)"
+  "pull "*) [ ! -e "$S/no_images" ] || { echo "manifest unknown"; exit 1; } ;;
+  "image inspect"*) cat "$S/revision" ;;
+  *"config --services") printf 'db\nreader\nbackend\nfrontend\ntts\n' ;;
+  *" build"*) echo "#5 [backend build 2/6] RUN npm ci"; sleep "$(cat "$S/build_takes" 2>/dev/null || echo 0.3)"
              [ ! -e "$S/build_fails" ] || { cat "$S/build_fails"; exit 1; } ;;
   *"logs"*) echo "backend-1  | Setup code: ABCD-2345" ;;
 esac''',
@@ -44,6 +47,9 @@ class Install(unittest.TestCase):
         cls.origin.mkdir()
         for name in ("install.sh", "compose.yaml", ".env.example"):
             shutil.copy(REPO / name, cls.origin / name)
+        for name in ("backend", "frontend", "reader", "tts"):
+            (cls.origin / name).mkdir()
+            (cls.origin / name / "Dockerfile").write_text("FROM scratch\n")
         for command in (["init", "-q", "-b", "main"], ["add", "-f", "."], ["commit", "-qm", "one"]):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *command], cwd=cls.origin, check=True)
 
@@ -65,6 +71,7 @@ class Install(unittest.TestCase):
             target.write_text(f'#!{SHELL}\nS={self.state} B={self.bin}\necho "{name} $*" >> "$S/calls"\n{body}\n')
             target.chmod(0o755)
         self.app = self.home / "learning-with-ai"
+        self.repo = str(self.origin)
 
     def given(self, *names, docker=True, **contents):
         if docker:
@@ -73,6 +80,14 @@ class Install(unittest.TestCase):
             (self.state / name).touch()
         for name, text in contents.items():
             (self.state / name).write_text(str(text))
+
+    def from_github(self, **contents):
+        """Clones from a GitHub address (git is told to use the origin folder for it). Returns the commit."""
+        self.repo = "https://github.com/Some-One/learning-with-ai.git"
+        (self.home / ".gitconfig").write_text(f'[url "{self.origin}"]\n\tinsteadOf = {self.repo}\n')
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.origin, capture_output=True, text=True, check=True).stdout.strip()
+        self.given(*READY, **{"revision": commit, **contents})
+        return commit
 
     def calls(self):
         path = self.state / "calls"
@@ -86,7 +101,7 @@ class Install(unittest.TestCase):
         env = {"PATH": str(self.bin), "HOME": str(self.home), "TMPDIR": str(self.home), "TERM": "xterm-256color" if rich else "dumb", "LANG": "C.UTF-8"}
         pid, fd = pty.fork()
         if pid == 0:
-            os.execve(SHELL, [SHELL, str(self.origin / "install.sh"), "--repo", str(self.origin), *options], env)
+            os.execve(SHELL, [SHELL, str(self.origin / "install.sh"), "--repo", self.repo, *options], env)
         out, seen, keys, end = "", 0, list(keys), time.time() + 60
         while time.time() < end:
             if select.select([fd], [], [], 0.1)[0]:
@@ -172,6 +187,52 @@ class Install(unittest.TestCase):
         self.assertIn("Carrying on", out)
         self.assertEqual(self.env(), before)
         self.assertNotIn("\nCOMPOSE_PROFILES=", before)  # A turned them all off
+
+    def test_downloads_the_parts_made_from_this_version(self):
+        commit = self.from_github()
+        out = self.install("--yes")
+        calls = self.calls()
+        for part in ("backend", "frontend", "reader"):
+            image = f"ghcr.io/some-one/learning-with-ai-{part}:sha-{commit[:7]}"
+            self.assertIn(f"docker pull {image}\n", calls)
+            self.assertIn(f"docker tag {image} learning-with-ai-{part}:latest\n", calls)
+        # Only what wasn't downloaded is built: here the extra.
+        self.assertRegex(calls, r"compose --project-directory \S+ build tts\n")
+        self.assertIn("Downloading the app", out)
+        self.assertIn("ABCD-2345", out)
+
+    def test_builds_when_there_is_nothing_to_download(self):
+        self.from_github()
+        (self.state / "no_images").touch()
+        out = self.install("--yes")
+        self.assertIn("built here instead", out)
+        self.assertNotIn("docker tag", self.calls())
+        self.assertRegex(self.calls(), r" build\n")
+        self.assertIn("ABCD-2345", out)
+
+    def test_never_uses_an_image_of_another_version(self):
+        self.from_github(revision="0" * 40)
+        self.install("--yes")
+        self.assertNotIn("docker tag", self.calls())
+        self.assertRegex(self.calls(), r" build\n")
+
+    def test_builds_a_part_that_was_changed_here(self):
+        self.from_github()
+        self.install("--yes", "--no-start")
+        (self.app / "backend" / "Dockerfile").write_text("FROM mine\n")
+        self.install("--yes")
+        self.assertNotIn("learning-with-ai-backend", self.calls())
+        self.assertIn("learning-with-ai-frontend:latest", self.calls())
+        self.assertRegex(self.calls(), r" build backend tts\n")
+
+    def test_build_option_and_other_places_never_download(self):
+        self.from_github()
+        self.install("--yes", "--build")
+        self.assertNotIn("docker pull", self.calls())
+        shutil.rmtree(self.app)
+        self.repo = str(self.origin)
+        self.install("--yes")
+        self.assertNotIn("docker pull", self.calls())
 
     def test_data_without_its_settings(self):
         self.given(*READY, "volume")

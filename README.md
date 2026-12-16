@@ -245,7 +245,7 @@ The installer walks you through four steps:
 1. **Checks this computer:** Git, Docker, whether Docker runs and your account may use it, Compose, the port, disk space and memory. When something is missing it shows the exact command and offers to run it for you, such as installing Docker or joining the `docker` group.
 2. **Asks for your choices:** the folder (default `~/learning-with-ai`) and the optional extras.
 3. **Downloads the app** and creates `.env` with random secrets.
-4. **Builds and starts it,** then shows your one-time administrator setup code.
+4. **Gets the app's parts and starts it,** then shows your one-time administrator setup code. The main parts are downloaded ready-made when they exist for the version you install; the optional extras are built on your computer.
 
 It asks before it changes anything on your computer, and it is safe to run again: after a failure or Ctrl+C it carries on where it stopped. Linux is set up for you; on macOS and Windows (WSL) it tells you how to get Docker Desktop.
 
@@ -261,7 +261,7 @@ For an unattended installation with every optional learning-media extra enabled:
 sh install.sh --yes --all
 ```
 
-`--yes` never changes the computer's own setup. Add `--setup-docker` to let it install and start Docker too. `--port 8096` uses another port (`APP_PORT` in `.env`), and `--help` lists the rest.
+`--yes` never changes the computer's own setup. Add `--setup-docker` to let it install and start Docker too. `--port 8096` uses another port (`APP_PORT` in `.env`), `--build` builds every part on your computer instead of downloading the ready-made ones, and `--help` lists the rest.
 
 ### Optional services
 
@@ -304,10 +304,11 @@ docker compose logs backend | grep 'Setup code' | tail -n 1
 3. Sign in and configure your AI provider. You can skip initial AI setup and return to **Admin → AI & System** later.
 4. Create your first course or explore the sample course.
 
-Prebuilt frontend and backend images are published to GitHub Container Registry for AMD64 and ARM64 through the project's image-publishing workflow:
+Prebuilt frontend, backend and file reader images, which the setup script uses, are published to GitHub Container Registry for AMD64 and ARM64 through the project's image-publishing workflow:
 
 - `ghcr.io/razorwill-cmd/learning-with-ai-frontend`
 - `ghcr.io/razorwill-cmd/learning-with-ai-backend`
+- `ghcr.io/razorwill-cmd/learning-with-ai-reader`
 
 See [Releases](https://github.com/razorwill-cmd/learning-with-ai/releases) and the [publishing workflow](.github/workflows/publish.yml) for distribution details.
 

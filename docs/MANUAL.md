@@ -453,6 +453,30 @@ Open via **Account Menu → Admin** (`/admin`).
 1. **System Health**: Shows active AI provider, main/fast models, neural TTS voice readiness, and a 1-click **Live Chat & DMs** toggle.
 2. **Background AI Jobs**: Monitor up to 8 active/recent generation jobs (`plan`, `lessons`, `content`, `exercises`, `quiz`, `refresh`) and dismiss finished/failed entries.
 3. **App Updates**: Auto-checks GitHub releases & commits (ignoring docs-only commits). Includes **Changelog ↗**, **Check for updates**, **Update now** (when `UPDATE_WEBHOOK_URL` is set), and a copyable zero-downtime CLI command (`git pull && ./scripts/update.sh --yes` — automatically backs up MySQL, rehearses migrations, and supports instant rollback).
+   - **Update now** opens a window that follows the update live: downloading, backup, build, database check, restart and health check, with the full log under **Show details**. The page reconnects after the restart and refreshes itself when the new version runs. The window can be hidden; the update carries on.
+   - If something goes wrong, the window says why under **How to fix it**, with the commands to copy and a **Try again** button.
+   - **Setting up Update now** (Linux with systemd; run as the account that installed the app, which must be in the `docker` group):
+     1. Put these in the app's `.env` (make the token with `openssl rand -hex 32`), then run `docker compose up -d backend` in the app's folder. Use the address of Docker's bridge (`docker network inspect bridge`), usually `172.17.0.1`:
+        ```
+        UPDATE_WEBHOOK_URL=http://172.17.0.1:9099/update
+        UPDATE_WEBHOOK_TOKEN=<the token>
+        ```
+     2. Save this as `~/.config/systemd/user/lwa-updater.service`, with your own paths. `UPDATER_APP_DIR` is the folder the app runs from; leave it out if that is the folder you installed from GitHub:
+        ```ini
+        [Unit]
+        Description=Learning with AI updater
+
+        [Service]
+        EnvironmentFile=/home/you/learning-with-ai/.env
+        Environment=UPDATER_APP_DIR=/home/you/learning-with-ai
+        ExecStart=/usr/bin/python3 /home/you/learning-with-ai/scripts/updater.py
+        Restart=on-failure
+
+        [Install]
+        WantedBy=default.target
+        ```
+     3. Start it, also after a restart of the server: `systemctl --user enable --now lwa-updater && sudo loginctl enable-linger $USER`
+     4. The updater listens on port `9099` of every network interface (set `UPDATER_BIND` to change that). Only someone with the token can use it, but block the port on your firewall all the same.
 4. **AI Provider Configuration** *(keys encrypted at rest)*:
    - Click **`? Setup guide`** for step-by-step setup links & 1-click presets.
    - **5 Presets**:

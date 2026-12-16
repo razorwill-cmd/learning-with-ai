@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/update-lib.sh"
 parse_args "$@"
 take_lock
+check_docker
 add_extras
 read_images || stop "the app has never run from $APP_DIR, so there is nothing to go back from"
 BACKUP_DIR=${BACKUP_DIR:-$HOME/learning-with-ai-backups}

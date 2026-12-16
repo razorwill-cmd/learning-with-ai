@@ -26,7 +26,7 @@ const legacyToken = (): string | null => localStorage.getItem('authToken');
 const clearLegacyToken = (): void => localStorage.removeItem('authToken');
 
 class ApiError extends Error {
-    constructor(public status: number, message: string) { super(message); }
+    constructor(public status: number, message: string, public problem?: string) { super(message); }
 }
 
 const endSession = () => {
@@ -64,7 +64,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
         }
         // An expired session signs the user out instead of failing everywhere.
         if (response.status === 401 && currentUser && endpoint !== '/auth/login') endSession();
-        throw new ApiError(response.status, errorData.message || 'Something went wrong.');
+        throw new ApiError(response.status, errorData.message || 'Something went wrong.', errorData.problem);
     }
 
     if (response.status === 204) { // No Content
@@ -837,6 +837,21 @@ export const checkForUpdates = (refresh = false): Promise<UpdateStatus> =>
     apiFetch(refresh ? '/admin/updates?refresh=1' : '/admin/updates');
 export const applyHostUpdate = (): Promise<{ ok: boolean; message: string }> =>
     apiFetch('/admin/updates/apply', { method: 'POST' });
+export interface UpdateProgress {
+    supported: true;
+    state: 'idle' | 'running' | 'succeeded' | 'stopped' | 'rolled_back' | 'broken';
+    step: number; // 0 downloading, then the steps of scripts/update.sh
+    steps: { step: number; startedAt: number }[];
+    lines: string[];
+    message: string;
+    problem?: string; // what went wrong, for lib/updateHelp.ts
+    host?: { user: string; appDir: string; srcDir: string };
+    updated: boolean; // a new version runs now (false when it was already the newest)
+    startedAt: number;
+    finishedAt: number;
+    now: number; // the server's clock, for the times above
+}
+export const getUpdateProgress = (): Promise<UpdateProgress | { supported: false }> => apiFetch('/admin/updates/progress');
 
 export const downloadModulePodcast = async (
     planId: string,

@@ -44,6 +44,7 @@ const POLLING_PATHS = new Set([
   '/api/admin/debug/logs',
   '/api/admin/debug/diagnostics',
   '/api/admin/debug/stream',
+  '/api/admin/updates/progress',
 ]);
 
 const MAX_CLIENT_LOGS = 1000;

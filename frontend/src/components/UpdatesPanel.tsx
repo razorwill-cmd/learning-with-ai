@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Panel } from './Page';
 import { notify } from './Toast';
 import * as db from '../services/db';
+import { useUpdateProgress } from '../hooks/useUpdateProgress';
+import { UpdateDialog } from './UpdateDialog';
 import { Button } from '@/src/components/ui/button';
 
 export const UpdatesPanel: React.FC = () => {
@@ -9,6 +11,8 @@ export const UpdatesPanel: React.FC = () => {
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState('');
+  const update = useUpdateProgress();
+  const last = update.progress;
 
   const check = async (refresh = false) => {
     setChecking(true);
@@ -43,8 +47,8 @@ export const UpdatesPanel: React.FC = () => {
   const triggerUpdate = async () => {
     setApplying(true);
     try {
-      const res = await db.applyHostUpdate();
-      notify(res.message || 'Update triggered on host.');
+      const res = await update.start();
+      if (!res.followed) notify(res.message, 'info');
     } catch (err: any) {
       notify(err?.message || 'Could not trigger host update.');
     } finally {
@@ -114,7 +118,11 @@ export const UpdatesPanel: React.FC = () => {
           >
             {checking ? <span className="shimmer">Checking…</span> : 'Check for updates'}
           </Button>
-          {status?.webhookConfigured && (
+          {update.running ? (
+            <Button className="px-3.5 py-1.5 text-xs" type="button" onClick={() => update.setOpen(true)}>
+              <span className="shimmer">Updating…</span> Show progress
+            </Button>
+          ) : status?.webhookConfigured && (
             <Button className="px-3.5 py-1.5 text-xs"
               type="button"
               disabled={applying}
@@ -125,6 +133,20 @@ export const UpdatesPanel: React.FC = () => {
           )}
         </div>
       </div>
+
+      {last && !update.running && (
+        ['stopped', 'rolled_back', 'broken'].includes(last.state) || (last.state === 'succeeded' && Date.now() - last.finishedAt < 600_000)
+      ) && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 text-xs">
+          <span className={last.state === 'succeeded' ? 'text-brand-good' : 'text-brand-bad'}>
+            {last.state === 'succeeded' ? last.message.split('. ')[0].replace(/\.$/, '') : 'The last update didn’t go through'}
+            {` · ${new Date(last.finishedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+          </span>
+          <Button variant="link" className="h-auto p-0 text-xs" type="button" onClick={() => update.setOpen(true)}>Show details</Button>
+        </p>
+      )}
+
+      <UpdateDialog open={update.open} onOpenChange={update.setOpen} progress={last} lostSince={update.lostSince} refreshing={update.refreshing} onRetry={() => void triggerUpdate()} />
 
       {status && (status.updateAvailable || !status.webhookConfigured) && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-border bg-brand-surface-light/40 px-3.5 py-2.5 text-xs">

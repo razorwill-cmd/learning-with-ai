@@ -36,6 +36,17 @@ parse_args() {
   [ -n "$YES" ] || [ -t 0 ] || stop "add --yes to go ahead without being asked" # before any work, not after it
 }
 
+# Says what is wrong with Docker itself, which would otherwise look like an app that isn't running.
+check_docker() {
+  local error
+  command -v docker > /dev/null || stop "the docker command was not found"
+  error=$(docker version --format '{{.Server.Version}}' 2>&1 > /dev/null) && return 0
+  case "$error" in
+    *"permission denied"*) stop "the account $(id -un) isn't allowed to use Docker (add it to the docker group, then restart the computer)" ;;
+    *) stop "Docker isn't running (${error%%$'\n'*})" ;;
+  esac
+}
+
 # One update or rollback at a time per app folder. Where flock is missing (macOS), a lock folder does the same job.
 LOCK_DIR=""
 take_lock() {

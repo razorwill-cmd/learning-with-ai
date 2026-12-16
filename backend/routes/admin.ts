@@ -501,11 +501,30 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const token = (process.env.UPDATE_WEBHOOK_TOKEN || '').trim();
       if (token) headers.Authorization = `Bearer ${token}`;
       const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ trigger: 'admin-ui' }), signal: AbortSignal.timeout(15000) });
-      if (!r.ok) return res.status(502).json({ message: `Host updater responded with HTTP ${r.status}.` });
       updateCache = null;
+      if (r.status === 409) return res.json({ ok: true, message: 'An update is already running.' });
+      if (r.status === 401 || r.status === 403) return res.status(502).json({ message: 'The updater on the server didn’t accept the app’s token.', problem: 'updater_token' });
+      if (!r.ok) return res.status(502).json({ message: `Host updater responded with HTTP ${r.status}.` });
       res.json({ ok: true, message: 'Update triggered on host! The app will briefly restart when ready.' });
     } catch (error: any) {
-      res.status(502).json({ message: error?.message || 'Could not reach host update webhook.' });
+      console.error('Update Webhook Error:', error?.cause?.code || error?.name || error);
+      res.status(502).json({ message: 'Could not reach the updater on the server.', problem: 'updater_unreachable' });
+    }
+  });
+
+  // How far the update is, from scripts/updater.py on the host: its /status sits beside the webhook's /update.
+  // An updater that can't report (an older one, or someone's own webhook) answers supported: false.
+  app.get('/api/admin/updates/progress', authMiddleware, adminMiddleware, async (_req, res) => {
+    const url = (process.env.UPDATE_WEBHOOK_URL || '').trim();
+    if (!url || !/^https?:\/\/.+/.test(url)) return res.json({ supported: false });
+    try {
+      const token = (process.env.UPDATE_WEBHOOK_TOKEN || '').trim();
+      const r = await fetch(new URL('status', url), { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(5000) });
+      const progress: any = r.ok ? await r.json().catch(() => null) : null;
+      if (!progress || typeof progress.state !== 'string' || !Array.isArray(progress.steps) || !Array.isArray(progress.lines)) return res.json({ supported: false });
+      res.json({ ...progress, supported: true });
+    } catch {
+      res.status(502).json({ message: 'Could not reach the updater on the server.' });
     }
   });
 

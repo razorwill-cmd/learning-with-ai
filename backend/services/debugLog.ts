@@ -55,6 +55,7 @@ const POLLING_PATHS = new Set([
   '/api/admin/debug/logs',
   '/api/admin/debug/diagnostics',
   '/api/admin/debug/stream',
+  '/api/admin/updates/progress',
 ]);
 
 const buffer: DebugLogEntry[] = [];

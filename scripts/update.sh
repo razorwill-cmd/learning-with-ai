@@ -30,6 +30,7 @@ cleanup() { # the rehearsal is removed with its own compose files, never whateve
 trap cleanup EXIT
 
 step "1. Checking the app in $APP_DIR"
+check_docker
 add_extras running
 read_images running || stop "the app is not running there. Start it first: docker compose --project-directory $APP_DIR up -d"
 URL=$(app_url) || stop "can't find the app's address (is the frontend's port published?)"
@@ -78,6 +79,7 @@ for s in "${SERVICES[@]}"; do
     UNCHANGED+=("$s"); say "Kept $s as it is (unchanged since ${c:0:7})"; continue
   fi
   mapfile -t args < <(kept_args "${ID_[$s]}")
+  say "Building $s..."
   docker build ${args[@]+"${args[@]/#/--build-arg=}"} --build-arg "APP_COMMIT=$SHA" --label "org.learning-with-ai.commit=$SHA" \
     -t "${BASE_[$s]}:next" "$SRC/$s" > "$TMP/build-$s.log" 2>&1 \
     || { tail -20 "$TMP/build-$s.log"; stop "the new $s did not build"; }

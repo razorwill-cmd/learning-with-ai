@@ -220,7 +220,7 @@ activity() {
 # containers created, started and healthy. 0 when it says nothing that can be counted.
 percent() {
   # shellcheck disable=SC2086 # a list of names
-  task_log | awk -v parts="$(set -- $READY_MADE; echo $#)" '
+  task_log | awk -v parts="$(set -- $WANTED; echo $#)" '
     /^Downloading part / { part++; layers = got = 0; next }
     part && /^[0-9a-f]+: (Pulling fs layer|Already exists)/ { layers++ }
     part && /^[0-9a-f]+: (Pull complete|Already exists)/ { got++ }
@@ -807,6 +807,8 @@ write_env() {
 
 # GitHub builds these from every version on the main branch and every release (.github/workflows/publish.yml).
 READY_MADE="backend frontend reader"
+# The extras that are too. Not the voices: their licences don't allow handing out the built program (see publish.yml).
+READY_EXTRAS="depth explainer"
 
 # Where this copy's ready-made images are: next to the GitHub repository it was cloned from, and nowhere else.
 image_source() {
@@ -820,7 +822,7 @@ image_source() {
 # so Compose, updates and rollbacks see no difference. The parts it got are listed in $SCRATCH/ready.
 download_parts() {
   source=$(image_source) && commit=$(git -C "$INSTALL_DIR" rev-parse HEAD) || return 1
-  for part in $READY_MADE; do
+  for part in $WANTED; do
     [ -f "$INSTALL_DIR/$part/Dockerfile" ] || continue
     if [ -n "$(git -C "$INSTALL_DIR" status --porcelain -- "$part")" ]; then echo "$part was changed here: it will be built."; continue; fi
     echo "Downloading part $part"
@@ -837,6 +839,8 @@ download_parts() {
 
 get_parts() { # downloads what it can, and builds the rest
   : > "$SCRATCH/ready"
+  WANTED=$READY_MADE
+  for part in $READY_EXTRAS; do ! is_on "$part" || WANTED="$WANTED $part"; done
   if [ -z "$BUILD" ] && image_source > /dev/null; then
     MAY_FAIL="no ready-made parts for this version, so they are built here instead"
     run_task "Downloading the app" download_parts || true
@@ -921,7 +925,7 @@ main() {
   REPO_REF=${REPO_REF:-}
   PROJECT=${COMPOSE_PROJECT_NAME:-learning-with-ai} # the name in compose.yaml
   PORT=8095 PORT_SET="" DIR_SET="" PICKED="" SETTLED="" ALL=""
-  YES="" NO_START="" CHECK="" PLAIN="" SETUP_DOCKER="" BUILD="" MAY_FAIL=""
+  YES="" NO_START="" CHECK="" PLAIN="" SETUP_DOCKER="" BUILD="" MAY_FAIL="" WANTED=""
   FRESH_GROUPS="" SIGN_OUT="" PROBLEMS=0 home=""
   if [ -f "$0" ]; then RERUN="sh $0"; else RERUN="curl -fsSL $RAW_URL | sh -s --"; fi
 
@@ -1080,8 +1084,11 @@ main() {
   fi
 
   step 4 "Getting the app and starting it"
-  if [ -n "$PICKED" ] || [ -n "$BUILD" ]; then
-    note "Some parts are built on this computer, which takes a while the first time."
+  if [ -n "$BUILD" ]; then
+    note "Every part is built on this computer, which takes a while the first time."
+    note "You can leave it running."
+  elif is_on tts; then
+    note "The voices are built on this computer, which takes a while the first time."
     note "You can leave it running."
   else note "This takes a few minutes the first time. You can leave it running."; fi
   say ""

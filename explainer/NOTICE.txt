@@ -1,0 +1,6 @@
+Explainer video service of Learning with AI (https://github.com/razorwill-cmd/learning-with-ai)
+The service's own code is under that project's licence. This image also contains:
+
+- Rust libraries, linked into the program. Their licences: /usr/share/licenses/lwa-explainer/crates
+- Debian packages, unchanged, among them FFmpeg (GPL, run as a separate program) and the DejaVu fonts.
+  Their licences: /usr/share/doc/*/copyright. Their source: https://sources.debian.org

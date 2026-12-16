@@ -7,6 +7,9 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 RUN cargo test --release --locked --lib && cargo build --release --locked
+# The licences of the libraries that end up in the program.
+RUN cd /usr/local/cargo/registry/src/*/ && for f in */LICEN[CS]E* */COPYING* */NOTICE*; do \
+      [ ! -f "$f" ] || install -Dm644 "$f" "/licenses/$f"; done
 
 FROM debian:trixie-slim AS model
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
@@ -16,6 +19,8 @@ RUN curl -fsSL "$MODEL_URL" -o /model.onnx && echo "$MODEL_SHA256  /model.onnx" 
 
 FROM debian:trixie-slim
 COPY --from=build /src/target/release/lwa-depth /usr/local/bin/lwa-depth
+COPY --from=build /licenses /usr/share/licenses/lwa-depth/crates
+COPY NOTICE.txt /usr/share/licenses/lwa-depth/
 COPY --from=model /model.onnx /opt/model/model.onnx
 RUN DEPTH_CACHE=/tmp/smoke lwa-depth --smoke && rm -rf /tmp/smoke \
     && useradd --system --uid 10002 --no-create-home depth && mkdir /cache && chown depth /cache

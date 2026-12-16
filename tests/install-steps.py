@@ -20,7 +20,7 @@ case "$*" in
   "pull "*) [ ! -e "$S/no_images" ] || { echo "manifest unknown"; exit 1; }
              echo "0a1b2c3d4e5f: Pulling fs layer"; echo "1a1b2c3d4e5f: Already exists"; sleep "$(cat "$S/pull_takes" 2>/dev/null || echo 0)" ;;
   "image inspect"*) cat "$S/revision" ;;
-  *"config --services") printf 'db\nreader\nbackend\nfrontend\ntts\n' ;;
+  *"config --services") printf 'db\nreader\nbackend\nfrontend\ntts\n'; grep -qs '^COMPOSE_PROFILES=.*depth' "$3/.env" && printf 'depth\nexplainer\n' ;;
   *" build"*) echo "#5 [backend build 2/6] RUN npm ci"; sleep "$(cat "$S/build_takes" 2>/dev/null || echo 0.3)"
              [ ! -e "$S/build_fails" ] || { cat "$S/build_fails"; exit 1; } ;;
   *"logs"*) echo "backend-1  | Setup code: ABCD-2345" ;;
@@ -48,7 +48,7 @@ class Install(unittest.TestCase):
         cls.origin.mkdir()
         for name in ("install.sh", "compose.yaml", ".env.example"):
             shutil.copy(REPO / name, cls.origin / name)
-        for name in ("backend", "frontend", "reader", "tts"):
+        for name in ("backend", "frontend", "reader", "tts", "depth", "explainer"):
             (cls.origin / name).mkdir()
             (cls.origin / name / "Dockerfile").write_text("FROM scratch\n")
         for command in (["init", "-q", "-b", "main"], ["add", "-f", "."], ["commit", "-qm", "one"]):
@@ -200,8 +200,17 @@ class Install(unittest.TestCase):
             self.assertIn(f"docker tag {image} learning-with-ai-{part}:latest\n", calls)
         # Only what wasn't downloaded is built: here the extra.
         self.assertRegex(calls, r"compose --project-directory \S+ build tts\n")
+        self.assertNotIn("learning-with-ai-depth", calls)  # an extra that is off
         self.assertIn("Downloading the app", out)
         self.assertIn("ABCD-2345", out)
+
+    def test_extras_are_downloaded_too_but_never_the_voices(self):
+        self.from_github()
+        self.install("--yes", "--all")
+        for part in ("depth", "explainer"):
+            self.assertRegex(self.calls(), f"docker tag \\S+ learning-with-ai-{part}:latest")
+        self.assertNotIn("learning-with-ai-tts", self.calls())
+        self.assertRegex(self.calls(), r" build tts\n")
 
     def test_progress_is_what_docker_reports(self):
         self.from_github(pull_takes=2)

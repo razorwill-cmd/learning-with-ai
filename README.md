@@ -245,7 +245,7 @@ The installer walks you through four steps:
 1. **Checks this computer:** Git, Docker, whether Docker runs and your account may use it, Compose, the port, disk space and memory. When something is missing it shows the exact command and offers to run it for you, such as installing Docker or joining the `docker` group.
 2. **Asks for your choices:** the folder (default `~/learning-with-ai`) and the optional extras.
 3. **Downloads the app** and creates `.env` with random secrets.
-4. **Gets the app's parts and starts it,** then shows your one-time administrator setup code. The main parts are downloaded ready-made when they exist for the version you install; the optional extras are built on your computer.
+4. **Gets the app's parts and starts it,** then shows your one-time administrator setup code. The main parts are downloaded ready-made when they exist for the version you install; so are the 3D depth and explainer video extras. The voices are always built on your computer.
 
 It asks before it changes anything on your computer, and it is safe to run again: after a failure or Ctrl+C it carries on where it stopped. Linux is set up for you; on macOS and Windows (WSL) it tells you how to get Docker Desktop.
 
@@ -304,11 +304,13 @@ docker compose logs backend | grep 'Setup code' | tail -n 1
 3. Sign in and configure your AI provider. You can skip initial AI setup and return to **Admin → AI & System** later.
 4. Create your first course or explore the sample course.
 
-Prebuilt frontend, backend and file reader images, which the setup script uses, are published to GitHub Container Registry for AMD64 and ARM64 through the project's image-publishing workflow:
+Prebuilt images, which the setup script uses, are published to GitHub Container Registry for AMD64 and ARM64 through the project's image-publishing workflow:
 
 - `ghcr.io/razorwill-cmd/learning-with-ai-frontend`
 - `ghcr.io/razorwill-cmd/learning-with-ai-backend`
 - `ghcr.io/razorwill-cmd/learning-with-ai-reader`
+- `ghcr.io/razorwill-cmd/learning-with-ai-depth` (optional extra)
+- `ghcr.io/razorwill-cmd/learning-with-ai-explainer` (optional extra)
 
 See [Releases](https://github.com/razorwill-cmd/learning-with-ai/releases) and the [publishing workflow](.github/workflows/publish.yml) for distribution details.
 

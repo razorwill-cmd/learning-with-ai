@@ -12,6 +12,9 @@
 #   --depth       Turn on the 3D Depth Explorer for lesson pictures (~200 MB)
 #   --explainer   Turn on narrated explainer videos (~750 MB)
 #   --no-tts, --no-depth, --no-explainer   Leave that extra off
+#   --updater     Set up "Update now" on the Admin page: a small service on this computer (Linux
+#                 with systemd). Unattended, it stays off unless you add this
+#   --no-updater  Leave "Update now" off, without asking
 #   --port N      Port of the app on this computer (default: 8095)
 #   --check       Only check that this computer is ready; change nothing
 #   --yes, -y     Accept defaults without asking (extras stay off unless named). Never changes
@@ -42,6 +45,9 @@ Options:
   --depth       Turn on the 3D Depth Explorer for lesson pictures (~200 MB)
   --explainer   Turn on narrated explainer videos (~750 MB)
   --no-tts, --no-depth, --no-explainer   Leave that extra off
+  --updater     Set up "Update now" on the Admin page: a small service on this computer (Linux
+                with systemd). Unattended, it stays off unless you add this
+  --no-updater  Leave "Update now" off, without asking
   --port N      Port of the app on this computer (default: 8095)
   --check       Only check that this computer is ready; change nothing
   --yes, -y     Accept defaults without asking (extras stay off unless named). Never changes
@@ -856,6 +862,116 @@ get_parts() { # downloads what it can, and builds the rest
   must "Building the rest:$left" compose build $left
 }
 
+# ---------- "Update now" on the Admin page ----------
+
+# The app can't update itself from inside its containers: scripts/updater.py does it, as a service of this account.
+# It listens only on Docker's own bridge, which other computers can't reach. docs/MANUAL.md (9.2) has the same by hand.
+UNIT=lwa-updater.service
+
+updater_possible() { # sets BRIDGE. Otherwise WHY_NOT says what is missing
+  WHY_NOT="it needs Linux with systemd"
+  [ "$OS" = Linux ] && has systemctl && [ -d /run/systemd/system ] || return 1
+  WHY_NOT="this account's own services can't be reached from this login"
+  systemctl --user show-environment > /dev/null 2>&1 || return 1
+  WHY_NOT="it needs Python 3"
+  has python3 || return 1
+  WHY_NOT="the install folder's name has a sign in it that systemd can't use"
+  case "$INSTALL_DIR" in *[\"\'\\%\$]*) return 1 ;; esac
+  WHY_NOT="another copy of the app has it already ($UNIT)"
+  unit_file=$HOME/.config/systemd/user/$UNIT
+  [ ! -e "$unit_file" ] || grep -qF "\"$INSTALL_DIR/scripts/updater.py\"" "$unit_file" || return 1
+  WHY_NOT="Docker's bridge isn't on this computer (as with Docker Desktop)"
+  BRIDGE=$(dk network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null) && [ -n "$BRIDGE" ] || return 1
+  python3 -c 'import socket, sys; socket.socket().bind((sys.argv[1], 0))' "$BRIDGE" 2>/dev/null
+}
+
+choose_updater() { # sets UPDATER to on or empty
+  wanted=$UPDATER UPDATER=""
+  [ "$wanted" != off ] || return 0
+  if [ -z "$wanted" ] && [ -z "$INTERACTIVE" ]; then return 0; fi
+  if ! updater_possible; then
+    [ -z "$wanted" ] || warn "Update now can't be set up here: $WHY_NOT."
+    return 0
+  fi
+  if [ -n "$wanted" ]; then UPDATER=on; return 0; fi
+  say ""
+  line "The app can have an Update now button, on its Admin page. It needs a small service on"
+  line "this computer, which downloads and runs the newest version when an administrator of"
+  line "the app asks for it. Other computers can't reach the service."
+  if ask_yes "Set it up?" y; then UPDATER=on; fi
+}
+
+install_updater() {
+  config=$HOME/.config
+  updater_token=$(random_hex_64)
+  [ ${#updater_token} -eq 64 ] || return 1
+  mkdir -p "$config/systemd/user" "$config/learning-with-ai" || return 1
+  # Not the app's .env: what a service gets from there would win over later changes to the file, in every update.
+  (umask 077; printf 'UPDATE_WEBHOOK_TOKEN=%s\n' "$updater_token" > "$config/learning-with-ai/updater.env") || return 1
+  chmod 600 "$config/learning-with-ai/updater.env" || return 1
+  cat > "$config/systemd/user/$UNIT" <<EOF || return 1
+[Unit]
+Description=Learning with AI updater
+# Docker's bridge may not be there yet when the computer starts: keep trying.
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/learning-with-ai/updater.env
+Environment=UPDATER_BIND=$BRIDGE UPDATER_PORT=$updater_port
+ExecStart="$(command -v python3)" "$INSTALL_DIR/scripts/updater.py"
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload && systemctl --user enable "$UNIT" && systemctl --user restart "$UNIT" || return 1
+  sleep 1
+  systemctl --user is-active "$UNIT" || { journalctl --user -u "$UNIT" -n 10 --no-pager || true; return 1; }
+  (umask 077; printf '\n# "Update now" on the Admin page (%s)\nUPDATE_WEBHOOK_URL=http://%s:%s/update\nUPDATE_WEBHOOK_TOKEN=%s\n' \
+    "$UNIT" "$BRIDGE" "$updater_port" "$updater_token" >> "$INSTALL_DIR/.env")
+}
+
+# The app works without it, so nothing here stops the install.
+setup_updater() {
+  [ -n "$UPDATER" ] || return 0
+  UPDATER=""
+  if [ ! -f "$INSTALL_DIR/scripts/updater.py" ]; then warn "Update now is left off: this version of the app doesn't have it."; return 0; fi
+  if ! git -C "$INSTALL_DIR" symbolic-ref -q HEAD > /dev/null; then
+    warn "Update now is left off: you chose one fixed version, which has nothing newer to download."
+    return 0
+  fi
+  systemctl --user stop "$UNIT" > /dev/null 2>&1 || true # one left by an attempt that didn't finish
+  updater_port=9099
+  while port_busy "$updater_port"; do updater_port=$((updater_port + 1)); done
+  MAY_FAIL="it didn't start, so the button is left off (the manual, 9.2, says how to set it up)"
+  if run_task "Setting up Update now" install_updater; then UPDATER=on; fi
+  MAY_FAIL=""
+  if [ -z "$UPDATER" ]; then systemctl --user disable --now "$UNIT" > /dev/null 2>&1 || true; return 0; fi
+  # Without this, the account's services stop when it signs out, and don't start with the computer.
+  if [ "$(loginctl show-user "$ME" -p Linger --value 2>/dev/null)" != yes ] \
+    && ! loginctl --no-ask-password enable-linger > /dev/null 2>&1 \
+    && ! { can_be_admin && get_sudo && $SUDO loginctl enable-linger "$ME"; }; then
+    warn "Update now only works while you are signed in. To have it always on:"
+    command_line "sudo loginctl enable-linger $ME"
+  fi
+}
+
+check_updater() { # once the app runs: can it reach the service, and may the service use Docker?
+  [ -n "$UPDATER" ] || return 0
+  # shellcheck disable=SC2016 # JavaScript
+  if ! compose exec -T backend node -e 'fetch(new URL("status", process.env.UPDATE_WEBHOOK_URL), { headers: { Authorization: `Bearer ${process.env.UPDATE_WEBHOOK_TOKEN}` }, signal: AbortSignal.timeout(5000) })
+    .then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' >> "$LOG" 2>&1 < /dev/null; then
+    warn "The app can't reach the service for Update now. A firewall on this computer may block it."
+    note "With ufw, this lets only Docker's containers through:"
+    command_line "sudo ufw allow proto tcp from 172.16.0.0/12 to $BRIDGE port $updater_port"
+  elif systemd-run --user --quiet --wait --collect docker version > /dev/null 2>&1; then good "Update now is ready, on the Admin page"
+  else
+    warn "Update now works after you restart this computer"
+    note "Your account's services started before it was allowed to use Docker."
+  fi
+}
+
 # ---------- Ready ----------
 
 find_setup_code() {
@@ -904,7 +1020,9 @@ finished() {
   say ""
   note "Installed in $INSTALL_DIR"
   note "Keep a safe copy of the .env file in there: the app's backups leave it out."
-  note "To update later, run this in that folder: git pull && scripts/update.sh"
+  if [ -n "$UPDATER" ]; then note "To update later: Update now, on the app's Admin page. Or run this in that folder:"
+  else note "To update later, run this in that folder:"; fi
+  note "git pull && scripts/update.sh"
   if [ -n "${SSH_CONNECTION:-}" ]; then
     say ""
     line "You are connected from another computer. To open the app there, run this on it first:"
@@ -925,7 +1043,7 @@ main() {
   REPO_REF=${REPO_REF:-}
   PROJECT=${COMPOSE_PROJECT_NAME:-learning-with-ai} # the name in compose.yaml
   PORT=8095 PORT_SET="" DIR_SET="" PICKED="" SETTLED="" ALL=""
-  YES="" NO_START="" CHECK="" PLAIN="" SETUP_DOCKER="" BUILD="" MAY_FAIL="" WANTED=""
+  YES="" NO_START="" CHECK="" PLAIN="" SETUP_DOCKER="" BUILD="" MAY_FAIL="" WANTED="" UPDATER=""
   FRESH_GROUPS="" SIGN_OUT="" PROBLEMS=0 home=""
   if [ -f "$0" ]; then RERUN="sh $0"; else RERUN="curl -fsSL $RAW_URL | sh -s --"; fi
 
@@ -943,6 +1061,8 @@ main() {
       --all) ALL=1 ;;
       --tts|--depth|--explainer) turn "${1#--}" on ;;
       --no-tts|--no-depth|--no-explainer) turn "${1#--no-}" off ;;
+      --updater) UPDATER=on ;;
+      --no-updater) UPDATER=off ;;
       --yes|-y) YES=1 ;;
       --check) CHECK=1 ;;
       --setup-docker) SETUP_DOCKER=1 ;;
@@ -1043,6 +1163,12 @@ main() {
     fi
   fi
 
+  if [ -n "$NO_START" ]; then
+    [ "$UPDATER" != on ] || warn "Update now is set up when the app starts: run this again without --no-start."
+    UPDATER=""
+  elif grep -qs '^UPDATE_WEBHOOK_URL=.' "$INSTALL_DIR/.env"; then UPDATER="" # set up already
+  else choose_updater; fi
+
   names=""
   for e in $EXTRAS; do if is_on "$e"; then names="${names:+$names, }$(extra_name "$e")"; fi; done
   say ""
@@ -1050,6 +1176,7 @@ main() {
   fact Folder "$INSTALL_DIR"
   fact Address "http://localhost:$PORT" "$A"
   fact Extras "${names:-none (the README says how to add them)}"
+  [ -z "$UPDATER" ] || fact Updates "Update now, on the Admin page"
   card_end
   if [ -n "$INTERACTIVE" ]; then
     say ""
@@ -1093,7 +1220,9 @@ main() {
   else note "This takes a few minutes the first time. You can leave it running."; fi
   say ""
   get_parts
+  setup_updater
   must "Starting the app" compose up -d --wait
+  check_updater
   finished
 }
 

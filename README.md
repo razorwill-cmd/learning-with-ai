@@ -243,7 +243,7 @@ sh install.sh
 The installer walks you through four steps:
 
 1. **Checks this computer:** Git, Docker, whether Docker runs and your account may use it, Compose, the port, disk space and memory. When something is missing it shows the exact command and offers to run it for you, such as installing Docker or joining the `docker` group.
-2. **Asks for your choices:** the folder (default `~/learning-with-ai`) and the optional extras.
+2. **Asks for your choices:** the folder (default `~/learning-with-ai`), the optional extras and, on Linux with systemd, whether to set up **Update now** on the Admin page.
 3. **Downloads the app** and creates `.env` with random secrets.
 4. **Gets the app's parts and starts it,** then shows your one-time administrator setup code. The main parts are downloaded ready-made when they exist for the version you install; so are the 3D depth and explainer video extras. The voices are always built on your computer.
 
@@ -261,7 +261,7 @@ For an unattended installation with every optional learning-media extra enabled:
 sh install.sh --yes --all
 ```
 
-`--yes` never changes the computer's own setup. Add `--setup-docker` to let it install and start Docker too. `--port 8096` uses another port (`APP_PORT` in `.env`), `--build` builds every part on your computer instead of downloading the ready-made ones, and `--help` lists the rest.
+`--yes` never changes the computer's own setup. Add `--setup-docker` to let it install and start Docker too, and `--updater` to set up **Update now** (a small service on this computer that updates the app when an administrator asks for it). `--port 8096` uses another port (`APP_PORT` in `.env`), `--build` builds every part on your computer instead of downloading the ready-made ones, and `--help` lists the rest.
 
 ### Optional services
 

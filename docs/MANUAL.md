@@ -455,28 +455,34 @@ Open via **Account Menu → Admin** (`/admin`).
 3. **App Updates**: Auto-checks GitHub releases & commits (ignoring docs-only commits). Includes **Changelog ↗**, **Check for updates**, **Update now** (when `UPDATE_WEBHOOK_URL` is set), and a copyable zero-downtime CLI command (`git pull && ./scripts/update.sh --yes` — automatically backs up MySQL, rehearses migrations, and supports instant rollback).
    - **Update now** opens a window that follows the update live: downloading, backup, build, database check, restart and health check, with the full log under **Show details**. The page reconnects after the restart and refreshes itself when the new version runs. The window can be hidden; the update carries on.
    - If something goes wrong, the window says why under **How to fix it**, with the commands to copy and a **Try again** button.
-   - **Setting up Update now** (Linux with systemd; run as the account that installed the app, which must be in the `docker` group):
+   - **Setting up Update now**: the installer offers it (or add `--updater`). On an app that is installed already, do it by hand (Linux with systemd; run as the account that installed the app, which must be in the `docker` group):
      1. Put these in the app's `.env` (make the token with `openssl rand -hex 32`), then run `docker compose up -d backend` in the app's folder. Use the address of Docker's bridge (`docker network inspect bridge`), usually `172.17.0.1`:
         ```
         UPDATE_WEBHOOK_URL=http://172.17.0.1:9099/update
         UPDATE_WEBHOOK_TOKEN=<the token>
         ```
-     2. Save this as `~/.config/systemd/user/lwa-updater.service`, with your own paths. `UPDATER_APP_DIR` is the folder the app runs from; leave it out if that is the folder you installed from GitHub:
+     2. Put the same `UPDATE_WEBHOOK_TOKEN=` line in a file of its own, `~/.config/learning-with-ai/updater.env`, readable only by you (`chmod 600`). Don't point the service at the app's `.env`: the values it starts with would win over later changes to that file in every update.
+     3. Save this as `~/.config/systemd/user/lwa-updater.service`, with your own paths. `UPDATER_APP_DIR` is the folder the app runs from; leave it out if that is the folder you installed from GitHub:
         ```ini
         [Unit]
         Description=Learning with AI updater
+        # Docker's bridge may not be there yet when the computer starts: keep trying.
+        StartLimitIntervalSec=0
 
         [Service]
-        EnvironmentFile=/home/you/learning-with-ai/.env
+        EnvironmentFile=%h/.config/learning-with-ai/updater.env
+        Environment=UPDATER_BIND=172.17.0.1
         Environment=UPDATER_APP_DIR=/home/you/learning-with-ai
         ExecStart=/usr/bin/python3 /home/you/learning-with-ai/scripts/updater.py
         Restart=on-failure
+        RestartSec=5
 
         [Install]
         WantedBy=default.target
         ```
-     3. Start it, also after a restart of the server: `systemctl --user enable --now lwa-updater && sudo loginctl enable-linger $USER`
-     4. The updater listens on port `9099` of every network interface (set `UPDATER_BIND` to change that). Only someone with the token can use it, but block the port on your firewall all the same.
+     4. Start it, also after a restart of the server: `systemctl --user enable --now lwa-updater && sudo loginctl enable-linger $USER`
+     5. With `UPDATER_BIND` set to the address of Docker's bridge, other computers can't reach the updater (without it, it listens on every network interface). If a firewall on this computer keeps the app from reaching it, let Docker's containers through, for example: `sudo ufw allow proto tcp from 172.16.0.0/12 to 172.17.0.1 port 9099`
+   - **Turning it off**: `systemctl --user disable --now lwa-updater`, then take the two `UPDATE_WEBHOOK_` lines out of `.env` and run `docker compose up -d backend`.
 4. **AI Provider Configuration** *(keys encrypted at rest)*:
    - Click **`? Setup guide`** for step-by-step setup links & 1-click presets.
    - **5 Presets**:

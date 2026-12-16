@@ -16,6 +16,8 @@ FAKES = {
 case "$*" in
   *service=backend*) [ ! -e "$S/backend_up" ] || echo abc ;;
   "ps -a"*) [ ! -e "$S/home" ] || cat "$S/home" ;;
+  "network inspect bridge"*) echo 127.0.0.1 ;; # this computer's own address, as Docker's bridge is
+  *"exec -T backend"*) [ ! -e "$S/unreachable" ] ;;
   "volume inspect"*) [ -e "$S/volume" ] ;;
   "pull "*) [ ! -e "$S/no_images" ] || { echo "manifest unknown"; exit 1; }
              echo "0a1b2c3d4e5f: Pulling fs layer"; echo "1a1b2c3d4e5f: Already exists"; sleep "$(cat "$S/pull_takes" 2>/dev/null || echo 0)" ;;
@@ -30,7 +32,11 @@ case "$1" in -v) exit 0 ;; -n) shift; [ "$1" != -v ] || exit 0 ;; esac
 if [ "$1 $2" = "-H -u" ]; then shift 3; [ ! -e "$S/member" ] || export FRESH=1; fi
 exec "$@"''',
     "pacman": r'''echo "installing $*"; cp "$S/docker" "$B/docker"; touch "$S/compose"''',
-    "systemctl": 'touch "$S/running"',
+    "systemctl": r'''[ "$1" = --user ] || { touch "$S/running"; exit; }
+case "$2" in show-environment) [ ! -e "$S/no_user_services" ] ;; is-active) [ ! -e "$S/updater_fails" ] ;; esac''',
+    "systemd-run": '[ ! -e "$S/stale_services" ]',
+    "journalctl": "exit 0",
+    "loginctl": r'''case "$*" in show-user*) echo no ;; --no-ask-password*) [ ! -e "$S/linger_denied" ] ;; esac''',
     "service": 'touch "$S/running"',
     "usermod": 'touch "$S/member"',
     "getent": "exit 0",
@@ -48,6 +54,8 @@ class Install(unittest.TestCase):
         cls.origin.mkdir()
         for name in ("install.sh", "compose.yaml", ".env.example"):
             shutil.copy(REPO / name, cls.origin / name)
+        (cls.origin / "scripts").mkdir()
+        shutil.copy(REPO / "scripts" / "updater.py", cls.origin / "scripts")
         for name in ("backend", "frontend", "reader", "tts", "depth", "explainer"):
             (cls.origin / name).mkdir()
             (cls.origin / name / "Dockerfile").write_text("FROM scratch\n")
@@ -291,6 +299,81 @@ class Install(unittest.TestCase):
         self.assertIn("not empty", out)
         self.assertTrue((self.home / "studio" / ".env").exists())
         self.assertEqual([p.name for p in self.app.iterdir()], ["mine.txt"])
+
+    # "Update now": python3 is only there for these tests, so the others are never asked about it.
+    def can_update(self, *names, **contents):
+        if not Path("/run/systemd/system").is_dir():
+            self.skipTest("needs a computer that runs systemd")
+        (self.bin / "python3").symlink_to(shutil.which("python3"))
+        self.given(*READY, *names, **contents)
+        self.unit = self.home / ".config/systemd/user/lwa-updater.service"
+        self.token_file = self.home / ".config/learning-with-ai/updater.env"
+
+    def test_update_now_is_set_up_when_you_say_yes(self):
+        self.can_update()
+        out = self.install(keys=[("Install folder", "\n"), ("Enter goes on", "\n"), ("Set it up?", "\n"), ("Install now?", "\n")])
+        self.assertIn("Update now is ready", out)
+        token = re.fullmatch(r"UPDATE_WEBHOOK_TOKEN=([0-9a-f]{64})\n", self.token_file.read_text()).group(1)
+        self.assertEqual(self.token_file.stat().st_mode & 0o777, 0o600)
+        self.assertIn(f"\nUPDATE_WEBHOOK_URL=http://127.0.0.1:9099/update\nUPDATE_WEBHOOK_TOKEN={token}\n", self.env())
+        self.assertEqual((self.app / ".env").stat().st_mode & 0o777, 0o600)
+        unit = self.unit.read_text()
+        self.assertIn("UPDATER_BIND=127.0.0.1 UPDATER_PORT=9099\n", unit)  # never every network
+        self.assertIn(f'"{self.app}/scripts/updater.py"\n', unit)
+        self.assertNotIn(token, unit + out + self.calls())
+        calls = self.calls()
+        self.assertLess(calls.index("systemctl --user restart lwa-updater.service"), calls.index(" up -d"), "the app starts with its settings")
+        self.assertIn("loginctl --no-ask-password enable-linger", calls)
+        self.assertNotIn("sudo loginctl", calls)
+        before = self.env()
+        self.install("--yes", "--updater")  # carrying on later: not set up twice
+        self.assertEqual(self.env(), before)
+
+    def test_update_now_stays_off_unless_chosen(self):
+        self.can_update()
+        self.install("--yes", "--all")
+        self.assertNotIn("\nUPDATE_WEBHOOK", self.env())
+        shutil.rmtree(self.app)
+        self.install(keys=[("Install folder", "\n"), ("Enter goes on", "\n"), ("Set it up?", "n\n"), ("Install now?", "\n")])
+        shutil.rmtree(self.app)
+        out = self.install("--no-updater", keys=[("Install folder", "\n"), ("Enter goes on", "\n"), ("Install now?", "\n")])
+        self.assertNotIn("Set it up?", out)
+        self.assertFalse(self.unit.exists())
+
+    def test_update_now_unattended(self):
+        self.can_update("linger_denied")
+        self.install("--yes", "--updater", rich=False)
+        self.assertIn("\nUPDATE_WEBHOOK_URL=", self.env())
+        self.assertIn("sudo loginctl enable-linger me", self.calls())
+
+    def test_update_now_where_it_cannot_work(self):
+        self.can_update("no_user_services")
+        out = self.install("--yes", "--updater")
+        self.assertIn("can't be set up here", out)
+        self.assertIn("ABCD-2345", out)
+        self.assertNotIn("\nUPDATE_WEBHOOK", self.env())
+
+    def test_update_now_that_does_not_start(self):
+        self.can_update("updater_fails")
+        out = self.install("--yes", "--updater")
+        self.assertIn("the button is left off", out)
+        self.assertIn("ABCD-2345", out)
+        self.assertNotIn("\nUPDATE_WEBHOOK", self.env())
+        self.assertIn("systemctl --user disable --now lwa-updater.service", self.calls())
+
+    def test_update_now_of_another_copy_is_left_alone(self):
+        self.can_update()
+        self.unit.parent.mkdir(parents=True)
+        self.unit.write_text("mine")
+        self.assertIn("another copy", self.install("--yes", "--updater"))
+        self.assertEqual(self.unit.read_text(), "mine")
+
+    def test_update_now_says_what_is_still_in_the_way(self):
+        self.can_update("stale_services")
+        self.assertIn("after you restart this computer", self.install("--yes", "--updater"))
+        shutil.rmtree(self.app)
+        (self.state / "unreachable").touch()
+        self.assertIn("ufw allow", self.install("--yes", "--updater"))
 
     def test_ctrl_c_in_a_build(self):
         self.given(*READY, build_takes="47.25")

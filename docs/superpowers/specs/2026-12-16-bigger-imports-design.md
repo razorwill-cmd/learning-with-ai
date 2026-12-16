@@ -1,6 +1,6 @@
 # Bigger, better imports: design
 
-Date: 2026-12-16. Status: approach approved ("Yes, go ahead"); awaiting approval of this document.
+Date: 2026-12-16. Status: approved ("Approve it").
 
 ## Intent
 

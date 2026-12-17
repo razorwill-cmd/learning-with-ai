@@ -20,7 +20,7 @@ function citePages(html: string) {
     let offset = 0;
     for (const match of text.matchAll(citations)) {
       const first = Number(match[1]), last = Number(match[2] ?? match[1]);
-      if (first < 1 || last > 1000 || last < first) continue;
+      if (first < 1 || last > 5000 || last < first) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.firstPage = String(first);

@@ -74,6 +74,7 @@ const assemble = async (planRows: any[], userId: string, summary = false): Promi
       const sources = cleanSources(parse(l.sources, []));
       if (sources.length) { lesson.sources = sources; lesson.checkedAt = Number(l.checkedAt) || undefined; }
       if (l.previousContent) lesson.canRestore = true;
+      if (l.referencesChecked) lesson.referencesChecked = true;
     }
     let arr = byModule.get(l.moduleId);
     if (!arr) { arr = []; byModule.set(l.moduleId, arr); }
@@ -301,29 +302,29 @@ export const addLessons = (moduleId: string, lessons: unknown) => transaction(as
   if (existing.length) return;
   for (const [i, l] of list(lessons).slice(0, 60).entries()) await insertLesson(c, moduleId, i, { title: l?.title, description: l?.description, concepts: l?.concepts });
 });
-export const saveContent = async (lessonId: string, parts: unknown, sources: Source[] = []) => {
+export const saveContent = async (lessonId: string, parts: unknown, sources: Source[] = [], referencesChecked = false) => {
   const cleaned = cleanParts(parts);
   if (!cleaned.length) throw bad('There is no lesson content to save.');
   const clean = cleanSources(sources);
-  await pool.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ? WHERE id = ? AND contentParts IS NULL', [JSON.stringify(cleaned), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, lessonId]);
+  await pool.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ? WHERE id = ? AND contentParts IS NULL', [JSON.stringify(cleaned), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, referencesChecked, lessonId]);
 };
 // Replaces a lesson and keeps the version it replaced.
-export const replaceContent = (lessonId: string, parts: unknown, sources: Source[]) => transaction(async c => {
+export const replaceContent = (lessonId: string, parts: unknown, sources: Source[], referencesChecked = false) => transaction(async c => {
   const cleaned = cleanParts(parts);
   if (!cleaned.length) throw bad('There is no lesson content to save.');
-  const [rows]: any[] = await c.query('SELECT contentParts, sources, checkedAt FROM plan_lessons WHERE id = ? FOR UPDATE', [lessonId]);
+  const [rows]: any[] = await c.query('SELECT contentParts, sources, checkedAt, referencesChecked FROM plan_lessons WHERE id = ? FOR UPDATE', [lessonId]);
   if (!rows.length) return;
   const clean = cleanSources(sources);
-  const before = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt };
-  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, previousContent = ? WHERE id = ?', [JSON.stringify(cleaned), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, before.parts.length ? JSON.stringify(before) : null, lessonId]);
+  const before = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt, referencesChecked: rows[0].referencesChecked };
+  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ? WHERE id = ?', [JSON.stringify(cleaned), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, referencesChecked, before.parts.length ? JSON.stringify(before) : null, lessonId]);
 });
 // Swaps the two versions, so undo can itself be undone.
 export const restoreContent = (lessonId: string) => transaction(async c => {
-  const [rows]: any[] = await c.query('SELECT previousContent, contentParts, sources, checkedAt FROM plan_lessons WHERE id = ? FOR UPDATE', [lessonId]);
+  const [rows]: any[] = await c.query('SELECT previousContent, contentParts, sources, checkedAt, referencesChecked FROM plan_lessons WHERE id = ? FOR UPDATE', [lessonId]);
   const old = parse(rows[0]?.previousContent, null);
   if (!old) throw bad('There is no earlier version of this lesson.');
-  const now = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt };
-  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, previousContent = ? WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, JSON.stringify(now), lessonId]);
+  const now = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt, referencesChecked: rows[0].referencesChecked };
+  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ? WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, Boolean(old.referencesChecked), JSON.stringify(now), lessonId]);
 });
 export const setPlanSettings = async (planId: string, settings: { useSources?: boolean; autoWrite?: boolean }) => { await pool.query('UPDATE learning_plans SET ? WHERE id = ?', [settings, planId]); };
 // What comes after a lesson, if it still has to be written: the next lesson, or the quiz after the last one.

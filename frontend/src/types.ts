@@ -45,6 +45,7 @@ export interface Lesson {
   sources?: Source[];
   checkedAt?: number; // when the sources were looked up
   canRestore?: boolean; // an earlier version is kept
+  referencesChecked?: boolean; // its page references were compared with the learner's own book
   title: string;
   description: string;
   concepts: string[];

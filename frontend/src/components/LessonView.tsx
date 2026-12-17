@@ -317,6 +317,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <section className="card mt-4 p-6 sm:px-10" aria-label="Sources">
               <h2 className="text-sm text-brand-text-muted">Sources</h2>
               {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
+              {lesson.referencesChecked && <p className="mt-3 text-sm">Page references were checked against your material. AI can still be wrong, so open a page to see for yourself.</p>}
               {isOwner && <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" className="px-4 py-2" onClick={onUpdate}>{lesson.sources?.length ? 'Check again' : 'Check against the web'}</Button>{lesson.canRestore && <Button variant="ghost" className="px-4 py-2 text-brand-text-muted hover:text-brand-text" onClick={onRestore}>Switch to the other version</Button>}</div>}
             </section>
           </div>

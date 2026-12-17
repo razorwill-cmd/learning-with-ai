@@ -191,7 +191,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const now = pieces.current[at]?.text;
   const select = 'rounded-md border border-brand-border bg-brand-surface px-1.5 py-1 text-sm';
 
-  const btn = 'flex-shrink-0 text-muted-foreground order-4 sm:order-none';
+  const btn = 'h-10 w-10 flex-shrink-0 text-muted-foreground order-4 sm:order-none sm:h-9 sm:w-9'; // 40px to tap on a phone
   return (
     <>
       {showAvatar && (
@@ -244,7 +244,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           >
             Avatar
           </Toggle></TooltipTrigger><TooltipContent>Show or hide the talking teacher</TooltipContent></Tooltip>
-          <Button variant="ghost" size="icon" className="text-muted-foreground order-2 flex-shrink-0 sm:order-none" type="button" onClick={onClose} aria-label="Stop listening"><XIcon className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground order-2 flex-shrink-0 sm:order-none sm:h-9 sm:w-9" type="button" onClick={onClose} aria-label="Stop listening"><XIcon className="h-4 w-4" /></Button>
         </div>
       </div>
     </>

@@ -84,6 +84,8 @@ def main():
                     loaded.append(1)
         loaded = []
         call('Page.enable')
+        # A page opened over DevTools has no focus, so it would fire no focus events; --dump-dom's page has it.
+        call('Emulation.setFocusEmulationEnabled', enabled=True)
         call('Page.navigate', url=url)
         while not loaded:
             m = json.loads(r.message())

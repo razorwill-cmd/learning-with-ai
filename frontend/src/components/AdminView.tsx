@@ -627,9 +627,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                   Off by default. Turn on to open Live Chat on its own (learners chat together in channels; private messages are in the Inbox). You can also start or end Live Chat directly from Live Meet &rarr; Live Chat.
                 </p>
               </div>
-              <Button variant={liveChat ? 'default' : 'outline'} type="button" onClick={toggleLiveChat} disabled={savingChat}>
-                {savingChat ? 'Saving…' : liveChat ? 'Enabled (click to turn off)' : 'Disabled (click to turn on)'}
-              </Button>
+              <Toggle pressed={liveChat} variant="outline" onClick={toggleLiveChat} disabled={savingChat}>
+                {savingChat ? 'Saving…' : liveChat ? 'On (click to turn off)' : 'Off (click to turn on)'}
+              </Toggle>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
               <div>

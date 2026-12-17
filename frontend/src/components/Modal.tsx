@@ -22,7 +22,7 @@ export const Modal: React.FC<ModalProps> = ({ label, onClose, className, outside
       onCloseAutoFocus={returnFocus}
       aria-describedby={undefined}
       showCloseButton={closeButton}
-      onInteractOutside={outside ? undefined : e => e.preventDefault()}
+      onInteractOutside={e => { if (!outside || (e.target as HTMLElement | null)?.closest('[data-toasts]')) e.preventDefault(); }} // a notice over the window isn't outside it
       onEscapeKeyDown={escape ? undefined : e => e.preventDefault()}
       className={cn('block max-h-[90dvh] w-[calc(100%-1.5rem)] gap-0 overflow-y-auto rounded-lg p-0', className)}
     >

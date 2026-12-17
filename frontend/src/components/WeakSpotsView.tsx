@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { InlineCode } from './InlineCode';
 import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Link, useNavigate } from 'react-router-dom';
@@ -106,7 +107,7 @@ const Item: React.FC<{ w: db.WeakSpot; hideAnswers: boolean; showContext?: boole
               {shortTitle(w.planTitle)} · {w.moduleTitle}
             </p>
           )}
-          <p className="text-[15px] font-semibold leading-snug text-brand-text">{w.question}</p>
+          <p className="text-[15px] font-semibold leading-snug text-brand-text"><InlineCode text={w.question} /></p>
         </div>
         <Badge variant="outline" className={`flex-shrink-0 text-[11px] font-medium ${sev.badge}`}>
           {sev.label}
@@ -119,7 +120,7 @@ const Item: React.FC<{ w: db.WeakSpot; hideAnswers: boolean; showContext?: boole
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-brand-text">
               <span className="font-medium text-brand-text-muted">Right answer: </span>
-              {w.answer}
+              <InlineCode text={w.answer} />
             </p>
             {hideAnswers && (
               <button

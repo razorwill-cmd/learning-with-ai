@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitText, indexedPage, overview } from './materials';
+import { captionText, fitText, indexedPage, overview } from './materials';
 
 test('textbook citations use original page numbers across skipped PDF pages', () => {
   const book = '[Page 1]\nFirst paragraph.\n\nSecond paragraph.\n\n[Page 3]\nLast page.';
@@ -44,4 +44,14 @@ test('planning sees the start of a long book and then all the way through it', (
   assert.match(seen, /Section 1[89]\d\d /);
   assert.ok(seen.length <= 125_000, String(seen.length));
   assert.ok(seen.length > 100_000, String(seen.length));
+});
+
+test('a video without captions and one YouTube keeps back get different answers', async () => {
+  const page = (tracks: unknown) => `<script>{"captionTracks":${JSON.stringify(tracks)},"audioTracks":[]}</script>`;
+  const track = { baseUrl: 'https://www.youtube.com/api/timedtext?v=x', languageCode: 'en' };
+  assert.equal(await captionText(page([track]), async () => '<text start="0">Hello &amp; welcome</text><text start="1">to the lesson</text>'), 'Hello & welcome\nto the lesson');
+  await assert.rejects(captionText('<html></html>', async () => ''), { message: 'That video has no captions. Paste its transcript instead.' });
+  const refused = { message: "YouTube did not let the app read that video's captions. Try again later, or paste the transcript." };
+  await assert.rejects(captionText(page([track]), async () => ''), refused); // what YouTube sends today: an empty file
+  await assert.rejects(captionText(page([track]), async () => { throw new Error('429'); }), refused);
 });

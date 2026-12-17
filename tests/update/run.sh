@@ -138,6 +138,9 @@ ck 'it runs' [ "$(docker inspect -f '{{.State.Running}}' "$(dca ps -q explainer)
 ck ':previous is the old version' [ "$(docker image inspect -f '{{.Id}}' lwa-uptest-backend:previous)" = "$OLD_ID" ]
 ck 'no rows lost' [ "$(counts)" = "$BEFORE" ]
 ck 'the app answers' answers
+# The new version must take a big file without any change to the self-hoster's compose.yaml or nginx.
+out=$(python3 -I tests/update/big-file.py http://127.0.0.1:8094 "$tok" 2>&1); code=$?; show "$code" 0 "$out"
+ck 'a 95 MB book is taken and read, with the old settings files' [ "$code" = 0 ]
 ck 'only the newest 5 update backups are kept' [ "$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' | wc -l)" = 5 ]
 ck "this update's backup is among them" [ -n "$(find "$BACKUP_DIR/before-update" -name 'db-*.sql.gz' ! -name 'db-2020*')" ]
 ck 'only the newest 3 rollback tags are kept' [ "$(docker images --format '{{.Tag}}' lwa-uptest-backend | grep -c '^before-')" = 3 ]

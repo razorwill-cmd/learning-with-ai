@@ -176,25 +176,27 @@ const youtubeVideoId = (u: URL): string | null => {
   return null;
 };
 
+// The captions a YouTube page names: English written ones first, then English automatic ones, then any.
+export const captionText = async (html: string, get: (url: string) => Promise<string>): Promise<string> => {
+  let tracks: any[] = [];
+  try { tracks = JSON.parse(html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/)?.[1] ?? '[]'); } catch { /* none we can read */ }
+  const english = (t: any) => /^en/i.test(t?.languageCode || '');
+  const track = tracks.find(t => english(t) && !t?.kind) || tracks.find(english) || tracks[0];
+  if (!track?.baseUrl) throw bad('That video has no captions. Paste its transcript instead.');
+  const xml = await get(String(track.baseUrl)).catch(() => '');
+  const lines = [...xml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi)].map(m => clean(decodeEntities(m[1]))).filter(Boolean);
+  // YouTube often answers with an empty file when it isn't asked by its own player.
+  if (!lines.length) throw bad("YouTube did not let the app read that video's captions. Try again later, or paste the transcript.");
+  return lines.join('\n');
+};
+
 const fetchUrlMaterial = async (rawUrl: string): Promise<{ name: string; text: string }> => {
   const u = await assertSafeUrl(rawUrl);
   const ytId = youtubeVideoId(u);
   if (ytId) {
     const { text: html } = await safeFetchText(`https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`);
     const title = clean(decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s*-\s*YouTube\s*$/i, ''))) || `YouTube (${ytId})`;
-    const tracksMatch = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/);
-    if (tracksMatch) {
-      try {
-        const tracks: any[] = JSON.parse(tracksMatch[1]);
-        const track = tracks.find(t => /^en/i.test(t?.languageCode || '') && !t?.kind) || tracks.find(t => /^en/i.test(t?.languageCode || '')) || tracks[0];
-        if (track?.baseUrl) {
-          const cap = await safeFetchText(String(track.baseUrl));
-          const lines = [...cap.text.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi)].map(m => clean(decodeEntities(m[1]))).filter(Boolean);
-          if (lines.length) return { name: title, text: `${title}\n\n${lines.join('\n')}` };
-        }
-      } catch { /* fall through */ }
-    }
-    throw bad('That YouTube video does not have captions available. Paste the transcript instead.');
+    return { name: title, text: `${title}\n\n${await captionText(html, async url => (await safeFetchText(url)).text)}` };
   }
   const { text: raw, contentType, finalUrl } = await safeFetchText(rawUrl);
   if (contentType.includes('text/plain') || contentType.includes('text/markdown')) {

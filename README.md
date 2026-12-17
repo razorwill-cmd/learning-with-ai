@@ -60,13 +60,13 @@ Build a guided course around your goals, starting knowledge, and preferred pace.
 
 - Four-step course builder with multilingual course generation, module outlines, structured lessons, and progress tracking.
 - **Test Out** placement assessment: a five-question diagnostic to help skip material you already know.
-- Material-based course creation from PDF textbooks, Word documents (`.docx`), Markdown, plain text, web articles, and YouTube captions.
+- Material-based course creation from PDF textbooks, scanned books, Word documents (`.docx`), Markdown, plain text, web articles, and YouTube captions.
 - Page references for extracted PDF material and contextual research citations when supported by the selected provider.
 - Context-aware AI tutor, alternate explanations, quizzes, exams, and practical projects.
 - **Grill me** mock interviews, rubric-based roleplay practice, and **Teach It Back** feedback.
 
 > [!NOTE]
-> Material uploads are limited to 7 MB. PDF extraction supports up to 1,000 pages, with up to 400,000 characters of extracted text retained per imported material. Image-only scans need OCR before upload. YouTube imports require accessible captions; otherwise, paste a transcript. AI output and citations should be checked for accuracy.
+> Files can be up to 100 MB, and PDFs up to 5,000 pages. Up to 4,000,000 characters of text are kept per file, and the app says so when it leaves something out. Scanned pages are read automatically, a few seconds a page, so a long scanned book can take an hour or more; handwriting, unusual layouts and poor scans can be misread. YouTube imports need captions that YouTube lets the app read; otherwise, paste the transcript. Page references are compared with your own material, and wrong ones are corrected or removed where the app can tell. AI can still be wrong, so check what matters.
 
 ### 02 · Learning Studio
 

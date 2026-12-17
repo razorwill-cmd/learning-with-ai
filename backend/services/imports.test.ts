@@ -51,7 +51,7 @@ const until = async (check: () => unknown) => {
   for (let i = 0; i < 200; i++) { if (await check()) return; await new Promise(r => setTimeout(r, 10)); }
   assert.fail('it never happened');
 };
-const importer = () => createImporter(store, { busyMs: 20 });
+const importer = (keepMs?: number) => createImporter(store, { busyMs: 20, keepMs });
 const finished = async (it: ReturnType<typeof createImporter>, user: string, id: string) => {
   await until(async () => (await it.getImport(user, id))?.status !== 'reading');
   return (await it.getImport(user, id))!;
@@ -228,4 +228,34 @@ test('reading again ends as finished, however quick it is', async () => {
   await it.readAgain('ann', id, 'fra');
   await new Promise(r => setTimeout(r, 200));
   assert.equal((await it.getImport('ann', id))!.status, 'ready');
+});
+
+test('a scan waiting its turn is not held in memory', async () => {
+  pdf = reply(200, { pages: [''], scanned: [1] });
+  const sent: string[] = [], open: http.ServerResponse[] = [];
+  ocr = (res, body) => { sent.push(body.toString().split('\n')[1]); open.push(res); };
+  const end = (res: http.ServerResponse) => res.end(`${JSON.stringify({ page: 1, text: long('cells') })}\n{"done":true}\n`);
+  const it = importer();
+  const first = await it.startImport('ann', await file('One.pdf', '%PDF-one'), 'eng');
+  await until(() => open.length === 1);
+  const f = await file('Two.pdf', '%PDF-two');
+  const second = await it.startImport('ben', f, 'eng');
+  await until(async () => (await it.getImport('ben', second.id))?.waiting);
+  await fs.writeFile(f.path, '%PDF-from-disk'); // only a file read when its turn comes shows this
+  end(open[0]);
+  await finished(it, 'ann', first.id);
+  await until(() => open.length === 2);
+  end(open[1]);
+  assert.equal((await finished(it, 'ben', second.id)).status, 'ready');
+  assert.deepEqual(sent, ['%PDF-one', '%PDF-from-disk']);
+});
+
+test('the time a scan is kept for reading again starts when it has been read', async () => {
+  pdf = reply(200, { pages: [''], scanned: [1] });
+  ocr = res => { setTimeout(() => res.end(`${JSON.stringify({ page: 1, text: long('cells') })}\n{"done":true}\n`), 250); };
+  const it = importer(150), f = await file('Long.pdf');
+  const { id } = await it.startImport('ann', f, 'eng');
+  assert.equal((await finished(it, 'ann', id)).canReadAgain, true);
+  await until(() => gone(f.path));
+  assert.equal((await it.getImport('ann', id))!.canReadAgain, undefined);
 });

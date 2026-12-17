@@ -14,7 +14,19 @@ const ENOUGH_WORDS = 6; // too short a sentence proves nothing
 const ALIKE = 0.2; // below this, lesson and book share too few words to compare (another language, a poor scan)
 const LONGEST_RANGE = 30;
 
-const CITE = /\b(pp?\.\s*|pages?\s+)(\d{1,4})\b(?:(\s*[-–—]\s*)(\d{1,4})\b)?/gi; // as in TextbookProse.tsx
+// "p. 4", "page 4-6", and lists after a plural: "pp. 4, 6-8", "pages 4 and 5".
+const NUMBER = '\\d{1,4}\\b(?:\\s*[-–—]\\s*\\d{1,4}\\b)?';
+const CITE = new RegExp(`\\b(pp\\.\\s*|pages\\s+)(${NUMBER}(?:\\s*(?:,\\s*(?:and\\s+)?|&\\s*|\\band\\s+)${NUMBER})*)|\\b(p\\.\\s*|page\\s+)(${NUMBER})`, 'gi');
+// The pages one reference names, or none if it can't be right (a page the book doesn't have, a range backwards).
+const named = (list: string, book: Map<number, string>): number[] => {
+  const out: number[] = [];
+  for (const m of list.matchAll(/(\d+)(?:\s*[-–—]\s*(\d+))?/g)) {
+    const first = Number(m[1]), last = Number(m[2] ?? m[1]);
+    if (last < first || last - first > LONGEST_RANGE || !book.has(first) || !book.has(last)) return [];
+    for (let n = first; n <= last; n++) out.push(n);
+  }
+  return out;
+};
 const words = (t: string) => new Set(t.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
 
 const pagesOf = (text: string): Map<number, string> => {
@@ -26,8 +38,8 @@ const pagesOf = (text: string): Map<number, string> => {
   return out;
 };
 
-// Places where a page number is not a reference: code, and links.
-const hidden = (t: string): [number, number][] => [...t.matchAll(/```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\)/g)].map(m => [m.index, m.index + m[0].length]);
+// Places where a page number is not a reference: code, formulas and links.
+const hidden = (t: string): [number, number][] => [...t.matchAll(/```[\s\S]*?(?:```|$)|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\[[^\]\n]*\]\([^)\n]*\)/g)].map(m => [m.index, m.index + m[0].length]);
 
 // The sentence around a reference, the one before it if that says next to nothing, and at last the paragraph.
 const about = (text: string, from: number, to: number): Set<string> => {
@@ -53,7 +65,7 @@ const without = (text: string, from: number, to: number, english: boolean): stri
   if (!english || (/[,;–—-]\s*$/.test(before) && /^p?p\./i.test(text.slice(from)))) return before.replace(/[ ,;–—-]*$/, '') + after;
   const at = before.match(/\b(?:on|at|from|in|around|near|about)\s+$/i);
   if (at) return `${before.slice(0, -at[0].length)}in the material${after}`;
-  return `${before}${/(?:^|[.!?]\s+|\n)$/.test(before) ? 'The' : 'the'} material${after}`;
+  return `${before}${/(?:^|[.!?]\s+|\n)[*_#>|\-\s]*$/.test(before) ? 'The' : 'the'} material${after}`;
 };
 
 export const checkReferences = (parts: any[], material: string, given: string): CheckResult => {
@@ -87,9 +99,8 @@ export const checkReferences = (parts: any[], material: string, given: string): 
     for (const m of [...refs].reverse()) {
       const from = m.index, to = from + m[0].length;
       if (skip.some(([a, b]) => from < b && to > a)) continue;
-      const first = Number(m[2]), last = Number(m[4] ?? m[2]);
-      const real = last >= first && last - first <= LONGEST_RANGE && book.has(first) && book.has(last);
-      const cited = real ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [];
+      const label = m[1] ?? m[3];
+      const cited = named(m[2] ?? m[4], book);
       if (!comparable) {
         if (cited.some(n => offered.includes(n))) { counts.kept++; continue; }
         counts.removed++;
@@ -101,12 +112,11 @@ export const checkReferences = (parts: any[], material: string, given: string): 
       let best = 0, score = 0;
       for (const n of offered) { const s = share(said, n); if (s > score) { best = n; score = s; } }
       // "(p. 3, p. 99)" must not become "(p. 3, p. 3)".
-      const alreadyThere = refs.some(o => o !== m && Math.abs(o.index - from) < 40 && Number(o[2]) === best);
+      const alreadyThere = refs.some(o => o !== m && Math.abs(o.index - from) < 40 && named(o[2] ?? o[4], book).includes(best));
       const seen = cited.some(n => offered.includes(n));
       if (said.size >= ENOUGH_WORDS && score >= FIX && score - here >= (seen ? MORE_IF_SEEN : MORE_IF_UNSEEN) && !alreadyThere) {
         counts.corrected++;
-        const label = /^pa/i.test(m[1]) ? `${m[1][0]}age ` : 'p. ';
-        out = out.slice(0, from) + label + best + out.slice(to);
+        out = out.slice(0, from) + (/^pa/i.test(label) ? `${label[0]}age ` : 'p. ') + best + out.slice(to);
       } else if (seen || here >= KEEP) counts.kept++;
       else {
         counts.removed++;

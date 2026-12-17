@@ -73,3 +73,15 @@ test('a full-size book is checked quickly', () => {
   checkReferences([{ type: 'explanation', content: 'Root hairs multiply the surface touching the soil (p. 5). '.repeat(60) }], long, long.slice(0, 24_000));
   assert.ok(performance.now() - t < 2000, `${Math.round(performance.now() - t)} ms`);
 });
+
+test('a list of pages is one reference', () => {
+  assert.equal(said('Bacteria divide by binary fission (pages 80, 81 and 82).'), 'Bacteria divide by binary fission.');
+  assert.equal(said('See pages 80 and 90 about binary fission in bacteria.'), 'See the material about binary fission in bacteria.');
+  assert.equal(said('Root hairs multiply the surface that touches the soil (pp. 4, 5).'), 'Root hairs multiply the surface that touches the soil (pp. 4, 5).');
+  assert.equal(said('On page 4, 30 drawings of fine root hairs show how they multiply the surface.'), 'On page 4, 30 drawings of fine root hairs show how they multiply the surface.');
+});
+
+test('formulas are left alone, and a removed reference that opened a line keeps its capital', () => {
+  assert.equal(said('The pressure is $p. 80$ here, and $$p. 80$$ there.'), 'The pressure is $p. 80$ here, and $$p. 80$$ there.');
+  assert.equal(said('**Page 80:** bacteria divide by binary fission.'), '**The material:** bacteria divide by binary fission.');
+});

@@ -54,10 +54,10 @@ const createLine = (size: number) => {
   };
 };
 
-export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
+export const createImporter = (store: ImportStore, { busyMs = 5_000, keepMs = KEEP_MS } = {}) => {
   const running = new Map<string, { userId: string; stop: AbortController; waiting: boolean }>();
   const files = createLine(2), scans = createLine(1); // a scan can take an hour, so it has a line of its own
-  const kept = new Map<string, { userId: string; path: string; name: string; timer: NodeJS.Timeout }>();
+  const kept = new Map<string, { userId: string; path: string; name: string; timer?: NodeJS.Timeout }>();
 
   const forgetFile = async (id: string): Promise<void> => {
     const file = kept.get(id);
@@ -86,14 +86,14 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
   };
 
   // Reads the scanned pages into their places. A page that can't be read keeps what little text it had.
-  const readPictures = async (id: string, bytes: Buffer, pages: string[], scanned: number[], language: string, signal: AbortSignal): Promise<number> => {
+  const readPictures = async (id: string, path: string, pages: string[], scanned: number[], language: string, signal: AbortSignal): Promise<number> => {
     const job = running.get(id)!;
     job.waiting = scans.full();
     const giveBack = await scans.turn();
     job.waiting = false;
     try {
       let done = 0, unread = 0;
-      await patiently(signal, () => readScans(bytes, scanned, language, async (page, text) => {
+      await patiently(signal, async () => readScans(await fs.readFile(path), scanned, language, async (page, text) => {
         if (text === null) unread++;
         else if (text.trim()) pages[page - 1] = `(Read from a scan)\n${text}`;
         await store.update(id, { pagesDone: ++done });
@@ -103,8 +103,8 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
   };
 
   const read = async (id: string, file: { path: string; name: string }, language: string, signal: AbortSignal, giveBack: () => void): Promise<void> => {
-    const bytes = await fs.readFile(file.path);
-    const found = await patiently(signal, () => readFile(file.name, bytes, signal));
+    // Up to 100 MB, so it is never held while waiting in a line: each step reads it from disk when its turn comes.
+    const found = await patiently(signal, async () => readFile(file.name, await fs.readFile(file.path), signal));
     signal.throwIfAborted();
     if (!('pages' in found)) {
       const { text, note } = usable(found.text);
@@ -115,11 +115,9 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
     let unread = 0;
     if (scanned.length) {
       giveBack();
-      const timer = setTimeout(() => { forgetFile(id).catch(() => undefined); }, KEEP_MS);
-      timer.unref();
-      kept.set(id, { ...file, userId: running.get(id)!.userId, timer });
+      kept.set(id, { ...file, userId: running.get(id)!.userId });
       await store.update(id, { pages: pages.length, pagesDone: 0, pagesTotal: scanned.length, scanned: scanned.length });
-      unread = await readPictures(id, bytes, pages, scanned, language, signal);
+      unread = await readPictures(id, file.path, pages, scanned, language, signal);
       signal.throwIfAborted();
       if (tooLittle(pages.join(' ').replaceAll('(Read from a scan)', ''))) throw new MaterialError(400, 'No text could be read from that file.');
     }
@@ -144,7 +142,11 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
       running.delete(id);
       giveBack();
       if (job.stop.signal.aborted) await forgetFile(id).catch(() => undefined);
-      if (!kept.has(id)) await fs.rm(file.path, { force: true }).catch(() => undefined);
+      const left = kept.get(id);
+      if (left) {
+        left.timer = setTimeout(() => { forgetFile(id).catch(() => undefined); }, keepMs);
+        left.timer.unref();
+      } else await fs.rm(file.path, { force: true }).catch(() => undefined);
     }
   };
   const begin = (id: string, userId: string, file: { path: string; name: string }, language: string) => {

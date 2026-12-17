@@ -15,7 +15,7 @@ export const useMaterial = (onNamed: (name: string) => void) => {
 
   useEffect(() => {
     let here = true;
-    db.currentMaterial().then(m => { 
+    db.currentMaterial().then(m => {
       if (!here || !m || touched.current) return;
       setMaterial(m);
       if (m.status !== 'failed') named.current(m.name);

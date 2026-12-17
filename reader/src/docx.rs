@@ -85,6 +85,16 @@ mod tests {
     }
 
     #[test]
+    fn pictures_do_not_count_towards_the_limit_but_text_does() {
+        let photo = vec![0u8; 30_000_000];
+        let xml = br#"<w:document><w:body><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:body></w:document>"#;
+        let pictures = make_zip(&[("word/media/1.png", &photo, 8, None), ("word/media/2.png", &photo, 8, None), ("word/document.xml", xml, 8, None)]);
+        assert_eq!(text(&pictures).unwrap(), "Hi\n\n");
+        let long = make_zip(&[("word/document.xml", &vec![b' '; 50_000_001], 8, None)]);
+        assert_eq!(text(&long), Err(ReadError::bad("That Word file expands to too much data. Try a smaller document.")));
+    }
+
+    #[test]
     fn entities_and_unicode() {
         let d = docx("<w:p><w:r><w:t>caf\u{e9} &amp; \u{5149}\u{5408}\u{6210} &lt;3</w:t></w:r></w:p>");
         assert_eq!(text(&d).unwrap(), "caf\u{e9} & \u{5149}\u{5408}\u{6210} <3\n\n");

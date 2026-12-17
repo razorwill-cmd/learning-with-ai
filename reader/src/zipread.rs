@@ -7,7 +7,7 @@ use std::borrow::Cow;
 const SCORM_MAX_ENTRIES: usize = 500;
 const SCORM_MAX_UNPACKED: usize = 60 * 1024 * 1024;
 const DOCX_MAX_ENTRIES: usize = 2000;
-const DOCX_MAX_UNPACKED: usize = 25_000_000;
+const DOCX_MAX_UNPACKED: usize = 50_000_000;
 
 const SCORM_TOO_BIG: ReadError = ReadError::too_big("Extracted SCORM package exceeds 60 MB limit.");
 const DOCX_UNREADABLE: ReadError = ReadError::bad("That Word file could not be read.");
@@ -100,7 +100,8 @@ pub fn scorm(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ReadError> {
 }
 
 /// .docx: entries by their own names, after the same header checks the backend made before mammoth
-/// (materials.ts's checkDocxZip), then unpacked under 25 MB in all, checked as it goes.
+/// (materials.ts's checkDocxZip). Only the part that holds the text is unpacked, up to 50 MB, checked as it goes:
+/// pictures can be any size, as they are never looked at.
 pub fn docx_entries(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ReadError> {
     if b.len() < 22 || u32_at(b, 0) != 0x0403_4b50 {
         return Err(DOCX_UNREADABLE);
@@ -111,7 +112,7 @@ pub fn docx_entries(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ReadError> {
         return Err(DOCX_TOO_BIG_OR_DAMAGED);
     }
     let (mut ptr, mut claimed) = (cd_off, 0usize);
-    let mut found = Vec::with_capacity(entries);
+    let mut found = Vec::new();
     for _ in 0..entries {
         if ptr + 46 > b.len() || u32_at(b, ptr) != 0x0201_4b50 {
             return Err(DOCX_UNREADABLE);
@@ -120,13 +121,15 @@ pub fn docx_entries(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ReadError> {
         if uncomp == 0xffff_ffff {
             return Err(DOCX_TOO_BIG);
         }
-        claimed += uncomp;
-        if claimed > DOCX_MAX_UNPACKED {
-            return Err(DOCX_EXPANDS);
-        }
         let name_len = u16_at(b, ptr + 28);
         let name = String::from_utf8_lossy(&b[ptr + 46..(ptr + 46 + name_len).min(b.len())]).into_owned();
-        found.push((name, u16_at(b, ptr + 10), u32_at(b, ptr + 20), u32_at(b, ptr + 42)));
+        if name == "word/document.xml" {
+            claimed += uncomp;
+            if claimed > DOCX_MAX_UNPACKED {
+                return Err(DOCX_EXPANDS);
+            }
+            found.push((name, u16_at(b, ptr + 10), u32_at(b, ptr + 20), u32_at(b, ptr + 42)));
+        }
         ptr += 46 + name_len + u16_at(b, ptr + 30) + u16_at(b, ptr + 32);
     }
     let (mut out, mut unpacked) = (Vec::new(), 0usize);
@@ -236,7 +239,7 @@ pub(crate) mod tests {
         let names: Vec<String> = (0..2001).map(|i| format!("f{i}")).collect();
         let entries: Vec<_> = names.iter().map(|n| (n.as_str(), &b"x"[..], 0u16, None)).collect();
         assert_eq!(docx_entries(&make_zip(&entries)), Err(ReadError::bad("That Word file is too large or damaged.")));
-        let zeros = vec![0u8; 30 * 1024 * 1024];
+        let zeros = vec![0u8; 51_000_000];
         let lying = make_zip(&[("word/document.xml", &zeros, 8, Some(10))]);
         assert_eq!(docx_entries(&lying), Err(ReadError::bad("That Word file expands to too much data. Try a smaller document.")));
         let zip64 = make_zip(&[("word/document.xml", b"x", 0, Some(0xffff_ffff))]);

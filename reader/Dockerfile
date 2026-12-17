@@ -1,6 +1,11 @@
-# The file reader: PDF and Word text and SCORM packages, read in Rust (PDFium for PDFs), each file in its own
-# short-lived, limited process. Always on; reachable only from the backend, on its own network, with no outside access.
+# The file reader: PDF and Word text, scanned pages and SCORM packages, read in Rust (PDFium for PDFs, Tesseract for
+# scans), each file in its own short-lived, limited process. Always on; reachable only from the backend, on its own network, with no outside access.
 # Built on the build machine's own platform and cross-compiled for arm64, so no step runs under emulation.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS tesseract
+ARG TARGETARCH
+COPY collect-tesseract.sh ./
+RUN sh collect-tesseract.sh "${TARGETARCH:-amd64}" /out
+
 FROM --platform=$BUILDPLATFORM rust:1-trixie AS build
 ARG TARGETARCH
 ARG BUILDARCH
@@ -11,11 +16,12 @@ RUN if [ "$TARGETARCH" = arm64 ] && [ "$BUILDARCH" != arm64 ]; then \
 COPY fetch-pdfium.sh ./
 RUN case "${TARGETARCH:-amd64}" in amd64) a=x64 ;; arm64) a=arm64 ;; *) echo "no PDFium for $TARGETARCH" >&2; exit 1 ;; esac \
     && sh fetch-pdfium.sh "$a" /out
+COPY --from=tesseract /out /out/tesseract
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY tests ./tests
 # Built for this machine: the unit tests and real-PDF checks (the quality corpus isn't in the image: those skip),
-# and the smoke check (a small PDF, Word file and SCORM package read through child processes).
+# and the smoke check (a small PDF, Word file, SCORM package and scanned page read through child processes).
 # Cross-built for arm64: compiled only.
 RUN if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
       PDFIUM_DIR=/out cargo test --release --locked && cargo build --release --locked \

@@ -14,6 +14,9 @@ NAME=lwa-reader-check-$$
 WORK=$(mktemp -d)
 trap 'docker rm -f "$NAME" "$NAME-q" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 python3 tests/reader/slow-pdf.py "$WORK/slow.pdf"
+python3 tests/reader/slow-pdf.py "$WORK/pages-5001.pdf" 5001
+python3 tests/reader/big-pdf.py "$WORK/big.pdf"
+cp reader/tests/small-scan.pdf "$WORK/"
 chmod -R a+rX "$WORK"
 HELPER=python:3.12-slim
 docker image inspect "$HELPER" >/dev/null 2>&1 || docker pull -q "$HELPER" >/dev/null
@@ -30,7 +33,7 @@ bad=0
 ck() { if [ "$2" = ok ]; then echo "PASS $1"; else echo "FAIL $1 ${3:-}"; bad=$((bad + 1)); fi; }
 ck 'it answers with no network, read-only' ok
 ck 'it runs as a non-root user' "$(docker exec "$NAME" id -u | grep -qv '^0$' && echo ok)"
-ck 'it says it is ready' "$(docker logs "$NAME" 2>&1 | grep -q '^Reader ready on 8882 (pdf, docx, zip; 2 at once, 8 may wait)$' && echo ok)"
+ck 'it says it is ready' "$(docker logs "$NAME" 2>&1 | grep -q '^Reader ready on 8882 (pdf, docx, zip, ocr; 2 at once, 8 may wait)$' && echo ok)"
 # A helper for every request: post(path, body) → (status, body bytes); raw(bytes) → status line of a hand-made request.
 LIB='
 import io, json, socket, urllib.request, urllib.error, zipfile
@@ -78,7 +81,7 @@ ck 'hostile files get their exact messages' "$(ask "$LIB"'
 bomb = zipped([("imsmanifest.xml", b"<manifest/>"), ("big.bin", b"\0" * (61 * 1024 * 1024))])
 got = {
   "bomb": msg("/zip", bomb),
-  "pages": msg("/pdf", open("/c/gen-pages-1001.pdf", "rb").read()),
+  "pages": msg("/pdf", open("/w/pages-5001.pdf", "rb").read()),
   "locked": msg("/pdf", open("/c/gen-encrypted.pdf", "rb").read()),
   "junk pdf": msg("/pdf", b"%PDF-1.4 not really" * 50),
   "junk docx": msg("/docx", b"PK\3\4 not really"),
@@ -87,7 +90,7 @@ got = {
 }
 want = {
   "bomb": (413, "Extracted SCORM package exceeds 60 MB limit."),
-  "pages": (400, "That PDF has too many pages (limit is 1000)."),
+  "pages": (400, "That PDF has too many pages (limit is 5000)."),
   "locked": (400, "That PDF could not be read. It may be protected or damaged."),
   "junk pdf": (400, "That PDF could not be read. It may be protected or damaged."),
   "junk docx": (400, "That Word file could not be read."),
@@ -97,9 +100,22 @@ want = {
 print("ok" if got == want else {k: v for k, v in got.items() if v != want[k]})')"
 ck 'odd requests are answered, not dropped' "$(ask "$LIB"'
 got = [raw(b"POST /pdf HTTP/1.1\r\nHost: x\r\n\r\n%PDF"), raw(b"POST /pdf HTTP/1.1\r\nContent-Length: 100\r\n\r\n%PDF-1.4", half_close=True),
-       raw(b"POST /pdf HTTP/1.1\r\nContent-Length: 7000001\r\n\r\n")]
+       raw(b"POST /pdf HTTP/1.1\r\nContent-Length: 100000001\r\n\r\n")]
 want = [(b"400", b"{\"message\":\"Send a Content-Length.\"}"), (b"400", b"{\"message\":\"Bad request.\"}"), (b"413", b"{\"message\":\"Too long.\"}")]
 print("ok" if got == want else got)')"
+ck 'a 95 MB book of 5,000 pages is read whole' "$(ask "$LIB"'
+code, data = post("/pdf", open("/w/big.pdf", "rb").read(), timeout=290)
+pages = json.loads(data).get("pages", []); print("ok" if code == 200 and len(pages) == 5000 and "Page 5000" in pages[-1] else (code, len(pages)))')"
+ck 'a scanned page is found, and read' "$(ask "$LIB"'
+scan = open("/w/small-scan.pdf", "rb").read()
+found = json.loads(post("/pdf", scan)[1])["scanned"]
+code, data = post("/ocr", json.dumps({"pages": found, "lang": "eng"}).encode() + b"\n" + scan)
+lines = [json.loads(l) for l in data.splitlines()]
+print("ok" if found == [1] and code == 200 and "photosynthesis" in lines[0]["text"] and lines[-1] == {"done": True} else (found, code, data[:200]))')"
+ck 'every language it says it has is there' "$(ask "$LIB"'
+scan = open("/w/small-scan.pdf", "rb").read()
+got = {l: b"photos" in post("/ocr", json.dumps({"pages": [1], "lang": l}).encode() + b"\n" + scan)[1].lower() for l in ("eng", "spa", "fra", "deu", "ita", "por")}
+print("ok" if all(got.values()) else got)')"
 ck 'it still answers after all that' "$(ask 'import urllib.request; print("ok" if urllib.request.urlopen("http://127.0.0.1:8882/health").read() == b"{\"ok\":true}" else "no")')"
 # One reading (1000 dense pages), one waiting, one more: the line (1 at once, 1 waiting) is full, so the last is
 # refused at once; /health answers throughout.

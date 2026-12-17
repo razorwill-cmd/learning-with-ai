@@ -1,5 +1,5 @@
 //! The file reader: POST /pdf, /docx and /zip → the text of a PDF's pages, a Word file's text, or a SCORM
-//! package's files; GET /health. Each read runs in its own limited child process (`reader --one <kind>`); a few run
+//! package's files; POST /ocr → the text of a PDF's scanned pages, one line each as they are read; GET /health. Each read runs in its own limited child process (`reader --one <kind>`); a few run
 //! at once and a few more may wait. No file contents or extracted text are ever logged.
 use lwa_reader::child::{self, Kind};
 use lwa_reader::http::{self, Head};
@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// How long one read may take before its process is killed.
-const READ_LIMIT: Duration = Duration::from_secs(30);
+const READ_LIMIT: Duration = Duration::from_secs(280);
 /// How long a request may wait for its turn.
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const BUSY: &str = "Busy: try again in a moment.";
@@ -26,14 +26,19 @@ fn one(kind: Kind) -> ! {
     #[cfg(debug_assertions)]
     misbehave();
     let result = match kind {
-        Kind::Pdf => lwa_reader::pdf::pages(&bytes).map(|p| serde_json::json!({ "pages": p }).to_string().into_bytes()),
+        Kind::Pdf => lwa_reader::pdf::pages(&bytes).map(|(p, scanned)| serde_json::json!({ "pages": p, "scanned": scanned }).to_string().into_bytes()),
         Kind::Docx => lwa_reader::docx::text(&bytes).map(|t| serde_json::json!({ "text": t }).to_string().into_bytes()),
         Kind::Zip => lwa_reader::zipread::scorm(&bytes).map(|files| {
             let mut out = Vec::new();
             let _ = lwa_reader::frame::write(&files, &mut out);
             out
         }),
+        Kind::Ocr => lwa_reader::ocr::read(&bytes, &mut std::io::stdout()).map(|_| Vec::new()),
     };
+    finish(result)
+}
+
+fn finish(result: Result<Vec<u8>, lwa_reader::ReadError>) -> ! {
     let mut stdout = std::io::stdout().lock();
     match result {
         Ok(out) => {
@@ -69,6 +74,8 @@ fn misbehave() {
 
 struct Service {
     queue: Queue,
+    /// One scan at a time: it can take an hour, and the other place in `queue` stays free for ordinary files.
+    scans: Queue,
     /// Open connections, waiting ones included: past this many, new ones are turned away at once.
     conns: Queue,
 }
@@ -99,6 +106,32 @@ impl Service {
         }
     }
 
+    fn scan(&self, stream: &mut TcpStream, head: Head) {
+        let Some(_scan) = self.scans.admit() else { return http::refuse(stream, 503, BUSY) };
+        let Some(place) = self.queue.admit() else { return http::refuse(stream, 503, BUSY) };
+        let Some(_turn) = place.turn() else { return http::refuse(stream, 503, BUSY) };
+        let body = match http::read_body(stream, head) {
+            Ok(b) => b,
+            Err((status, message)) => return http::write_error(stream, status, message),
+        };
+        let Ok(program) = std::env::current_exe() else { return http::write_error(stream, 503, BUSY) };
+        // The answer starts with the first page, so a request that makes no sense can still be refused.
+        let mut started = false;
+        let done = lwa_reader::ocr::run(&program, &body, |line| {
+            let Some(line) = line else { return !http::gone(stream) };
+            started = started || http::start_response(stream, "application/x-ndjson");
+            started && stream.write_all(line.as_bytes()).and_then(|_| stream.write_all(b"\n")).is_ok()
+        });
+        match done {
+            Ok(true) => {
+                let _ = stream.write_all(b"{\"done\":true}\n");
+            }
+            Ok(false) => {}
+            Err(e) if !started => http::write_error(stream, e.status(), e.message()),
+            Err(_) => {}
+        }
+    }
+
     fn handle(&self, mut stream: TcpStream) {
         let Some(_conn) = self.conns.admit() else { return http::refuse(&mut stream, 503, BUSY) };
         let head = match http::read_head(&mut stream, Duration::from_secs(30)) {
@@ -110,6 +143,7 @@ impl Service {
             ("POST", "/pdf") => self.read(&mut stream, Kind::Pdf, head),
             ("POST", "/docx") => self.read(&mut stream, Kind::Docx, head),
             ("POST", "/zip") => self.read(&mut stream, Kind::Zip, head),
+            ("POST", "/ocr") => self.scan(&mut stream, head),
             _ => http::refuse(&mut stream, 404, "Not found."),
         }
     }
@@ -128,6 +162,7 @@ fn smoke() -> ! {
         let what = match kind {
             Kind::Zip => lwa_reader::frame::read(&out).map(|f| format!("{} files", f.len())).unwrap_or_default(),
             Kind::Pdf => serde_json::from_slice::<serde_json::Value>(&out).map(|v| format!("{} pages", v["pages"].as_array().map_or(0, |p| p.len()))).unwrap_or_default(),
+            Kind::Ocr => String::new(), // checked below
             Kind::Docx => serde_json::from_slice::<serde_json::Value>(&out).map(|v| format!("{} characters", v["text"].as_str().map_or(0, str::len))).unwrap_or_default(),
         };
         let ok = matches!((kind, what.as_str()), (Kind::Pdf, "3 pages") | (Kind::Zip, "2 files")) || (kind == Kind::Docx && what != "0 characters" && !what.is_empty());
@@ -137,6 +172,20 @@ fn smoke() -> ! {
         }
         println!("{}: {what} in {} ms", kind.word(), start.elapsed().as_millis());
     }
+    let start = std::time::Instant::now();
+    let mut body = b"{\"pages\":[1],\"lang\":\"eng\"}\n".to_vec();
+    body.extend_from_slice(include_bytes!("../tests/small-scan.pdf"));
+    let mut text = String::new();
+    let program = std::env::current_exe().unwrap_or_default();
+    let done = lwa_reader::ocr::run(&program, &body, |l| {
+        text.push_str(l.unwrap_or_default());
+        true
+    });
+    if done != Ok(true) || !text.contains("photosynthesis") {
+        eprintln!("[reader] smoke test: the scanned page gave {text:?}");
+        std::process::exit(1);
+    }
+    println!("ocr: 1 page in {} ms", start.elapsed().as_millis());
     std::process::exit(0)
 }
 
@@ -157,12 +206,12 @@ fn main() {
     }
     let (jobs, waiting, port) = (env_or("READER_JOBS", 2).max(1), env_or("READER_QUEUE", 8), env_or("PORT", 8882));
     // Room for every read and waiter, plus a few health checks and refusals in flight.
-    let service = Arc::new(Service { queue: Queue::new(jobs, waiting, WAIT_LIMIT), conns: Queue::new(jobs + waiting + 8, 0, Duration::ZERO) });
+    let service = Arc::new(Service { queue: Queue::new(jobs, waiting, WAIT_LIMIT), scans: Queue::new(1, 0, Duration::ZERO), conns: Queue::new(jobs + waiting + 8, 0, Duration::ZERO) });
     let listener = TcpListener::bind(("0.0.0.0", port as u16)).unwrap_or_else(|e| {
         eprintln!("[reader] could not listen on {port}: {e}");
         std::process::exit(1);
     });
-    println!("Reader ready on {port} (pdf, docx, zip; {jobs} at once, {waiting} may wait)");
+    println!("Reader ready on {port} (pdf, docx, zip, ocr; {jobs} at once, {waiting} may wait)");
     let mut failing = false;
     for conn in listener.incoming() {
         match conn {

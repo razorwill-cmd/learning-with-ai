@@ -12,6 +12,8 @@ pub enum Kind {
     Pdf,
     Docx,
     Zip,
+    /// Scanned pages (ocr.rs), which answers line by line.
+    Ocr,
 }
 
 impl Kind {
@@ -20,6 +22,7 @@ impl Kind {
             Kind::Pdf => "pdf",
             Kind::Docx => "docx",
             Kind::Zip => "zip",
+            Kind::Ocr => "ocr",
         }
     }
     pub fn parse(w: &str) -> Option<Kind> {
@@ -27,6 +30,7 @@ impl Kind {
             "pdf" => Some(Kind::Pdf),
             "docx" => Some(Kind::Docx),
             "zip" => Some(Kind::Zip),
+            "ocr" => Some(Kind::Ocr),
             _ => None,
         }
     }
@@ -37,10 +41,9 @@ pub const TOO_SLOW: ReadError = ReadError::bad("That file took too long to read.
 /// The most address space a child may use.
 pub const CHILD_MEMORY: u64 = 640 * 1024 * 1024;
 
-/// Reads `bytes` as `kind` in a child of `program`; its validated result (JSON, or a zip frame). The child gets
-/// 640 MB of address space, is first in line for the out-of-memory killer, and runs in its own process group,
-/// which is killed outright when `limit` passes. Anything but a clean, valid answer is the kind's "could not be read".
-pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Result<Vec<u8>, ReadError> {
+/// A child of `program` for one read. It (and whatever it starts) gets 640 MB of address space, is first in line for
+/// the out-of-memory killer, and runs in its own process group, which can be killed outright.
+pub fn command(program: &Path, kind: Kind) -> Command {
     let mut cmd = Command::new(program);
     cmd.args(["--one", kind.word()]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
     // SAFETY: only async-signal-safe calls between fork and exec.
@@ -57,6 +60,13 @@ pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Re
             Ok(())
         });
     }
+    cmd
+}
+
+/// Reads `bytes` as `kind` in a child of `program`; its validated result (JSON, or a zip frame). The child is killed
+/// when `limit` passes. Anything but a clean, valid answer is the kind's "could not be read".
+pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Result<Vec<u8>, ReadError> {
+    let mut cmd = command(program, kind);
     let mut child = cmd.spawn().map_err(|e| {
         eprintln!("[reader] could not start a reader process: {}", e.kind());
         failed(kind)
@@ -105,11 +115,12 @@ fn valid(kind: Kind, out: &[u8]) -> bool {
         Kind::Zip => crate::frame::read(out).is_ok(),
         Kind::Pdf => serde_json::from_slice::<serde_json::Value>(out).is_ok_and(|v| v["pages"].is_array()),
         Kind::Docx => serde_json::from_slice::<serde_json::Value>(out).is_ok_and(|v| v["text"].is_string()),
+        Kind::Ocr => false, // read line by line instead (ocr::run)
     }
 }
 
 /// "400 <message>" or "413 <message>" from a child that refused the file.
-fn refusal(out: &[u8]) -> Option<ReadError> {
+pub(crate) fn refusal(out: &[u8]) -> Option<ReadError> {
     let s = std::str::from_utf8(out).ok()?;
     let (code, msg) = s.split_once(' ')?;
     let msg = std::borrow::Cow::Owned(msg.to_string());
@@ -132,5 +143,6 @@ pub fn failed(kind: Kind) -> ReadError {
         Kind::Pdf => ReadError::bad("That PDF could not be read. It may be protected or damaged."),
         Kind::Docx => ReadError::bad("That Word file is too large or damaged."),
         Kind::Zip => ReadError::bad("That SCORM package could not be read. It may be too large or damaged."),
+        Kind::Ocr => ReadError::bad("Those pages could not be read."),
     }
 }

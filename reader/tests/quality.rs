@@ -105,7 +105,7 @@ fn pdf_text_matches_todays_reader() {
         let exp: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("expected").join(format!("{name}.json"))).unwrap()).unwrap();
         let bytes = std::fs::read(dir.join(&name)).unwrap();
         let start = std::time::Instant::now();
-        let got = pdf::pages(&bytes);
+        let got = pdf::pages(&bytes).map(|(texts, _)| texts);
         let ms = start.elapsed().as_millis();
         let Some(want) = exp["pages"].as_array() else {
             // pdf.js refused it (the encrypted one): so must we, with the same message.
@@ -175,7 +175,7 @@ fn garbage_is_could_not_read() {
 #[test]
 fn scanned_page_is_empty_text() {
     let Some(dir) = corpus() else { return };
-    let pages = pdf::pages(&std::fs::read(dir.join("gen-scanned.pdf")).unwrap()).unwrap();
-    assert_eq!(pages.len(), 1);
+    let (pages, scans) = pdf::pages(&std::fs::read(dir.join("gen-scanned.pdf")).unwrap()).unwrap();
+    assert_eq!((pages.len(), scans), (1, vec![1]));
     assert!(pages[0].trim().is_empty());
 }

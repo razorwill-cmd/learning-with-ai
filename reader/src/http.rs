@@ -8,10 +8,12 @@ use std::time::{Duration, Instant};
 
 const MAX_HEAD: usize = 16 * 1024;
 
-/// The largest body each path takes: the backend's own limits (materials 7,000,000 bytes; SCORM 25 MB).
+/// The largest body each path takes: the backend's own limits (materials 100,000,000 bytes, and for scans the line
+/// that says which pages; SCORM 25 MB).
 pub fn max_body(path: &str) -> usize {
     match path {
-        "/pdf" | "/docx" => 7_000_000,
+        "/pdf" | "/docx" => 100_000_000,
+        "/ocr" => 100_000_000 + 64 * 1024,
         "/zip" => 25 * 1024 * 1024,
         _ => 64 * 1024,
     }
@@ -144,6 +146,11 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
+/// The start of an answer whose length isn't known yet: it ends when the connection closes.
+pub fn start_response(stream: &mut TcpStream, mime: &str) -> bool {
+    stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nConnection: close\r\n\r\n").as_bytes()).is_ok()
+}
+
 /// Writes a whole response; the connection then closes (one request per connection).
 pub fn write_response(stream: &mut TcpStream, status: u16, mime: &str, headers: &[(&str, &str)], body: &[u8]) {
     let mut head = format!(
@@ -218,7 +225,7 @@ mod tests {
 
     #[test]
     fn too_long_413() {
-        for (path, limit) in [("/pdf", 7_000_000), ("/docx", 7_000_000), ("/zip", 25 * 1024 * 1024), ("/nope", 64 * 1024)] {
+        for (path, limit) in [("/pdf", 100_000_000), ("/docx", 100_000_000), ("/ocr", 100_065_536), ("/zip", 25 * 1024 * 1024), ("/nope", 64 * 1024)] {
             let raw = format!("POST {path} HTTP/1.1\r\nContent-Length: {}\r\n\r\n", limit + 1);
             assert_eq!(req(raw.as_bytes()).unwrap_err(), (413, "Too long."), "{path}");
         }
@@ -226,8 +233,9 @@ mod tests {
 
     #[test]
     fn limits_per_path() {
-        assert_eq!(max_body("/pdf"), 7_000_000);
-        assert_eq!(max_body("/docx"), 7_000_000);
+        assert_eq!(max_body("/pdf"), 100_000_000);
+        assert_eq!(max_body("/docx"), 100_000_000);
+        assert_eq!(max_body("/ocr"), 100_065_536);
         assert_eq!(max_body("/zip"), 25 * 1024 * 1024);
         assert_eq!(max_body("/health"), 64 * 1024);
         assert_eq!(max_body("/zip?x=1"), 64 * 1024, "only the exact path");

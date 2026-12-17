@@ -1,3 +1,4 @@
+import { isAbout } from './quickQuestions';
 import { pool } from './database';
 import * as plans from './planService';
 import { getKnowledgeGraph } from './knowledgeGraph';
@@ -68,7 +69,7 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
   const [[lpRows], [qpRows], [rcRows], [actRows]]: any[] = await Promise.all([
     pool.query('SELECT lessonId, completedAt FROM lesson_progress WHERE userId = ?', [userId]),
     pool.query('SELECT moduleId, bestScore, passed, updatedAt FROM quiz_progress WHERE userId = ? ORDER BY updatedAt DESC', [userId]),
-    pool.query('SELECT moduleId, stage, dueAt, lapses FROM review_cards WHERE userId = ?', [userId]),
+    pool.query('SELECT moduleId, position, stage, dueAt, lapses FROM review_cards WHERE userId = ?', [userId]),
     pool.query('SELECT day FROM activity_days WHERE userId = ? AND day >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)', [userId]),
   ]);
 
@@ -101,15 +102,17 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
 
   // Review cards due now / due within 7 days
   let dueReviewCount = 0;
-  const modDueMap = new Map<string, { earliestDue: number; lapses: number; maxStage: number }>();
+  // By lesson: the cards about it, summed.
+  const modCards = new Map<string, any[]>();
   for (const r of rcRows) {
     const dueAt = Number(r.dueAt);
     if (dueAt <= now) dueReviewCount++;
-    const prev = modDueMap.get(r.moduleId);
-    const lapses = (prev?.lapses || 0) + (Number(r.lapses) || 0);
-    const maxStage = Math.max(prev?.maxStage || 0, Number(r.stage) || 0);
-    const earliestDue = prev ? Math.min(prev.earliestDue, dueAt) : dueAt;
-    modDueMap.set(r.moduleId, { earliestDue, lapses, maxStage });
+    modCards.set(r.moduleId, [...(modCards.get(r.moduleId) ?? []), r]);
+  }
+  const reviewed = new Map<string, { lapses: number; maxStage: number }>();
+  for (const m of userPlans.flatMap(p => p.modules)) for (const [li, l] of m.lessons.entries()) {
+    const about = (modCards.get(m.id) ?? []).filter(c => isAbout(c.position, li));
+    if (about.length) reviewed.set(l.id, { lapses: about.reduce((n, c) => n + (Number(c.lapses) || 0), 0), maxStage: Math.max(...about.map(c => Number(c.stage) || 0)) });
   }
 
   // Estimated concept-level retention using individual lesson age + spaced-repetition stability.
@@ -119,7 +122,7 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
   if (studiedItems.length > 0) {
     let sumRetention = 0;
     for (const item of studiedItems) {
-      const md = modDueMap.get(item.moduleId);
+      const md = reviewed.get(item.lessonId);
       const compAt = lessonCompletedAt.get(item.lessonId) ?? item.completedAt ?? now;
       const daysSince = Math.max(0, (now - compAt) / DAY_MS);
       // Higher spaced-repetition stage increases memory half-life; lapses reduce it.
@@ -138,7 +141,7 @@ export const getLearningAnalytics = async (userId: string): Promise<LearningAnal
   for (const c of graph.courses) {
     for (const item of c.concepts) {
       if (seenAtRisk.has(item.lessonId)) continue;
-      const md = modDueMap.get(item.moduleId);
+      const md = reviewed.get(item.lessonId);
       const compAt = lessonCompletedAt.get(item.lessonId) ?? item.completedAt;
       const daysSince = compAt ? Math.max(0, (now - compAt) / DAY_MS) : 0;
       const stabilityDays = Math.max(4, (10 + (md?.maxStage || 0) * 12) / (1 + (md?.lapses || 0) * 0.6));

@@ -134,9 +134,11 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const restoreLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Switching versions', async () => { await db.restoreLesson(plan.id, lesson.id); await reload(plan.id); });
   const saveSettings = (plan: LearningPlan, settings: { useSources?: boolean; autoWrite?: boolean }) => attempt('Saving the setting', async () => { await db.setPlanSettings(plan.id, settings); await reload(plan.id); });
 
-  const completeLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Finishing the lesson', async () => {
+  // `review` shows the lesson's quick review, if it has one, and answers when the learner is through with it.
+  const completeLesson = (lesson: Lesson, plan: LearningPlan, review: (questions: db.QuickQuestion[]) => Promise<void>) => attempt('Finishing the lesson', async () => {
     await db.markLessonAsComplete(plan.id, lesson.id);
-    const fresh = await reload(plan.id);
+    const [fresh, questions] = await Promise.all([reload(plan.id), db.getQuickReview(plan.id, lesson.id).catch(() => [])]);
+    if (questions.length) await review(questions);
     const module = fresh.modules.find(m => m.lessons?.some(l => l.id === lesson.id));
     const lessons = module?.lessons || [];
     const next = lessons[lessons.findIndex(l => l.id === lesson.id) + 1];

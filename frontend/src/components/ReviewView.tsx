@@ -392,14 +392,14 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
             {done ? 'Session complete' : hasAnything ? 'All caught up' : 'Ready when you are'}
           </span>
           <h2 className="mt-3 text-3xl font-semibold tracking-tight">
-            {done ? 'Nice work — review cleared!' : hasAnything ? 'Nothing due right now' : 'Your review starts with a quiz or flashcard'}
+            {done ? 'Nice work — review cleared!' : hasAnything ? 'Nothing due right now' : 'Your review starts with a lesson, quiz or flashcard'}
           </h2>
           <p className="mx-auto mt-2 max-w-[54ch] text-sm text-brand-text-muted">
             {done
               ? `You cleared ${plural(done, 'item')} (${first} right on the first try).${weak ? ' Practice doesn’t change when Review brings these back.' : missed.size ? ` ${plural(missed.size, 'question')} you missed will return tomorrow.` : ''}`
               : hasAnything
                 ? `${plural(session.total, 'quiz question')} and ${plural(totalFlashcards, 'flashcard')} are tracked in your review bank.${session.nextAt ? ` Next quiz question due ${when(session.nextAt)}.` : ''}${!weak && session.weak ? ` ${plural(session.weak, 'question')} you missed ${session.weak === 1 ? 'is' : 'are'} still a weak spot until answered right twice when ${session.weak === 1 ? 'it comes' : 'they come'} back.` : ''}`
-                : 'Take a module quiz or save a flashcard from a lesson and it will come back here automatically.'}
+                : 'Finish a lesson, take a module quiz or save a flashcard and it will come back here automatically.'}
           </p>
 
           {done > 0 && (

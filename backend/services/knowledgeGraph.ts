@@ -1,5 +1,6 @@
 import { pool } from './database';
 import * as plans from './planService';
+import { isAbout } from './quickQuestions';
 import { lessonStrength, MemoryStrength, ModuleReview } from './memoryStrength';
 
 export type { MemoryStrength } from './memoryStrength';
@@ -27,10 +28,19 @@ export interface GraphCourse {
 const DAY_MS = 86_400_000;
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
+const isWeak = (card: any) => (Number(card.lapses) || 0) > 0 && (Number(card.stage) || 0) <= 1; // same rule as Review's weak spots
+const sumCards = (cards: any[], now: number): ModuleReview | undefined => (cards.length ? {
+  total: cards.length,
+  due: cards.filter(c => Number(c.dueAt) <= now).length,
+  overdue3d: cards.filter(c => Number(c.dueAt) <= now - 3 * DAY_MS).length,
+  weak: cards.filter(isWeak).length,
+  maxStage: Math.max(...cards.map(c => Number(c.stage) || 0)),
+} : undefined);
+
 export const getKnowledgeGraph = async (userId: string) => {
   const userPlans = await plans.getPlansForUser(userId);
   const [rcRows]: any[] = await pool.query(
-    'SELECT moduleId, stage, dueAt, lapses FROM review_cards WHERE userId = ?',
+    'SELECT moduleId, position, stage, dueAt, lapses FROM review_cards WHERE userId = ?',
     [userId],
   );
   const [lpRows]: any[] = await pool.query(
@@ -41,19 +51,13 @@ export const getKnowledgeGraph = async (userId: string) => {
   const completedMap = new Map<string, number>();
   for (const r of lpRows) completedMap.set(r.lessonId, Number(r.completedAt));
 
-  const modReview = new Map<string, ModuleReview>();
+  const modCards = new Map<string, any[]>();
   const now = Date.now();
   let dueQuestions = 0, weakQuestions = 0;
   for (const r of rcRows) {
-    const s = modReview.get(r.moduleId) ?? { due: 0, overdue3d: 0, weak: 0, maxStage: 0, total: 0 };
-    s.total++;
-    const dueAt = Number(r.dueAt);
-    const stage = Number(r.stage) || 0;
-    if (dueAt <= now) { s.due++; dueQuestions++; }
-    if (dueAt <= now - 3 * DAY_MS) s.overdue3d++;
-    if ((Number(r.lapses) || 0) > 0 && stage <= 1) { s.weak++; weakQuestions++; } // same rule as Review's weak spots
-    s.maxStage = Math.max(s.maxStage, stage);
-    modReview.set(r.moduleId, s);
+    if (Number(r.dueAt) <= now) dueQuestions++;
+    if (isWeak(r)) weakQuestions++;
+    modCards.set(r.moduleId, [...(modCards.get(r.moduleId) ?? []), r]);
   }
 
   const courses: GraphCourse[] = [];
@@ -68,8 +72,9 @@ export const getKnowledgeGraph = async (userId: string) => {
     const seen = new Set<string>();
 
     for (const m of p.modules) {
-      const mr = modReview.get(m.id);
-      for (const l of m.lessons) {
+      const cards = modCards.get(m.id) ?? [];
+      for (const [li, l] of m.lessons.entries()) {
+        const mr = sumCards(cards.filter(c => isAbout(c.position, li)), now);
         const compAt = completedMap.get(l.id) ?? null;
         const strength: MemoryStrength = lessonStrength(mr, compAt, Boolean(m.quizPassed), now);
 

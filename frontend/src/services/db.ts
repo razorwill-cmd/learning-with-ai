@@ -626,6 +626,16 @@ export const getVoices = (): Promise<{ voices: Voice[] }> => apiFetch('/tts/voic
 export const speakAloud = (text: string, voice: string, signal?: AbortSignal): Promise<Blob> => apiFetch('/tts', { method: 'POST', body: JSON.stringify({ text, voice }), signal });
 
 
+// --- The quick review after a lesson ---
+export interface QuickQuestion { n: number; question: string; options: string[] }
+export interface QuickResult { correct: boolean; correctOption: string; explanation: string }
+export const prepareQuickReview = (planId: string, lessonId: string): Promise<void> => apiFetch(`/plans/${planId}/lessons/${lessonId}/quick-review/prepare`, { method: 'POST' });
+// Never waited for long: no answer in 3 seconds is the same as no questions.
+export const getQuickReview = async (planId: string, lessonId: string): Promise<QuickQuestion[]> =>
+    (await apiFetch(`/plans/${planId}/lessons/${lessonId}/quick-review`, { signal: AbortSignal.timeout(3000) })).questions;
+export const answerQuickReview = (planId: string, lessonId: string, n: number, answer: string): Promise<QuickResult> =>
+    apiFetch(`/plans/${planId}/lessons/${lessonId}/quick-review/${n}`, { method: 'POST', body: JSON.stringify({ answer }) });
+
 // --- Teach it back ---
 export interface TeachBackResult { verdict: 'spot-on' | 'mostly' | 'not-yet'; right: string[]; missing: string[]; tip: string }
 export const teachBack = (planId: string, lessonId: string, explanation: string): Promise<TeachBackResult> =>

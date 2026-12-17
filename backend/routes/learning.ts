@@ -9,6 +9,7 @@ import * as placement from '../services/placement';
 import * as knowledgeGraph from '../services/knowledgeGraph';
 import * as analytics from '../services/analytics';
 import * as portfolios from '../services/portfolios';
+import * as quick from '../services/quickReview';
 import * as review from '../services/reviewService';
 import * as highlights from '../services/highlights';
 import * as flashcards from '../services/flashcards';
@@ -179,6 +180,16 @@ export const mountLearningRoutes = (app: express.Express) => {
     })();
     await prepareAfterFinishing(req.user!.id, req.params.planId, req.params.lessonId);
   }));
+  // The quick review after a lesson. Preparing it answers at once; it is simply there by the end of the lesson, or not.
+  app.post('/api/plans/:planId/lessons/:lessonId/quick-review/prepare', authMiddleware, planMember, lessonOk, async (req, res) => {
+    void quick.prepareQuickReview(req.user!.id, req.params.planId, req.params.lessonId);
+    res.status(204).send();
+  });
+  app.get('/api/plans/:planId/lessons/:lessonId/quick-review', authMiddleware, planMember, lessonOk, async (req, res) => res.json({ questions: await quick.openQuestions(req.user!.id, req.params.lessonId) }));
+  app.post('/api/plans/:planId/lessons/:lessonId/quick-review/:n', authMiddleware, planMember, lessonOk, learned, async (req, res) => {
+    const result = /^\d$/.test(req.params.n) ? await quick.answerQuestion(req.user!.id, req.params.lessonId, Number(req.params.n), req.body?.answer) : null;
+    return result ? res.json(result) : res.status(404).json({ message: 'That question is no longer available.' });
+  });
   app.post('/api/plans/:planId/lessons/:lessonId/teach-back', authMiddleware, planMember, lessonOk, async (req, res) => {
     const explanation = text(req.body?.explanation, 3000);
     if (wordCount(explanation) < 15) return res.status(400).json({ message: 'Write at least 15 words.' });

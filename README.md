@@ -85,7 +85,8 @@ Optional local services and browser support determine which media features are a
 
 Turn completed lessons into an ongoing study routine.
 
-- **Today's Review**: a keyboard-friendly queue that combines due quiz questions and flashcards.
+- **Quick review**: two or three skippable questions after each lesson; what you miss comes back in Review and Weak spots.
+- **Today's Review**: a keyboard-friendly queue that combines due questions and flashcards.
 - Spaced repetition, 3D flashcard flips, Anki CSV import/export, and short practice sprints.
 - Weak Spots drills and adaptive mini-lessons based on missed questions.
 - Cross-course Knowledge Map, concept memory-strength estimates, and learning analytics.

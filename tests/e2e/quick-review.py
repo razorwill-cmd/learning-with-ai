@@ -33,7 +33,7 @@ def wait(get,done,secs=30):
 part=lambda t:[{'type':'explanation','header':'Text','content':t}]
 quiz=[{'question':'Quiz question?','options':['Yes','No','Maybe','Never'],'correctOptionIndex':0,'explanation':'Yes.'}]
 r('POST',f'/users/{uo}/import',{'plans':[{'topic':'Rust','title':'Quick course','autoWrite':False,'modules':[{'title':'Ownership','quiz':quiz,
-  'lessons':[{'title':'First','concepts':['c'],'contentParts':part('Each value has one owner.')},{'title':'Second','concepts':['c'],'contentParts':part('Borrowing lends a value.')},{'title':'Unwritten','concepts':['c']}]}]}]},to)
+  'lessons':[{'title':'First','concepts':['c'],'contentParts':part('Each value has one owner.')},{'title':'Second','concepts':['d'],'contentParts':part('Borrowing lends a value.')},{'title':'Unwritten','concepts':['e']}]}]}]},to)
 plan=next(p for p in r('GET',f'/users/{uo}/plans',t=to)[1] if p['title']=='Quick course')
 pid,mid=plan['id'],plan['modules'][0]['id']; l1,l2,l3=[l['id'] for l in plan['modules'][0]['lessons']]
 sql(f"UPDATE learning_plans SET collaborators = JSON_ARRAY('{uc}') WHERE id = '{pid}'")
@@ -67,6 +67,12 @@ cards=sql(f"SELECT position,stage,lapses FROM review_cards WHERE userId='{uo}' O
 ck('each answer leaves one card, and answering twice changes nothing',s==200 and cards=='1000\t1\t0\n1001\t0\t1',cards)
 ck('only what is left is asked next time',[x['n'] for x in r('GET',at(l1),t=to)[1]['questions']]==[2])
 ck('each person answers for themselves',len(r('GET',at(l1),t=tc)[1]['questions'])==3)
+
+r('POST',f'/plans/{pid}/lessons/{l1}/complete',{},to)
+look={c['lessonId']:c['strength'] for k in r('GET','/knowledge-graph',t=to)[1]['courses'] for c in k['concepts'] if c['planId']==pid}
+ck('a miss marks its own lesson on the knowledge map, not the lessons after it',look.get(l1)=='weak' and 'weak' not in [v for k,v in look.items() if k!=l1] and look.get(l2)=='unstarted',look)
+risk=[x['lessonId'] for x in r('GET','/learning/analytics',t=to)[1].get('atRisk',[]) if x['planId']==pid]
+ck('and only that one is at risk in Analytics',risk==[l1],risk)
 
 spots=r('GET','/weak-spots',t=to)[1]['items']
 ck('the miss is a weak spot, by its own words',[(x['question'],x['answer'],x['moduleTitle'],x['missed']) for x in spots]==[(q[1]['question'],RIGHT[q[1]['question']],'Ownership',1)],spots)

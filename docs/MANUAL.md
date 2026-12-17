@@ -256,6 +256,7 @@ Every lesson (`/plans/:planId/lessons/:lessonId`) includes a top toolbar:
 - **Highlights & Inline Notes**: Select any passage in a lesson to pop up **Highlight** or **Add note**. Click any existing highlight to edit its note or remove it. All highlights appear in **Notes → Highlights** with deep links (`?highlight=ID`) that scroll straight back to the passage.
 - **Sources & Fact-Checking**: At the bottom of each lesson, review cited web sources. Course owners can click **Check against the web / Check again** to rewrite & verify the lesson against live web sources, and **Switch to the other version** to compare or restore the previous version.
 - **Pinned Bottom Bar**: Shows lesson progress (`X of Y`) and advances you with **Finish and continue** or **Finish and take the quiz**.
+- **Quick review**: Finishing a lesson opens two or three short questions about it. Each answer is checked at once, with the reason; **Skip** or `Esc` goes straight on. There's no score. Every question you answer comes back in **Review**: in 3 days if you were right, tomorrow if you weren't (it's then also a **Weak spot**). The questions are written while you read, so a lesson you finish very quickly may have none.
 
 ### 4.5 Ask the Tutor & Socratic Mock Interview ("Grill me")
 Click **Ask the tutor** in the Top Bar (or expand to full-page `/tutor`):
@@ -298,7 +299,7 @@ Click **Project** on any module (or browse all projects in **Study tools → Pro
 
 ### 6.1 Today's Review & 3D Flashcards (`/review`)
 - **Mode Tabs**:
-  - **Today's review**: Interleaves due quiz questions and 3D flip flashcards in one keyboard-driven spaced-repetition queue.
+  - **Today's review**: Interleaves due questions (from module quizzes and the quick review after a lesson) and 3D flip flashcards in one keyboard-driven spaced-repetition queue.
   - **Quiz questions**: Focuses exclusively on due quiz items (with **Read aloud**, `1`–`4` keys, **Skip**, and inline adaptive mini-lessons on wrong answers; missed items requeue at the end).
   - **Flashcards**: Full 3D flip-card deck manager:
     - **4-KPI Strip**: *Due now*, *Mastered (stage ≥3)*, *Learning (stage 1–2)*, *Session streak & accuracy*.
@@ -316,7 +317,7 @@ Click **Project** on any module (or browse all projects in **Study tools → Pro
   - Filter by search, **With notes only**, or course pills; **Export .md**; click **Open in lesson →** to jump straight to the highlighted passage.
 
 ### 6.3 Weak Spots Drill Center (`/weak-spots`)
-Questions you miss on quizzes stay here until you answer them correctly **twice in a row**.
+Questions you miss in a quiz or in the quick review after a lesson stay here until you answer them correctly **twice in a row**.
 - **4-KPI Strip**: *Weak spots*, *High priority (missed 3+)*, *Total misses*, *Top hotspot module*.
 - **Controls**: **Self-Test: Hide answers** toggle, **Practice weak spots →** (`/review?weak=1`), severity pills (*All*, *High priority*, *Repeated*, *Once*), course filter, sort (*Group by course* / *Most missed first*), and search.
 - **Per-Item Tools**: **Reveal answer**, **Explain why**, **+ Flashcard**, **Open course →**, and **Teach me differently** (adaptive mini-lesson).

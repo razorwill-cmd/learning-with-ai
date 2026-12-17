@@ -15,3 +15,7 @@ export const usableQuestions = (raw: unknown): QuizQuestion[] => {
     .slice(0, MOST).map((q: any): QuizQuestion => ({ question: q.question, options: q.options, correctOptionIndex: q.correctOptionIndex, explanation: q.explanation }));
   return good.length >= FEWEST ? good : [];
 };
+
+// Whether a card says something about a lesson: a quiz question about every lesson in its module, a lesson's question
+// only about its own.
+export const isAbout = (cardPosition: number, lessonPosition: number) => cardPosition < 1000 || Math.floor((cardPosition - 1000) / 10) === lessonPosition;

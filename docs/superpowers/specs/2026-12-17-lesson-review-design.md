@@ -17,7 +17,8 @@ quiz, its pass mark and the knowledge check stay as they are.
 1. They press "Finish and continue" (or "Finish and take the quiz"). The lesson is saved as finished.
 2. If questions are ready, a small window opens: "Quick review · 1 of 3", the question, four answers, and "Skip".
 3. An answer shows right or wrong, the right answer and one or two sentences why, then "Next question".
-4. After the last one, or on Skip, Escape or a failed request, they go where they would have gone before.
+4. After the last one, or on Skip or Escape, they go where they would have gone before. An answer that can't be checked
+   can be tried again or skipped.
 
 If no questions are ready (no AI key, daily limit, an error, or a very fast reader), step 2 is left out.
 

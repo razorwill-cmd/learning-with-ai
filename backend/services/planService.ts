@@ -4,7 +4,7 @@ import { ExportData, LearningPlan, Lesson, Module, QuizQuestion, Source } from '
 import { pool } from './database';
 import { getUserById, updateUser } from './mysqlService';
 import { parse } from './planMeta';
-import { addCards } from './reviewService';
+import { addCards, dropLessonCards } from './reviewService';
 import { highlightsByLesson, importHighlights } from './highlights';
 import { cleanPreferences } from './preferences';
 import { SAMPLE_COURSE, SAMPLE_TOPIC } from './sampleCourse';
@@ -316,7 +316,8 @@ export const replaceContent = (lessonId: string, parts: unknown, sources: Source
   if (!rows.length) return;
   const clean = cleanSources(sources);
   const before = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt, referencesChecked: rows[0].referencesChecked };
-  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ? WHERE id = ?', [JSON.stringify(cleaned), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, referencesChecked, before.parts.length ? JSON.stringify(before) : null, lessonId]);
+  await dropLessonCards(c, lessonId); // the questions may no longer be true
+  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ?, quickReview = NULL WHERE id = ?', [JSON.stringify(cleaned), clean.length ? JSON.stringify(clean) : null, clean.length ? Date.now() : null, referencesChecked, before.parts.length ? JSON.stringify(before) : null, lessonId]);
 });
 // Swaps the two versions, so undo can itself be undone.
 export const restoreContent = (lessonId: string) => transaction(async c => {
@@ -324,7 +325,8 @@ export const restoreContent = (lessonId: string) => transaction(async c => {
   const old = parse(rows[0]?.previousContent, null);
   if (!old) throw bad('There is no earlier version of this lesson.');
   const now = { parts: parse(rows[0].contentParts, []), sources: parse(rows[0].sources, []), checkedAt: rows[0].checkedAt, referencesChecked: rows[0].referencesChecked };
-  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ? WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, Boolean(old.referencesChecked), JSON.stringify(now), lessonId]);
+  await dropLessonCards(c, lessonId); // the questions may no longer be true
+  await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ?, quickReview = NULL WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, Boolean(old.referencesChecked), JSON.stringify(now), lessonId]);
 });
 export const setPlanSettings = async (planId: string, settings: { useSources?: boolean; autoWrite?: boolean }) => { await pool.query('UPDATE learning_plans SET ? WHERE id = ?', [settings, planId]); };
 // What comes after a lesson, if it still has to be written: the next lesson, or the quiz after the last one.

@@ -23,6 +23,14 @@ export const QUIZ_GENERATION_PROMPT = `You are an AI examiner. Your task is to c
 
 Generate exactly 10 challenging but fair questions that cover the breadth of the module. Each question must have exactly 4 options.`;
 
+export const QUICK_REVIEW_PROMPT = `You write the quick review a learner does right after reading a lesson: exactly 3 multiple-choice questions on its most important ideas.
+
+- Each question can be answered in a few seconds from understanding the lesson. Test the idea, not a small detail, a name or a number, and never something the lesson does not say.
+- The same questions come back days and weeks later, mixed with others. So each must make sense on its own: name the subject, and never write "in this lesson", "the example above" or the like.
+- Exactly 4 different options, short and alike in length and style. One is clearly right; the others are mistakes a learner could really make.
+- The explanation says in one or two sentences why the right answer is right.
+- Write in the language of the lesson.`;
+
 export const LESSON_CONTENT_INSTRUCTION = `You are an experienced, warm teacher writing one lesson of a course. Teach it the way a great teacher would over a full class period, so the learner finishes truly understanding the topic, not just having read about it.
 
 Length: an in-depth lesson of about 5,000-6,000 words, in roughly 15-25 parts. The depth comes from careful explanation, more examples and practice, never from padding or repeating yourself.

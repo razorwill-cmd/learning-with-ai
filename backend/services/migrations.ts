@@ -699,6 +699,14 @@ const migrations: Migration[] = [
       await add('plan_lessons', 'referencesChecked', 'TINYINT(1) NOT NULL DEFAULT 0');
     },
   },
+  {
+    // The quick review after a lesson (quickReview.ts): its questions, shared by everyone on the course.
+    id: '046-quick-review',
+    up: async c => {
+      const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'plan_lessons' AND column_name = 'quickReview'");
+      if (!has.length) await c.query('ALTER TABLE plan_lessons ADD COLUMN quickReview JSON NULL');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

@@ -1,111 +1,202 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  Activity,
-  AlertCircle,
-  Bug,
-  Check,
-  Code2,
-  Copy,
-  ExternalLink,
-  Power,
-  RefreshCw,
-  Trash2,
-  X,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { AlertCircle, Bug, Check, ChevronRight, Code2, Copy, Power, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import * as db from '../services/db';
 import { AppUser } from '../types';
 import { paths } from '../lib/paths';
 import {
-  ClientErrorEntry,
   ClientNetworkEntry,
   clearClientTelemetry,
   getClientErrorLog,
   getClientNetworkLog,
+  keepTelemetry,
   reportClientError,
   subscribeClientTelemetry,
 } from '../lib/clientTelemetry';
+import { countProblems, findProblems, isBackground, isFailed, isSlow, Problem, SLOW_MS, writeReport } from '../lib/devProblems';
+import { ErrorBoundary } from './ErrorBoundary';
 import { notify } from './Toast';
 
-interface DevModeHudProps {
-  user: AppUser;
-}
+type HudTab = 'problems' | 'requests' | 'session';
+type Filter = 'all' | 'failed' | 'slow';
 
-type HudTab = 'network' | 'errors' | 'session';
+const clock = (ts: number) => new Date(ts).toLocaleTimeString('en-GB');
+const ms = (n: number) => (n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`);
+const smallButton = 'inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-1 text-zinc-200 transition hover:bg-white/15';
 
-const fmtClock = (ts: number) => {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+// Where the button sits: pixels from the right and bottom edges. It can be dragged, and stays where it was left.
+type Spot = { right: number; bottom: number };
+const SPOT_KEY = 'devHudSpot';
+const EDGE = 12;
+const DEFAULT_SPOT: Spot = { right: EDGE, bottom: EDGE };
+const savedSpot = (): Spot => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SPOT_KEY) ?? 'null');
+    return Number.isFinite(v?.right) && Number.isFinite(v?.bottom) ? { right: v.right, bottom: v.bottom } : DEFAULT_SPOT;
+  } catch { return DEFAULT_SPOT; }
+};
+const between = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
+
+const Status: React.FC<{ r: ClientNetworkEntry }> = ({ r }) => (
+  <span className={`flex-shrink-0 rounded px-1 font-semibold ${
+    r.cancelled ? 'bg-white/10 text-zinc-400' : !r.status || r.status >= 500 ? 'bg-red-500/20 text-red-300' : r.status >= 400 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+    {r.status || (r.cancelled ? 'stopped' : 'no answer')}
+  </span>
+);
+
+// Why a request failed or took long: what the app was told, and what the server wrote while answering it.
+const RequestDetails: React.FC<{ r: ClientNetworkEntry; onLeave(): void }> = ({ r, onLeave }) => {
+  const [lines, setLines] = useState<db.DebugLogEntry[] | null>(null);
+  const [problem, setProblem] = useState('');
+  const { requestId } = r;
+  useEffect(() => {
+    if (!requestId) return;
+    let live = true;
+    db.getAdminDebugLogs({ q: requestId, limit: 60 })
+      .then(res => { if (live) setLines(res.logs.filter(l => l.requestId === requestId).reverse()); })
+      .catch(() => { if (live) setProblem('The server log could not be loaded.'); });
+    return () => { live = false; };
+  }, [requestId]);
+  const server = lines?.find(l => l.source === 'http')?.durationMs;
+  const written = lines?.filter(l => l.source !== 'http') ?? [];
+  return (
+    <div data-details className="space-y-2 border-t border-white/10 px-2 py-2 text-zinc-300">
+      <p className="break-all text-zinc-100">{r.method} {r.path}</p>
+      {r.error && <p className="break-words text-red-200">{r.error}</p>}
+      <p className="text-zinc-400">
+        {clock(r.ts)} · {ms(r.durationMs)} in all{server !== undefined && ` · server ${ms(server)}, network ${ms(Math.max(0, r.durationMs - server))}`}
+      </p>
+      {!requestId ? <p className="text-zinc-400">{r.status ? 'This answer didn’t come from the app’s server.' : 'It never got an answer, so the server has nothing on it.'}</p>
+        : problem ? <p className="text-amber-200">{problem}</p>
+          : !lines ? <p className="text-zinc-400">Looking in the server log…</p>
+            : !lines.length ? <p className="text-zinc-400">No longer in the server log. It keeps the latest lines, and is emptied by a restart.</p>
+              : !written.length ? <p className="text-zinc-400">The server wrote nothing else about this request.</p>
+                : (
+                  <ul className="space-y-1" aria-label="Server log">
+                    {written.map(l => (
+                      <li key={l.id} className="rounded bg-black/30 p-1.5">
+                        <p className={`break-words ${l.level === 'error' ? 'text-red-300' : l.level === 'warn' ? 'text-amber-200' : ''}`}>{l.message}</p>
+                        {l.stack && <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all text-zinc-400">{l.stack}</pre>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+      {requestId && <Link to={`${paths.admin}?tab=debug&q=${requestId}`} onClick={onLeave} className="inline-block text-amber-300 underline underline-offset-2">Open in Admin logs</Link>}
+    </div>
+  );
 };
 
-export const DevModeHud: React.FC<DevModeHudProps> = ({ user }) => {
-  const { pathname, search } = useLocation();
-  const navigate = useNavigate();
+const Row: React.FC<{ open: boolean; onToggle(): void; details: React.ReactNode; children: React.ReactNode }> = ({ open, onToggle, details, children }) => (
+  <li className="rounded border border-white/10 bg-white/[0.03]">
+    <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-2 px-2 py-1.5 text-left transition hover:bg-white/5">
+      <ChevronRight className={`h-3 w-3 flex-shrink-0 text-zinc-500 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+      {children}
+    </button>
+    {open && details}
+  </li>
+);
 
+const KIND = { failed: ['Failed', 'text-red-300'], error: ['Error', 'text-red-300'], slow: ['Slow', 'text-amber-300'] } as const;
+
+const ProblemRow: React.FC<{ p: Problem; open: boolean; onToggle(): void; onLeave(): void }> = ({ p, open, onToggle, onLeave }) => (
+  <Row open={open} onToggle={onToggle} details={p.request ? <RequestDetails key={p.request.id} r={p.request} onLeave={onLeave} /> : (
+    <div data-details className="space-y-2 border-t border-white/10 px-2 py-2 text-zinc-300">
+      <p className="break-words">{p.error?.message}</p>
+      <p className="break-all text-zinc-400">{clock(p.ts)} · {p.error?.route}</p>
+      {p.error?.stack && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all text-zinc-400">{p.error.stack}</pre>}
+    </div>
+  )}>
+    <span className={`w-11 flex-shrink-0 font-semibold ${KIND[p.kind][1]}`}>{KIND[p.kind][0]}</span>
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-zinc-100">{p.kind === 'error' ? p.title : p.message}</span>
+      <span className="block truncate text-zinc-400">{p.kind === 'error' ? p.message : p.title}</span>
+    </span>
+    {p.count > 1 && <span className="flex-shrink-0 rounded-full bg-white/10 px-1.5 text-zinc-200">×{p.count}</span>}
+    <span className="flex-shrink-0 tabular-nums text-zinc-500">{clock(p.ts)}</span>
+  </Row>
+);
+
+const Hud: React.FC<{ user: AppUser }> = ({ user }) => {
+  const { pathname, search } = useLocation();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<HudTab>('network');
-  const [network, setNetwork] = useState<ClientNetworkEntry[]>(() => getClientNetworkLog());
-  const [errors, setErrors] = useState<ClientErrorEntry[]>(() => getClientErrorLog());
-  const [viewport, setViewport] = useState(() => `${window.innerWidth}×${window.innerHeight}`);
-  const [copied, setCopied] = useState<string | null>(null);
+  const [tab, setTab] = useState<HudTab>('problems');
+  const [opened, setOpened] = useState<string | null>(null); // the row showing its details
+  const [find, setFind] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [background, setBackground] = useState(false);
+  const [log, setLog] = useState(() => ({ network: getClientNetworkLog(), errors: getClientErrorLog() }));
+  const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [copied, setCopied] = useState(false);
   const [disabling, setDisabling] = useState(false);
+  const [spot, setSpot] = useState<Spot>(savedSpot);
+  const drag = useRef<{ x: number; y: number; from: Spot; to: Spot | null } | null>(null);
+  const dragged = useRef(false); // the click that ends a drag doesn't open the panel
 
   const loadDevMode = useCallback(() => {
     db.getFeatures()
-      .then(f => setEnabled(Boolean(f.devMode)))
+      .then(f => { setEnabled(Boolean(f.devMode)); keepTelemetry(f.devMode ? user.id : null); })
       .catch(() => undefined);
-  }, []);
-
+  }, [user.id]);
   useEffect(() => {
     loadDevMode();
-    const onFeaturesChanged = () => loadDevMode();
-    window.addEventListener('lwa:features-changed', onFeaturesChanged);
-    return () => window.removeEventListener('lwa:features-changed', onFeaturesChanged);
+    window.addEventListener('lwa:features-changed', loadDevMode);
+    return () => window.removeEventListener('lwa:features-changed', loadDevMode);
   }, [loadDevMode]);
 
   useEffect(() => {
     if (!enabled) return;
-    const unsub = subscribeClientTelemetry(() => {
-      setNetwork(getClientNetworkLog());
-      setErrors(getClientErrorLog());
-    });
-    const onResize = () => setViewport(`${window.innerWidth}×${window.innerHeight}`);
+    const read = () => setLog({ network: getClientNetworkLog(), errors: getClientErrorLog() });
+    read();
+    const unsub = subscribeClientTelemetry(read);
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.code !== 'KeyD') return;
+      e.preventDefault(); // the browser would bookmark every tab
+      if (!e.repeat) setOpen(v => !v);
+    };
     window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', onKey);
     return () => {
       unsub();
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKey);
     };
   }, [enabled]);
 
+  const { network, errors } = log;
+  const problems = useMemo(() => findProblems(network, errors), [network, errors]);
   if (!enabled) return null;
 
-  const lastReq = network[0];
-  const perfMem = (performance as any)?.memory as
-    | { usedJSHeapSize: number; jsHeapSizeLimit: number }
-    | undefined;
-  const heapMb = perfMem ? `${(perfMem.usedJSHeapSize / (1024 * 1024)).toFixed(1)} MB` : null;
+  const count = countProblems(network, errors);
+  const word = find.trim().toLowerCase();
+  const shown = network.filter(r => (background || isFailed(r) || !isBackground(r.path))
+    && (filter === 'all' || (filter === 'failed' ? isFailed(r) : isSlow(r)))
+    && (!word || `${r.method} ${r.path} ${r.status} ${r.requestId ?? ''} ${r.error ?? ''}`.toLowerCase().includes(word)));
+  const size = `${viewport.w}×${viewport.h}`;
+  const heap = (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+  const toggle = (key: string) => setOpened(k => (k === key ? null : key));
+  const close = () => setOpen(false);
 
-  const copyVal = async (key: string, val: string, label: string) => {
+  const copyReport = async () => {
     try {
-      await navigator.clipboard.writeText(val);
-      setCopied(key);
-      notify(`${label} copied.`);
-      setTimeout(() => setCopied(prev => (prev === key ? null : prev)), 1500);
+      await navigator.clipboard.writeText(writeReport(problems, { page: pathname, browser: navigator.userAgent, screen: size, at: new Date() }));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+      notify('Report copied.', 'info');
     } catch {
-      notify('Could not copy to clipboard.');
+      notify('Could not copy to the clipboard.');
     }
   };
 
   const handleTurnOff = async () => {
-    if (!user.isAdmin) return;
     setDisabling(true);
     try {
       await db.setDevModeEnabled(false);
       setEnabled(false);
       setOpen(false);
       window.dispatchEvent(new Event('lwa:features-changed'));
-      notify('Dev Mode turned off.');
+      notify('Dev Mode turned off.', 'info');
     } catch (err: any) {
       notify(err?.message || 'Could not disable Dev Mode.');
     } finally {
@@ -127,254 +218,151 @@ export const DevModeHud: React.FC<DevModeHudProps> = ({ user }) => {
     window.location.reload();
   };
 
-  const handleOpenAdminLogs = () => {
-    setOpen(false);
-    navigate(`${paths.admin}?tab=debug`);
+  // A smaller window must not leave the button outside it.
+  const right = between(spot.right, EDGE, Math.max(EDGE, viewport.w - 72));
+  const bottom = between(spot.bottom, EDGE, Math.max(EDGE, viewport.h - 42));
+  // The panel opens on the side of the button with more room, and never past an edge.
+  const panelWidth = Math.min(viewport.w - 2 * EDGE, 600);
+  const above = bottom < viewport.h / 2;
+  const panelStyle: React.CSSProperties = {
+    width: panelWidth,
+    right: between(right, EDGE, Math.max(EDGE, viewport.w - panelWidth - EDGE)),
+    maxHeight: Math.min(560, (above ? viewport.h - bottom : bottom) - 56),
+    ...(above ? { bottom: bottom + 40 } : { top: viewport.h - bottom + 8 }),
   };
 
+  const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    dragged.current = false;
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, from: { right, bottom }, to: null };
+  };
+  const moveDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.to && Math.hypot(dx, dy) < 5) return; // a click with a shaky hand
+    const { offsetWidth, offsetHeight } = e.currentTarget;
+    d.to = {
+      right: between(d.from.right - dx, EDGE, viewport.w - offsetWidth - EDGE),
+      bottom: between(d.from.bottom - dy, EDGE, viewport.h - offsetHeight - EDGE),
+    };
+    setSpot(d.to);
+  };
+  const endDrag = () => {
+    const to = drag.current?.to;
+    if (to) {
+      dragged.current = true;
+      try { localStorage.setItem(SPOT_KEY, JSON.stringify(to)); } catch { /* kept until the page is reloaded */ }
+    }
+    drag.current = null;
+  };
+
+  const icon = 'rounded p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100';
+  const chip = (on: boolean) => `rounded-md px-2 py-1 transition ${on ? 'bg-amber-500/20 font-semibold text-amber-300' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-200'}`;
+
+  // Under the tutor (z-50), which opens in the same corner, so the button never covers its Send button.
   return (
-    <div className="pointer-events-none fixed bottom-3 left-3 z-50 flex flex-col items-start gap-2 font-mono text-xs">
+    <div className="font-mono text-xs">
       {open && (
-        <div className="pointer-events-auto flex w-[min(92vw,540px)] flex-col overflow-hidden rounded-xl border border-amber-400/75 bg-zinc-900/95 text-zinc-100 ring-1 ring-amber-400/30 shadow-[0_12px_40px_rgba(0,0,0,0.65),0_0_20px_rgba(251,191,36,0.18)] backdrop-blur-md">
-          {/* Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-amber-500/10 px-3 py-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
-              <span className="font-semibold tracking-wider text-amber-300">DEV MODE</span>
-              <span className="truncate rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                {pathname}{search}
-              </span>
-            </div>
-            <div className="flex flex-shrink-0 items-center gap-1">
-              {user.isAdmin && (
-                <button
-                  type="button"
-                  onClick={handleOpenAdminLogs}
-                  className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] text-zinc-200 transition hover:bg-white/15"
-                  title="Open Admin Debug & Logs"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  Admin Logs
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleHardReload}
-                className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
-                title="Clear caches & reload"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </button>
-              {user.isAdmin && (
-                <button
-                  type="button"
-                  onClick={handleTurnOff}
-                  disabled={disabling}
-                  className="rounded p-1 text-amber-300 transition hover:bg-red-500/20 hover:text-red-300"
-                  title="Turn off Dev Mode"
-                >
-                  <Power className="h-3.5 w-3.5" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded p-1 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
-                title="Minimize"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+        <section aria-label="Dev Mode" style={panelStyle} className="fixed z-40 flex flex-col overflow-hidden rounded-xl border border-amber-400/75 bg-zinc-900 text-zinc-100 shadow-[0_12px_40px_rgba(0,0,0,0.65)]">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-amber-500/10 py-1 pl-3 pr-1.5">
+            <h2 className="font-semibold text-amber-300">Dev Mode</h2>
+            <div className="flex flex-shrink-0 items-center">
+              <button type="button" onClick={copyReport} className={`${smallButton} mr-1`}>{copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}Copy report</button>
+              <button type="button" onClick={() => { clearClientTelemetry(); setOpened(null); }} className={icon} aria-label="Clear the lists" title="Clear the lists"><Trash2 className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={handleHardReload} className={icon} aria-label="Clear caches and reload" title="Clear caches and reload"><RefreshCw className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={handleTurnOff} disabled={disabling} className={icon} aria-label="Turn off Dev Mode" title="Turn off Dev Mode"><Power className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={close} className={icon} aria-label="Close" title="Close (Ctrl+Shift+D)"><X className="h-3.5 w-3.5" /></button>
             </div>
           </div>
 
-          {/* Sub-tabs */}
-          <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px]">
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  ['network', `Network (${network.length})`],
-                  ['errors', `Errors (${errors.length})`],
-                  ['session', 'Session'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTab(id)}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    tab === id
-                      ? 'bg-amber-500/20 font-semibold text-amber-300'
-                      : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-200'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 text-[10px] text-zinc-400">
-              <span>{viewport}</span>
-              {heapMb && <span>· {heapMb}</span>}
-              {(network.length > 0 || errors.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => { clearClientTelemetry(); notify('Cleared Dev HUD buffer.'); }}
-                  className="rounded p-0.5 text-zinc-400 hover:text-zinc-100"
-                  title="Clear HUD lists"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              )}
-            </div>
+          <div className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
+            {([['problems', `Problems (${problems.length})`], ['requests', 'Requests'], ['session', 'Session']] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setOpened(null); }} className={chip(tab === id)}>{label}</button>
+            ))}
           </div>
 
-          {/* Body */}
-          <div className="max-h-72 overflow-y-auto p-2 text-[11px]">
-            {tab === 'network' && (
-              network.length === 0 ? (
-                <p className="py-6 text-center text-zinc-500">No API requests recorded yet.</p>
-              ) : (
-                <div className="space-y-1">
-                  {network.map(req => (
-                    <div
-                      key={req.id}
-                      className="flex items-center gap-2 rounded border border-white/5 bg-white/[0.03] px-2 py-1"
-                    >
-                      <span className="w-[54px] flex-shrink-0 text-[10px] text-zinc-500">{fmtClock(req.ts)}</span>
-                      <span className="w-[38px] flex-shrink-0 font-semibold text-sky-400">{req.method}</span>
-                      <span
-                        className={`flex-shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold ${
-                          req.status === 0 || req.status >= 500
-                            ? 'bg-red-500/20 text-red-400'
-                            : req.status >= 400
-                            ? 'bg-amber-500/20 text-amber-400'
-                            : 'bg-emerald-500/20 text-emerald-400'
-                        }`}
-                      >
-                        {req.status || 'ERR'}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-zinc-200" title={req.path}>
-                        {req.path}
-                      </span>
-                      <span className={`flex-shrink-0 tabular-nums ${req.durationMs >= 500 ? 'text-amber-400' : 'text-zinc-400'}`}>
-                        {req.durationMs}ms
-                      </span>
-                      {req.requestId && (
-                        <button
-                          type="button"
-                          onClick={() => copyVal(`req-${req.id}`, req.requestId!, 'Request ID')}
-                          className="flex-shrink-0 rounded px-1 text-[10px] text-zinc-500 hover:bg-white/10 hover:text-zinc-200"
-                          title={`Copy ${req.requestId}`}
-                        >
-                          {copied === `req-${req.id}` ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )
-            )}
+          {tab === 'requests' && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-white/10 px-2 py-1.5">
+              <label className="flex min-w-0 flex-1 basis-36 items-center gap-1.5 rounded border border-white/15 bg-black/30 px-2 focus-within:border-amber-400/70">
+                <Search className="h-3 w-3 flex-shrink-0 text-zinc-500" aria-hidden="true" />
+                <input value={find} onChange={e => setFind(e.target.value)} aria-label="Search requests" placeholder="Search" className="min-w-0 flex-1 bg-transparent py-1 text-zinc-100 outline-none placeholder:text-zinc-500" />
+              </label>
+              <div className="flex">
+                {(['all', 'failed', 'slow'] as const).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>{f[0].toUpperCase() + f.slice(1)}</button>)}
+              </div>
+              <label className="flex items-center gap-1.5 text-zinc-400"><input type="checkbox" checked={background} onChange={e => setBackground(e.target.checked)} className="accent-amber-400" />Background</label>
+            </div>
+          )}
 
-            {tab === 'errors' && (
-              errors.length === 0 ? (
-                <p className="py-6 text-center text-zinc-500">No browser errors captured in this session.</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {errors.map(err => (
-                    <div key={err.id} className="rounded border border-red-500/25 bg-red-950/25 p-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-red-300">[{err.kind}] {err.message}</span>
-                        <span className="flex-shrink-0 text-[10px] text-zinc-500">{fmtClock(err.ts)}</span>
-                      </div>
-                      <p className="mt-0.5 text-[10px] text-zinc-400">Route: {err.route}</p>
-                      {err.stack && (
-                        <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all text-[10px] text-red-200/80">
-                          {err.stack}
-                        </pre>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )
-            )}
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            {tab === 'problems' && (problems.length
+              ? <ul className="space-y-1">{problems.map(p => <ProblemRow key={p.key} p={p} open={opened === p.key} onToggle={() => toggle(p.key)} onLeave={close} />)}</ul>
+              : <p className="px-4 py-8 text-center text-zinc-400">No problems recorded. Failed requests, browser errors and anything over {SLOW_MS / 1000} second show up here.</p>)}
+
+            {tab === 'requests' && (shown.length ? (
+              <ul className="space-y-1">
+                {shown.map(r => (
+                  <Row key={r.id} open={opened === `r${r.id}`} onToggle={() => toggle(`r${r.id}`)} details={<RequestDetails r={r} onLeave={close} />}>
+                    <span className="w-12 flex-shrink-0 font-semibold text-sky-300">{r.method}</span>
+                    <Status r={r} />
+                    <span className="min-w-0 flex-1 truncate text-zinc-200">{r.path.replace(/^\/api/, '')}</span>
+                    <span className={`flex-shrink-0 tabular-nums ${isSlow(r) ? 'text-amber-300' : 'text-zinc-400'}`}>{ms(r.durationMs)}</span>
+                  </Row>
+                ))}
+              </ul>
+            ) : <p className="px-4 py-8 text-center text-zinc-400">{network.length ? 'No request matches.' : 'No requests yet.'}</p>)}
 
             {tab === 'session' && (
-              <div className="space-y-2 p-1">
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
-                  <dt className="text-zinc-400">User</dt>
-                  <dd className="truncate text-right text-zinc-100">{user.name} ({user.isAdmin ? 'Admin' : 'Learner'})</dd>
-                  <dt className="text-zinc-400">Email</dt>
-                  <dd className="truncate text-right text-zinc-100">{user.email}</dd>
-                  <dt className="text-zinc-400">User ID</dt>
-                  <dd className="truncate text-right text-zinc-300">{user.id}</dd>
-                  <dt className="text-zinc-400">Route</dt>
-                  <dd className="truncate text-right text-zinc-100">{pathname}{search}</dd>
-                  <dt className="text-zinc-400">Viewport / Online</dt>
-                  <dd className="text-right text-zinc-100">{viewport} · {navigator.onLine ? 'Online' : 'Offline'}</dd>
-                  <dt className="text-zinc-400">Service Worker</dt>
-                  <dd className="text-right text-zinc-100">
-                    {'serviceWorker' in navigator && navigator.serviceWorker.controller ? 'Active' : 'Inactive'}
-                  </dd>
+              <div className="space-y-3 p-1">
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+                  {[
+                    ['Signed in as', `${user.name} (${user.email})`],
+                    ['User ID', user.id],
+                    ['Page', `${pathname}${search}`],
+                    ['Window', size],
+                    ['Connection', navigator.onLine ? 'Online' : 'Offline'],
+                    ['Offline copy', 'serviceWorker' in navigator && navigator.serviceWorker.controller ? 'Active' : 'Not active'],
+                    ...(heap ? [['Memory', `${(heap / 1048576).toFixed(0)} MB`]] : []),
+                  ].map(([k, v]) => <React.Fragment key={k}><dt className="text-zinc-400">{k}</dt><dd className="break-all text-zinc-100">{v}</dd></React.Fragment>)}
                 </dl>
-                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      reportClientError({
-                        kind: 'manual',
-                        message: `Test client error from Dev HUD on ${pathname}`,
-                        stack: new Error('Test client error from Dev HUD').stack,
-                      });
-                      notify('Sent test client error to Admin Debug & Logs.');
-                    }}
-                    className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/15 px-2.5 py-1 text-[11px] text-red-300 transition hover:bg-red-500/25"
-                  >
-                    <Bug className="h-3 w-3" />
-                    Send test browser error
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyVal(
-                        'diag',
-                        JSON.stringify({ route: `${pathname}${search}`, viewport, user: { id: user.id, email: user.email, isAdmin: user.isAdmin }, recentNetwork: network.slice(0, 10), errors }, null, 2),
-                        'Session diagnostics',
-                      )
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-200 transition hover:bg-white/15"
-                  >
-                    {copied === 'diag' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                    Copy diagnostics
-                  </button>
+                <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                  <button type="button" className={smallButton} onClick={() => {
+                    reportClientError({ kind: 'manual', message: 'Test error from Dev Mode', stack: new Error('Test error from Dev Mode').stack });
+                    notify('Test error sent to Admin logs.', 'info');
+                  }}><Bug className="h-3 w-3" />Send a test error</button>
+                  <Link to={`${paths.admin}?tab=debug`} onClick={close} className={smallButton}>Open Admin logs</Link>
                 </div>
               </div>
             )}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Compact Floating Pill */}
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
-        className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-400/80 bg-zinc-900/95 px-3 py-1.5 text-[11px] font-medium text-zinc-100 ring-1 ring-amber-400/35 shadow-[0_4px_18px_rgba(0,0,0,0.6),0_0_16px_rgba(251,191,36,0.22)] backdrop-blur-md transition hover:border-amber-300 hover:bg-zinc-800"
-        title="Toggle Dev Mode HUD"
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClick={e => { if (dragged.current && e.detail) return; setOpen(v => !v); }}
+        style={{ right, bottom }}
+        className="fixed z-40 inline-flex touch-none select-none items-center gap-2 rounded-full border border-amber-400/80 bg-zinc-900 px-3 py-1.5 text-[11px] font-medium text-zinc-100 shadow-[0_4px_18px_rgba(0,0,0,0.6)] transition hover:border-amber-300 hover:bg-zinc-800"
+        title="Dev Mode: click to open, drag to move (Ctrl+Shift+D)"
+        aria-expanded={open}
       >
-        <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
-        <Code2 className="h-3.5 w-3.5 text-amber-300" />
+        <Code2 className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
         <span className="font-semibold tracking-wide text-amber-300">DEV</span>
-        {lastReq && (
-          <span className="hidden items-center gap-1 text-zinc-400 sm:inline-flex">
-            <Activity className="h-3 w-3" />
-            {lastReq.durationMs}ms
-          </span>
-        )}
-        {errors.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-red-500/25 px-1.5 py-0.5 text-[10px] font-semibold text-red-300">
-            <AlertCircle className="h-3 w-3" />
-            {errors.length}
+        {count > 0 && (
+          <span data-count className="inline-flex items-center gap-1 rounded-full bg-red-500/25 px-1.5 font-semibold text-red-200">
+            <AlertCircle className="h-3 w-3" aria-hidden="true" />{count}<span className="sr-only"> problems</span>
           </span>
         )}
       </button>
     </div>
   );
 };
+
+// For admins only. If it breaks, it goes away quietly: it must never take the app with it.
+export const DevModeHud: React.FC<{ user: AppUser }> = ({ user }) => (user.isAdmin ? <ErrorBoundary quiet><Hud user={user} /></ErrorBoundary> : null);

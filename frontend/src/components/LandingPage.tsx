@@ -220,7 +220,7 @@ const BENTO = [
   ['Real-World Roleplay & Socratic Tutor', 'Practice mock job interviews, live incident troubleshooting, client pitches, or custom scenarios with an executive 4-dimension rubric debrief — plus Socratic “Grill me” voice tutoring in 11 languages.'],
   ['3D Flashcards, 5-Min Sprint & Streak Freezes', 'Flip 3D flashcards with Cram mode and Anki CSV import/export, launch a curated 5-Minute Study Sprint anytime, and protect momentum with 2 weekly Streak Freezes.'],
   ['Projects, Portfolios & Printable Cheat Sheets', 'Ship rubric-graded module projects with interactive checklists, share a Verified Learner Portfolio, export Course Books or condensed Cheat Sheets (.md/PDF), and get AI Next Skill Paths when you finish.'],
-  ['Knowledge Map, Analytics & AI Study Planner', 'Explore your fullscreen Knowledge Map with spotlight dimming, cross-course Bridges, and SVG export; track retention forecasts on a 52-week heatmap; and auto-rebalance deadlines with .ics calendar export.'],
+  ['Knowledge Map, Analytics & Study Planner', 'Explore your fullscreen Knowledge Map with spotlight dimming, cross-course Bridges, and SVG export; track retention forecasts on a 52-week heatmap; and plan each day around your own study time, with .ics calendar export.'],
   ['Teams, Classrooms & Self-Hosted', 'Run on Claude, OpenAI, Gemini, or 100% local Ollama in Docker (amd64/arm64). Includes Team Cohorts with Compliance CSV, White-Label Branding, Live Chat & DMs, OIDC/SSO, and offline PWA mode.'],
 ];
 

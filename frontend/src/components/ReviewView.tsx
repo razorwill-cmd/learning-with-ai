@@ -62,7 +62,10 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
   const navigate = useNavigate();
   const nextRef = useRef<HTMLButtonElement>(null);
   // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule).
-  const weak = new URLSearchParams(useLocation().search).get('weak') === '1';
+  // With &module=ID too, just that module's.
+  const query = new URLSearchParams(useLocation().search);
+  const weak = query.get('weak') === '1';
+  const moduleId = weak ? query.get('module') ?? '' : '';
   const title = weak ? 'Practice weak spots' : 'Review';
 
   const loadSeq = useRef(0);
@@ -72,7 +75,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     setSession(null);
     try {
       const [fresh, fc] = await Promise.all([
-        db.getReview(weak),
+        db.getReview(weak, moduleId),
         weak ? Promise.resolve({ cards: [] as db.Flashcard[] }) : db.getFlashcards().catch(() => ({ cards: [] as db.Flashcard[] })),
       ]);
       if (loadSeq.current !== seq) return;
@@ -102,7 +105,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
       if (loadSeq.current !== seq) return;
       setError(messageOf(e, 'Your review could not be loaded.'));
     }
-  }, [weak]);
+  }, [weak, moduleId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => () => stopSpeaking(), []);
 
@@ -462,7 +465,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
     <div className="page">
       <PageHeader
         title={title}
-        intro={weak ? 'Drill missed quiz questions until they stick.' : 'Spaced-repetition quizzes and flashcards interleaved for maximum retention.'}
+        intro={weak ? (moduleId ? `The questions you missed in “${card.moduleTitle}”.` : 'Drill missed quiz questions until they stick.') : 'Spaced-repetition quizzes and flashcards interleaved for maximum retention.'}
         onBack={onBack}
       />
       {modeTabs}

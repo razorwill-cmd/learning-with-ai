@@ -240,7 +240,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
       userHasMeetOrDmAccess(req.user!),
       isDevModeEnabled().catch(() => false),
     ]);
-    res.json({ ...access, devMode });
+    res.json({ ...access, devMode: devMode && Boolean(req.user!.isAdmin) }); // the developer panel is for admins
   });
 
   app.get('/api/notifications', authMiddleware, async (req, res) => {

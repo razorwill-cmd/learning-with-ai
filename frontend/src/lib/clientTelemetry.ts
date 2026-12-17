@@ -1,19 +1,23 @@
+import { cleanPath, isBackground } from './devProblems';
+
 export interface ClientNetworkEntry {
   id: number;
   ts: number;
   method: string;
-  path: string;
+  path: string; // cleaned: see cleanPath
+  route: string; // the page it was made from
   status: number;
   durationMs: number;
   requestId?: string;
   ok: boolean;
-  error?: string;
+  error?: string; // what the app was told
+  cancelled?: boolean; // by the app itself, when its answer was no longer wanted
 }
 
 export interface ClientErrorEntry {
   id: number;
   ts: number;
-  kind: 'error' | 'unhandledrejection' | 'manual';
+  kind: 'error' | 'unhandledrejection' | 'crash' | 'manual';
   message: string;
   route: string;
   stack?: string;
@@ -22,7 +26,8 @@ export interface ClientErrorEntry {
   colno?: number;
 }
 
-const MAX_NET = 80;
+const MAX_NET = 150;
+const MAX_BACKGROUND = 30; // of those, so they can't push out the rest
 const MAX_ERR = 80;
 
 let installed = false;
@@ -32,7 +37,36 @@ const errorEntries: ClientErrorEntry[] = [];
 const listeners = new Set<() => void>();
 const recentErrorKeys = new Map<string, number>();
 
+const STORE = 'devTelemetry';
+let keptFor: string | null = null; // the admin whose list outlives a reload
+let saving = 0;
+const save = () => {
+  clearTimeout(saving);
+  saving = 0;
+  if (!keptFor) return;
+  try { sessionStorage.setItem(STORE, JSON.stringify({ userId: keptFor, network: networkEntries, errors: errorEntries })); } catch { /* full, or a private window */ }
+};
+
+// With Dev Mode on, the list outlives a reload, until the tab closes. Only for the same person.
+export const keepTelemetry = (userId: string | null) => {
+  if (userId === keptFor) return;
+  if (keptFor) { networkEntries.length = 0; errorEntries.length = 0; } // someone else's
+  keptFor = userId;
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(STORE) ?? 'null');
+    sessionStorage.removeItem(STORE);
+    if (userId && kept?.userId === userId && Array.isArray(kept.network) && Array.isArray(kept.errors)) {
+      // New numbers: this page has started counting from 1 again.
+      const old = <T extends { id: number }>(list: T[]): T[] => list.map(e => ({ ...e, id: seq++ }));
+      networkEntries.push(...old<ClientNetworkEntry>(kept.network));
+      errorEntries.push(...old<ClientErrorEntry>(kept.errors));
+    }
+  } catch { /* nothing kept */ }
+  emitChange();
+};
+
 const emitChange = () => {
+  if (keptFor && !saving) saving = window.setTimeout(save, 400);
   for (const fn of listeners) {
     try { fn(); } catch { /* ignore */ }
   }
@@ -50,6 +84,16 @@ export const clearClientTelemetry = () => {
   networkEntries.length = 0;
   errorEntries.length = 0;
   emitChange();
+};
+
+const recordRequest = (entry: Omit<ClientNetworkEntry, 'id'>): ClientNetworkEntry => {
+  const added = { id: seq++, ...entry };
+  networkEntries.unshift(added);
+  const quiet = networkEntries.filter(e => e.ok && isBackground(e.path));
+  if (quiet.length > MAX_BACKGROUND) networkEntries.splice(networkEntries.indexOf(quiet[quiet.length - 1]), 1);
+  if (networkEntries.length > MAX_NET) networkEntries.length = MAX_NET;
+  emitChange();
+  return added;
 };
 
 const sendErrorToBackend = (payload: {
@@ -96,7 +140,7 @@ export const reportClientError = (input: {
     ts: Date.now(),
     kind: input.kind || 'manual',
     message: input.message.slice(0, 600),
-    route: `${window.location.pathname}${window.location.search}`,
+    route: cleanPath(`${window.location.pathname}${window.location.search}`),
     stack: input.stack?.slice(0, 4000),
     filename: input.filename,
     lineno: input.lineno,
@@ -113,6 +157,7 @@ let nativeFetch: typeof window.fetch | null = null;
 export const installClientTelemetry = () => {
   if (installed || typeof window === 'undefined') return;
   installed = true;
+  window.addEventListener('pagehide', save);
 
   // Auto-recover once if a dynamic JS chunk fails to load right after a new deploy.
   window.addEventListener('vite:preloadError', (event: Event) => {
@@ -153,7 +198,7 @@ export const installClientTelemetry = () => {
     });
   });
 
-  // Lightweight fetch wrapper to populate Dev Mode HUD network tab with /api/* timings & X-Request-Id
+  // Lightweight fetch wrapper to give Dev Mode the timing and X-Request-Id of each /api/* request
   nativeFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -162,38 +207,23 @@ export const installClientTelemetry = () => {
     if (skip) return nativeFetch!(input, init);
 
     const method = (init?.method || (typeof input === 'object' && 'method' in input ? input.method : 'GET') || 'GET').toUpperCase();
-    const path = rawUrl.replace(window.location.origin, '');
+    const path = cleanPath(rawUrl.replace(window.location.origin, ''));
+    const route = cleanPath(`${window.location.pathname}${window.location.search}`);
     const start = performance.now();
     try {
       const res = await nativeFetch!(input, init);
       const durationMs = Math.round((performance.now() - start) * 10) / 10;
-      networkEntries.unshift({
-        id: seq++,
-        ts: Date.now(),
-        method,
-        path,
-        status: res.status,
-        durationMs,
-        requestId: res.headers.get('x-request-id') || undefined,
-        ok: res.ok,
-      });
-      if (networkEntries.length > MAX_NET) networkEntries.length = MAX_NET;
-      emitChange();
+      const entry = recordRequest({ ts: Date.now(), method, path, route, status: res.status, durationMs, requestId: res.headers.get('x-request-id') || undefined, ok: res.ok });
+      // Why it failed, from a copy of the answer. A successful answer is never read.
+      if (!res.ok) res.clone().json().then(body => {
+        if (typeof body?.message !== 'string') return;
+        const at = networkEntries.indexOf(entry);
+        if (at >= 0) { networkEntries[at] = { ...entry, error: body.message.slice(0, 600) }; emitChange(); }
+      }).catch(() => undefined);
       return res;
     } catch (err: any) {
       const durationMs = Math.round((performance.now() - start) * 10) / 10;
-      networkEntries.unshift({
-        id: seq++,
-        ts: Date.now(),
-        method,
-        path,
-        status: 0,
-        durationMs,
-        ok: false,
-        error: err?.message || 'Network error',
-      });
-      if (networkEntries.length > MAX_NET) networkEntries.length = MAX_NET;
-      emitChange();
+      recordRequest({ ts: Date.now(), method, path, route, status: 0, durationMs, ok: false, error: err?.message || 'Network error', cancelled: err?.name === 'AbortError' || undefined });
       throw err;
     }
   };

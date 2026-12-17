@@ -27,6 +27,7 @@ export const paths = {
   planner: '/planner',
   weakSpots: '/weak-spots',
   practiceWeak: '/review?weak=1',
+  practiceModule: (moduleId: string) => `/review?weak=1&module=${encodeURIComponent(moduleId)}`,
   notes: '/notes',
   forum: '/forum',
   post: (postId: string) => `/forum/${postId}`,
@@ -45,3 +46,7 @@ export const paths = {
   setup: '/setup',
   sample: '/sample',
 };
+
+// Where a course's next step is: its lesson, its module's quiz, or the course page (which opens the module).
+export const nextPath = (c: { id: string; next: { kind: 'lesson' | 'quiz' | 'module'; id: string; moduleId: string } | null }) =>
+  (c.next?.kind === 'lesson' ? paths.lesson(c.id, c.next.id) : c.next?.kind === 'quiz' ? paths.quiz(c.id, c.next.moduleId) : paths.plan(c.id));

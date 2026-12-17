@@ -65,12 +65,15 @@ const keepOrder = (q: QuizQuestion) => q.options.some(o => /\b(all|none|both|nei
 const WEAK = 'AND c.lapses > 0 AND c.stage <= 1';
 
 // With weakOnly, the session is just the weak spots, due or not (answers before they're due are practice).
-export const getReview = async (userId: string, tzMinutes: number, weakOnly = false) => {
+// With a module too, just that module's.
+export const getReview = async (userId: string, tzMinutes: number, weakOnly = false, moduleId?: string) => {
   const now = Date.now();
+  const only = weakOnly && moduleId ? 'AND c.moduleId = ?' : '';
+  const args = only ? [...mine(userId), moduleId] : mine(userId);
   const [rows]: any[] = weakOnly
-    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT ?`, [...mine(userId), SESSION])
+    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${only} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT ?`, [...args, SESSION])
     : await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} AND c.dueAt <= ? ORDER BY c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
-  const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE}`, [now, now, ...mine(userId)]);
+  const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE} ${only}`, [now, now, ...args]);
   const tz = Number.isFinite(tzMinutes) ? Math.max(-900, Math.min(900, tzMinutes)) : 0;
   const dayOf = (at: number) => Math.floor((at - tz * 60000) / 86400000); // the person's own calendar day
   const [log]: any[] = await pool.query('SELECT DISTINCT FLOOR((reviewedAt - ?) / 86400000) AS day FROM review_log WHERE userId = ? AND reviewedAt > ? ORDER BY day DESC', [tz * 60000, userId, now - 400 * 86400000]);
@@ -86,6 +89,12 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
       return { moduleId: r.moduleId, position: r.position, planId: r.planId, planTitle: r.planTitle, moduleTitle: r.moduleTitle, question: q.question, options: keepOrder(q) ? q.options : shuffle(q.options) };
     }),
   };
+};
+
+// Every review question's place in the schedule, and whether it is a weak spot, for Learning Analytics.
+export const reviewSchedule = async (userId: string): Promise<{ moduleId: string; position: number; dueAt: number; weak: boolean }[]> => {
+  const [rows]: any[] = await pool.query(`SELECT c.moduleId, c.position, c.dueAt, (c.lapses > 0 AND c.stage <= 1) AS weak ${MINE}`, mine(userId));
+  return rows.map((r: any) => ({ moduleId: r.moduleId, position: Number(r.position), dueAt: Number(r.dueAt), weak: Boolean(Number(r.weak)) }));
 };
 
 export const answerCard = async (userId: string, moduleId: string, position: number, answer: unknown) => {

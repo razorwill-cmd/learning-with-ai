@@ -25,7 +25,9 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import * as db from '../services/db';
+import { POLLING_PATHS } from '../lib/devProblems';
 import { Panel } from './Page';
 import { useConfirm } from './Confirm';
 import { notify } from './Toast';
@@ -35,17 +37,6 @@ import { Progress } from '@/src/components/ui/progress';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 import { Toggle } from '@/src/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
-
-const POLLING_PATHS = new Set([
-  '/api/notifications',
-  '/api/jobs',
-  '/api/inbox/unread',
-  '/api/help/unread',
-  '/api/admin/debug/logs',
-  '/api/admin/debug/diagnostics',
-  '/api/admin/debug/stream',
-  '/api/admin/updates/progress',
-]);
 
 const MAX_CLIENT_LOGS = 1000;
 
@@ -144,7 +135,10 @@ export const DebugLogsPanel: React.FC = () => {
   // Filters
   const [levelFilter, setLevelFilter] = useState<'all' | db.DebugLogLevel>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | db.DebugLogSource>('all');
-  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const asked = searchParams.get('q') ?? ''; // a request ID, from Dev Mode
+  const [query, setQuery] = useState(asked);
+  useEffect(() => { if (asked) setQuery(asked); }, [asked]);
   const [hidePolls, setHidePolls] = useState(true);
   const [slowOnly, setSlowOnly] = useState(false);
   const [errorsOnly, setErrorsOnly] = useState(false);

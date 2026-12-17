@@ -8,6 +8,7 @@ import * as courseShares from '../services/courseShares';
 import * as placement from '../services/placement';
 import * as knowledgeGraph from '../services/knowledgeGraph';
 import * as analytics from '../services/analytics';
+import * as planner from '../services/planner';
 import * as portfolios from '../services/portfolios';
 import * as quick from '../services/quickReview';
 import * as review from '../services/reviewService';
@@ -205,7 +206,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // --- Review, Weak Spots, Highlights & Flashcards ---
-  app.get('/api/review', authMiddleware, async (req, res) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1')));
+  app.get('/api/review', authMiddleware, async (req, res) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1', typeof req.query.module === 'string' ? req.query.module : undefined)));
   app.post('/api/review/:moduleId/:position', authMiddleware, learned, async (req, res) => {
     const position = Number(req.params.position);
     const result = Number.isInteger(position) && position >= 0 ? await review.answerCard(req.user!.id, req.params.moduleId, position, req.body.answer) : null;
@@ -214,7 +215,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.get('/api/weak-spots', authMiddleware, async (req, res) => res.json({ items: await review.weakSpotList(req.user!.id) }));
   app.get('/api/knowledge-graph', authMiddleware, async (req, res) => res.json(await knowledgeGraph.getKnowledgeGraph(req.user!.id)));
   app.get('/api/learning/analytics', authMiddleware, async (req, res) => {
-    try { res.json(await analytics.getLearningAnalytics(req.user!.id)); } catch (error: any) { sendError(res, error); }
+    try { res.json(await analytics.getLearningAnalytics(req.user!.id, tzOf(req.get('x-timezone-offset')))); } catch (error: any) { sendError(res, error); }
   });
   app.post('/api/learning/remediate', authMiddleware, async (req, res) => {
     const { planTitle, moduleTitle, question, wrongAnswer, rightAnswer, explanation } = req.body || {};
@@ -354,34 +355,17 @@ export const mountLearningRoutes = (app: express.Express) => {
     }
   });
 
-  // --- Adaptive Study Planner ---
-  app.get('/api/planner/schedules', authMiddleware, async (req, res) => {
-    const [rows]: any[] = await pool.query(
-      'SELECT planId, targetDate, minutesPerDay, updatedAt FROM study_schedules WHERE userId = ? ORDER BY targetDate ASC',
-      [req.user!.id],
-    );
-    res.json(rows.map((r: any) => ({
-      planId: r.planId,
-      targetDate: r.targetDate,
-      minutesPerDay: Number(r.minutesPerDay),
-      updatedAt: Number(r.updatedAt),
-    })));
-  });
-  app.put('/api/planner/schedules/:planId', authMiddleware, planMember, async (req, res) => {
-    const targetDate = typeof req.body?.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.targetDate) ? req.body.targetDate : '';
-    if (!targetDate) return res.status(400).json({ message: 'Choose a valid target date (YYYY-MM-DD).' });
-    const minutesPerDay = Math.max(10, Math.min(240, Math.round(Number(req.body?.minutesPerDay) || 30)));
-    const now = Date.now();
-    await pool.query(
-      'INSERT INTO study_schedules (userId, planId, targetDate, minutesPerDay, updatedAt) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE targetDate=VALUES(targetDate), minutesPerDay=VALUES(minutesPerDay), updatedAt=VALUES(updatedAt)',
-      [req.user!.id, req.params.planId, targetDate, minutesPerDay, now],
-    );
-    res.json({ planId: req.params.planId, targetDate, minutesPerDay, updatedAt: now });
-  });
-  app.delete('/api/planner/schedules/:planId', authMiddleware, async (req, res) => {
-    await pool.query('DELETE FROM study_schedules WHERE userId = ? AND planId = ?', [req.user!.id, req.params.planId]);
-    res.status(204).send();
-  });
+  // --- Study Planner: each change answers with the new plan ---
+  const sendPlan = async (req: express.Request, res: express.Response, change?: () => Promise<void>) => {
+    try {
+      await change?.();
+      res.json(await planner.getStudyPlan(req.user!.id, tzOf(req.get('x-timezone-offset'))));
+    } catch (error: any) { sendError(res, error); }
+  };
+  app.get('/api/planner', authMiddleware, (req, res) => sendPlan(req, res));
+  app.put('/api/planner/time', authMiddleware, (req, res) => sendPlan(req, res, () => planner.saveStudyTime(req.user!.id, req.body?.week)));
+  app.put('/api/planner/courses/:planId', authMiddleware, planMember, (req, res) => sendPlan(req, res, () => planner.saveStudyCourse(req.user!.id, req.params.planId, req.body?.targetDate ?? '')));
+  app.delete('/api/planner/courses/:planId', authMiddleware, (req, res) => sendPlan(req, res, () => planner.dropStudyCourse(req.user!.id, req.params.planId)));
   app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (req, res) => {
     const position = Number(req.params.position);
     const q = Number.isInteger(position) && position >= 0 ? await review.weakSpot(req.user!.id, req.params.moduleId, position) : null;

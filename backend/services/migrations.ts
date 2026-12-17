@@ -707,6 +707,14 @@ const migrations: Migration[] = [
       if (!has.length) await c.query('ALTER TABLE plan_lessons ADD COLUMN quickReview JSON NULL');
     },
   },
+  {
+    // The Study Planner's week (planner.ts): minutes for each weekday, Monday first, shared by every course.
+    id: '047-study-time',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS study_time (userId VARCHAR(255) PRIMARY KEY, minutes JSON NOT NULL, updatedAt BIGINT NOT NULL,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

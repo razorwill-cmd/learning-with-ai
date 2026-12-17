@@ -591,7 +591,7 @@ export interface ReviewCard { moduleId: string; position: number; planId: string
 export interface Review { due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
 export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }
 
-export const getReview = (weakOnly = false): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}`);
+export const getReview = (weakOnly = false, moduleId = ''): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}${moduleId ? `&module=${encodeURIComponent(moduleId)}` : ''}`);
 
 // --- Weak spots: questions missed and not yet answered right twice in a row ---
 export interface WeakSpot { planId: string; planTitle: string; moduleId: string; moduleTitle: string; position: number; question: string; answer: string; missed: number }
@@ -698,9 +698,17 @@ export interface GraphConcept {
   moduleId: string; moduleTitle: string; lessonId: string; lessonTitle: string;
   strength: MemoryStrength; completedAt: number | null;
 }
+export interface GraphModule {
+  id: string; title: string; lessonsDone: number; lessonsTotal: number; passed: boolean; open: boolean; strength: MemoryStrength;
+  lessons: { id: string; title: string; completedAt: number | null; strength: MemoryStrength }[];
+}
+export interface GraphCourse {
+  id: string; title: string; percent: number; concepts: GraphConcept[]; modules: GraphModule[];
+  next: { kind: 'lesson' | 'quiz' | 'module'; id: string; title: string; moduleId: string } | null;
+}
 export interface KnowledgeGraph {
   summary: { totalConcepts: number; strong: number; fading: number; weak: number; courses: number; dueQuestions?: number; weakQuestions?: number };
-  courses: { id: string; title: string; percent: number; concepts: GraphConcept[] }[];
+  courses: GraphCourse[];
   connections: { from: string; to: string; sharedTerm: string }[];
 }
 export const getKnowledgeGraph = (): Promise<KnowledgeGraph> => apiFetch('/knowledge-graph');
@@ -1277,45 +1285,34 @@ export const remediateConcept = (input: {
 }): Promise<RemediationLesson> =>
     apiFetch('/learning/remediate', { method: 'POST', body: JSON.stringify(input) });
 
+export interface NeedsWork {
+    kind: 'practice' | 'quiz' | 'reread';
+    planId: string; planTitle: string; moduleId: string; moduleTitle: string;
+    lessonId: string | null; lessonTitle: string | null;
+    missed: number; questions: number; lessons: number;
+}
+export interface CourseAnalytics extends Pick<GraphCourse, 'id' | 'title' | 'percent' | 'modules' | 'next'> {
+    quizAvg: number | null;
+    lastStudied: number | null;
+}
 export interface LearningAnalytics {
     overview: {
-        retentionRate: number | null;
+        reviewsAnswered: number;
+        reviewsRight: number | null; // percent; null until a review has been answered
+        quizzesTaken: number;
+        quizAverage: number | null;
+        activeDays30d: number;
         lessonsCompleted: number;
-        totalLessons: number;
         modulesPassed: number;
         totalModules: number;
-        quizAverage: number | null;
-        weakCount: number;
-        dueReviewCount: number;
-        activeDays30d: number;
+        dueQuestions: number;
+        dueFlashcards: number;
     };
-    velocity: { weekLabel: string; lessons: number; quizzes: number }[];
-    atRisk: {
-        id: string;
-        label: string;
-        planId: string;
-        planTitle: string;
-        moduleId: string;
-        moduleTitle: string;
-        lessonId: string;
-        urgency: 'weak' | 'overdue' | 'fading_soon';
-        daysUntilFade: number;
-        reason: string;
-    }[];
-    courseBreakdown: {
-        id: string;
-        title: string;
-        percent: number;
-        lessonsDone: number;
-        lessonsTotal: number;
-        modulesPassed: number;
-        modulesTotal: number;
-        quizAvg: number | null;
-        strong: number;
-        fading: number;
-        weak: number;
-    }[];
-    quizHistory: { moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
+    weeks: { from: string; lessons: number; quizzes: number }[]; // the last one ends today
+    upcoming: { now: number; laterToday: number; days: { day: string; due: number }[] };
+    needsWork: NeedsWork[]; // most missed first
+    courses: CourseAnalytics[]; // most recently studied first
+    quizHistory: { moduleId: string; planId: string; moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
 }
 
 export const getLearningAnalytics = (): Promise<LearningAnalytics> => apiFetch('/learning/analytics');
@@ -1351,21 +1348,43 @@ export const getLessonExplainer = (planId: string, lessonId: string, regenerate 
 export const getLessonExplainerVideo = (planId: string, lessonId: string, version: number, signal?: AbortSignal): Promise<Blob> =>
     apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/explainer/video?v=${encodeURIComponent(String(version))}`, { signal });
 
-export interface StudySchedule {
-    planId: string;
-    targetDate: string; // YYYY-MM-DD
-    minutesPerDay: number;
-    updatedAt: number;
+export interface StudyEntry {
+    kind: 'lesson' | 'quiz';
+    id: string | null; // null for a lesson that isn't written yet
+    title: string; planId: string; moduleId: string; moduleTitle: string;
+    estimated: boolean; // its module isn't written yet
+    first: boolean; // the course's next step: the only one that is open now
+    minutes: number;
+    spend: number; // minutes on this day
+    before: number; // minutes already spent on it on earlier days
+}
+export interface StudyDay { day: string; minutes: number; reviews: number; entries: StudyEntry[] }
+export interface StudyCourse {
+    id: string; title: string;
+    target: string; // YYYY-MM-DD, or '' without one
+    lessonsLeft: number; quizzesLeft: number; minutesLeft: number; estimated: boolean;
+    finish: string | null; // null: over three years away, or no study time
+    late: number; // days past the target
+    moreTime: number[] | null; // the week that would meet it
+}
+export interface StudyPlan {
+    today: string;
+    week: number[]; // minutes, Monday first
+    weekSaved: boolean;
+    spent: number;
+    reviewedToday: number;
+    reviewsReady: number; // of today's, those that can be answered now
+    done: { kind: 'lesson' | 'quiz'; planId: string; planTitle: string; title: string; minutes: number }[];
+    days: StudyDay[]; // today, then every day with something on it
+    courses: StudyCourse[];
+    available: { id: string; title: string }[];
 }
 
-export const getStudySchedules = (): Promise<StudySchedule[]> => apiFetch('/planner/schedules');
-export const saveStudySchedule = (planId: string, targetDate: string, minutesPerDay: number): Promise<StudySchedule> =>
-    apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ targetDate, minutesPerDay }),
-    });
-export const deleteStudySchedule = (planId: string): Promise<void> =>
-    apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, { method: 'DELETE' });
+export const getStudyPlan = (): Promise<StudyPlan> => apiFetch('/planner');
+export const saveStudyTime = (week: number[]): Promise<StudyPlan> => apiFetch('/planner/time', { method: 'PUT', body: JSON.stringify({ week }) });
+export const saveStudyCourse = (planId: string, targetDate: string): Promise<StudyPlan> =>
+    apiFetch(`/planner/courses/${encodeURIComponent(planId)}`, { method: 'PUT', body: JSON.stringify({ targetDate }) });
+export const dropStudyCourse = (planId: string): Promise<StudyPlan> => apiFetch(`/planner/courses/${encodeURIComponent(planId)}`, { method: 'DELETE' });
 
 export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
 export interface AppNotification {

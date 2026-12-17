@@ -18,9 +18,9 @@ A self-hosted AI learning platform that turns your curiosity, documents, and stu
 
 [Quick start](#quick-start) · [Features](#the-learning-platform) · [Visual tour](#visual-tour) · [Architecture](#system-architecture--deployment) · [Full manual](docs/MANUAL.md) · [Commercial licensing](COMMERCIAL-LICENSE.md)
 
-<img src="docs/screenshots/dashboard.webp" alt="Learning with AI dashboard with course progress, quiz mastery, review queue, weak spots, and study activity" width="100%">
+<img src="docs/screenshots/dashboard.webp" alt="Learning with AI dashboard with today’s reviews, quizzes and lessons, and the minutes done" width="100%">
 
-<sub>One place to continue a course, review what you have learned, revisit weak concepts, and see your progress.</sub>
+<sub>One place to see what to do today, continue a course, revisit weak concepts, and follow your progress.</sub>
 
 </div>
 
@@ -91,7 +91,7 @@ Turn completed lessons into an ongoing study routine.
 - Weak Spots drills and adaptive mini-lessons based on missed questions.
 - Cross-course Knowledge Map, concept memory-strength estimates, and learning analytics.
 - Forgetting-curve forecasts, quiz mastery, study velocity, and a 52-week activity heatmap.
-- Study Planner with target dates, time budgets, rolling schedules, and `.ics` calendar export.
+- Study Planner with a plan for today, study time per weekday, finish dates, optional targets, and `.ics` calendar export.
 
 Retention forecasts and memory strength are estimates; quiz and activity records provide separate measures of performance.
 
@@ -167,7 +167,7 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 <img src="docs/screenshots/podcasts.webp" alt="Two-host podcast studio"><br><b>Podcast Studio.</b><br>Turn course material into a conversation you can listen to and interact with.
 </td>
 <td width="50%" valign="top">
-<img src="docs/screenshots/planner.webp" alt="Study planner with target date and daily time budget"><br><b>Study at your pace.</b><br>Plan a course around your available time and target finish date.
+<img src="docs/screenshots/planner.webp" alt="Study planner with today’s reviews and lessons, and study time for each weekday"><br><b>Study at your pace.</b><br>Plan a course around your available time and target finish date.
 </td>
 </tr>
 </table>
@@ -180,7 +180,7 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 <img src="docs/screenshots/knowledge-map.webp" alt="Cross-course knowledge map"><br><b>Knowledge Map.</b><br>Explore concept relationships and estimated memory strength across your courses.
 </td>
 <td width="50%" valign="top">
-<img src="docs/screenshots/analytics.webp" alt="Learning analytics dashboard"><br><b>Learning Analytics.</b><br>Track measured quiz results, study activity, and retention forecasts.
+<img src="docs/screenshots/analytics.webp" alt="Learning analytics dashboard"><br><b>Learning Analytics.</b><br>See what to do today, measured results, upcoming reviews, and what needs work.
 </td>
 </tr>
 <tr>

@@ -67,7 +67,7 @@ const NOTIF_ITEMS: { key: db.NotificationKind; label: string; desc: string }[] =
   { key: 'forum_reply', label: 'Forum Replies', desc: 'New comments on your community posts' },
   { key: 'review', label: 'Spaced-Repetition Reviews', desc: 'Daily quiz & flashcard items due for review' },
   { key: 'weak_spots', label: 'Weak Spots', desc: 'Missed questions waiting for targeted practice' },
-  { key: 'planner', label: 'Study Planner Deadlines', desc: 'Upcoming course target dates and daily pace' },
+  { key: 'planner', label: 'Study Planner Deadlines', desc: 'Course target dates in the next 7 days' },
 ];
 
 const SHORTCUTS: { group: string; keys: string; action: string }[] = [

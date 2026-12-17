@@ -188,13 +188,15 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     }
   } catch { /* ignore */ }
 
-  // 6. Active Study Planner deadlines within 7 days
+  // 6. Study Planner targets within 7 days, for courses not finished yet
   try {
     const [schedRows]: any[] = await pool.query(
       `SELECT s.planId, s.targetDate, s.updatedAt, p.title
        FROM study_schedules s
        JOIN learning_plans p ON p.id = s.planId
-       WHERE s.userId = ?
+       WHERE s.userId = ? AND s.targetDate <> ''
+         AND EXISTS (SELECT 1 FROM plan_modules m LEFT JOIN quiz_progress q ON q.moduleId = m.id AND q.userId = s.userId
+                     WHERE m.planId = s.planId AND COALESCE(q.passed, FALSE) = FALSE)
        ORDER BY s.targetDate ASC
        LIMIT 5`,
       [userId],
@@ -208,7 +210,7 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
           id: `planner:${r.planId}:${todayStr}`,
           kind: 'planner',
           title: daysLeft <= 0 ? `Target date reached: ${r.title}` : `${daysLeft}d left for "${r.title}"`,
-          body: `Scheduled target date is ${r.targetDate}. Check your daily queue in Study Planner.`,
+          body: `Scheduled target date is ${r.targetDate}. See today’s plan in Study Planner.`,
           to: '/planner',
           createdAt: Number(r.updatedAt) || now,
         });

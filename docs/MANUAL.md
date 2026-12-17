@@ -13,7 +13,7 @@
 2. [Dashboard & Daily Learning Hub](#2-dashboard--daily-learning-hub)
    - [Streaks & Streak Freezes](#21-streaks--streak-freezes)
    - [5-Minute Study Sprint](#22-5-minute-study-sprint)
-   - [Continue Learning, Quiz Scores, Review & Weak Spots](#23-continue-learning-quiz-scores-review--weak-spots)
+   - [Today, Continue Learning, Quiz Scores, Review & Weak Spots](#23-today-continue-learning-quiz-scores-review--weak-spots)
    - [52-Week Study Heatmap & Daily Goal Ring](#24-52-week-study-heatmap--daily-goal-ring)
    - [Your Plans, SCORM Courses Due Soon & Discover](#25-your-plans-scorm-courses-due-soon--discover)
 3. [Creating & Managing Courses](#3-creating--managing-courses)
@@ -38,7 +38,7 @@
    - [Notes & Highlights Library (`/notes`)](#62-notes--highlights-library-notes)
    - [Weak Spots Drill Center (`/weak-spots`)](#63-weak-spots-drill-center-weak-spots)
    - [2-Host Podcast Studio (`/podcasts`)](#64-2-host-podcast-studio-podcasts)
-   - [AI Study Planner (`/planner`)](#65-ai-study-planner-planner)
+   - [Study Planner (`/planner`)](#65-study-planner-planner)
    - [Personal Knowledge Map (`/knowledge-map`)](#66-personal-knowledge-map-knowledge-map)
    - [Learning Analytics (`/analytics`)](#67-learning-analytics-analytics)
    - [SCORM 1.2 / 2004 Course Player](#68-scorm-12--2004-course-player)
@@ -90,13 +90,13 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
   - **Review** (`/review`) — Unified spaced-repetition queue with a live due-count badge.
   - **Inbox** (`/inbox`) — Conversations and notices from the app, with a badge counting the threads you haven't read.
 - **Study tools** *(collapsible, open by default)*:
-  - **Study planner** (`/planner`) — Deadlines, daily budgets, and `.ics` calendar export.
+  - **Study planner** (`/planner`) — Today's plan, your weekly study time, finish dates, and `.ics` calendar export.
   - **Notes** (`/notes`) — Markdown notebook & lesson highlights library.
   - **Podcasts** (`/podcasts`) — 2-Host AI Podcast Studio & episode library.
   - **Projects** (`/projects`) — Hands-on capstone projects across all courses.
 - **Insights** *(collapsible, collapsed by default)*:
-  - **Analytics** (`/analytics`) — Retention, 8-week velocity, forgetting-curve forecast.
-  - **Knowledge map** (`/knowledge-map`) — Interactive memory constellation & cross-course bridges.
+  - **Analytics** (`/analytics`) — What to do today, measured results, reviews coming up & what needs work.
+  - **Knowledge map** (`/knowledge-map`) — What you know in every course, what to learn next & cross-course bridges.
   - **Weak spots** (`/weak-spots`) — Missed quiz questions & adaptive mini-lessons, with a badge counting the questions still to work on (like Review's). A closed group shows the total of its badges on its heading.
 - **Community** *(collapsible, open by default)*:
   - **Forum** (`/forum`) — Discussions, Q&A, FAQ, Feature Requests, and Plan of the Week.
@@ -142,7 +142,9 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 3. Keyboard-driven controls: `Space` to flip/reveal, `1` (*Need review / Still tricky*) or `2` (*Got it / Nailed it*), `Enter` to advance, `Esc` to exit.
 4. Completing a sprint credits your daily study streak and shows your accuracy & elapsed time.
 
-### 2.3 Continue Learning, Quiz Scores, Review & Weak Spots
+### 2.3 Today, Continue Learning, Quiz Scores, Review & Weak Spots
+- **Today** (once a course is in the [Study Planner](#65-study-planner-planner)): The planner's list for today, first on the page: what is done, what is left with **Start**, and the minutes done of today's time. It takes the place of the Review Card, and of the Continue Card unless the course you opened last isn't in the plan.
+- **Plan this course** (until then): Adds the current course to the Study Planner in one click.
 - **Continue Card**: Automatically tracks your most recently opened unfinished course (`lwa:last-activity`), displays a progress bar and module/lesson breadcrumb, and offers a 1-click primary CTA (*Write the lessons*, *Start first lesson*, *Continue learning*, or *Go to the quiz*) plus **View full plan**.
 - **Best Quiz Score for Each Module**: Bar chart under the Continue Card (appears once you pass ≥3 modules), with **Show as a table**.
 - **Review Card**: Shows due item count, estimated minutes, and **Start review** (`/review`).
@@ -331,25 +333,33 @@ Turn any module or entire course into an engaging 2-host audio episode:
   - **Live Interrupt & Ask Call-In**: Type or speak a question mid-episode and click **Ask hosts** — the hosts pause and answer your question live in character!
   - **Download audio** (`.mp3`/`.wav`), **Save .txt** transcript, and full **MediaSession** lock-screen controls.
 
-### 6.5 AI Study Planner (`/planner`)
-- **4-KPI Strip**: *Today's queue*, *Active schedules*, *Lessons remaining*, *Next deadline*.
-- **Goal Builder**: Pick a course, choose a **Target finish date** (or quick presets: `7d`, `14d`, `30d`, `60d`), and drag the **Daily time budget** slider (`15–120 min/day`).
-- **Live Pace Preview**: Shows whether your goal is *Comfortable* or *Tight for budget* — with a 1-click **Match my Xm budget →** button that auto-adjusts the finish date.
-- **Views & Export**: Switch between **By course** and unified **7-day agenda**, or click **Export .ics** to import your 14-day study schedule into Google Calendar, Apple Calendar, or Outlook.
+### 6.5 Study Planner (`/planner`)
+Set your time once; it says what to do today and when you'll finish. It makes no AI calls.
+- **Today**: Reviews first, then the lessons and quizzes that fit today's time. Finished ones stay, ticked. When the time is used it says **Done for today**, with **Go ahead** for whoever wants more.
+- **My study time**: Minutes for each weekday (up to 4 hours), or **Off**. Shared by all your courses, and saved as you change it. Until you set it, 30 minutes every day.
+- **My courses**: What is left, when you'll finish at this pace, and an optional **Target date**. If the target can't be met, it offers more study time or a later date. Several courses take turns; one with a tight target goes first.
+- **The plan**: The **Next 7 days**, or the **Whole plan** by week. Miss a day or finish early, and it moves.
+- **Add to calendar** downloads the next 4 weeks as an `.ics` file for Google Calendar, Apple Calendar or Outlook, one all-day event per study day. The file doesn't update by itself: download it again after a change.
+- **How it counts**: Lessons take the length chosen for the course (40 minutes without one), quizzes 15 minutes, and three review questions a minute, up to half of a day. Modules not written yet count as many lessons as the course's others have on average, so those numbers say "about". A lesson longer than the day carries on the next day; its time counts once you finish it.
 
 ### 6.6 Personal Knowledge Map (`/knowledge-map`)
 - **Memory KPI Strip**: Clickable counts for *Total concepts*, *Strong* (green), *Fading soon* (amber), and *Weak spots* (red).
 - **3 Views**:
-  - **Constellation**: Interactive pan/zoom/fullscreen SVG map. Click any course hub to focus it, toggle **Show/Hide cross-links**, filter by memory strength, or **Export SVG**.
+  - **Map**: One card per course with a numbered dot per module (filled = all lessons done, outline = still to do, dashed = not open yet) and what comes next. Pick a course to see its modules in learning order with every concept; **Next** opens the next lesson or quiz. Toggle **Show/Hide links**, filter by memory strength, go fullscreen, or **Export SVG**.
+    - Keyboard: `Tab` to the map, arrow keys / `Home` / `End` to move, `Enter` to open, `Esc` to go back.
   - **By course**: Mastery progress bars + clickable concept chips.
-  - **Bridges**: Shared concepts linking multiple courses together.
+  - **Bridges**: Concepts in different courses with the same name, or sharing two or more meaningful words.
 - **Right Inspector**: Click any concept node to **Open lesson**, **+ Add to flashcards**, **Practice weak spots / Review now**, or jump to connected concepts.
 
 ### 6.7 Learning Analytics (`/analytics`)
-- **4-KPI Strip**: *Estimated retention*, *Measured quiz average*, *Active days (30d)*, *At-risk concepts*.
-- **8-Week Learning Velocity Chart**: Stacked bars of lessons & quizzes + recent module quiz results.
-- **Forgetting-Curve Forecast**: Up to 8 concepts predicted to fade within 7 days with 1-click **Rescue now** (`/review`).
-- **Course Mastery Breakdown**: Per-course progress, quiz average, and 3-color memory balance bar + **Export Report (.md)**.
+Every number is measured; with nothing to measure yet, the page says so.
+- **Today**: Questions and flashcards ready now (**Start review**), and the next step in the course you studied last (**Continue**).
+- **4 results**: *Reviews answered right*, *Quiz average* (best score per quiz taken), *Days studied* of the last 30, and *Lessons, last 7 days* against the 7 before.
+- **Study days**: The last 12 weeks, one square per day. **Reviews coming up**: ready now, later today, and each of the next 6 days.
+- **Needs work**: Modules with questions you missed, most missed first; **Practice** asks only that module's. Also lessons finished over two weeks ago that aren't in Review yet: **Take the quiz** (which adds them), or **Read again** while the module is unfinished.
+- **Last 8 weeks**: Lessons finished and quizzes taken in each 7 days, beside your recent quiz scores.
+- **Courses**: Most recently studied first, with the Knowledge Map's progress, module dots and next step.
+- **Export Report (.md)** downloads the same numbers.
 
 ### 6.8 SCORM 1.2 / 2004 Course Player
 - Launches uploaded SCORM 1.2 (`window.API`) and SCORM 2004 (`window.API_1484_11`) packages in a full-viewport player modal.
@@ -548,6 +558,11 @@ Open via **Account Menu → Admin** (`/admin`).
 ### 9.6 Tab 5: Branding & Features
 - **White-Label Branding**: Customize **App name**, upload a **Logo** (crop, zoom, optional dark-background version, phone icon background, live preview of every place it appears), and **Login tagline** → **Save branding** (updates live across all clients).
 - **Community Features**: Toggle **Standalone Live Chat session** On/Off.
+- **Dev Mode**: Turn **On** to show admins (nobody else) a floating **DEV** button. Drag it anywhere; click it or press `Ctrl+Shift+D` to open it.
+  - **Problems**: Failed requests, browser errors and requests over a second, with repeats grouped. The button counts the failures and errors.
+  - **Requests**: Search, filter by **Failed** or **Slow**, and tick **Background** to include the app's own regular checks.
+  - Click a row for the reason, the server and network time, and what the server logged about it, with a link to **Admin logs**.
+  - **Copy report** copies a summary without email addresses. The list lasts until you close the tab; what people type is not recorded.
 
 ### 9.7 Tab 6: Content & Help Desk
 - **Help Desk Triage**: View all user tickets with reporter metadata, originating page URL, and browser info; change ticket **Status** (`New`, `In progress`, `Done`) and reply directly.

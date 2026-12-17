@@ -3,6 +3,7 @@ import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { WeakSpotsCard } from './WeakSpotsCard';
 import { StudyHeatmap } from './StudyHeatmap';
+import { StudyToday, TodayTime } from './StudyToday';
 import { Link } from 'react-router-dom';
 import { Ring } from './Ring';
 import { ContinueCard } from './ContinueCard';
@@ -21,7 +22,9 @@ import { isSample } from '../lib/sample';
 import * as db from '../services/db';
 import { StarIcon } from './icons/StarIcon';
 import { Avatar } from './Avatar';
+import { useStudyPlan } from '../hooks/useStudyPlan';
 import { Button } from '@/src/components/ui/button';
+import { Progress } from '@/src/components/ui/progress';
 
 interface WelcomeScreenProps {
   user: AppUser;
@@ -99,6 +102,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
     fetchPlanOfWeek();
   }, [user.id]);
 
+  const { plan: study, ready: studyReady, change: changeStudy } = useStudyPlan(user.id, learningPlans.length > 0, review?.due);
+
   // The course to continue: most recently opened course first, else one under way, else any with a lesson left, else newest.
   const recentActivity = useMemo(() => lastActivity(user.id), [user.id]);
 
@@ -170,6 +175,11 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
     );
   }
 
+  const continueCard = <ContinueCard plan={focus} savedLessonId={recentActivity.planId === focus.id && (!recentActivity.legacy || focus.ownerId === user.id) ? recentActivity.lessonId : undefined} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />;
+  const scoreChart = scores.length >= 3 ? <section className="card p-5" aria-label="Best quiz scores"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><Suspense fallback={<div className="h-44" />}><ScoreBars scores={scores} /></Suspense></div></section> : null;
+  // Nothing left in any planned course, or no study time: Home is as it is without a plan.
+  const planned = Boolean(study && study.week.some(m => m > 0) && (study.done.length || study.courses.some(c => c.lessonsLeft || c.quizzesLeft)));
+  const canPlan = Boolean(study && study.week.some(m => m > 0) && study.available.some(c => c.id === focus.id));
   const minutes = review ? Math.max(1, Math.ceil((Math.min(20, review.due) * 20) / 60)) : 0;
   return (
     <div className="page space-y-8">
@@ -190,29 +200,55 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
         {builder}
       </header>
 
-      {/* What to do now */}
-      <div className={`grid gap-4 ${review && review.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
-        <div className="flex min-w-0 flex-col gap-4">
-          <ContinueCard plan={focus} savedLessonId={recentActivity.planId === focus.id && (!recentActivity.legacy || focus.ownerId === user.id) ? recentActivity.lessonId : undefined} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />
-          {scores.length >= 3 && <section className="card p-5" aria-label="Best quiz scores"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><Suspense fallback={<div className="h-44" />}><ScoreBars scores={scores} /></Suspense></div></section>}
-        </div>
-        {review && review.total > 0 && (
-          <div className="flex flex-col gap-4">
-          <section className="card flex flex-1 flex-col justify-between gap-4 p-6" aria-label="Review">
-            <div>
-              <h2 className={label}>Review</h2>
-              <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>
-              <p className={`mt-1 ${label}`}>{[review.due ? `About ${minutes} min` : `${review.total} in your review`, review.streak > 1 && `${review.streak} days in a row`].filter(Boolean).join(' · ')}</p>
-            </div>
-            {review.due > 0 && <Button asChild variant="outline" className="self-start"><Link to={paths.review}>Start review</Link></Button>}
-          </section>
-          <WeakSpotsCard labelClass={label} />
+      {/* What to do now: today's plan once there is one, else the course to continue and the reviews */}
+      {!studyReady ? <div className="card h-56 animate-pulse" aria-hidden="true" /> : planned ? (
+        <div className={`grid gap-4 ${review?.weak ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
+          <div className="flex min-w-0 flex-col gap-4">
+            <section aria-label="Today" className="card p-6 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <h2 className="text-lg font-semibold">Today</h2>
+                <div className="flex items-center gap-4"><TodayTime plan={study!} /><Link to={paths.planner} className="text-sm text-brand-text-muted underline-offset-4 hover:text-brand-text hover:underline">Study Planner</Link></div>
+              </div>
+              {study!.days[0].minutes > 0 && <Progress value={Math.min(100, (study!.spent / study!.days[0].minutes) * 100)} className="mt-3 h-1.5" aria-label="Today’s study time" />}
+              <div className="mt-5"><StudyToday plan={study!} /></div>
+            </section>
+            {!study!.courses.some(c => c.id === focus.id) && continueCard}
+            {scoreChart}
           </div>
-        )}
-      </div>
+          {Boolean(review?.weak) && <div className="self-start"><WeakSpotsCard labelClass={label} /></div>}
+        </div>
+      ) : (
+        <div className={`grid gap-4 ${review && review.total > 0 ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
+          <div className="flex min-w-0 flex-col gap-4">
+            {continueCard}
+            {canPlan && (
+              <section aria-label="Plan your days" className="card flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4">
+                <div className="min-w-0 flex-1 basis-60">
+                  <p className="text-sm font-medium">See what to do each day, and when you’ll finish</p>
+                  <p className="text-sm text-brand-text-muted">{study!.weekSaved ? 'Uses the study time you set in the Study Planner.' : 'Starts at 30 minutes a day. Change it in the Study Planner.'}</p>
+                </div>
+                <Button variant="outline" className="px-3 py-1.5 text-sm" onClick={() => changeStudy(() => db.saveStudyCourse(focus.id, ''))}>Plan this course</Button>
+              </section>
+            )}
+            {scoreChart}
+          </div>
+          {review && review.total > 0 && (
+            <div className="flex flex-col gap-4">
+            <section className="card flex flex-1 flex-col justify-between gap-4 p-6" aria-label="Review">
+              <div>
+                <h2 className={label}>Review</h2>
+                <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>
+                <p className={`mt-1 ${label}`}>{[review.due ? `About ${minutes} min` : `${review.total} in your review`, review.streak > 1 && `${review.streak} days in a row`].filter(Boolean).join(' · ')}</p>
+              </div>
+              {review.due > 0 && <Button asChild variant="outline" className="self-start"><Link to={paths.review}>Start review</Link></Button>}
+            </section>
+            <WeakSpotsCard labelClass={label} />
+            </div>
+          )}
+        </div>
+      )}
 
-      {/* Study activity heatmap & daily goal */}
-      <StudyHeatmap />
+      {scormLine}
 
       {/* Your plans */}
       <section aria-label="Your plans">
@@ -307,7 +343,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
         </ul>
       </section>
 
-      {scormLine}
+      {/* Study activity heatmap & daily goal */}
+      <StudyHeatmap />
 
       {/* Discover: the Forum's Plan of the week, when there is one */}
       {planOfTheWeek?.sharedPlanTitle && <section aria-label="Discover">

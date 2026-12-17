@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// Verifies Learning Analytics (empty vs. active retention), CSP-hardened Interactive Labs,
+// Verifies Learning Analytics (nothing measured yet vs. a finished lesson), CSP-hardened Interactive Labs,
 // and Adaptive AI Teacher remediation in a real browser with zero page errors.
 test('analytics, interactive lab sandbox, and adaptive remediation work cleanly', async ({ page, request }, testInfo) => {
   test.setTimeout(90_000);
@@ -21,14 +21,13 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
 
   await page.addInitScript(t => { try { localStorage.setItem('authToken', t); } catch {} }, token);
 
-  // 1. When the account has no studied concepts yet, analytics must return null retention
-  //    (never a misleading 100%).
+  // 1. With nothing answered yet, analytics says so instead of showing a number.
   const initialAnalytics = await (await request.get('/api/learning/analytics', { headers })).json();
   if (initialAnalytics.overview.lessonsCompleted === 0) {
-    expect(initialAnalytics.overview.retentionRate).toBeNull();
+    expect(initialAnalytics.overview.reviewsRight).toBeNull();
     await page.goto('/analytics');
-    await expect(page.getByText('Estimated retention')).toBeVisible();
-    await expect(page.getByText('Not enough data')).toBeVisible();
+    await expect(page.getByText('Reviews answered right')).toBeVisible();
+    await expect(page.getByText('No reviews yet')).toBeVisible();
   }
 
   // 2. Import an isolated course for this viewport project so parallel workers never collide.
@@ -67,15 +66,15 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
   const mod = plan.modules[0];
   const lesson = mod.lessons[0];
 
-  // Mark lesson complete and verify analytics computes a numeric estimated retention percentage.
+  // Mark the lesson complete: analytics counts it, and the course's progress.
   await request.post(`/api/plans/${plan.id}/lessons/${lesson.id}/complete`, { headers });
   const activeAnalytics = await (await request.get('/api/learning/analytics', { headers })).json();
-  expect(typeof activeAnalytics.overview.retentionRate).toBe('number');
   expect(activeAnalytics.overview.lessonsCompleted).toBeGreaterThanOrEqual(1);
+  expect(activeAnalytics.courses.find(c => c.id === plan.id).percent).toBe(90); // the quiz is still to pass
 
   await page.goto('/analytics');
   await expect(page.getByRole('link', { name: planTitle, exact: true })).toBeVisible();
-  await expect(page.getByText(`${activeAnalytics.overview.retentionRate}%`).first()).toBeVisible();
+  await expect(page.locator(`[data-course="${plan.id}"]`).getByText('90%', { exact: true })).toBeVisible();
 
   // 3. Interactive Lab: verify strict sandbox + isolated CSP + stripped <base> + working JS inside iframe.
   await page.goto(`/plans/${plan.id}/lessons/${lesson.id}`);

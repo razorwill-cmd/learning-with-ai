@@ -1,6 +1,7 @@
 import express from 'express';
 import os from 'os';
 import crypto from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
 import { pool } from './database';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -57,6 +58,9 @@ const POLLING_PATHS = new Set([
   '/api/admin/debug/stream',
   '/api/admin/updates/progress',
 ]);
+
+// The request being answered, so that whatever is logged meanwhile can be found by its ID.
+const currentRequest = new AsyncLocalStorage<string>();
 
 const buffer: DebugLogEntry[] = [];
 const subscribers = new Set<(entry: DebugLogEntry) => void>();
@@ -142,13 +146,14 @@ export const pushLog = (
   entry: Omit<DebugLogEntry, 'id' | 'ts'> & { ts?: number },
   options: { skipPersist?: boolean } = {},
 ): DebugLogEntry => {
+  const requestId = entry.requestId || currentRequest.getStore();
   const clean: DebugLogEntry = {
     id: nextId++,
     ts: entry.ts ?? Date.now(),
     level: entry.level,
     source: entry.source,
     message: redactString(entry.message || ''),
-    ...(entry.requestId ? { requestId: entry.requestId } : {}),
+    ...(requestId ? { requestId } : {}),
     ...(entry.method ? { method: entry.method } : {}),
     ...(entry.path ? { path: entry.path } : {}),
     ...(typeof entry.status === 'number' ? { status: entry.status } : {}),
@@ -429,7 +434,7 @@ export const debugHttpMiddleware: express.RequestHandler = (req, res, next) => {
     });
   });
 
-  next();
+  currentRequest.run(reqId, () => next());
 };
 
 export const logUnhandledError = (err: any, req: express.Request) => {

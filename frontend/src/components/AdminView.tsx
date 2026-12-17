@@ -644,9 +644,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
               <div>
-                <p className="font-medium">Frontend Dev Mode HUD</p>
+                <p className="font-medium">Dev Mode</p>
                 <p className="text-sm text-brand-text-muted">
-                  Off by default. Turn on to show a floating developer HUD on the frontend with live API request timings, Request IDs, browser errors, and quick access to Admin Debug &amp; Logs.
+                  Off by default. Shows admins a floating button with failed and slow requests, browser errors, and what the server logged about each.
                 </p>
               </div>
               <Toggle pressed={Boolean(devMode)} variant="outline" onClick={toggleDevMode} disabled={savingDevMode || devMode === null}>

@@ -143,7 +143,7 @@ export const MainView: React.FC<Props> = React.memo(({ user, auth, learning, not
         <Route path={paths.weakSpots} element={<WeakSpotsView onBack={goBack} />} />
         <Route path={paths.knowledgeMap} element={<KnowledgeGraphView onBack={goBack} />} />
         <Route path={paths.analytics} element={<AnalyticsView onBack={goBack} />} />
-        <Route path={paths.planner} element={<StudyPlannerView plans={learning.plans} onBack={goBack} />} />
+        <Route path={paths.planner} element={<StudyPlannerView onBack={goBack} />} />
         <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} plans={learning.plans} />} />
         <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
         <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />

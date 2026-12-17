@@ -22,6 +22,7 @@ import { AppUser } from './types';
 import { AuthScreens } from './views/AuthScreens';
 import { Search } from './components/Search';
 import { DevModeHud } from './components/DevModeHud';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const MainView = React.lazy(() => import('./views/MainView').then(m => ({ default: m.MainView })));
 const DirectMessageDrawer = React.lazy(() => import('./components/DirectMessageDrawer').then(m => ({ default: m.DirectMessageDrawer })));
@@ -197,9 +198,11 @@ const App: React.FC = () => {
                 search={searchNode}
               />
               <main className="relative min-h-0 flex-1">
-                <Suspense fallback={PageFallback}>
-                  <MainView {...{ user, auth, learning, notes, forum, invitations, review, setup, plan, goBack }} />
-                </Suspense>
+                <ErrorBoundary resetKey={pathname}>
+                  <Suspense fallback={PageFallback}>
+                    <MainView {...{ user, auth, learning, notes, forum, invitations, review, setup, plan, goBack }} />
+                  </Suspense>
+                </ErrorBoundary>
               </main>
             </div>
             <FloatingTutor />

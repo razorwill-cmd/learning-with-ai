@@ -431,7 +431,7 @@ export interface ImportState {
 }
 export const getTextbookPage = (planId: string, page: number, signal: AbortSignal): Promise<{ name: string; text: string }> =>
   apiFetch(`/plans/${encodeURIComponent(planId)}/material/pages/${page}`, { signal });
-export const uploadMaterial = async (m: { name?: string; text?: string; url?: string }): Promise<ImportState> => ({ status: 'ready', ...(await apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) })) });
+export const uploadMaterial = async (m: { name?: string; text?: string; url?: string }): Promise<ImportState> => ({ status: 'ready', ...(await apiFetch('/materials', { method: 'POST', body: JSON.stringify({ ...m, language: navigator.language }) })) });
 
 // Languages scanned pages can be read in, by the reader's names. The browser's own is used if it is one of them.
 export const SCAN_LANGUAGES = [['eng', 'English'], ['spa', 'Spanish'], ['fra', 'French'], ['deu', 'German'], ['ita', 'Italian'], ['por', 'Portuguese']] as const;

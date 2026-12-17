@@ -6,6 +6,7 @@ import net from 'net';
 import { v4 as uuid } from 'uuid';
 import { pool } from './database';
 import { readDocx, readPdf, ReaderError } from './reader';
+import { CaptionError, fetchCaptions } from './youtube';
 
 const MAX_INLINE_BYTES = 7_000_000; // sent as base64 within the 10 MB request limit; bigger files come in pieces (uploads.ts)
 export const MAX_CHARS = 4_000_000; // about 700,000 words, roughly ten long books; MEDIUMTEXT holds it at 4 bytes each
@@ -176,27 +177,14 @@ const youtubeVideoId = (u: URL): string | null => {
   return null;
 };
 
-// The captions a YouTube page names: English written ones first, then English automatic ones, then any.
-export const captionText = async (html: string, get: (url: string) => Promise<string>): Promise<string> => {
-  let tracks: any[] = [];
-  try { tracks = JSON.parse(html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/)?.[1] ?? '[]'); } catch { /* none we can read */ }
-  const english = (t: any) => /^en/i.test(t?.languageCode || '');
-  const track = tracks.find(t => english(t) && !t?.kind) || tracks.find(english) || tracks[0];
-  if (!track?.baseUrl) throw bad('That video has no captions. Paste its transcript instead.');
-  const xml = await get(String(track.baseUrl)).catch(() => '');
-  const lines = [...xml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi)].map(m => clean(decodeEntities(m[1]))).filter(Boolean);
-  // YouTube often answers with an empty file when it isn't asked by its own player.
-  if (!lines.length) throw bad("YouTube did not let the app read that video's captions. Try again later, or paste the transcript.");
-  return lines.join('\n');
-};
-
-const fetchUrlMaterial = async (rawUrl: string): Promise<{ name: string; text: string }> => {
+const fetchUrlMaterial = async (rawUrl: string, language: string): Promise<{ name: string; text: string }> => {
   const u = await assertSafeUrl(rawUrl);
   const ytId = youtubeVideoId(u);
   if (ytId) {
-    const { text: html } = await safeFetchText(`https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`);
-    const title = clean(decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s*-\s*YouTube\s*$/i, ''))) || `YouTube (${ytId})`;
-    return { name: title, text: `${title}\n\n${await captionText(html, async url => (await safeFetchText(url)).text)}` };
+    try {
+      const { title, text } = await fetchCaptions(ytId, language);
+      return { name: title, text: `${title}\n\n${text}` };
+    } catch (e) { throw e instanceof CaptionError ? bad(e.message) : e; }
   }
   const { text: raw, contentType, finalUrl } = await safeFetchText(rawUrl);
   if (contentType.includes('text/plain') || contentType.includes('text/markdown')) {
@@ -217,7 +205,7 @@ export const saveMaterial = async (userId: string, body: any): Promise<Material>
   let rawText: string;
   let pages: number | undefined;
   if (typeof body?.url === 'string' && body.url.trim()) {
-    const fetched = await fetchUrlMaterial(body.url.trim());
+    const fetched = await fetchUrlMaterial(body.url.trim(), typeof body.language === 'string' ? body.language.slice(0, 20) : 'en');
     name = (fetched.name || name).replace(/[\\/]/g, ' ').trim().slice(0, 200) || 'Web page';
     rawText = fetched.text;
   } else {

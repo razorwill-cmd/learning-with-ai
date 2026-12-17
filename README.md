@@ -66,7 +66,7 @@ Build a guided course around your goals, starting knowledge, and preferred pace.
 - **Grill me** mock interviews, rubric-based roleplay practice, and **Teach It Back** feedback.
 
 > [!NOTE]
-> Files can be up to 100 MB, and PDFs up to 5,000 pages. Up to 4,000,000 characters of text are kept per file, and the app says so when it leaves something out. Scanned pages are read automatically, a few seconds a page, so a long scanned book can take an hour or more; handwriting, unusual layouts and poor scans can be misread. YouTube imports need captions that YouTube lets the app read; otherwise, paste the transcript. Page references are compared with your own material, and wrong ones are corrected or removed where the app can tell. AI can still be wrong, so check what matters.
+> Files can be up to 100 MB, and PDFs up to 5,000 pages. Up to 4,000,000 characters of text are kept per file, and the app says so when it leaves something out. Scanned pages are read automatically, a few seconds a page, so a long scanned book can take an hour or more; handwriting, unusual layouts and poor scans can be misread. YouTube imports use the video's captions; if it has none, or YouTube won't hand them over, paste the transcript. Page references are compared with your own material, and wrong ones are corrected or removed where the app can tell. AI can still be wrong, so check what matters.
 
 ### 02 · Learning Studio
 

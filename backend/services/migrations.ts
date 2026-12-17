@@ -683,6 +683,22 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    // Files are read in the background (imports.ts), so a material has a state; and lessons remember whether their
+    // page references were checked against it (citations.ts).
+    id: '045-material-imports',
+    up: async c => {
+      const add = async (table: string, column: string, type: string) => {
+        const [has]: any[] = await c.query('SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [table, column]);
+        if (!has.length) await c.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      };
+      await add('plan_materials', 'status', "VARCHAR(10) NOT NULL DEFAULT 'ready'");
+      await add('plan_materials', 'message', 'VARCHAR(300) NULL');
+      await add('plan_materials', 'language', 'VARCHAR(8) NULL');
+      for (const column of ['pages', 'pagesDone', 'pagesTotal', 'scanned', 'unread']) await add('plan_materials', column, 'INT NULL');
+      await add('plan_lessons', 'referencesChecked', 'TINYINT(1) NOT NULL DEFAULT 0');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

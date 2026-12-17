@@ -4,6 +4,7 @@ pub mod docx;
 pub mod frame;
 pub mod paths;
 pub mod http;
+pub mod ocr;
 pub mod pdf;
 pub mod queue;
 pub mod zipread;

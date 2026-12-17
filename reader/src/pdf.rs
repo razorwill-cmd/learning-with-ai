@@ -4,9 +4,9 @@ use pdfium_render::prelude::*;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-pub const MAX_PAGES: i32 = 1000;
+pub const MAX_PAGES: i32 = 5000;
 const UNREADABLE: ReadError = ReadError::bad("That PDF could not be read. It may be protected or damaged.");
-const TOO_MANY: ReadError = ReadError::bad("That PDF has too many pages (limit is 1000).");
+const TOO_MANY: ReadError = ReadError::bad("That PDF has too many pages (limit is 5000).");
 /// Every character on the page. pdfium-render's `all()` uses the page's size from (0, 0), but character positions
 /// are in the page's own unrotated space, so text on offset, cropped or rotated pages would fall outside it.
 const EVERYWHERE: PdfRect = PdfRect::new_from_values(-1.0e6, -1.0e6, 1.0e6, 1.0e6);
@@ -30,18 +30,31 @@ pub fn pdfium() -> Result<&'static Pdfium, String> {
         .map_err(Clone::clone)
 }
 
-/// Each page's text (empty for a page without any, like a scan). Refuses more than 1000 pages before reading any.
-pub fn pages(bytes: &[u8]) -> Result<Vec<String>, ReadError> {
+/// The PDF, if it can be read. Refuses more than 5000 pages before reading any.
+pub fn open(bytes: &[u8]) -> Result<PdfDocument<'_>, ReadError> {
     let pdfium = pdfium().map_err(|e| {
         eprintln!("[reader] {e}");
         UNREADABLE
     })?;
     let doc = pdfium.load_pdf_from_byte_slice(bytes, None).map_err(|_| UNREADABLE)?;
-    let pages = doc.pages();
-    if pages.len() > MAX_PAGES {
+    if doc.pages().len() > MAX_PAGES {
         return Err(TOO_MANY);
     }
-    pages.iter().map(|page| page.text().map(|t| t.inside_rect(EVERYWHERE)).map_err(|_| UNREADABLE)).collect()
+    Ok(doc)
+}
+
+/// Each page's text (empty for a page without any), and the numbers, from 1, of the pages that are scans.
+pub fn pages(bytes: &[u8]) -> Result<(Vec<String>, Vec<usize>), ReadError> {
+    let doc = open(bytes)?;
+    let (mut texts, mut scans) = (Vec::new(), Vec::new());
+    for (i, page) in doc.pages().iter().enumerate() {
+        let text = page.text().map(|t| t.inside_rect(EVERYWHERE)).map_err(|_| UNREADABLE)?;
+        if crate::ocr::is_scan(&page, &text) {
+            scans.push(i + 1);
+        }
+        texts.push(text);
+    }
+    Ok((texts, scans))
 }
 
 #[cfg(test)]
@@ -85,7 +98,7 @@ mod tests {
             ("cropped", one_page("/MediaBox [0 0 612 792] /CropBox [50 400 562 792]", 700)),
         ];
         for (name, pdf) in cases {
-            let got = pages(&pdf).unwrap();
+            let (got, _) = pages(&pdf).unwrap();
             assert_eq!(got.len(), 1, "{name}");
             assert_eq!(got[0].split_whitespace().collect::<String>(), "HelloWorld", "{name}: {:?}", got[0]);
         }

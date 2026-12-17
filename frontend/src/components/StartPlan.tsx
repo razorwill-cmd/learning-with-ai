@@ -11,7 +11,8 @@ import { useSearchParams } from 'react-router-dom';
 import { PlanPreferences } from '../types';
 import { PageHeader } from './Page';
 import { MaterialPicker } from './MaterialPicker';
-import { MaterialInfo, COURSE_LANGUAGES } from '../services/db';
+import { useMaterial } from '../hooks/useMaterial';
+import { COURSE_LANGUAGES } from '../services/db';
 import { CheckIcon } from './icons/CheckIcon';
 import { Button } from '@/src/components/ui/button';
 
@@ -99,7 +100,6 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
     }
   });
   const [sources, setSources] = useState(true);
-  const [material, setMaterial] = useState<MaterialInfo | null>(null);
   const [step, setStep] = useState(0);
   const [furthest, setFurthest] = useState(0);
 
@@ -112,16 +112,18 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
     setFurthest(f => Math.max(f, clamped));
   };
 
-  const handleMaterialChange = (m: MaterialInfo | null) => {
-    setMaterial(m);
-    if (m && !topic.trim()) {
-      const cleaned = m.name.replace(/\.(pdf|docx|txt|md|markdown)$/i, '').replace(/[_-]+/g, ' ').trim();
+  const source = useMaterial(name => {
+    if (!topic.trim()) {
+      const cleaned = name.replace(/\.(pdf|docx|txt|md|markdown)$/i, '').replace(/[_-]+/g, ' ').trim();
       if (cleaned && cleaned.toLowerCase() !== 'pasted notes') setTopic(cleaned.slice(0, 300));
     }
-  };
+  });
+  const { material } = source;
+  const unusable = material?.status === 'failed';
 
   const submit = (out: v.InferOutput<typeof CourseText>) => {
     if (step < STEPS.length - 1) { goTo(step + 1); return; }
+    if (source.reading || unusable) return;
     try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '', language })); } catch { /* private window */ }
     const langNote = language !== 'English' ? `Write the entire course (modules, lessons, quizzes, flashcards, and projects) in ${language}.` : '';
     const combinedGoal = [out.goal, langNote].filter(Boolean).join(' ').slice(0, 300);
@@ -187,7 +189,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
             <div className="border-t border-brand-border pt-6">
               <p className="text-lg font-medium">Build it from your own material <span className="font-normal text-brand-text-muted">Optional</span></p>
               <p className="mt-0.5 text-sm text-brand-text-muted">Upload a PDF, Word doc, or Markdown file, paste notes, or import from a web article or YouTube link.</p>
-              <MaterialPicker value={material} onChange={handleMaterialChange} />
+              <MaterialPicker source={source} />
             </div>
           </div>
         )}
@@ -240,7 +242,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
                 <div className="flex items-center justify-between gap-4 py-2.5">
                   <dt className="text-brand-text-muted">Source material</dt>
                   <dd className="flex items-center gap-3 text-right font-medium">
-                    <span>{material ? material.name : 'None (AI-researched)'}</span>
+                    <span>{source.sending?.name ?? (material ? material.name : 'None (AI-researched)')}{source.reading ? ' (still being read)' : unusable ? ' (could not be read)' : ''}</span>
                     <button type="button" onClick={() => goTo(0)} className="text-xs text-brand-gold-text hover:underline">Edit</button>
                   </dd>
                 </div>
@@ -275,7 +277,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
           {step < STEPS.length - 1 ? (
             <Button className="px-6 py-2.5" type="submit">Next →</Button>
           ) : (
-            <Button className="px-8 py-3 text-base" type="submit">Create my course</Button>
+            <Button className="px-8 py-3 text-base" type="submit" disabled={source.reading || unusable}>{source.reading ? 'Waiting for your file to be read' : unusable ? 'Your file could not be read' : 'Create my course'}</Button>
           )}
         </div>
       </Form>

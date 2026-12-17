@@ -40,7 +40,7 @@ const endSession = () => {
 const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<any> => {
     const token = legacyToken();
     const headers = new Headers(options.headers);
-    headers.set('Content-Type', 'application/json');
+    if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     headers.set('X-Timezone-Offset', String(new Date().getTimezoneOffset())); // for streak days in the learner's time zone
 
     if (token) {
@@ -423,11 +423,44 @@ export const clearEntireDatabase = (): Promise<void> => {
 };
 
 
-// The learner's own material for a new course: a file (as base64), pasted text, or a web/YouTube URL.
-export interface MaterialInfo { id: string; name: string; chars: number; pages?: number }
+// The learner's own material for a new course: a file, pasted text, or a web/YouTube URL. A file is read in the
+// background; `message` is why it failed or, once ready, what was left out.
+export interface ImportState {
+  id: string; name: string; status: 'reading' | 'ready' | 'failed'; chars: number; waiting?: boolean;
+  pages?: number; pagesDone?: number; pagesTotal?: number; scanned?: number; unread?: number; language?: string; message?: string; canReadAgain?: boolean;
+}
 export const getTextbookPage = (planId: string, page: number, signal: AbortSignal): Promise<{ name: string; text: string }> =>
   apiFetch(`/plans/${encodeURIComponent(planId)}/material/pages/${page}`, { signal });
-export const uploadMaterial = (m: { name?: string; data?: string; text?: string; url?: string }): Promise<MaterialInfo> => apiFetch('/materials', { method: 'POST', body: JSON.stringify(m) });
+export const uploadMaterial = async (m: { name?: string; text?: string; url?: string }): Promise<ImportState> => ({ status: 'ready', ...(await apiFetch('/materials', { method: 'POST', body: JSON.stringify({ ...m, language: navigator.language }) })) });
+
+// Languages scanned pages can be read in, by the reader's names. The browser's own is used if it is one of them.
+export const SCAN_LANGUAGES = [['eng', 'English'], ['spa', 'Spanish'], ['fra', 'French'], ['deu', 'German'], ['ita', 'Italian'], ['por', 'Portuguese']] as const;
+const scanLanguage = () => ({ es: 'spa', fr: 'fra', de: 'deu', it: 'ita', pt: 'por' } as Record<string, string>)[navigator.language.slice(0, 2).toLowerCase()] ?? 'eng';
+
+export const MAX_FILE_BYTES = 100_000_000;
+// Sends a file in pieces, so no proxy's limit on a request matters. A piece that doesn't get through is sent again.
+export const uploadFile = async (file: File, onSent: (fraction: number) => void, signal: AbortSignal): Promise<ImportState> => {
+  const { id, pieceBytes }: { id: string; pieceBytes: number } = await apiFetch('/materials/uploads', { method: 'POST', body: JSON.stringify({ name: file.name, size: file.size }), signal });
+  for (let i = 0; i * pieceBytes < file.size; i++) {
+    const body = file.slice(i * pieceBytes, (i + 1) * pieceBytes);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await apiFetch(`/materials/uploads/${id}/${i}`, { method: 'PUT', body, signal, headers: { 'Content-Type': 'application/octet-stream' } });
+        break;
+      } catch (e) {
+        if (signal.aborted || attempt >= 4 || !(e instanceof ApiError) || (e.status > 0 && e.status < 500)) throw e;
+        await new Promise(r => setTimeout(r, attempt * 1000));
+        signal.throwIfAborted();
+      }
+    }
+    onSent(Math.min(1, ((i + 1) * pieceBytes) / file.size));
+  }
+  return apiFetch(`/materials/uploads/${id}/finish`, { method: 'POST', body: JSON.stringify({ language: scanLanguage() }), signal });
+};
+export const getMaterial = (id: string): Promise<ImportState> => apiFetch(`/materials/${encodeURIComponent(id)}`);
+export const currentMaterial = (): Promise<ImportState | null> => apiFetch('/materials/current');
+export const removeMaterial = (id: string): Promise<void> => apiFetch(`/materials/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const readMaterialAgain = (id: string, language: string): Promise<ImportState> => apiFetch(`/materials/${encodeURIComponent(id)}/read-again`, { method: 'POST', body: JSON.stringify({ language }) });
 
 // Module projects: the brief, and this learner's attempts with feedback (newest first).
 export interface ModuleProject { title: string; brief: string; steps: string[]; deliverable: string; criteria: string[] }

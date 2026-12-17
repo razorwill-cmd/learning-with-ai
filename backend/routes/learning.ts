@@ -16,6 +16,8 @@ import * as projects from '../services/projectService';
 import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { indexedPage, MaterialError, planMaterial, saveMaterial } from '../services/materials';
+import { currentImport, getImport, readAgain, removeImport, startImport } from '../services/imports';
+import { addPiece, finishUpload, PIECE_BYTES, startUpload, UploadError } from '../services/uploads';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
 import { assertBudget, explainQuestion, generateAudioOverview, generateExplainerScene, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
@@ -34,6 +36,13 @@ const projectRoute = (fn: (req: express.Request) => Promise<any>) => async (req:
   }
 };
 
+const materialRoute = (fn: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {
+  try { res.json(await fn(req)); } catch (error) {
+    if (error instanceof UploadError || error instanceof MaterialError) return res.status(error.status).json({ message: error.message });
+    throw error;
+  }
+};
+
 export const mountLearningRoutes = (app: express.Express) => {
   // --- Plans ---
   app.get('/api/users/:userId/plans', authMiddleware, selfOnly, async (req, res) => res.json(await plans.getPlansForUser(req.params.userId, req.query.summary === '1')));
@@ -42,7 +51,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   app.get('/api/plans/:planId', authMiddleware, planMember, async (req, res) => res.json(await plans.getPlan(req.params.planId, req.user!.id)));
   app.get('/api/plans/:planId/material/pages/:page', authMiddleware, planMember, async (req, res) => {
     const page = Number(req.params.page);
-    if (!/^[1-9]\d{0,3}$/.test(req.params.page) || page > 1000) return res.status(400).json({ message: 'Invalid textbook page.' });
+    if (!/^[1-9]\d{0,3}$/.test(req.params.page) || page > 5000) return res.status(400).json({ message: 'Invalid textbook page.' });
     const material = await planMaterial(req.params.planId);
     const passage = material && indexedPage(material.text, page);
     if (!material || !passage) return res.status(404).json({ message: 'There is no indexed text for this page.' });
@@ -420,6 +429,24 @@ export const mountLearningRoutes = (app: express.Express) => {
       throw error;
     }
   });
+  // A file arrives in pieces (uploads.ts) and is then read in the background (imports.ts).
+  app.post('/api/materials/uploads', authMiddleware, materialRoute(async req => {
+    if (limited(`mat:${req.user!.id}`, 30, MIN15)) throw new UploadError(429, 'Too many uploads. Please wait a few minutes and try again.');
+    return startUpload(req.user!.id, req.body?.name, req.body?.size);
+  }));
+  app.put('/api/materials/uploads/:id/:index', authMiddleware, express.raw({ type: '*/*', limit: PIECE_BYTES + 1 }), materialRoute(async req => {
+    if (!/^\d{1,3}$/.test(req.params.index) || !Buffer.isBuffer(req.body)) throw new UploadError(400, 'Part of the file is missing. Please choose it again.');
+    return addPiece(req.user!.id, req.params.id, Number(req.params.index), req.body);
+  }));
+  app.post('/api/materials/uploads/:id/finish', authMiddleware, materialRoute(async req =>
+    startImport(req.user!.id, await finishUpload(req.user!.id, req.params.id), text(req.body?.language, 8) || 'eng')));
+  app.get('/api/materials/current', authMiddleware, materialRoute(req => currentImport(req.user!.id)));
+  app.get('/api/materials/:id', authMiddleware, async (req, res) => {
+    const found = await getImport(req.user!.id, req.params.id);
+    return found ? res.json(found) : res.status(404).json({ message: 'That material is no longer available. Please add it again.' });
+  });
+  app.post('/api/materials/:id/read-again', authMiddleware, materialRoute(req => readAgain(req.user!.id, req.params.id, text(req.body?.language, 8))));
+  app.delete('/api/materials/:id', authMiddleware, async (req, res) => { await removeImport(req.user!.id, req.params.id); res.status(204).send(); });
 
   app.get('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(req => projects.getProject(req.user!.id, req.params.planId, req.params.moduleId)));
   app.post('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(async req => { await assertBudget(req.user!.id); return runAs(req.user!.id, () => projects.makeProject(req.user!.id, req.params.planId, req.params.moduleId)); }));

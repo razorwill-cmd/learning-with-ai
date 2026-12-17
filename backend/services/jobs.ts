@@ -1,5 +1,7 @@
 import { v4 as uuid } from 'uuid';
 import { weakSpots } from './reviewService';
+import { checkReferences } from './citations';
+import { forgetFile } from './imports';
 import { attachMaterial, overview, ownMaterial, planMaterial, relevant } from './materials';
 import { AiError, GENERATE, Research, assertBudget, findMedia, research, reviewLesson, runAs, toAiError } from './aiService';
 import { pool } from './database';
@@ -128,6 +130,19 @@ export const prepareAhead = async (userId: string, planId: string, lessonId: str
 // The passages of the learner's material that match some module or lesson.
 const excerpt = (m: { name: string; text: string } | null, about: string) => (m ? { name: m.name, text: relevant(m.text, about) } : undefined);
 
+// Page references checked against the learner's own book. The lesson is kept as written if that fails.
+const referencesAgainst = (own: { text: string } | null, given: { text: string } | undefined, parts: any[]): { parts: any[]; checked: boolean } => {
+  if (!own || !given || !own.text.startsWith('[Page ')) return { parts, checked: false };
+  try {
+    const r = checkReferences(parts, own.text, given.text);
+    console.log(`[job] page references: ${r.kept} kept, ${r.corrected} corrected, ${r.removed} removed`);
+    return { parts: r.parts, checked: r.kept + r.corrected + r.removed > 0 };
+  } catch (e: any) {
+    console.error('[job] page references not checked:', e?.name || 'error');
+    return { parts, checked: false };
+  }
+};
+
 const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean, material: { id: string; name: string; text: string } | null = null): Promise<void> => {
   let wrote = false;
   try {
@@ -135,7 +150,10 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
       const outline = await GENERATE.plan({ topic, preferences, material: material && { name: material.name, text: overview(material.text) } });
       await set(id, { step: 1 });
       const plan = await plans.createPlan(userId, { ...outline, topic, preferences, useSources });
-      if (material) await attachMaterial(material.id, plan.id);
+      if (material) {
+        await attachMaterial(material.id, plan.id);
+        await forgetFile(material.id);
+      }
       await set(id, { step: 2, planId: plan.id }); // saved from here on, whatever happens next
       const first = plan.modules[0];
       if (first) {
@@ -175,10 +193,10 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
           const weak = await weakSpots(userId, planId).catch(() => []);
           const draft = await GENERATE.content({ ...about, preferences: prefs, research: found, media: await media, weak });
           await set(id, { step: 2 });
-          const parts = await reviewLesson({ ...about, research: found }, draft);
+          const { parts, checked } = referencesAgainst(own, about.material, await reviewLesson({ ...about, research: found }, draft));
           await set(id, { step: 3 });
-          if (kind === 'refresh') await plans.replaceContent(targetId, parts, found!.sources);
-          else { await plans.saveContent(targetId, parts, found?.sources); wrote = true; }
+          if (kind === 'refresh') await plans.replaceContent(targetId, parts, found!.sources, checked);
+          else { await plans.saveContent(targetId, parts, found?.sources, checked); wrote = true; }
         }
         if (l && kind === 'exercises' && !l.hasExercises) {
           const exercises = await GENERATE.exercises({ title: l.title, description: l.description, concepts: l.concepts, preferences: prefs });

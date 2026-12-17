@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { InlineCode } from './InlineCode';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { PageHeader } from './Page';
 import { ScoreGauge } from './Gauges';
@@ -175,14 +176,14 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                       {q.isCorrect ? 'Correct' : 'Missed'}
                     </span>
                   </div>
-                  <h3 className="mt-2 text-lg font-semibold leading-snug">{q.question}</h3>
+                  <h3 className="mt-2 text-lg font-semibold leading-snug"><InlineCode text={q.question} /></h3>
                   {q.isCorrect ? (
                     <div className="mt-4 rounded-xl bg-brand-good/10 p-4 text-sm">
                       <p className="flex items-center gap-2 text-brand-good">
                         <CheckIcon className="h-4 w-4" />
                         Your answer
                       </p>
-                      <p className="mt-1">{q.options[q.correctOptionIndex]}</p>
+                      <p className="mt-1"><InlineCode text={q.options[q.correctOptionIndex]} /></p>
                     </div>
                   ) : (
                     <div className="mt-4 grid gap-3 text-sm md:grid-cols-2">
@@ -191,18 +192,18 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                           <XMarkIcon className="h-4 w-4" />
                           Your answer
                         </p>
-                        <p className="mt-1">{answeredText}</p>
+                        <p className="mt-1"><InlineCode text={answeredText} /></p>
                       </div>
                       <div className="rounded-xl bg-brand-good/10 p-4">
                         <p className="flex items-center gap-2 text-brand-good">
                           <CheckIcon className="h-4 w-4" />
                           Correct answer
                         </p>
-                        <p className="mt-1">{q.options[q.correctOptionIndex]}</p>
+                        <p className="mt-1"><InlineCode text={q.options[q.correctOptionIndex]} /></p>
                       </div>
                     </div>
                   )}
-                  <p className="mt-4 max-w-[80ch] text-sm text-brand-text-muted">{q.explanation}</p>
+                  <p className="mt-4 max-w-[80ch] text-sm text-brand-text-muted"><InlineCode text={q.explanation} /></p>
                   {!q.isCorrect && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button

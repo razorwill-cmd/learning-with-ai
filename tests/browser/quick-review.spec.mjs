@@ -36,6 +36,9 @@ test('a lesson ends with a quick review that never gets in the way', async ({ br
   await expect(box.getByRole('status')).toContainText('Not quite');
   await expect(box.getByRole('status')).toContainText(RIGHT[first]); // said in words, not only by colour
   await expect(box.getByRole('status')).toContainText('The lesson says so.');
+  // Code is shown as code, without its backticks.
+  await expect(box.getByRole('status').locator('code')).toHaveText('so');
+  await expect(box.getByRole('button', { name: 'Nor this one' }).locator('code')).toHaveText('this');
   const next = box.getByRole('button', { name: 'Next question' });
   await expect(next).toBeFocused();
   await page.keyboard.press('Enter');
@@ -49,6 +52,13 @@ test('a lesson ends with a quick review that never gets in the way', async ({ br
   await expect(box).toBeHidden();
   const spots = (await (await api.get('/api/weak-spots')).json()).items.filter(x => x.planTitle === title);
   expect(spots.map(x => x.question)).toEqual([first]);
+
+  // The same question in Weak spots' practice (the Review page).
+  const review = await page.context().newPage();
+  await review.goto('/review?weak=1');
+  await review.getByRole('button', { name: /Nor this one/ }).click();
+  await expect(review.getByText('The lesson says so.')).toBeVisible();
+  await review.close();
 
   // Skipped, then Escape: on to the next lesson each time.
   await ready(1);

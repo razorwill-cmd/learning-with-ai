@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { InlineCode } from './InlineCode';
 import { Badge } from '@/src/components/ui/badge';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as db from '../services/db';
@@ -505,7 +506,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
           </div>
 
           <h2 className="mt-3 max-w-[62ch] break-words text-xl font-semibold leading-snug sm:text-2xl">
-            {card.question}
+            <InlineCode text={card.question} />
           </h2>
 
           <div className="mt-6 grid gap-3 md:grid-cols-2">
@@ -532,7 +533,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
                   }`}>
                     {right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}
                   </span>
-                  <span className="min-w-0 break-words pt-0.5 leading-snug">{option}</span>
+                  <span className="min-w-0 break-words pt-0.5 leading-snug"><InlineCode text={option} /></span>
                 </button>
               );
             })}
@@ -551,7 +552,7 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
                 {result.correct ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}
                 {result.correct ? `Correct! Coming back ${when(result.nextAt)}.` : 'Not quite — we’ll bring this one back shortly.'}
               </p>
-              {result.explanation && <p className="mt-2 max-w-[75ch] break-words text-sm leading-relaxed text-brand-text/90">{result.explanation}</p>}
+              {result.explanation && <p className="mt-2 max-w-[75ch] break-words text-sm leading-relaxed text-brand-text/90"><InlineCode text={result.explanation} /></p>}
 
               {!result.correct && (
                 <RemediationCard

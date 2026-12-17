@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { InlineCode } from './InlineCode';
 import { Badge } from '@/src/components/ui/badge';
 import { Modal } from './Modal';
 import * as db from '../services/db';
@@ -388,7 +389,7 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                 <div className="space-y-4">
                   <div className="rounded-xl border border-brand-border bg-brand-well p-5">
                     <p className="text-xs text-brand-text-muted">{current.context}</p>
-                    <p className="mt-2 text-lg font-semibold leading-snug text-brand-text">{current.question}</p>
+                    <p className="mt-2 text-lg font-semibold leading-snug text-brand-text"><InlineCode text={current.question} /></p>
                   </div>
                   {!revealed ? (
                     <Button className="w-full py-2.5 text-sm" type="button" onClick={() => setRevealed(true)}>
@@ -398,7 +399,7 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                     <div className="space-y-4">
                       <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/[.07] p-4">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">Right answer</p>
-                        <p className="mt-1 text-sm leading-relaxed text-brand-text">{current.answer}</p>
+                        <p className="mt-1 text-sm leading-relaxed text-brand-text"><InlineCode text={current.answer} /></p>
                       </div>
                       <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="outline" className="text-xs" type="button" disabled={busy} onClick={() => rateSelfTest(false)}>
@@ -447,7 +448,7 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                     <p className="text-xs text-brand-text-muted">
                       {shortTitle(current.card.planTitle)} · {current.card.moduleTitle}
                     </p>
-                    <p className="mt-1.5 text-lg font-semibold leading-snug text-brand-text">{current.card.question}</p>
+                    <p className="mt-1.5 text-lg font-semibold leading-snug text-brand-text"><InlineCode text={current.card.question} /></p>
                   </div>
                   <div className="space-y-2">
                     {current.card.options.map((opt, oi) => {
@@ -468,7 +469,7 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                                 : 'border-brand-border bg-brand-well text-brand-text hover:border-brand-gold/60'
                           }`}
                         >
-                          {opt}
+                          <InlineCode text={opt} />
                         </button>
                       );
                     })}
@@ -476,8 +477,8 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
                   {reviewResult && (
                     <div className="space-y-3">
                       <div className={`rounded-xl border p-4 text-sm ${reviewResult.correct ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-amber-500/40 bg-amber-500/10'}`}>
-                        <p className="font-semibold">{reviewResult.correct ? 'Spot on!' : `Answer: ${reviewResult.correctOption}`}</p>
-                        {reviewResult.explanation && <p className="mt-1 text-brand-text-muted">{reviewResult.explanation}</p>}
+                        <p className="font-semibold">{reviewResult.correct ? 'Spot on!' : <>Answer: <InlineCode text={reviewResult.correctOption} /></>}</p>
+                        {reviewResult.explanation && <p className="mt-1 text-brand-text-muted"><InlineCode text={reviewResult.explanation} /></p>}
                       </div>
                       <div className="flex justify-end">
                         <Button className="text-xs" type="button" onClick={advance}>

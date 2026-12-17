@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as db from '../services/db';
+import { InlineCode } from './InlineCode';
 import { messageOf } from '../lib/attempt';
 import { Button } from '@/src/components/ui/button';
 import { Alert, AlertDescription } from '@/src/components/ui/alert';
@@ -45,7 +46,7 @@ export const QuickReview: React.FC<Props> = ({ planId, lessonId, questions, onDo
     <Modal label="Quick review" onClose={onDone} outside={false} className="max-w-2xl sm:max-w-2xl">
       <div className="p-5 sm:p-8">
         <p className="text-xs text-brand-text-muted">Quick review · <span className="tabular-nums">{i + 1} of {questions.length}</span></p>
-        <h2 ref={headingRef} tabIndex={-1} className="mt-2 break-words text-xl font-semibold leading-snug outline-none">{q.question}</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="mt-2 break-words text-xl font-semibold leading-snug outline-none"><InlineCode text={q.question} /></h2>
         <div className="mt-5 grid gap-3">
           {q.options.map(option => {
             const right = option === result?.correctOption, wrong = result && option === chosen && !right;
@@ -61,7 +62,7 @@ export const QuickReview: React.FC<Props> = ({ planId, lessonId, questions, onDo
                       : result ? 'border-brand-border opacity-55'
                         : 'border-brand-border bg-brand-text/[.03] hover:border-brand-accent/60 hover:bg-brand-surface-light'}`}
               >
-                <span className="min-w-0 flex-1 break-words">{option}</span>
+                <span className="min-w-0 flex-1 break-words"><InlineCode text={option} /></span>
                 {right && <CheckIcon className="h-5 w-5 flex-shrink-0 text-brand-good" />}
                 {wrong && <XMarkIcon className="h-5 w-5 flex-shrink-0 text-brand-bad" />}
               </button>
@@ -72,8 +73,8 @@ export const QuickReview: React.FC<Props> = ({ planId, lessonId, questions, onDo
         <div role="status">
           {result && (
             <div className="mt-5 text-sm leading-relaxed">
-              <p className={`break-words font-semibold ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>{result.correct ? 'Correct.' : `Not quite. The answer is: ${result.correctOption}`}</p>
-              <p className="mt-1 break-words">{result.explanation}</p>
+              <p className={`break-words font-semibold ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>{result.correct ? 'Correct.' : <>Not quite. The answer is: <InlineCode text={result.correctOption} /></>}</p>
+              <p className="mt-1 break-words"><InlineCode text={result.explanation} /></p>
               {!result.correct && <p className="mt-1 text-brand-text-muted">It comes back in Review tomorrow.</p>}
             </div>
           )}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { InlineCode } from './InlineCode';
 import { PageHeader } from './Page';
 import { Module } from '../types';
 import { CheckIcon } from './icons/CheckIcon';
@@ -206,7 +207,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
           </div>
 
           <h2 className="mt-3 max-w-[60ch] text-2xl font-semibold leading-snug">
-            {currentQuestion.question}
+            <InlineCode text={currentQuestion.question} />
           </h2>
 
           <div className="mt-6 grid gap-3 md:grid-cols-2">
@@ -230,7 +231,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
                   >
                     {String.fromCharCode(65 + index)}
                   </span>
-                  {option}
+                  <span><InlineCode text={option} /></span>
                 </Toggle>
               );
             })}

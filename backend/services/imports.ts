@@ -211,7 +211,8 @@ const database: ImportStore = {
   insert: async row => { await pool.query('INSERT INTO plan_materials SET ?', [{ ...row, planId: null }]); },
   update: async (id, fields) => { await pool.query('UPDATE plan_materials SET ? WHERE id = ? AND planId IS NULL', [fields, id]); },
   get: (userId, id) => one('userId = ? AND id = ?', [userId, id]),
-  current: userId => one('userId = ? AND createdAt > ? ORDER BY createdAt DESC LIMIT 1', [userId, Date.now() - DAY]),
+  // Files only (pasted text has no language): what was pasted is not worth bringing back.
+  current: userId => one('userId = ? AND language IS NOT NULL AND createdAt > ? ORDER BY createdAt DESC LIMIT 1', [userId, Date.now() - DAY]),
   unused: async userId => {
     await pool.query("DELETE FROM plan_materials WHERE planId IS NULL AND status <> 'reading' AND createdAt < ?", [Date.now() - DAY]);
     const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM plan_materials WHERE userId = ? AND planId IS NULL', [userId]);

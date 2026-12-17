@@ -58,9 +58,10 @@ export const readFile = async (name: string, bytes: Buffer, signal?: AbortSignal
 };
 
 // Text ready to keep, or a refusal when there is nearly none.
+export const tooLittle = (text: string) => text.replace(/\s+/g, ' ').trim().length < 200;
 export const usable = (raw: string, pages?: number): { text: string; note?: string } => {
   const text = clean(raw);
-  if (text.length < 200) throw bad('There is too little text in that to build a course from.');
+  if (tooLittle(text)) throw bad('There is too little text in that to build a course from.');
   return fitText(text, pages);
 };
 

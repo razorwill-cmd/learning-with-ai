@@ -4,7 +4,11 @@
 import fs from 'fs/promises';
 import { v4 as uuid } from 'uuid';
 import { pool } from './database';
-import { joinPages, MAX_PENDING_PER_USER, MaterialError, readFile, TOO_MANY_UNUSED, usable } from './materials';
+import { joinPages, MAX_PENDING_PER_USER, MaterialError, readFile, tooLittle, TOO_MANY_UNUSED, usable } from './materials';
+import { ReaderError, readScans } from './reader';
+
+// Languages scanned pages can be read in, by the reader's names (reader/src/ocr.rs).
+const LANGUAGES = ['eng', 'spa', 'fra', 'deu', 'ita', 'por'];
 
 export interface ImportRow {
   id: string; userId: string; name: string; text: string; status: 'reading' | 'ready' | 'failed'; message: string | null; language: string | null;
@@ -13,7 +17,7 @@ export interface ImportRow {
 // `message` is why it failed or, when ready, what was left out.
 export interface ImportState {
   id: string; name: string; status: ImportRow['status']; chars: number; waiting?: boolean;
-  pages?: number; pagesDone?: number; pagesTotal?: number; scanned?: number; unread?: number; language?: string; message?: string;
+  pages?: number; pagesDone?: number; pagesTotal?: number; scanned?: number; unread?: number; language?: string; message?: string; canReadAgain?: boolean;
 }
 // Rows come back with `chars` rather than the text, which can be 4 MB and is never needed here.
 export type StoredImport = Omit<ImportRow, 'text'> & { text?: string; chars?: number };
@@ -27,23 +31,46 @@ export interface ImportStore {
   interrupt: (message: string) => Promise<void>;
 }
 
-const AT_ONCE = 2;
+const KEEP_MS = 3_600_000; // how long a scanned file stays, so it can be read again in another language
 const BUSY = 'Busy: try again in a moment.'; // the reader's word for a full line
+
+// At most `size` at once; the rest wait in line. A turn is given back by calling what it gave.
+const createLine = (size: number) => {
+  const waiting: (() => void)[] = [];
+  let busy = 0;
+  return {
+    full: () => busy >= size,
+    turn: async (): Promise<() => void> => {
+      if (busy < size) busy++;
+      else await new Promise<void>(resolve => waiting.push(resolve)); // the turn is handed over, so `busy` stays as it is
+      let given = false;
+      return () => {
+        if (given) return;
+        given = true;
+        const next = waiting.shift();
+        if (next) next(); else busy--;
+      };
+    },
+  };
+};
 
 export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
   const running = new Map<string, { userId: string; stop: AbortController; waiting: boolean }>();
-  const line: (() => void)[] = [];
-  let busy = 0;
+  const files = createLine(2), scans = createLine(1); // a scan can take an hour, so it has a line of its own
+  const kept = new Map<string, { userId: string; path: string; name: string; timer: NodeJS.Timeout }>();
 
-  const turn = async () => {
-    if (busy < AT_ONCE) { busy++; return; }
-    await new Promise<void>(resolve => line.push(resolve)); // the turn is handed over, so `busy` stays as it is
+  const forgetFile = async (id: string): Promise<void> => {
+    const file = kept.get(id);
+    if (!file) return;
+    kept.delete(id);
+    clearTimeout(file.timer);
+    await fs.rm(file.path, { force: true });
   };
-  const giveBack = () => { const next = line.shift(); if (next) next(); else busy--; };
 
   const state = (r: StoredImport): ImportState => ({
     id: r.id, name: r.name, status: r.status, chars: r.chars ?? r.text?.length ?? 0,
     ...(running.get(r.id)?.waiting ? { waiting: true } : {}),
+    ...(kept.has(r.id) ? { canReadAgain: true } : {}),
     ...Object.fromEntries((['pages', 'pagesDone', 'pagesTotal', 'scanned', 'unread', 'language', 'message'] as const).filter(k => r[k] !== null && r[k] !== undefined).map(k => [k, r[k]])),
   });
 
@@ -51,39 +78,78 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
   const patiently = async <T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> => {
     for (;;) {
       try { return await work(); } catch (e) {
-        if (signal.aborted || !(e instanceof MaterialError) || e.message !== BUSY) throw e;
+        if (signal.aborted || !(e instanceof MaterialError || e instanceof ReaderError) || e.message !== BUSY) throw e;
         await new Promise(r => setTimeout(r, busyMs));
         signal.throwIfAborted();
       }
     }
   };
 
-  const read = async (id: string, file: { path: string; name: string }, signal: AbortSignal) => {
+  // Reads the scanned pages into their places. A page that can't be read keeps what little text it had.
+  const readPictures = async (id: string, bytes: Buffer, pages: string[], scanned: number[], language: string, signal: AbortSignal): Promise<number> => {
+    const job = running.get(id)!;
+    job.waiting = scans.full();
+    const giveBack = await scans.turn();
+    job.waiting = false;
+    try {
+      let done = 0, unread = 0;
+      await patiently(signal, () => readScans(bytes, scanned, language, async (page, text) => {
+        if (text === null) unread++;
+        else if (text.trim()) pages[page - 1] = `(Read from a scan)\n${text}`;
+        await store.update(id, { pagesDone: ++done });
+      }, signal));
+      return unread;
+    } finally { giveBack(); }
+  };
+
+  const read = async (id: string, file: { path: string; name: string }, language: string, signal: AbortSignal, giveBack: () => void): Promise<void> => {
     const bytes = await fs.readFile(file.path);
     const found = await patiently(signal, () => readFile(file.name, bytes, signal));
     signal.throwIfAborted();
-    const pages = 'pages' in found ? found.pages.length : undefined;
-    const { text, note } = usable('pages' in found ? joinPages(found.pages) : found.text, pages);
-    await store.update(id, { status: 'ready', text, pages: pages ?? null, message: note ?? null });
+    if (!('pages' in found)) {
+      const { text, note } = usable(found.text);
+      await store.update(id, { status: 'ready', text, message: note ?? null });
+      return;
+    }
+    const { pages, scanned } = found;
+    let unread = 0;
+    if (scanned.length) {
+      giveBack();
+      const timer = setTimeout(() => { forgetFile(id).catch(() => undefined); }, KEEP_MS);
+      timer.unref();
+      kept.set(id, { ...file, userId: running.get(id)!.userId, timer });
+      await store.update(id, { pages: pages.length, pagesDone: 0, pagesTotal: scanned.length, scanned: scanned.length });
+      unread = await readPictures(id, bytes, pages, scanned, language, signal);
+      signal.throwIfAborted();
+      if (tooLittle(pages.join(' ').replaceAll('(Read from a scan)', ''))) throw new MaterialError(400, 'No text could be read from that file.');
+    }
+    const { text, note } = usable(joinPages(pages), pages.length);
+    await store.update(id, { status: 'ready', text, pages: pages.length, unread: unread || null, message: note ?? null });
   };
 
-  const run = async (id: string, file: { path: string; name: string }) => {
+  const run = async (id: string, file: { path: string; name: string }, language: string) => {
     const job = running.get(id)!;
-    await turn();
+    const giveBack = await files.turn();
     job.waiting = false;
     try {
       job.stop.signal.throwIfAborted();
-      await read(id, file, job.stop.signal);
+      await read(id, file, language, job.stop.signal, giveBack);
     } catch (e: any) {
       if (job.stop.signal.aborted) return;
-      if (!(e instanceof MaterialError)) console.error('[import] failed:', e?.code || e?.name || 'error'); // never what was in the file
-      await store.update(id, { status: 'failed', message: e instanceof MaterialError ? e.message : 'That file could not be read. Please try again.' })
+      const told = e instanceof MaterialError || e instanceof ReaderError;
+      if (!told) console.error('[import] failed:', e?.code || e?.name || 'error'); // never what was in the file
+      await store.update(id, { status: 'failed', message: told ? e.message : 'That file could not be read. Please try again.' })
         .catch(err => console.error('[import] could not record the failure:', err?.code || err?.name));
     } finally {
       running.delete(id);
       giveBack();
-      await fs.rm(file.path, { force: true }).catch(() => undefined);
+      if (job.stop.signal.aborted) await forgetFile(id).catch(() => undefined);
+      if (!kept.has(id)) await fs.rm(file.path, { force: true }).catch(() => undefined);
     }
+  };
+  const begin = (id: string, userId: string, file: { path: string; name: string }, language: string) => {
+    running.set(id, { userId, stop: new AbortController(), waiting: files.full() });
+    void run(id, file, language);
   };
 
   const getImport = async (userId: string, id: string): Promise<ImportState | null> => {
@@ -93,13 +159,14 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
 
   return {
     getImport,
-    startImport: async (userId: string, file: { path: string; name: string }, language: string): Promise<ImportState> => {
+    forgetFile,
+    startImport: async (userId: string, file: { path: string; name: string }, asked: string): Promise<ImportState> => {
+      const language = LANGUAGES.includes(asked) ? asked : 'eng';
       try {
         if (await store.unused(userId) >= MAX_PENDING_PER_USER) throw new MaterialError(429, TOO_MANY_UNUSED);
         const row: ImportRow = { id: `mat-${uuid()}`, userId, name: file.name, text: '', status: 'reading', message: null, language, pages: null, pagesDone: null, pagesTotal: null, scanned: null, unread: null, createdAt: Date.now() };
         await store.insert(row);
-        running.set(row.id, { userId, stop: new AbortController(), waiting: busy >= AT_ONCE });
-        void run(row.id, file);
+        begin(row.id, userId, file, language);
         return state(row);
       } catch (e) {
         await fs.rm(file.path, { force: true });
@@ -115,6 +182,19 @@ export const createImporter = (store: ImportStore, { busyMs = 5_000 } = {}) => {
       await store.remove(userId, id);
       const job = running.get(id);
       if (job?.userId === userId) job.stop.abort();
+      else if (kept.get(id)?.userId === userId) await forgetFile(id);
+    },
+    // The same file once more, for a scan read in the wrong language.
+    readAgain: async (userId: string, id: string, language: string): Promise<ImportState> => {
+      if (!LANGUAGES.includes(language)) throw new MaterialError(400, 'Choose one of the languages listed.');
+      const row = await store.get(userId, id), file = kept.get(id);
+      if (!row || file?.userId !== userId || running.has(id)) throw new MaterialError(404, 'The file is no longer here. Please add it again.');
+      clearTimeout(file.timer);
+      kept.delete(id);
+      const again = { status: 'reading' as const, language, message: null, pagesDone: 0, unread: null };
+      await store.update(id, again); // before it starts, or a quick one would be marked as reading after it finished
+      begin(id, userId, file, language);
+      return state({ ...row, ...again });
     },
     // Reading can't be picked up again after a restart: the file is gone.
     recoverImports: () => store.interrupt('The app restarted while reading this. Please add it again.'),
@@ -141,4 +221,4 @@ const database: ImportStore = {
   interrupt: async message => { await pool.query("UPDATE plan_materials SET status = 'failed', message = ? WHERE status = 'reading'", [message]); },
 };
 
-export const { startImport, getImport, currentImport, removeImport, recoverImports } = createImporter(database);
+export const { startImport, getImport, currentImport, removeImport, recoverImports, readAgain, forgetFile } = createImporter(database);

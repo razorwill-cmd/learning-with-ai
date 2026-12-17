@@ -22,11 +22,12 @@ const store: ImportStore = {
 // A stand-in for the reader service.
 type Answer = (res: http.ServerResponse, body: Buffer) => void;
 let pdf: Answer = () => undefined;
+let ocr: Answer = () => undefined;
 let hungUp = 0;
 const server = http.createServer((req, res) => {
   const got: Buffer[] = [];
   res.on('close', () => { if (!res.writableEnded) hungUp++; });
-  req.on('data', d => got.push(d)).on('end', () => pdf(res, Buffer.concat(got)));
+  req.on('data', d => got.push(d)).on('end', () => (req.url === '/ocr' ? ocr : pdf)(res, Buffer.concat(got)));
 });
 const ready = new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => {
   process.env.READER_URL = `http://127.0.0.1:${(server.address() as any).port}`;
@@ -145,4 +146,86 @@ test('a restart says what happened, and a day of unused uploads has a limit', as
   const f = await file('b.pdf');
   await assert.rejects(it.startImport('ann', f, 'eng'), (e: any) => e.status === 429);
   await until(() => gone(f.path));
+});
+
+const lines = (res: http.ServerResponse, ...all: object[]) => { for (const l of all) res.write(`${JSON.stringify(l)}\n`); };
+const asked = (body: Buffer) => JSON.parse(body.toString().split('\n')[0]);
+
+test('only the scanned pages of a mixed book are read as pictures, and land in their places', async () => {
+  pdf = reply(200, { pages: [long('cells'), '', long('energy'), 'p. 4'], scanned: [2, 4] });
+  let wanted: any, held: http.ServerResponse | undefined;
+  ocr = (res, body) => { wanted = asked(body); held = res; lines(res, { page: 2, text: `[Page 9]\n${long('leaf')}` }); };
+  const it = importer(), { id } = await it.startImport('ann', await file('Book.pdf'), 'deu');
+  await until(async () => (await it.getImport('ann', id))!.pagesDone === 1);
+  const going = (await it.getImport('ann', id))!;
+  assert.deepEqual([going.status, going.pagesTotal, going.scanned], ['reading', 2, 2]);
+  assert.deepEqual(wanted, { pages: [2, 4], lang: 'deu' });
+  lines(held!, { page: 4, failed: true }, { done: true }); held!.end();
+  const done = await finished(it, 'ann', id);
+  assert.deepEqual([done.status, done.unread, done.language, done.canReadAgain], ['ready', 1, 'deu', true]);
+  const { text } = rows.get(id)!;
+  assert.deepEqual(text.match(/^\[Page \d+\]$/gm), ['[Page 1]', '[Page 2]', '[Page 3]', '[Page 4]']);
+  assert.match(text, /\[Page 2\]\n\(Read from a scan\)\n\(Page 9\)\nleaf leaf/);
+  assert.match(text, /\[Page 4\]\np\. 4$/); // what little text it had stays
+});
+
+test('a scan that stops early, or has no words in it, fails with its own message', async () => {
+  pdf = reply(200, { pages: ['', ''], scanned: [1, 2] });
+  ocr = res => { lines(res, { page: 1, text: long('leaf') }); res.end(); };
+  const it = importer();
+  assert.equal((await finished(it, 'ann', (await it.startImport('ann', await file('a.pdf'), 'eng')).id)).message, 'Reading the scanned pages stopped early. Please try again.');
+  ocr = res => { lines(res, { page: 1, text: '' }, { page: 2, text: 'x' }, { done: true }); res.end(); };
+  assert.equal((await finished(it, 'bob', (await it.startImport('bob', await file('b.pdf'), 'eng')).id)).message, 'No text could be read from that file.');
+});
+
+test('a long scan does not hold up other files, and other scans wait for it', async () => {
+  pdf = reply(200, { pages: [''], scanned: [1] });
+  const scans: http.ServerResponse[] = [];
+  ocr = res => { scans.push(res); res.flushHeaders(); };
+  const it = importer(), ids: string[] = [];
+  for (const u of ['a', 'b', 'c']) ids.push((await it.startImport(u, await file(`${u}.pdf`), 'eng')).id);
+  await until(async () => scans.length === 1 && (await it.getImport('c', ids[2]))!.waiting);
+  pdf = reply(200, { pages: [long('cells')], scanned: [] });
+  assert.equal((await finished(it, 'd', (await it.startImport('d', await file('d.pdf'), 'eng')).id)).status, 'ready');
+  assert.equal(scans.length, 1);
+  for (let i = 0; i < 3; i++) { await until(() => scans.length === i + 1); lines(scans[i], { page: 1, text: long('leaf') }, { done: true }); scans[i].end(); }
+  for (const [i, u] of ['a', 'b', 'c'].entries()) assert.equal((await finished(it, u, ids[i])).status, 'ready');
+});
+
+test('a scan can be read again in another language, until it is used', async () => {
+  pdf = reply(200, { pages: [''], scanned: [1] });
+  ocr = (res, body) => { lines(res, { page: 1, text: long(asked(body).lang) }, { done: true }); res.end(); };
+  const it = importer(), f = await file('a.pdf'), { id } = await it.startImport('ann', f, 'xx'); // an unknown language means English
+  assert.equal((await finished(it, 'ann', id)).language, 'eng');
+  await assert.rejects(it.readAgain('ann', id, 'xx'), (e: any) => e.status === 400);
+  await assert.rejects(it.readAgain('eve', id, 'spa'), (e: any) => e.status === 404);
+  assert.equal((await it.readAgain('ann', id, 'spa')).status, 'reading');
+  assert.equal((await finished(it, 'ann', id)).language, 'spa');
+  assert.match(rows.get(id)!.text, /spa spa/);
+  await it.forgetFile(id); // a course was made from it
+  assert.ok(await gone(f.path));
+  await assert.rejects(it.readAgain('ann', id, 'fra'), (e: any) => e.status === 404 && e.message === 'The file is no longer here. Please add it again.');
+});
+
+test("someone else can't remove a file kept for reading again", async () => {
+  pdf = reply(200, { pages: [''], scanned: [1] });
+  ocr = res => { lines(res, { page: 1, text: long('leaf') }, { done: true }); res.end(); };
+  const it = importer(), f = await file('a.pdf'), { id } = await it.startImport('ann', f, 'eng');
+  await finished(it, 'ann', id);
+  await it.removeImport('eve', id);
+  assert.equal(await gone(f.path), false);
+  await it.removeImport('ann', id);
+  assert.ok(await gone(f.path));
+});
+
+test('reading again ends as finished, however quick it is', async () => {
+  pdf = reply(200, { pages: [''], scanned: [1] });
+  ocr = res => { lines(res, { page: 1, text: long('leaf') }, { done: true }); res.end(); };
+  // A database that answers slowly, the moment the state goes back to "reading".
+  const slow = { ...store, update: async (id: string, f: Partial<ImportRow>) => { if (f.status === 'reading') await new Promise(r => setTimeout(r, 150)); await store.update(id, f); } };
+  const it = createImporter(slow, { busyMs: 20 }), { id } = await it.startImport('ann', await file('a.pdf'), 'eng');
+  await finished(it, 'ann', id);
+  await it.readAgain('ann', id, 'fra');
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal((await it.getImport('ann', id))!.status, 'ready');
 });

@@ -16,7 +16,7 @@ import * as projects from '../services/projectService';
 import * as certs from '../services/certificates';
 import * as transcripts from '../services/transcripts';
 import { indexedPage, MaterialError, planMaterial, saveMaterial } from '../services/materials';
-import { currentImport, getImport, removeImport, startImport } from '../services/imports';
+import { currentImport, getImport, readAgain, removeImport, startImport } from '../services/imports';
 import { addPiece, finishUpload, PIECE_BYTES, startUpload, UploadError } from '../services/uploads';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
 import { assertBudget, explainQuestion, generateAudioOverview, generateExplainerScene, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
@@ -445,6 +445,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     const found = await getImport(req.user!.id, req.params.id);
     return found ? res.json(found) : res.status(404).json({ message: 'That material is no longer available. Please add it again.' });
   });
+  app.post('/api/materials/:id/read-again', authMiddleware, materialRoute(req => readAgain(req.user!.id, req.params.id, text(req.body?.language, 8))));
   app.delete('/api/materials/:id', authMiddleware, async (req, res) => { await removeImport(req.user!.id, req.params.id); res.status(204).send(); });
 
   app.get('/api/plans/:planId/modules/:moduleId/project', authMiddleware, planMember, moduleOk, projectRoute(req => projects.getProject(req.user!.id, req.params.planId, req.params.moduleId)));

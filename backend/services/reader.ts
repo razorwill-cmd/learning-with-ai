@@ -11,6 +11,15 @@ const unavailable = () => new ReaderError(503, UNAVAILABLE);
 const baseUrl = () => (process.env.READER_URL || 'http://reader:8882').trim().replace(/\/+$/, '');
 const timeoutMs = () => Number(process.env.READER_TIMEOUT_MS) || 295_000;
 
+const refusalFrom = (status: number, body: Buffer): ReaderError => {
+  if ([400, 413, 503].includes(status)) {
+    let message: unknown;
+    try { message = JSON.parse(body.toString('utf8'))?.message; } catch { /* not JSON */ }
+    if (typeof message === 'string' && message) return new ReaderError(status, message);
+  }
+  return unavailable();
+};
+
 const ask = async (path: string, bytes: Buffer, signal?: AbortSignal): Promise<Buffer> => {
   let res: Response;
   let body: Buffer;
@@ -26,12 +35,7 @@ const ask = async (path: string, bytes: Buffer, signal?: AbortSignal): Promise<B
     throw unavailable();
   }
   if (res.ok) return body;
-  if ([400, 413, 503].includes(res.status)) {
-    let message: unknown;
-    try { message = JSON.parse(body.toString('utf8'))?.message; } catch { /* not JSON */ }
-    if (typeof message === 'string' && message) throw new ReaderError(res.status, message);
-  }
-  throw unavailable();
+  throw refusalFrom(res.status, body);
 };
 
 const json = (body: Buffer): any => {
@@ -45,6 +49,32 @@ export const readPdf = async (bytes: Buffer, signal?: AbortSignal): Promise<{ pa
   if (!Array.isArray(pages) || !pages.every((p) => typeof p === 'string')) throw unavailable();
   if (!Array.isArray(scanned) || !scanned.every((p) => Number.isInteger(p) && p >= 1 && p <= pages.length)) throw unavailable();
   return { pages, scanned };
+};
+
+// Reads pages that are pictures, calling `onPage` as each is done (null: it could not be read). A book can take an hour,
+// so only `signal` ends it; the reader itself gives up on a page that takes too long.
+export const readScans = async (bytes: Buffer, pages: number[], lang: string, onPage: (page: number, text: string | null) => void | Promise<void>, signal?: AbortSignal): Promise<void> => {
+  const early = new ReaderError(503, 'Reading the scanned pages stopped early. Please try again.');
+  const head = Buffer.from(`${JSON.stringify({ pages, lang })}\n`);
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl()}/ocr`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(Buffer.concat([head, bytes])), signal });
+  } catch { throw unavailable(); }
+  if (!res.ok || !res.body) throw refusalFrom(res.status, Buffer.from(await res.arrayBuffer().catch(() => new ArrayBuffer(0))));
+  const decoder = new TextDecoder();
+  let rest = '';
+  try {
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n');
+      rest = lines.pop()!;
+      for (const line of lines) {
+        const l = JSON.parse(line);
+        if (l.done) return;
+        if (pages.includes(l.page)) await onPage(l.page, typeof l.text === 'string' ? l.text : null);
+      }
+    }
+  } catch { throw early; }
+  throw early;
 };
 
 // The raw text, paragraphs separated by a blank line.

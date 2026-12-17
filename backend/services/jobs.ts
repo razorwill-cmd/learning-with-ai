@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { weakSpots } from './reviewService';
+import { forgetFile } from './imports';
 import { attachMaterial, overview, ownMaterial, planMaterial, relevant } from './materials';
 import { AiError, GENERATE, Research, assertBudget, findMedia, research, reviewLesson, runAs, toAiError } from './aiService';
 import { pool } from './database';
@@ -135,7 +136,10 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
       const outline = await GENERATE.plan({ topic, preferences, material: material && { name: material.name, text: overview(material.text) } });
       await set(id, { step: 1 });
       const plan = await plans.createPlan(userId, { ...outline, topic, preferences, useSources });
-      if (material) await attachMaterial(material.id, plan.id);
+      if (material) {
+        await attachMaterial(material.id, plan.id);
+        await forgetFile(material.id);
+      }
       await set(id, { step: 2, planId: plan.id }); // saved from here on, whatever happens next
       const first = plan.modules[0];
       if (first) {

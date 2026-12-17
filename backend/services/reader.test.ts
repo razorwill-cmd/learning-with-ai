@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
 import { AddressInfo } from 'net';
-import { readPdf, readDocx, readZip, ReaderError } from './reader';
+import { readPdf, readDocx, readScans, readZip, ReaderError } from './reader';
 
 const UNAVAILABLE = 'Reading files is unavailable right now. Try again in a minute.';
 type Reply = { status: number; type?: string; body: Buffer | string; delay?: number };
@@ -98,4 +98,17 @@ test('a reader that is not there, or too slow, is "unavailable"', async () => {
   await new Promise<void>((r) => closed.close(() => r()));
   process.env.READER_URL = `http://127.0.0.1:${port}`;
   try { assert.deepEqual(await refusal(readPdf(Buffer.from('x'))), [503, UNAVAILABLE]); } finally { process.env.READER_URL = was; }
+});
+
+test('scanned pages are handed on one by one, and an answer cut short is an error', async () => {
+  const got: [number, string | null][] = [];
+  reply = { status: 200, body: '{"page":2,"text":"Léaf"}\n{"page":4,"failed":true}\n{"done":true}\n' };
+  await readScans(Buffer.from('%PDF-1.4 x'), [2, 4], 'fra', (page, text) => { got.push([page, text]); });
+  assert.deepEqual(got, [[2, 'Léaf'], [4, null]]);
+  assert.equal(seen.url, '/ocr');
+  assert.equal(seen.body.toString(), '{"pages":[2,4],"lang":"fra"}\n%PDF-1.4 x');
+  reply = { status: 200, body: '{"page":2,"text":"Leaf"}\n' };
+  assert.deepEqual(await refusal(readScans(Buffer.from('x'), [2, 4], 'fra', () => undefined)), [503, 'Reading the scanned pages stopped early. Please try again.']);
+  reply = { status: 503, body: '{"message":"Busy: try again in a moment."}' };
+  assert.deepEqual(await refusal(readScans(Buffer.from('x'), [2], 'fra', () => undefined)), [503, 'Busy: try again in a moment.']);
 });

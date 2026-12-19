@@ -1,0 +1,33 @@
+.course-hero {
+  --glow: 50% 80%;
+  background-image: radial-gradient(ellipse 48% 60% at var(--glow), rgb(var(--accent) / .09), transparent);
+}
+
+/* Tint only the chromatic parts of the glass. The neutral paper and white glyphs keep their luminance. */
+.course-steps {
+  --book: url('../assets/course-steps-light.webp');
+  --tint: rgb(var(--accent));
+  width: min(110%, 38rem, 100vw);
+  aspect-ratio: 3 / 2;
+  justify-self: center;
+  background: linear-gradient(var(--tint), var(--tint)), var(--book) center / contain no-repeat;
+  background-blend-mode: hue;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(transparent, black 6%, black 95%, transparent),
+              linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+/* Mixed has a dark header and a light page. */
+:root[data-theme='dark'] .course-steps {
+  --book: url('../assets/course-steps-dark.webp');
+  mix-blend-mode: screen;
+}
+
+@media (min-width: 1024px) {
+  .course-hero { --glow: 75% 53%; }
+  .course-steps {
+    width: min(117%, 100% + 5rem);
+  }
+}

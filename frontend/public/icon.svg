@@ -1,1 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#0071ed"/><path d="M8 23h5v-5h5v-5h5V8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" color="#11c6d4">
+  <!-- A standalone icon uses teal. The app references the group with its own accent. -->
+  <g id="steps">
+    <defs>
+      <linearGradient id="glass" x1="0" y1="0" x2=".55" y2="1">
+        <stop stop-color="white" stop-opacity=".7"/>
+        <stop offset=".28" stop-color="#06132a" stop-opacity=".26"/>
+        <stop offset=".72" stop-color="#020819" stop-opacity=".56"/>
+        <stop offset="1" stop-color="white" stop-opacity=".18"/>
+      </linearGradient>
+      <linearGradient id="edge">
+        <stop stop-color="white" stop-opacity=".9"/>
+        <stop offset=".12" stop-color="#05152c" stop-opacity=".5"/>
+        <stop offset=".5" stop-color="white" stop-opacity=".5"/>
+        <stop offset=".88" stop-color="#05152c" stop-opacity=".62"/>
+        <stop offset="1" stop-color="white" stop-opacity=".85"/>
+      </linearGradient>
+    </defs>
+    <rect x="2" y="3" width="60" height="59" rx="15" fill="currentColor" stroke="currentColor" stroke-width="2"/>
+    <rect x="2" y="3" width="60" height="59" rx="15" fill="url(#edge)"/>
+    <rect x="2" y="2" width="60" height="53" rx="14" fill="currentColor"/>
+    <rect x="2" y="2" width="60" height="53" rx="14" fill="url(#glass)" stroke="white" stroke-opacity=".75" stroke-width="1.6"/>
+    <path d="M5 27V17Q5 5 17 5H49Q55 5 58 11Q26 12 5 36Z" fill="white" opacity=".15"/>
+    <path d="M15 45H26V34H37V23H48V13" stroke="#07152b" stroke-opacity=".42" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M15 43H26V32H37V21H48V12" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+</svg>

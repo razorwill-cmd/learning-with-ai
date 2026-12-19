@@ -1,4 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import './LandingPage.css';
 import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { CheckIcon } from './icons/CheckIcon';
@@ -35,11 +37,11 @@ const HEAT_TONE = [
 ];
 
 const panelCls = (active: boolean) =>
-  `absolute inset-0 flex flex-col justify-between p-5 sm:p-6 transition-[opacity,transform] duration-200 ease-out ${
+  `col-start-1 row-start-1 flex min-w-0 flex-col justify-between gap-4 p-3 sm:p-6 transition-[opacity,transform] duration-200 ease-out ${
     active ? 'opacity-100 translate-y-0' : 'pointer-events-none opacity-0 translate-y-2'
   }`;
 
-const LiveHeroPreview: React.FC = () => {
+const CoursePreview: React.FC = () => {
   const [tab, setTab] = useState<PreviewTab>('podcast');
   const [pinned, setPinned] = useState(false);
 
@@ -61,13 +63,14 @@ const LiveHeroPreview: React.FC = () => {
   };
 
   return (
-    <div className="card rise overflow-hidden border-brand-border/90 shadow-float" style={{ animationDelay: '.08s' }}>
+    <div className="card rise min-w-0 overflow-hidden border-brand-border/90 shadow-float" style={{ animationDelay: '.08s' }}>
       {/* Crisp Single-Row Segmented Control */}
       <div className="border-b border-brand-border bg-brand-surface-light/40 p-2.5">
         <Tabs value={tab} activationMode="manual"><TabsList aria-label="Interactive feature preview" className="grid h-auto grid-cols-4">
           {PREVIEW_TABS.map(t => (
             <TabsTrigger value={t.id}
               key={t.id}
+              className="min-w-0 px-1 text-xs sm:text-sm"
               onClick={() => choose(t.id)}
             >
               {t.label}
@@ -76,8 +79,8 @@ const LiveHeroPreview: React.FC = () => {
         </TabsList></Tabs>
       </div>
 
-      {/* Fixed-Height Cross-Fading Stage (zero layout jump) */}
-      <div className="relative h-[375px] overflow-hidden">
+      {/* Stack the panels in one grid cell so long content can expand the shared stage. */}
+      <div className="grid min-h-[375px] grid-cols-1 overflow-hidden">
         {/* 1. Podcast Studio */}
         <div className={panelCls(tab === 'podcast')} aria-hidden={tab !== 'podcast'}>
           <div className="space-y-3">
@@ -225,9 +228,9 @@ const BENTO = [
 ];
 
 const STEPS = [
-  ['01', 'Bring any topic or source', 'Type a subject, drop a textbook PDF or syllabus, paste notes, or link a YouTube video. Take a 5-question Test Out to skip what you already know.'],
-  ['02', 'Learn actively, not passively', 'Run sandboxed Python/JS & Interactive Simulation Labs, listen to 2-host podcasts with live call-in, practice Real-World Roleplay scenarios, or run a 5-Minute Sprint.'],
-  ['03', 'Prove & retain mastery', 'Ship rubric-graded projects, lock in concepts with flashcards & spaced review, publish a Verified Portfolio, and unlock AI-curated Next Skill Paths.'],
+  ['Start with your material', 'Bring a PDF, paste a YouTube link, or describe a topic.'],
+  ['Learn by doing', 'Listen to a podcast, run code, or try a mock interview.'],
+  ['See what stuck', 'Find gaps in your knowledge and revisit them with short reviews.'],
 ];
 
 export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
@@ -235,45 +238,54 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
 
   return (
     <div className="h-full overflow-y-auto scroll-smooth pt-16">
-      {/* Hero */}
-      <section className="relative overflow-hidden border-b border-brand-border">
-        <div className="pointer-events-none absolute inset-x-0 -top-24 h-72 bg-gradient-to-b from-brand-gold/[.08] to-transparent" aria-hidden="true" />
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:py-20">
-          <div className="rise">
-            <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-surface px-3 py-1 text-xs font-medium text-brand-text-muted">
-              <span className="h-2 w-2 rounded-full bg-brand-gold" />
-              {branding.tagline || 'Self-hosted · Local Ollama or Cloud AI · 100% Private'}
+      <section aria-labelledby="course-headline" className="course-hero isolate overflow-hidden border-b border-brand-border bg-brand-bg">
+        <div className="mx-auto grid max-w-[42rem] items-center gap-4 px-5 py-9 sm:px-10 sm:py-14 lg:max-w-[1264px] lg:grid-cols-[49%_51%] lg:gap-0 lg:py-16">
+          <div className="rise min-w-0">
+            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-brand-border bg-brand-surface px-3 py-1.5 text-xs font-medium text-brand-text-muted">
+              <span className="size-2 shrink-0 rounded-full bg-brand-gold" />
+              <span className="[overflow-wrap:anywhere]">{branding.tagline || 'Self-hosted · Local or cloud AI'}</span>
             </div>
-            <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
-              Turn anything into a course you actually master.
+            <h1 id="course-headline" className="mt-5 text-[clamp(2rem,10.2vw,3.75rem)] font-[650] leading-[1.04] tracking-[-0.044em] lg:text-[min(5vw,4.25rem)]">
+              Turn anything{' '}<span className="block">into a course you</span>{' '}
+              <span className="text-brand-gold-text">actually master.</span>
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-brand-text-muted sm:text-lg">
-              Drop a topic, textbook PDF, syllabus, or YouTube link. Get structured modules with page citations, runnable Python &amp; JS, 2-host podcasts with live call-in, Socratic mock interviews, hands-on projects, and spaced review.
+            <p className="mt-5 max-w-[460px] text-base leading-relaxed text-brand-text-muted sm:text-lg lg:pr-3">
+              Start with a PDF, video, or topic. Get a course with audio lessons, hands-on projects, and quizzes that help you see what to practice next.
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Button className="px-7 py-3.5 text-base" onClick={() => onNavigate('REGISTER')}>Create your first course</Button>
-              <Button variant="outline" className="px-7 py-3.5 text-base" onClick={() => onNavigate('LOGIN')}>Sign in</Button>
+            <div className="mt-6 flex flex-wrap gap-2 sm:mt-7 sm:gap-3">
+              <Button className="h-11 rounded-lg px-3 font-semibold max-[350px]:px-2 sm:h-12 sm:px-6 sm:text-base" onClick={() => onNavigate('REGISTER')}>
+                Create your first course <ArrowRight className="max-[350px]:hidden" aria-hidden="true" />
+              </Button>
+              <Button variant="outline" className="h-11 rounded-lg px-3 sm:h-12 sm:px-6 sm:text-base" onClick={() => onNavigate('LOGIN')}>Sign in</Button>
             </div>
-            <p className="mt-6 text-xs text-brand-text-muted">
-              Claude, OpenAI, Gemini &amp; Ollama · 13 Offline Kokoro Voices · PDF Page Citations · Offline PWA
+            <p className="mt-4 text-xs text-brand-text-muted sm:mt-5 sm:text-[13px]">
+              <span className="mr-2 hidden sm:inline">Works with</span>Claude · OpenAI · Gemini · Ollama
             </p>
           </div>
-          <LiveHeroPreview />
+          <div className="course-steps rise" aria-hidden="true" />
         </div>
       </section>
 
-      {/* How it works */}
-      <section className="border-b border-brand-border bg-brand-surface/40">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-8">
-          <div className="grid gap-6 md:grid-cols-3">
-            {STEPS.map(([num, title, desc]) => (
-              <div key={num} className="card p-6">
-                <span className="font-mono text-xs font-semibold text-brand-gold-text">{num}</span>
-                <h2 className="mt-2 font-display text-xl font-semibold">{title}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-brand-text-muted">{desc}</p>
-              </div>
-            ))}
+      <section aria-labelledby="course-preview" className="border-b border-brand-border bg-brand-surface/40">
+        <div className="mx-auto grid max-w-[1264px] gap-8 px-5 py-10 sm:px-10 sm:py-14 lg:grid-cols-2 lg:gap-12">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold-text">Inside a course</p>
+            <h2 id="course-preview" className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">See how it works</h2>
+            <ol className="mt-6 space-y-6">
+              {STEPS.map(([title, desc], i) => (
+                <li key={title} className="flex gap-4">
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full border border-brand-gold/25 bg-brand-gold/10 font-mono text-xs font-semibold text-brand-gold-text">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-semibold">{title}</h3>
+                    <p className="mt-1 text-[15px] leading-relaxed text-brand-text-muted">{desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
+          <CoursePreview />
         </div>
       </section>
 

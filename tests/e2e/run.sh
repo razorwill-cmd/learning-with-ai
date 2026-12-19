@@ -2,6 +2,7 @@
 # Full click-through in a separate copy of the app. Your real app is not touched and no AI is billed.
 # Browser: Google Chrome by default; set CHROME to use another Chromium, e.g. CHROME=brave-browser tests/e2e/run.sh
 cd "$(dirname "$0")/../.." || exit 1
+command -v "${CHROME:-google-chrome-stable}" >/dev/null || { echo "no browser: ${CHROME:-google-chrome-stable} not found (set CHROME to a Chromium)"; exit 1; }
 # Throwaway secrets for the test copy (never your real .env values).
 export COMPOSE_PROFILES=  # never the real speech service (a .env may ask for it): the test copy has a fake one
 export DB_PASSWORD="${DB_PASSWORD:-test-$RANDOM$RANDOM}" JWT_SECRET="${JWT_SECRET:-test-$(head -c 24 /dev/urandom | base64)}"

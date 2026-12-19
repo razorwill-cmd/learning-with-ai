@@ -1,14 +1,12 @@
 <div align="center">
 
-<img src="docs/logo.svg" alt="Learning with AI" width="88">
+<img src="frontend/public/icon.svg" alt="Learning with AI" width="88">
 
 # Learning with AI
 
-### Learn anything. Understand it deeply. Remember it longer.
+Build a course from a topic, PDF, or YouTube video. Listen to lessons, run code, and review the concepts you missed.
 
-A self-hosted AI learning platform that turns your curiosity, documents, and study materials into structured courses, interactive lessons, and personalized practice.
-
-**Your learning workspace. Your server. Your choice of AI.**
+**Self-host with Docker Compose. Choose Claude, OpenAI, Gemini, or local Ollama.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/razorwill-cmd/learning-with-ai/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/razorwill-cmd/learning-with-ai/actions/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?style=flat-square&logo=docker&logoColor=white)](#quick-start)
@@ -18,19 +16,22 @@ A self-hosted AI learning platform that turns your curiosity, documents, and stu
 
 [Quick start](#quick-start) · [Features](#the-learning-platform) · [Visual tour](#visual-tour) · [Architecture](#system-architecture--deployment) · [Full manual](docs/MANUAL.md) · [Commercial licensing](COMMERCIAL-LICENSE.md)
 
-<img src="docs/screenshots/dashboard.webp" alt="Learning with AI dashboard with today’s reviews, quizzes and lessons, and the minutes done" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/landing-light.webp">
+  <img src="docs/screenshots/landing-dark.webp" alt="Learning with AI home page with glass steps rising from an open book, showing video, audio, code, and review" width="100%">
+</picture>
 
-<sub>One place to see what to do today, continue a course, revisit weak concepts, and follow your progress.</sub>
+<sub><a href="docs/screenshots/landing-dark.webp">Dark with teal</a> · <a href="docs/screenshots/landing-light.webp">Light with blue</a> · <a href="docs/screenshots/phone-landing.webp">Mixed with purple on mobile</a></sub>
 
 </div>
 
 ---
 
-## A complete learning environment, not just another chatbot
+## From a first lesson to daily review
 
-Learning with AI brings course creation, teaching, practice, retention, and collaboration into a single application. Start with a subject you want to understand or build a course around material you already have. Learn through structured lessons, work through exercises, ask a contextual tutor for help, and revisit concepts using spaced review.
+Before signing in, scroll to **See how it works** on the home page. Switch between **Podcast**, **Course**, **Interview**, and **Mastery** to explore the interactive preview.
 
-The same platform supports personal study and licensed organizational deployments. Run it on your own hardware using Docker Compose, choose a cloud AI provider or a compatible local model, and optionally enable dedicated offline Rust services for natural speech, interactive depth effects, and narrated explainers.
+Once you start a course, you can ask the tutor about a lesson, work through exercises, and revisit difficult concepts with spaced review. Personal and licensed organizational deployments can also enable offline services for natural speech, interactive depth effects, and narrated explainers.
 
 | Learn | Practice | Remember | Collaborate |
 | :--- | :--- | :--- | :--- |
@@ -103,7 +104,7 @@ Keep the resources for learning together instead of scattering them across diffe
 - Personal notes, highlights, searchable content, and reading-comfort controls.
 - Printable course books, public portfolios, and shareable course copies.
 - Installable PWA with offline access to previously cached learning materials.
-- Light, Dark, and Mixed appearances with ten accent colors: **30 theme combinations**, plus account-synced appearance preferences.
+- Choose **Light**, **Dark**, or **Mixed** and one of ten accent colors in **Appearance**. Your preferences sync with your account. The home page banner and default glass staircase logo adapt to all 30 combinations.
 
 ### 05 · Learning Community
 
@@ -134,6 +135,10 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 ## Visual tour
 
 ### A focused learning experience
+
+The dashboard shows which reviews are due, where to resume a course, and how much time you’ve spent studying today.
+
+<img src="docs/screenshots/dashboard.webp" alt="Learning dashboard with today’s reviews, quizzes, lessons, and study time" width="100%">
 
 <table>
 <tr>
@@ -218,7 +223,7 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 
 <p align="center">
 <img src="docs/screenshots/appearance.webp" alt="Light, Dark and Mixed theme picker with ten accent colors" width="800"><br>
-<sub>Personalize the interface with three appearances and ten accents. Screenshots show an example deployment; the exact interface may evolve between versions.</sub>
+<sub>Mixed pairs a dark header with a light page. See the <a href="docs/screenshots/phone-landing.webp">mobile preview with a purple accent</a>.</sub>
 </p>
 
 ---
@@ -717,7 +722,7 @@ Include your intended use, organization type, and approximate learner count. Do 
 
 <div align="center">
 
-<img src="docs/logo.svg" alt="Learning with AI" width="48">
+<img src="frontend/public/icon.svg" alt="Learning with AI" width="48">
 
 **Learning with AI**
 

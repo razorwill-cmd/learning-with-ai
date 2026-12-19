@@ -516,7 +516,7 @@ check_docker() {
   if [ "$STATE" = down ]; then
     bad "Docker isn't running"
     if [ "$OS" = Darwin ]; then how="open -a Docker"
-    elif has systemctl; then how="${SUDO:+$SUDO }systemctl enable --now docker"
+    elif has systemctl && [ -d /run/systemd/system ]; then how="${SUDO:+$SUDO }systemctl enable --now docker"
     elif has rc-service; then how="${SUDO:+$SUDO }rc-service docker start"
     else how="${SUDO:+$SUDO }service docker start"; fi
     if [ -n "$WSL" ]; then line "Open Docker Desktop on Windows, and wait until it says it is running."
@@ -876,7 +876,8 @@ updater_possible() { # sets BRIDGE. Otherwise WHY_NOT says what is missing
   WHY_NOT="it needs Python 3"
   has python3 || return 1
   WHY_NOT="the install folder's name has a sign in it that systemd can't use"
-  case "$INSTALL_DIR" in *[\"\'\\%\$]*) return 1 ;; esac
+  case "$INSTALL_DIR" in *[\"\'\\%\$]*|*"
+"*) return 1 ;; esac
   WHY_NOT="another copy of the app has it already ($UNIT)"
   unit_file=$HOME/.config/systemd/user/$UNIT
   [ ! -e "$unit_file" ] || grep -qF "\"$INSTALL_DIR/scripts/updater.py\"" "$unit_file" || return 1

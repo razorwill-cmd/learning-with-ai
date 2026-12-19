@@ -14,28 +14,37 @@ interface ScormPlayerModalProps {
 
 export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose, onProgressUpdated }) => {
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [status, setStatus] = useState(pkg.myStatus || 'not attempted');
   const [score, setScore] = useState<number | null>(pkg.myScore);
   const [launchBust] = useState(() => Date.now());
   const cmiRef = useRef<Record<string, string>>({});
   const dirtyRef = useRef(false);
+  const closeFailedOnceRef = useRef(false);
+  const onProgressUpdatedRef = useRef(onProgressUpdated);
+  onProgressUpdatedRef.current = onProgressUpdated;
 
-  const flushCmi = async (silent = true) => {
-    if (!dirtyRef.current) return;
+  const flushCmi = React.useCallback(async (silent = true): Promise<boolean> => {
+    if (!dirtyRef.current) return true;
     dirtyRef.current = false;
     try {
       const res = await db.saveScormCmi(pkg.id, cmiRef.current);
       setStatus(res.status);
       setScore(res.scoreRaw);
-      onProgressUpdated?.();
+      closeFailedOnceRef.current = false;
+      onProgressUpdatedRef.current?.();
       if (!silent) notify('SCORM progress saved.');
+      return true;
     } catch {
-      /* ignore transient save error */
+      dirtyRef.current = true;
+      notify('Could not save SCORM progress. Please try saving again.', 'error');
+      return false;
     }
-  };
+  }, [pkg.id]);
 
   useEffect(() => {
     let alive = true;
+    setLoadError('');
     const win = window as unknown as Record<string, any>;
 
     const setupRuntime = async () => {
@@ -45,8 +54,10 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
         cmiRef.current = { ...initial.cmi };
         setStatus(initial.status);
         setScore(initial.scoreRaw);
-      } catch {
-        cmiRef.current = {};
+      } catch (err: any) {
+        if (!alive) return;
+        setLoadError(err?.message || 'Could not load your saved SCORM progress. Close and reopen to avoid overwriting earlier work.');
+        return;
       }
 
       // SCORM 1.2 Runtime API (window.API)
@@ -118,10 +129,17 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
       delete win.API;
       delete win.API_1484_11;
     };
-  }, [pkg.id]);
+  }, [pkg.id, flushCmi]);
 
   const handleClose = async () => {
-    await flushCmi(true);
+    const saved = await flushCmi(true);
+    if (!saved && !closeFailedOnceRef.current) {
+      closeFailedOnceRef.current = true;
+      notify('Progress could not be saved. Click Exit & Save again to close anyway.', 'error');
+      return;
+    }
+    // Avoid firing a duplicate failing save during unmount cleanup after an explicit force-close.
+    if (!saved) dirtyRef.current = false;
     onClose();
   };
 
@@ -158,7 +176,12 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
         </header>
 
         <div className="relative min-h-0 flex-1 bg-white">
-          {!ready ? (
+          {loadError ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 bg-brand-well p-6 text-center text-sm text-brand-bad">
+              <p>{loadError}</p>
+              <Button variant="outline" type="button" onClick={onClose}>Close</Button>
+            </div>
+          ) : !ready ? (
             <div className="flex h-full items-center justify-center bg-brand-well text-sm text-brand-text-muted">
               Initializing SCORM {pkg.version} runtime…
             </div>

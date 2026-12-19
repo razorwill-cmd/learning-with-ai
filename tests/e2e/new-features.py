@@ -102,6 +102,19 @@ if my_plans:
     st, imp, _ = req('POST', '/api/plans/import', bundle, opener=cookie_opener)
     check(st == 201 and imp.get('planId') and imp.get('planId') != pid, 'import single course creates a new course')
 
+    # The fake provider gives each generation a unique title. A copy has the
+    # same title and module names, but should get its own recommendations.
+    def next_paths(plan_id):
+        status, body, _ = req('POST', f'/api/plans/{plan_id}/next-paths', {}, opener=cookie_opener)
+        paths = body.get('paths', []) if status == 200 and isinstance(body, dict) else []
+        check(len(paths) == 3, 'course receives three next-course recommendations')
+        return paths
+
+    first = next_paths(pid)
+    other = next_paths(imp.get('planId'))
+    check(first and other and first != other, 'identical course copies have separate recommendations')
+    check(first and next_paths(pid) == first, 'original course keeps its cached recommendations')
+
     # 3b. One-click shareable course preview link & clone
     st, sh, _ = req('POST', f'/api/plans/{pid}/share', {}, opener=cookie_opener)
     check(st == 201 and sh.get('token'), 'owner creates shareable course link')

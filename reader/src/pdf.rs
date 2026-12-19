@@ -5,8 +5,10 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub const MAX_PAGES: i32 = 5000;
+const MAX_TEXT_BYTES: usize = 50 * 1024 * 1024;
 const UNREADABLE: ReadError = ReadError::bad("That PDF could not be read. It may be protected or damaged.");
 const TOO_MANY: ReadError = ReadError::bad("That PDF has too many pages (limit is 5000).");
+const TOO_MUCH_TEXT: ReadError = ReadError::too_big("That PDF contains too much text to read.");
 /// Every character on the page. pdfium-render's `all()` uses the page's size from (0, 0), but character positions
 /// are in the page's own unrotated space, so text on offset, cropped or rotated pages would fall outside it.
 const EVERYWHERE: PdfRect = PdfRect::new_from_values(-1.0e6, -1.0e6, 1.0e6, 1.0e6);
@@ -46,9 +48,13 @@ pub fn open(bytes: &[u8]) -> Result<PdfDocument<'_>, ReadError> {
 /// Each page's text (empty for a page without any), and the numbers, from 1, of the pages that are scans.
 pub fn pages(bytes: &[u8]) -> Result<(Vec<String>, Vec<usize>), ReadError> {
     let doc = open(bytes)?;
-    let (mut texts, mut scans) = (Vec::new(), Vec::new());
+    let (mut texts, mut scans, mut total_bytes) = (Vec::new(), Vec::new(), 0usize);
     for (i, page) in doc.pages().iter().enumerate() {
         let text = page.text().map(|t| t.inside_rect(EVERYWHERE)).map_err(|_| UNREADABLE)?;
+        total_bytes = total_bytes.saturating_add(text.len());
+        if total_bytes > MAX_TEXT_BYTES {
+            return Err(TOO_MUCH_TEXT);
+        }
         if crate::ocr::is_scan(&page, &text) {
             scans.push(i + 1);
         }

@@ -175,21 +175,6 @@ export const HighlightsPanel: React.FC<{ plans: LearningPlan[] }> = ({ plans }) 
 
   return (
     <div className="space-y-5">
-      {/* 3-Stat KPI Strip (mirrors Notes tab) */}
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="card p-4">
-          <dt className="text-xs font-medium text-brand-text-muted">Highlights</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">{list ? stats.total : '—'}</dd>
-        </div>
-        <div className="card p-4">
-          <dt className="text-xs font-medium text-brand-text-muted">With notes</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">{list ? stats.withNotes : '—'}</dd>
-        </div>
-        <div className="card p-4">
-          <dt className="text-xs font-medium text-brand-text-muted">Courses marked</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">{list ? stats.courses : '—'}</dd>
-        </div>
-      </dl>
 
       {failed ? (
         <Alert variant="destructive"><CircleAlert /><AlertDescription>Your highlights couldn’t be loaded. Try again in a moment.</AlertDescription></Alert>

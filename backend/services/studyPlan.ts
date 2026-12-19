@@ -42,7 +42,7 @@ type Simulation = { days: PlanDay[]; courses: CourseForecast[] };
 // Courses take turns for as long as every target can still be met. If taking turns makes one late, targets go first
 // sooner, and in the end always: only then is a target really out of reach.
 export const simulate = (input: PlanInput): Simulation => {
-  const late = (s: Simulation) => input.courses.some((c, i) => c.target !== null && c.items.length > 0 && (s.courses[i].finish ?? Infinity) > c.target);
+  const late = (s: Simulation) => input.courses.some((c, i) => c.target !== null && c.target >= 0 && c.items.length > 0 && (s.courses[i].finish ?? Infinity) > c.target);
   let result = run(input, 0.8);
   for (const share of [0.6, 0]) {
     if (!late(result)) break;
@@ -71,14 +71,16 @@ const run = (input: PlanInput, share: number): Simulation => {
   const pick = (day: number, free: number): number => {
     const open = waiting();
     if (!open.length) return -1;
-    // The time until each target, less what it and the targets before it still need.
+    // The time until each achievable target, less what it and the achievable targets before it still need.
+    // Already-overdue courses (target < day) do not starve achievable future targets.
     const dated = open.filter(i => courses[i].target !== null).sort((a, b) => courses[a].target! - courses[b].target!);
+    const achievable = dated.filter(i => courses[i].target! >= day);
     let need = 0;
-    for (const i of dated) {
+    for (const i of achievable) {
       need += left[i];
-      const end = Math.max(day, Math.min(HORIZON - 1, courses[i].target!));
+      const end = Math.min(HORIZON - 1, courses[i].target!);
       const have = free + total[end + 1] - total[day + 1];
-      if (need > have * share) return dated[0];
+      if (need > have * share) return achievable[0];
     }
     const next = open.find(i => i >= turn) ?? open[0];
     turn = next + 1;
@@ -93,7 +95,7 @@ const run = (input: PlanInput, share: number): Simulation => {
     // Reviews come first, but never take more than half of a day, so a pile of them can't stop the course.
     const most = Math.floor(minutes / 2) * REVIEWS_PER_MINUTE;
     let free = minutes - (d === 0 ? input.spentToday : 0);
-    const reviews = free > 0 ? Math.max(0, Math.min(carried, most - done)) : 0;
+    const reviews = free > 0 ? Math.max(0, Math.min(carried, most - done, free * REVIEWS_PER_MINUTE)) : 0;
     carried -= reviews;
     free -= reviewMinutes(reviews);
     const entries: PlanEntry[] = [];
@@ -138,16 +140,18 @@ export const moreTime = (input: PlanInput, courseId: string): number[] | null =>
   for (let n = 1; ; n++) if (works(n)) return widen(n);
 };
 
-interface SourceModule { id: string; title: string; passed: boolean; lessons: { id: string; title: string; completed: boolean }[] }
+interface SourceModule { id: string; title: string; passed: boolean; hasQuiz?: boolean; lessons: { id: string; title: string; completed: boolean }[] }
 
 // What is left of a course, in order. Modules get their lessons only when they open, so one without any counts as many as
-// the others have on average.
+// the others have on average — unless it is an already-authored quiz-only module (hasQuiz && no lessons).
 export const itemsLeft = (modules: SourceModule[], lessonMinutes: number, usual: number): PlanItem[] => {
   const written = modules.filter(m => m.lessons.length);
   const each = written.length ? Math.max(1, Math.round(written.reduce((n, m) => n + m.lessons.length, 0) / written.length)) : usual;
   return modules.flatMap((m): PlanItem[] => {
     const base = { moduleId: m.id, moduleTitle: m.title };
-    const quiz: PlanItem[] = m.passed ? [] : [{ ...base, kind: 'quiz', id: m.id, title: m.title, minutes: QUIZ_MINUTES, estimated: !m.lessons.length }];
+    const quizOnly = !m.lessons.length && Boolean(m.hasQuiz);
+    const quiz: PlanItem[] = m.passed ? [] : [{ ...base, kind: 'quiz', id: m.id, title: m.title, minutes: QUIZ_MINUTES, estimated: !m.lessons.length && !quizOnly }];
+    if (quizOnly) return quiz;
     if (!m.lessons.length) return m.passed ? [] : [...Array.from({ length: each }, (_, i): PlanItem => ({ ...base, kind: 'lesson', id: null, title: `Lesson ${i + 1}`, minutes: lessonMinutes, estimated: true })), ...quiz];
     return [...m.lessons.filter(l => !l.completed).map((l): PlanItem => ({ ...base, kind: 'lesson', id: l.id, title: l.title, minutes: lessonMinutes, estimated: false })), ...quiz];
   });

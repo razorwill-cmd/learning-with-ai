@@ -70,21 +70,21 @@ const fmtTime = (ts: number): string => {
 const levelBadgeClass = (level: db.DebugLogLevel): string => {
   switch (level) {
     case 'error':
-      return 'border-red-500/30 bg-red-500/15 text-red-400';
+      return 'border-red-500/30 bg-red-500/15 text-red-700 dark:text-red-400';
     case 'warn':
-      return 'border-amber-500/30 bg-amber-500/15 text-amber-400';
+      return 'border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400';
     case 'debug':
-      return 'border-zinc-500/30 bg-zinc-500/15 text-zinc-400';
+      return 'border-zinc-500/30 bg-zinc-500/15 text-zinc-700 dark:text-zinc-400';
     default:
-      return 'border-sky-500/30 bg-sky-500/15 text-sky-400';
+      return 'border-sky-500/30 bg-sky-500/15 text-sky-700 dark:text-sky-400';
   }
 };
 
 const statusBadgeClass = (status: number): string => {
-  if (status >= 500) return 'bg-red-500/15 text-red-400 border-red-500/30';
-  if (status >= 400) return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-  if (status >= 300) return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
-  return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+  if (status >= 500) return 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30';
+  if (status >= 400) return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30';
+  if (status >= 300) return 'bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/30';
+  return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
 };
 
 const serviceDotClass = (status: db.DebugServiceProbe['status']): string => {
@@ -103,14 +103,14 @@ const serviceDotClass = (status: db.DebugServiceProbe['status']): string => {
 const methodClass = (method: string): string => {
   switch (method.toUpperCase()) {
     case 'GET':
-      return 'text-sky-400';
+      return 'text-sky-700 dark:text-sky-400';
     case 'POST':
-      return 'text-emerald-400';
+      return 'text-emerald-700 dark:text-emerald-400';
     case 'PUT':
     case 'PATCH':
-      return 'text-amber-400';
+      return 'text-amber-700 dark:text-amber-400';
     case 'DELETE':
-      return 'text-red-400';
+      return 'text-red-700 dark:text-red-400';
     default:
       return 'text-brand-text-muted';
   }
@@ -265,7 +265,8 @@ export const DebugLogsPanel: React.FC = () => {
   // Keyboard shortcut: "/" focuses log search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName || '')) {
+      const target = e.target as HTMLElement | null;
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '') && !target?.isContentEditable && !document.querySelector('[role="dialog"]')) {
         e.preventDefault();
         searchInputRef.current?.focus();
       }

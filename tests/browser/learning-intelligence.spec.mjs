@@ -78,7 +78,7 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
 
   // 3. Interactive Lab: verify strict sandbox + isolated CSP + stripped <base> + working JS inside iframe.
   await page.goto(`/plans/${plan.id}/lessons/${lesson.id}`);
-  await page.getByRole('button', { name: /Interactive Lab/i }).click();
+  await page.getByRole('button', { name: 'Practice lab' }).click();
   const iframe = page.locator('iframe[sandbox="allow-scripts"]');
   await expect(iframe).toBeVisible({ timeout: 20_000 });
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
@@ -106,7 +106,8 @@ test('analytics, interactive lab sandbox, and adaptive remediation work cleanly'
   await page.goto('/weak-spots');
   const card = page.locator('[data-weak]', { hasText: `Which rule governs Rust ownership (${testInfo.project.name})?` });
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: /Teach me differently/i }).click();
+  await card.getByRole('button', { name: 'Explain it' }).click();
+  await card.getByRole('button', { name: 'Explain it another way' }).click();
   await expect(card.getByText('Confusing ownership with borrowing.')).toBeVisible({ timeout: 20_000 });
   await expect(card.getByText('Which statement about ownership is true?')).toBeVisible();
   await card.getByRole('button', { name: /One owner at a time/i }).click();

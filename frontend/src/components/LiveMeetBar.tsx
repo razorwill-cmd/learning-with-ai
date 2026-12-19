@@ -64,7 +64,7 @@ const downloadIcs = (m: db.LiveMeeting) => {
   const start = fmt(m.scheduledAt);
   const end = fmt(m.scheduledAt + m.durationMin * 60_000);
   const joinUrl = m.externalUrl || `${window.location.origin}/live-chat`;
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  const esc = (s: string) => s.replace(/\r/g, '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -160,7 +160,11 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
 
   const joinMeeting = (m: db.LiveMeeting) => {
     if (m.externalUrl) {
-      window.open(m.externalUrl, '_blank', 'noopener,noreferrer');
+      if (/^https?:\/\//i.test(m.externalUrl)) {
+        window.open(m.externalUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        notify('Invalid meeting link.', 'error');
+      }
       return;
     }
     onJoinCall(m);
@@ -381,23 +385,6 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
       {/* Full Conference & Meetings Hub (shown when "Meet" pill is active and not in a call) */}
       {mode === 'hub' && !activeCall && (
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-0.5">
-          {/* 3-Stat Meet KPI Strip */}
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="card p-4">
-              <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Live Now</dt>
-              <dd className={`mt-1 text-2xl font-semibold tabular-nums ${liveMeetings.length ? 'text-brand-bad' : ''}`}>
-                {liveMeetings.length}
-              </dd>
-            </div>
-            <div className="card p-4">
-              <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Upcoming</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums">{upcomingMeetings.length}</dd>
-            </div>
-            <div className="card p-4">
-              <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Past Sessions</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums">{pastMeetings.length}</dd>
-            </div>
-          </dl>
 
           {meetings.length === 0 ? (
             <Empty className="card">
@@ -405,7 +392,7 @@ export const LiveMeetBar: React.FC<LiveMeetBarProps> = ({
                 <EmptyMedia variant="icon"><Video /></EmptyMedia>
                 <EmptyTitle role="heading" aria-level={2}>No meetings scheduled yet</EmptyTitle>
                 <EmptyDescription>{user.isAdmin
-                  ? 'Schedule a public class session or invite specific people to a private video room with built-in screen sharing and side chat.'
+                  ? 'Schedule a class anyone can join, or invite people to a private room. Both have screen sharing and a chat.'
                   : 'When an admin invites you to a live meeting, it will appear right here.'}</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>{user.isAdmin && (

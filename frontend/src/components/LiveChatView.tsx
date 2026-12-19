@@ -207,10 +207,12 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
         }
         return stillLive;
       });
-    } catch {
-      setMeetings([]);
-      setActiveCall(null);
-      window.dispatchEvent(new Event('lwa:features-changed'));
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) {
+        setMeetings([]);
+        setActiveCall(null);
+        window.dispatchEvent(new Event('lwa:features-changed'));
+      }
     }
   };
 
@@ -232,8 +234,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({ user, onBack }) => {
             return stillLive;
           });
         }
-      } catch {
-        if (alive) {
+      } catch (err: any) {
+        // Keep an active call alive across transient network/502 poll blips; only tear down on auth loss.
+        if (alive && (err?.status === 401 || err?.status === 403)) {
           setMeetings([]);
           setActiveCall(null);
           window.dispatchEvent(new Event('lwa:features-changed'));

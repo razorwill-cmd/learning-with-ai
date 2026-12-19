@@ -146,13 +146,18 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
   ];
 
   // Auto-expand any category containing the currently active route
+  const activeGroup: GroupId | null =
+    pathname === paths.planner || pathname === paths.notes || pathname === paths.podcasts || pathname === paths.projects
+      ? 'study'
+      : pathname === paths.analytics || pathname === paths.knowledgeMap || pathname === paths.weakSpots
+        ? 'insights'
+        : pathname.startsWith(paths.forum) || pathname === paths.liveChat
+          ? 'community'
+          : null;
   useEffect(() => {
-    for (const sec of sections) {
-      if (sec.items.some(([, , , active]) => active) && !openGroups[sec.id]) {
-        setOpenGroups(prev => ({ ...prev, [sec.id]: true }));
-      }
-    }
-  }, [pathname]);
+    if (!activeGroup) return;
+    setOpenGroups(prev => (prev[activeGroup] ? prev : { ...prev, [activeGroup]: true }));
+  }, [activeGroup]);
 
   const help: [label: string, icon: Icon, to: string][] = [
     ['Sample course', GraduationCap, paths.sample],
@@ -259,7 +264,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton isActive={helpActive} aria-label={helpUnread > 0 ? 'Help, a new reply on the help desk' : 'Help'}>
                   <CircleQuestionMark />

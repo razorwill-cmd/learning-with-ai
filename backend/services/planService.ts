@@ -90,6 +90,8 @@ const assemble = async (planRows: any[], userId: string, summary = false): Promi
     } else {
       const quiz = parse(m.quiz, null);
       if (quiz) module.quiz = quiz;
+      const project = parse(m.project, null);
+      if (project) module.project = project;
     }
     if (r) module.quizScore = r.bestScore;
     let arr = byPlan.get(m.planId);
@@ -387,7 +389,9 @@ export const gradeQuiz = async (userId: string, moduleId: string, answers: unkno
   const [rows]: any[] = await pool.query('SELECT quiz FROM plan_modules WHERE id = ?', [moduleId]);
   const quiz: QuizQuestion[] = parse(rows[0]?.quiz, []);
   if (!quiz.length) throw bad('This module has no quiz yet.');
-  if (!Array.isArray(answers) || answers.length !== quiz.length) throw bad('Please answer every question.');
+  if (!Array.isArray(answers) || answers.length !== quiz.length || !answers.every(a => Number.isInteger(a) && a >= -1 && a < 50)) {
+    throw bad('Please answer every question.');
+  }
   const results = quiz.map((q, i) => answers[i] === q.correctOptionIndex);
   const correct = results.filter(Boolean).length;
   const score = Math.round((correct / quiz.length) * 100);
@@ -396,10 +400,12 @@ export const gradeQuiz = async (userId: string, moduleId: string, answers: unkno
   // passedAt is set once, when a module goes from not passed to passed (a transcript's "date passed").
   // Passes from before passedAt existed stay NULL: a later practice retake is not their pass date.
   // MySQL applies these left to right, so `passed` here is still the old value.
-  await pool.query(`INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt, passedAt) VALUES (?, ?, ?, ?, 1, ?, ?)
-    ON DUPLICATE KEY UPDATE passedAt = IF(VALUES(passed) AND NOT passed, VALUES(updatedAt), passedAt),
-      passed = passed OR VALUES(passed), bestScore = GREATEST(bestScore, VALUES(bestScore)), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`, [userId, moduleId, passed, score, now, passed ? now : null]);
-  await addCards(pool, userId, moduleId, results);
+  await transaction(async c => {
+    await c.query(`INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt, passedAt) VALUES (?, ?, ?, ?, 1, ?, ?)
+      ON DUPLICATE KEY UPDATE passedAt = IF(VALUES(passed) AND NOT passed, VALUES(updatedAt), passedAt),
+        passed = passed OR VALUES(passed), bestScore = GREATEST(bestScore, VALUES(bestScore)), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`, [userId, moduleId, passed, score, now, passed ? now : null]);
+    await addCards(c, userId, moduleId, results);
+  });
   return { score, passed, correct, total: quiz.length };
 };
 
@@ -442,6 +448,7 @@ export const exportSingleCourse = async (planId: string, userId: string) => {
       title: m.title,
       description: m.description,
       quiz: m.quiz,
+      ...(m.project ? { project: m.project } : {}),
       lessons: m.lessons.map(l => ({
         title: l.title,
         description: l.description,

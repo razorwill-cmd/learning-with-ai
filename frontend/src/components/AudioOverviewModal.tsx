@@ -112,12 +112,21 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   const [viewMode, setViewMode] = useState<'studio' | 'transcript'>('studio');
 
   const runIdRef = useRef(0);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const urlRef = useRef<string | null>(null);
   const speedRef = useRef(1);
   const prefetchRef = useRef<Map<string, Promise<Blob | null>>>(new Map());
   const turnRefs = useRef<Map<number, HTMLButtonElement | HTMLDivElement>>(new Map());
   const dataRef = useRef<db.AudioOverview | null>(null);
   dataRef.current = data;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const stopPlayback = () => {
     runIdRef.current++;
@@ -138,6 +147,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   };
 
   const loadEpisode = (nextStyle: db.PodcastStyle, regenerate = false) => {
+    const seq = ++loadSeqRef.current;
     stopPlayback();
     prefetchRef.current.clear();
     setActiveIdx(-1);
@@ -145,6 +155,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
     setError('');
     db.getModuleAudioOverview(planId, moduleId, { style: nextStyle, regenerate })
       .then(res => {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
         setData(res);
         const avail = res.availableVoices || [];
         const saved = loadVoicePref();
@@ -153,8 +164,14 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
         setVoiceA(pickA);
         setVoiceB(pickB);
       })
-      .catch((e: any) => setError(e?.message || 'Could not generate audio overview.'))
-      .finally(() => setLoading(false));
+      .catch((e: any) => {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
+        setError(e?.message || 'Could not generate audio overview.');
+      })
+      .finally(() => {
+        if (!mountedRef.current || seq !== loadSeqRef.current) return;
+        setLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -181,19 +198,22 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
   // Studio keyboard shortcuts (Space play/pause, ←/→ skip turn, T transcript, Esc close).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // The episode slider moves with ←/→ itself; don't skip twice.
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.target as HTMLElement | null)?.getAttribute('role') === 'slider') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
       if (e.key === 'Escape') {
+        if (e.defaultPrevented) return;
         e.preventDefault();
         stopPlayback();
         onClose();
         return;
       }
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      // The episode slider moves with ←/→ itself; don't skip twice.
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && target?.getAttribute('role') === 'slider') return;
       const total = dataRef.current?.turns.length || 0;
       if (!total) return;
       if (e.key === ' ') {
+        if (tag === 'BUTTON' || tag === 'A' || target?.getAttribute('role') === 'button' || target?.getAttribute('role') === 'tab') return;
         e.preventDefault();
         if (playing) stopPlayback();
         else playFrom(activeIdx >= 0 && activeIdx < total ? activeIdx : 0);
@@ -358,6 +378,7 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
         turns: contextTurns,
         question: q,
       });
+      if (!mountedRef.current) return;
       const injected: db.PodcastTurn[] = [
         { speaker: 'USER', text: q },
         ...reply.turns,
@@ -374,9 +395,9 @@ export const AudioOverviewModal: React.FC<AudioOverviewModalProps> = ({
       // Immediately speak the hosts' answer to your question!
       void playFrom(insertAt + 1, nextTurns);
     } catch (err: any) {
-      notify(err?.message || 'Could not interrupt the hosts right now.');
+      if (mountedRef.current) notify(err?.message || 'Could not interrupt the hosts right now.');
     } finally {
-      setAsking(false);
+      if (mountedRef.current) setAsking(false);
     }
   };
 

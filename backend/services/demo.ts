@@ -295,9 +295,12 @@ export const ensureDemoUser = async (): Promise<{ id: string; token: string }> =
     if (showcasePlanId) {
       const [mods]: any[] = await pool.query('SELECT id FROM plan_modules WHERE planId = ? ORDER BY position ASC', [showcasePlanId]);
       if (mods[0]) {
-        // Due review cards + 1 lapsed card (appears in Weak Spots & marks concept as weak on Knowledge Map)
+        // Due review cards + 1 lapsed card (appears in Weak Spots & marks concept as weak on Knowledge Map).
+        // Use ON DUPLICATE KEY UPDATE because insertCourseWithProgress already seeded cards for the passed module.
         await pool.query(
-          'INSERT IGNORE INTO review_cards (userId, moduleId, position, stage, dueAt, lapses) VALUES (?, ?, 0, 2, ?, 0), (?, ?, 1, 1, ?, 0), (?, ?, 2, 0, ?, 1)',
+          `INSERT INTO review_cards (userId, moduleId, position, stage, dueAt, lapses)
+           VALUES (?, ?, 0, 2, ?, 0), (?, ?, 1, 1, ?, 0), (?, ?, 2, 0, ?, 1)
+           ON DUPLICATE KEY UPDATE stage = VALUES(stage), dueAt = VALUES(dueAt), lapses = VALUES(lapses)`,
           [uid, mods[0].id, now - 3600_000, uid, mods[0].id, now - 7200_000, uid, mods[0].id, now - 4 * DAY],
         );
       }
@@ -318,7 +321,7 @@ export const ensureDemoUser = async (): Promise<{ id: string; token: string }> =
     // 4-day study streak
     for (let d = 0; d < 4; d++) {
       const dayStr = new Date(now - d * DAY).toISOString().slice(0, 10);
-      await pool.query('INSERT IGNORE INTO user_activity (userId, day) VALUES (?, ?)', [uid, dayStr]).catch(() => undefined);
+      await pool.query('INSERT IGNORE INTO activity_days (userId, day) VALUES (?, ?)', [uid, dayStr]).catch(() => undefined);
     }
   } catch (e) {
     console.error('Demo progress seed failed:', e);

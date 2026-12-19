@@ -2,9 +2,53 @@
 const out = [], F = document.getElementById('f'), doc = () => F.contentDocument, text = () => doc().body.innerText;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (what, fn) => { for (let i = 0; i < 100; i++) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(100); } throw new Error('timed out: ' + what); };
-const btn = s => [...doc().querySelectorAll('button, a')].find(b => !b.disabled && b.getClientRects().length && (b.textContent.trim().includes(s) || (b.getAttribute('aria-label') || '').startsWith(s)));
-const click = async s => { (await until('button ' + s, () => btn(s))).click(); await sleep(120); };
-const fill = async (sel, v) => { const e = await until('field ' + sel, () => doc().querySelector(sel)); const P = e.tagName === 'TEXTAREA' ? F.contentWindow.HTMLTextAreaElement : F.contentWindow.HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(e, v); e.dispatchEvent(new F.contentWindow.Event('input', { bubbles: true })); await sleep(60); };
+const btn = s => [...doc().querySelectorAll('button, a, [role=menuitem]')].find(b => !b.disabled && b.getClientRects().length && (b.textContent.trim().includes(s) || (b.getAttribute('aria-label') || '').startsWith(s)));
+// Radix menus open on pointerdown, and tabs select on mousedown.
+const pressControl = b => {
+  const w = F.contentWindow;
+  if (b.getAttribute('aria-haspopup') === 'menu') {
+    b.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+    b.dispatchEvent(new w.PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }));
+  }
+  if (b.getAttribute('role') === 'tab') b.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  b.click();
+};
+const click = async s => { pressControl(await until('button ' + s, () => btn(s))); await sleep(120); };
+// DialogTitle supplies the accessible name through aria-labelledby.
+const namedDialog = name => [...doc().querySelectorAll('[role=dialog]')].find(d =>
+  (doc().getElementById(d.getAttribute('aria-labelledby'))?.textContent || d.getAttribute('aria-label')) === name);
+// Radix Select opens a portaled listbox. Choose the same labelled option a keyboard user sees.
+const keyDown = (el, key) => el.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const selectOptions = async (trigger, choose) => {
+  trigger.focus();
+  keyDown(trigger, 'Enter');
+  const list = await until('list for ' + trigger.id, () => doc().getElementById(trigger.getAttribute('aria-controls')));
+  const options = [...list.querySelectorAll('[role=option]')];
+  const labels = options.map(o => o.textContent.trim());
+  if (choose) {
+    const option = options.find((o, i) => !o.hasAttribute('data-disabled') && choose(labels[i]));
+    if (!option) throw new Error('no matching choice in ' + trigger.id + ': ' + labels.join(', '));
+    option.focus();
+    keyDown(option, 'Enter');
+  } else keyDown(list, 'Escape');
+  await until('closed ' + trigger.id, () => !list.isConnected);
+  return labels;
+};
+// Radix can hide individual branches around live regions instead of hiding #root.
+const pointerBlocked = app => F.contentWindow.getComputedStyle(app).pointerEvents === 'none';
+const modalReady = dlg => {
+  if (!dlg?.contains(doc().activeElement)) return false;
+  const app = doc().getElementById('root');
+  if (app.inert) return true;
+  return pointerBlocked(app) && [...app.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]
+    .every(el => !el.getClientRects().length || el.closest('[inert], [aria-hidden=true]'));
+};
+const pageBlocked = () => {
+  const app = doc().getElementById('root');
+  return app.inert || pointerBlocked(app) || app.getAttribute('aria-hidden') === 'true' ||
+    !!app.querySelector('[aria-label="Lesson navigation"]')?.closest('[inert], [aria-hidden=true]');
+};
+const fill = async (sel, v, root) => { const e = await until('field ' + sel, () => (root || doc()).querySelector(sel)); const P = e.tagName === 'TEXTAREA' ? F.contentWindow.HTMLTextAreaElement : F.contentWindow.HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(e, v); e.dispatchEvent(new F.contentWindow.Event('input', { bubbles: true })); await sleep(60); };
 const see = s => until('text ' + s, () => text().includes(s));
 // Finishes a lesson: past its quick review (tests/browser/quick-review.spec.mjs checks that itself), to the next page.
 const finishLesson = async press => { const p = at(), skip = () => [...doc().querySelectorAll('[role="dialog"] button')].find(b => b.textContent === 'Skip'); await press(); await until('what comes after the lesson', () => skip() || at() !== p); skip()?.click(); await until('the next page', () => at() !== p); };
@@ -12,7 +56,14 @@ const finishLesson = async press => { const p = at(), skip = () => [...doc().que
 const wizardTo = async t => { for (let i = 0; i < 5 && !text().includes(t); i++) { if (btn('Next')) await click('Next'); else await sleep(300); } await see(t); };
 const finishWizard = async () => { for (let i = 0; i < 5 && !btn('Create my course'); i++) { if (btn('Next')) await click('Next'); else await sleep(300); } (await until('Create my course', () => btn('Create my course'))).click(); await sleep(120); };
 // Settings is in tabs: General & Reading, Audio & Alerts, Account & Privacy, Courses & Data.
-const settingsTab = async name => (await until('settings tab ' + name, () => [...doc().querySelectorAll('[role=tab]')].find(t => t.textContent.trim().startsWith(name)))).click();
+const settingsTab = async name => pressControl(await until('settings tab ' + name, () => [...doc().querySelectorAll('[role=tab]')].find(t => t.textContent.trim().startsWith(name))));
+const notice = message => [...doc().querySelectorAll('[role=alert], [aria-live=polite] [data-sonner-toast]')]
+  .find(e => e.getClientRects().length && !e.closest('[inert], [aria-hidden=true]') && e.textContent.includes(message));
+const tapOutside = async dlg => {
+  const w = F.contentWindow, overlay = dlg.previousElementSibling;
+  await sleep(150); // allow the dismissable layer to register its document listener
+  for (const type of ['pointerdown', 'pointerup', 'click']) overlay.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0 }));
+};
 const gone = s => until('gone ' + s, () => !text().includes(s));
 const at = () => F.contentWindow.location.pathname;
 const on = re => until('address ' + re, () => re.test(at()));
@@ -144,9 +195,11 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
   await step('appearance pop-up', async () => {
     const root = () => doc().documentElement, esc = () => doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     if (doc().querySelector('button[aria-label=Appearance]').getAttribute('aria-haspopup') !== 'dialog') throw new Error('Appearance button does not announce a dialog');
-    await click('Appearance'); const dlg = await until('dialog', () => doc().querySelector('[role=dialog][aria-label=Appearance]'));
-    if (dlg.getAttribute('aria-modal') !== 'true' || !dlg.contains(doc().activeElement)) throw new Error('not a modal with focus inside');
-    if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable');
+    await click('Appearance'); const dlg = await until('dialog', () => namedDialog('Appearance'));
+    if (!dlg.contains(doc().activeElement)) throw new Error('focus outside the dialog');
+    // Radix hides other content from assistive technology and disables pointer input outside the dialog.
+    const app = doc().getElementById('root');
+    if (app.getAttribute('aria-hidden') !== 'true' || F.contentWindow.getComputedStyle(app).pointerEvents !== 'none') throw new Error('page behind is reachable');
     [...dlg.querySelectorAll('[role=radio]')].find(r => r.textContent.trim() === 'Dark').click(); await sleep(100);
     if (root().dataset.theme !== 'dark') throw new Error('Dark not applied');
     dlg.querySelector('[data-swatch][aria-label=Purple]').click(); await sleep(100);
@@ -176,14 +229,14 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     for (const sh of doc().styleSheets) { try { walkF(sh.cssRules); } catch (e) { /* not ours */ } }
     if (!own.length) throw new Error('the selected swatch has no keyboard focus style of its own');
     void look;
-    esc(); await until('closed', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
+    esc(); await until('closed', () => !namedDialog('Appearance'));
     await sleep(50); if (doc().activeElement.getAttribute('aria-label') !== 'Appearance') throw new Error('focus not returned');
     await visit(at()); if (root().dataset.theme !== 'mixed') throw new Error('Mixed is lost on reload: ' + root().dataset.theme);
     // With nothing saved, the pop-up shows what the page shows.
     F.contentWindow.localStorage.removeItem('accent'); root().dataset.accent = 'green'; await click('Appearance');
-    const again = await until('dialog', () => doc().querySelector('[role=dialog][aria-label=Appearance]'));
+    const again = await until('dialog', () => namedDialog('Appearance'));
     if (again.querySelector('[data-swatch][aria-label=Green]').getAttribute('aria-checked') !== 'true') throw new Error('pop-up ignores the look on the page');
-    esc(); await until('closed again', () => !doc().querySelector('[role=dialog][aria-label=Appearance]'));
+    esc(); await until('closed again', () => !namedDialog('Appearance'));
     F.contentWindow.localStorage.removeItem('theme'); F.contentWindow.localStorage.removeItem('accent'); await visit(at());
   });
   await step('studio colors are readable', async () => {
@@ -245,36 +298,36 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     } finally { probe.remove(); code.remove(); root.dataset.theme = keep[0]; if (keep[1]) root.dataset.accent = keep[1]; else delete root.dataset.accent; }
   });
   await step('menu shows names', async () => {
-    const nav = doc().querySelector('nav[aria-label=Main]');
+    const nav = doc().querySelector('[role=navigation][aria-label=Main]');
     for (const s of ['Learn', 'Home', 'Current plan', 'Review', 'Study tools', 'Notes', 'Insights', 'Weak spots', 'Community', 'Forum']) if (!nav.innerText.toLowerCase().includes(s.toLowerCase())) throw new Error('missing ' + s);
     if (text().includes(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))) throw new Error('date still shown');
     const here = doc().querySelector('header nav[aria-label="You are here"]');
     if (!here || here.innerText.trim() !== 'Dashboard') throw new Error('top bar does not say Dashboard: ' + (here && here.innerText));
   });
   await step('menus give focus back and close when focus leaves', async () => {
-    const help = () => [...doc().querySelectorAll('nav[aria-label=Main] ~ div button, aside button')].find(b => b.getAttribute('aria-label') === 'Help' || /^Help$/.test(b.textContent.trim()));
+    const help = () => doc().querySelector('button[aria-label^="Help"][aria-haspopup=menu]');
     await click('Help'); await see('Request a feature');
-    // Tab past the last item: focus leaves the menu. The headless window has no system focus, so the browser fires no
-    // focus events by itself; send the focusout a real Tab produces.
-    const items = [...help().nextElementSibling.querySelectorAll('a, button')], last = items[items.length - 1], outside = doc().querySelector('main a, main button');
+    // Move keyboard focus out of the menu and make sure it stays outside.
+    const last = [...doc().querySelectorAll('[role=menu] [role=menuitem]')].pop();
+    const outside = doc().querySelector('main a, main button:not(:disabled)');
     last.focus(); outside.focus();
-    last.dispatchEvent(new F.contentWindow.FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+    if (doc().activeElement !== outside) throw new Error('Help trapped focus');
     await gone('Request a feature'); // focus moved away: the menu closed
     await click('Help'); await click('Questions and answers'); await on(/^\/forum\//);
     await until('focus back on Help', () => doc().activeElement === help());
     await visit('/');
   });
   await step('help menu opens and closes', async () => {
-    await click('Help');
+    await visit('/'); await click('Help');
     for (const s of ['Share a plan', 'Request a feature', 'Questions and answers']) await see(s);
     doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await gone('Request a feature');
   });
   await step('collapsed menu keeps names and survives reload', async () => {
-    await click('Collapse menu'); await visit('/');
-    const a = doc().querySelector('nav[aria-label=Main] a[aria-label^=Notes]');
-    if (!a || a.innerText.trim()) throw new Error('not collapsed or no name');
-    await click('Expand menu');
+    await click('Show or hide the menu'); await visit('/');
+    const a = doc().querySelector('[role=navigation][aria-label=Main] a[aria-label^=Notes]');
+    if (!a || !a.closest('[data-state=collapsed]') || a.getBoundingClientRect().width > 40) throw new Error('not collapsed or no name');
+    await click('Show or hide the menu');
   });
   await step('transcript needs progress',async () => { try { await click('Account menu'); await click('Settings'); await settingsTab('Account & Privacy'); await see('An official verifiable record'); await click('Issue new transcript'); await see('Finish a lesson or take a quiz first'); } finally { await visit('/'); } });
   await step('create plan', async () => { await fill('#topic', 'Testing'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await see('Building your learning plan'); await until('plan page', () => btn('Invite someone')); await on(/^\/plans\/plan-[^/]+$/); if (!doc().title.includes('Learning with AI')) throw new Error('title'); });
@@ -305,32 +358,30 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     // The finish button stays on screen however tall or narrow the window is.
     for (const [w, h] of [[1720, 1300], [1720, 700], [1100, 700]]) { F.style.width = w + 'px'; F.style.height = h + 'px'; await sleep(250); sticks(); fits(); const f = [...bar.querySelectorAll('button')].filter(b => b.getClientRects().length).pop(); if (!f || f.getBoundingClientRect().bottom > h) throw new Error('finish hidden at ' + w + 'x' + h); }
     F.style.width = ''; F.style.height = ''; await sleep(250);
-    await click('Lessons'); const dlg = await until('drawer', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
-    if (dlg.getAttribute('aria-modal') !== 'true') throw new Error('drawer is not modal');
-    if (!dlg.contains(doc().activeElement)) throw new Error('focus did not move into the drawer');
-    if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('the app behind the drawer is still reachable');
+    await click('Lessons'); const dlg = await until('drawer', () => namedDialog('Lessons in this module'));
+    await until('focus trapped in drawer', () => modalReady(dlg));
     doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await until('drawer closed', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
-    if (!doc().activeElement.textContent.trim().startsWith('Lessons')) throw new Error('focus not back on Lessons: ' + doc().activeElement.tagName);
+    await until('drawer closed', () => !namedDialog('Lessons in this module'));
+    await until('focus back on Lessons', () => doc().activeElement === btn('Lessons') && !pageBlocked());
     // Leaving through the drawer (the course name at its top) must not leave the app frozen.
-    const lessonAt = at(); await click('Lessons'); const dl = await until('drawer again', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+    const lessonAt = at(); await click('Lessons'); const dl = await until('drawer again', () => namedDialog('Lessons in this module'));
     [...dl.querySelectorAll('button')].find(b => b.textContent.trim() === 'T').click(); await on(/^\/plans\/plan-[^/]+$/);
-    await sleep(200); if (doc().getElementById('root').hasAttribute('inert')) throw new Error('the app is frozen after leaving through the drawer');
+    await sleep(200); if (pageBlocked()) throw new Error('the app is frozen after leaving through the drawer');
     await visit(lessonAt);
     await click('Export'); await see('Markdown');
     doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
   await step('check again keeps the old version', async () => { F.contentWindow.confirm = noConfirm; await click('Check again'); await answer('Rewrite lesson'); await see('Updating'); await until('switch', () => btn('Switch to the other version')); await see('hello researched'); await click('Switch to the other version'); await see('hello researched'); });
   await step('refresh stays on the lesson', async () => { const p = at(); await visit(p); await see('hello'); if (at() !== p) throw new Error(at()); });
-  await step('browser back and forward', async () => { const p = at(); await click('Notes'); await on(/^\/notes$/); F.contentWindow.history.back(); await see('hello'); await sleep(400); F.contentWindow.history.forward(); await until('forward, at ' + at(), () => at() === '/notes'); await see('private Markdown notebook'); await sleep(400); F.contentWindow.history.back(); await see('hello'); if (at() !== p) throw new Error(at()); });
-  await step('tutor knows the lesson', async () => { await click('Ask the tutor'); await see('Ask about this lesson'); await click('Explain this more simply'); await until('lesson answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'the lesson')); await until('ready', () => doc().querySelector('input[placeholder="Ask anything..."]')); await click('Expand chat'); await on(/^\/tutor$/); await see('the lesson'); await fill('input[placeholder="Ask anything..."]', 'again'); await until('can send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await until('still knows', () => [...doc().querySelectorAll('strong')].filter(x => x.textContent === 'the lesson').length === 2); await click('Back'); await see('Finish and take the quiz'); });
+  await step('browser back and forward', async () => { const p = at(); await click('Notes'); await on(/^\/notes$/); F.contentWindow.history.back(); await see('hello'); await sleep(400); F.contentWindow.history.forward(); await until('forward, at ' + at(), () => at() === '/notes'); await see('Your notes, in Markdown'); await sleep(400); F.contentWindow.history.back(); await see('hello'); if (at() !== p) throw new Error(at()); });
+  await step('tutor knows the lesson', async () => { await click('Ask the tutor'); await see('Ask about this lesson'); await click('Explain this more simply'); await until('lesson answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'the lesson')); await until('ready', () => doc().querySelector('textarea[aria-label="Message the tutor"]')); await click('Expand chat'); await on(/^\/tutor$/); await see('the lesson'); await fill('textarea[aria-label="Message the tutor"]', 'again'); await until('can send', () => btn('Send message')); doc().querySelector('textarea[aria-label="Message the tutor"]').form.requestSubmit(); await until('still knows', () => [...doc().querySelectorAll('strong')].filter(x => x.textContent === 'the lesson').length === 2); await click('Back'); await see('Finish and take the quiz'); });
   await step('knowledge check', async () => {
     // Written in place: the lesson stays on screen (no full-page wait), and after the course reloads the page is
     // still at the knowledge check, not back at the top.
     const pageEl = () => doc().querySelector('article')?.closest('.page');
     F.style.height = '560px'; await sleep(300); // a short window, so the knowledge check is below the fold
     try {
-    const gen = await until('Generate Knowledge Check', () => btn('Generate Knowledge Check'));
+    const gen = await until('Write practice exercises', () => btn('Write practice exercises'));
     gen.scrollIntoView({ block: 'center' }); await sleep(300);
     const before = pageEl().scrollTop; if (before < 50) throw new Error('the test could not scroll down to the knowledge check');
     let left = false; const watch = setInterval(() => { if (!doc().querySelector('article h1')) left = true; }, 40);
@@ -339,10 +390,10 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     gen.focus(); gen.click();
     await until('exercise', () => btn('Check answer') || text().includes('Check answer')); await sleep(900); clearInterval(watch);
     if (left) throw new Error('the lesson left the screen while its knowledge check was written');
-    await soft('focus', async () => { const ae = doc().activeElement; if (!ae || ae === doc().body || !ae.textContent.includes('Knowledge Check')) throw new Error('keyboard focus was lost after Generate Knowledge Check: ' + (ae && ae.tagName)); });
+    await soft('focus', async () => { const ae = doc().activeElement; if (!ae || ae === doc().body || !ae.textContent.includes('Check yourself')) throw new Error('keyboard focus was lost after Write practice exercises: ' + (ae && ae.tagName)); });
     if (entry() !== entries) throw new Error('writing the knowledge check added a history entry for the same page (Back seems to do nothing)');
     const after = pageEl().scrollTop; if (after < before - 200) throw new Error(`the page jumped from ${Math.round(before)} to ${Math.round(after)}`);
-    const kc = [...doc().querySelectorAll('article h3')].find(h => h.textContent.includes('Knowledge Check'));
+    const kc = [...doc().querySelectorAll('article h3')].find(h => h.textContent.includes('Check yourself'));
     const kr = kc?.getBoundingClientRect(); if (!kr || kr.top > F.clientHeight || kr.bottom < -400) throw new Error('the knowledge check is not in view'); const o = await until('option', () => [...doc().querySelectorAll('article button')].find(b => b.textContent.trim() === 'a')); o.click(); await sleep(100); await click('Check answer'); await see('ok');  } finally { F.style.height = ''; await sleep(300); }
   flush();
   });
@@ -387,13 +438,13 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         if (Math.abs(head.left - panel.left) > 1) throw new Error(`transcript panel (${Math.round(panel.left)}) is not aligned with its header (${Math.round(head.left)})`);
         await visit('/tutor'); const chat = doc().querySelector('.page-fixed > *').getBoundingClientRect(); if (chat.width > 1401) throw new Error('tutor chat is ' + Math.round(chat.width) + 'px wide');
       } finally { await visit(back); }
-      for (const m of ['light', 'dark']) { root.dataset.theme = m; await sleep(400); shows('[role=tab][aria-selected=true]'); } // let colour transitions finish
-    } finally { F.style.width = ''; root.dataset.theme = keep; await sleep(200); }
+      for (const m of ['light', 'dark']) { doc().documentElement.dataset.theme = m; await sleep(400); shows('[role=tab][aria-selected=true]'); } // let colour transitions finish
+    } finally { F.style.width = ''; doc().documentElement.dataset.theme = keep; await sleep(200); }
   });
   // On a phone, a menu's panel must not run off the edge of the screen (the page hides what sticks out).
   const panelFits = async label => {
-    const b = await until('menu ' + label, () => [...doc().querySelectorAll('button[aria-controls]')].find(x => x.getClientRects().length && x.textContent.includes(label)));
-    b.click(); const p = await until('panel ' + label, () => doc().getElementById(b.getAttribute('aria-controls'))); await sleep(100);
+    const b = await until('menu ' + label, () => btn(label));
+    pressControl(b); const p = await until('panel ' + label, () => doc().getElementById(b.getAttribute('aria-controls'))); await sleep(100);
     const r = p.getBoundingClientRect(); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     if (r.left < 0 || r.right > F.clientWidth) throw new Error(`${label} menu cut off: ${Math.round(r.left)}..${Math.round(r.right)} of ${F.clientWidth}`);
   };
@@ -401,15 +452,21 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     const back = at(); F.style.width = '390px'; await sleep(300);
     // fits(): nothing spills out of a card on a phone either.
     try { await panelFits('Plan settings'); await visit('/'); fits(); await panelFits('in a row');
-      await visit('/settings'); await click('Change appearance'); const sheet = { width: (await until('sheet', () => doc().querySelector('[role=dialog][aria-label=Appearance]'))).offsetWidth }; // (its width without the opening animation's scale)
-      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      const vw = doc().documentElement.clientWidth; if (Math.abs(sheet.width - vw) > 1) throw new Error('phone sheet is ' + Math.round(sheet.width) + 'px of ' + vw);
+      await visit('/settings'); await click('Change appearance');
+      const sheet = await until('Appearance dialog', () => namedDialog('Appearance'));
+      await Promise.all(sheet.getAnimations().map(animation => animation.finished));
+      const r = sheet.getBoundingClientRect(), vw = doc().documentElement.clientWidth;
+      // Modal has 0.75rem gutters on a phone. Check both edges and the usable width.
+      const gutter = parseFloat(F.contentWindow.getComputedStyle(doc().documentElement).fontSize) * 0.75;
+      if (r.left < 0 || r.right > vw || Math.abs(r.left - (vw - r.right)) > 1 || r.width < vw - 2 * gutter - 1)
+        throw new Error('Appearance dialog spans ' + r.left + '..' + r.right + ' of ' + vw);
+      keyDown(doc(), 'Escape');
     } finally { F.style.width = ''; await sleep(200); await visit(back); }
   });
   let tr = '', planPath = '';
   const api = async (m, p, b) => { const r = await fetch('/api' + p, { method: m, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: b && JSON.stringify(b) }); return r.status === 204 ? null : r.json(); };
   await step('transcript shows names literally', async () => { planPath = at(); const me = await api('GET', '/auth/me'); await api('PUT', '/users/' + (me.user || me).id, { name: '<b>Tester</b>' }); });
-  await step('transcript issue', async () => { try { await visit('/settings'); await settingsTab('Account & Privacy'); await click('Issue new transcript'); await until('course listed', () => doc().querySelector('main input[type=checkbox]')); if (!doc().querySelector('main input[type=checkbox]:checked')) throw new Error('course not ticked'); await click('Issue'); await see('Official Academic Transcript'); await see('100%'); await see('TR-'); await see('<b>Tester</b>'); if (doc().querySelector('.transcript b')) throw new Error('name became markup'); await on(/^\/transcripts\/[\w-]{12}$/); tr = at(); await see('Withdraw'); } finally { await api('PUT', '/users/' + (await api('GET', '/auth/me')).id, { name: 'Tester' }); } });
+  await step('transcript issue', async () => { try { await visit('/settings'); await settingsTab('Account & Privacy'); await click('Issue new transcript'); await until('course listed', () => doc().querySelector('main [role=checkbox]')); if (!doc().querySelector('main [role=checkbox][aria-checked=true]')) throw new Error('course not ticked'); await click('Issue Official Transcript'); await see('Official Academic Transcript'); await see('100%'); await see('TR-'); await see('<b>Tester</b>'); if (doc().querySelector('.transcript b')) throw new Error('name became markup'); await on(/^\/transcripts\/[\w-]{12}$/); tr = at(); await see('Withdraw'); } finally { await api('PUT', '/users/' + (await api('GET', '/auth/me')).id, { name: 'Tester' }); } });
   await step('back to the plan', async () => { await visit(planPath); await until('plan', () => btn('Invite someone')); });
   await step('documents keep their print text size', async () => {
     const back = at(); await visit(back + '/book');
@@ -419,9 +476,9 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
   });
   await step('print styles applied', async () => { const href = doc().querySelector('link[rel=stylesheet]').href; const css = await (await fetch(href)).text(); const print = (css.match(/@media print\{.*/s) || [''])[0]; if (!print.includes('.transcript') || !/break-inside:avoid/.test(print) || !print.includes('table-header-group')) throw new Error('print rules missing'); });
   await step('practice quiz reuses questions', async () => { [...doc().querySelectorAll('main li button[aria-expanded="false"]')][0]?.click(); await sleep(150); await click('Practice quiz'); await see('Question 1 of 1'); await click('Back'); await until('plan', () => btn('Invite someone')); });
-  await step('review: a question comes back', async () => { await visit('/review'); await see('question'); await until('due', () => { if (text().includes('Nothing due right now')) F.contentWindow.location.reload(); return [...doc().querySelectorAll('main button')].some(b => /^\d[a-d]$/.test(b.textContent.trim())); }); });
-  await step('review: wrong answer returns, right answer finishes', async () => { const pick = async l => { const b = await until('option ' + l, () => [...doc().querySelectorAll('main button')].find(b => b.textContent.trim().endsWith(l) && /^\d[a-d]$/.test(b.textContent.trim()))); return b; }; (await pick('b')).click(); await see('Not quite'); await click('Next'); await until('marked as a retry', () => [...doc().querySelectorAll('main span')].some(x => x.textContent.trim() === 'Retry')); const b = await pick('a'); doc().body.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: b.textContent.trim()[0], bubbles: true })); await see('Correct'); if (doc().activeElement.textContent.trim() !== 'Finish session') throw new Error('focus ' + doc().activeElement.textContent); await click('Finish session'); await see('You cleared 1 item (0 right on the first try)'); [...doc().querySelectorAll('main button')].find(b => b.textContent.trim() === 'Dashboard').click(); await see('Dashboard'); await until('review strip', () => /ready to review|up to date on review/.test(text())); });
-  await step('review: badge in the menu', async () => { await until('badge', () => { if (!btn('Review, 1 ready')) F.contentDocument.dispatchEvent(new F.contentWindow.Event('visibilitychange')); return btn('Review, 1 ready'); }); await click('Review, 1 ready'); await see('0 / 1 cleared'); await click('Back'); });
+  await step('review: a question comes back', async () => { await visit('/review'); await until('the review page', () => /Keys: 1|Nothing to review right now/.test(text())); await until('due', () => { if (text().includes('Nothing to review right now')) F.contentWindow.location.reload(); return [...doc().querySelectorAll('main button')].some(b => /^\d[a-d]$/.test(b.textContent.trim())); }); });
+  await step('review: wrong answer returns, right answer finishes', async () => { const pick = async l => { const b = await until('option ' + l, () => [...doc().querySelectorAll('main button')].find(b => b.textContent.trim().endsWith(l) && /^\d[a-d]$/.test(b.textContent.trim()))); return b; }; (await pick('b')).click(); await see('Not quite'); await click('Next'); await until('marked as a retry', () => [...doc().querySelectorAll('main span')].some(x => x.textContent.trim() === 'Retry')); const b = await pick('a'); doc().body.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: b.textContent.trim()[0], bubbles: true })); await see('Correct'); if (doc().activeElement.textContent.trim() !== 'Finish') throw new Error('focus ' + doc().activeElement.textContent); await click('Finish'); await see('0 of 1 right first time'); [...doc().querySelectorAll('main button')].find(b => b.textContent.trim() === 'Back to Home').click(); await see('Dashboard'); await until('review strip', () => /ready to review|up to date on review/.test(text())); });
+  await step('review: badge in the menu', async () => { await until('badge', () => { if (!btn('Review, 1 ready')) F.contentDocument.dispatchEvent(new F.contentWindow.Event('visibilitychange')); return btn('Review, 1 ready'); }); await click('Review, 1 ready'); await see('0 of 1'); await click('Back'); });
   await step('unknown addresses are handled', async () => { await visit('/plans/nope'); await see('Plan not found'); await visit('/nonsense/page'); await see('Page not found'); await visit('/forum/nope'); await see('Post not found'); await visit('/admin'); await see('Dashboard'); await visit('/setup'); await see('Dashboard'); await visit('/new/99'); await see('Dashboard'); });
   await step('dashboard at the end of a module points to its quiz', async () => {
     const r = await (await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Quinn', email: 'q' + Date.now() + '@example.invalid', password: 'longenough1' }) })).json();
@@ -460,8 +517,11 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       F.style.width = ''; await sleep(300);
       if (!narrow.length || Math.min(...narrow) < 120) throw new Error('locked lesson titles squeezed on a phone: ' + narrow.map(Math.round).join(', ') + 'px');
       const [tOut, tMap] = doc().querySelectorAll('[role=tablist] [role=tab]');
-      if (tOut.tabIndex !== 0 || tMap.tabIndex !== -1) throw new Error('the tabs are not a single tab stop: ' + tOut.tabIndex + ' ' + tMap.tabIndex);
-      tOut.focus(); tOut.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      const stops = [tOut.closest('[role=tablist]'), tOut, tMap].filter(t => t.tabIndex === 0);
+      if (stops.length !== 1) throw new Error('the tabs have ' + stops.length + ' tab stops');
+      stops[0].focus();
+      await until('Outline receives focus on entry', () => doc().activeElement === tOut);
+      keyDown(tOut, 'ArrowRight');
       await until('Map chosen by keyboard', () => doc().querySelector('[role=tab][aria-selected=true]')?.textContent.includes('Map') && doc().activeElement?.textContent.includes('Map'));
       await click('Outline'); await click('Map'); const stop = await until('stop', () => doc().querySelector('[aria-label^="Module 2"]'));
       if (!/Opens when you pass Module 1's quiz/.test(stop.title + ' ' + stop.getAttribute('aria-label'))) throw new Error('locked map stop does not say how to open it');
@@ -507,7 +567,27 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
   await step('refresh while building keeps going, billed once', async () => { await fill('#topic', 'Refreshed'); await click('Set up course'); await wizardTo('How much do you know'); const n = Number(await (await fetch('/count')).text()); await finishWizard(); await see('Building your learning plan'); const p = at(); await visit(p); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Invite someone')); const m = Number(await (await fetch('/count')).text()); if (m - n !== 2) throw new Error('AI calls: ' + (m - n)); });
   await step('refresh while writing a lesson, double click billed once', async () => { const n = Number(await (await fetch('/count')).text()); const b = await until('start', () => btn('Start')); b.click(); b.click(); await see('Preparing'); await visit(at()); await see('hello'); await sleep(1500); await until('quiz ready', () => !btn('Building your quiz')); const m = Number(await (await fetch('/count')).text()); if (m - n !== 6 /* research, video search, lesson, review, quiz, quick review */) throw new Error('AI calls: ' + (m - n)); await click('Home'); await see('Dashboard'); });
   await step('leaving shows it is still working', async () => { await fill('#topic', 'Chip'); await click('Set up course'); await finishWizard(); await see('Building your learning plan'); await click('Notes'); await until('chip', () => btn('Building your learning plan')); await click('Building your learning plan'); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Invite someone')); await click('Home'); });
-  await step('sources can be turned off', async () => { await fill('#topic', 'Plain'); await click('Set up course'); await wizardTo('Check lessons against the web'); doc().querySelector('input[type=checkbox]').click(); await sleep(80); await finishWizard(); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Invite someone')); await click('Plan settings'); const sw = await until('switch', () => doc().querySelector('[role=switch]')); if (sw.checked) throw new Error('still on'); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); const n = Number(await (await fetch('/count')).text()); await click('Start'); await see('Details may be out of date'); if (text().includes('hello researched')) throw new Error('researched'); await sleep(1500); await until('quiz ready', () => !btn('Building your quiz')); const m = Number(await (await fetch('/count')).text()); if (m - n !== 4 /* video search, lesson, review, quiz */) throw new Error('AI calls ' + (m - n)); await click('Check against the web'); await answer('Rewrite lesson'); await see('hello researched'); await click('Switch to the other version'); await see('Details may be out of date'); await click('Home'); await see('Dashboard'); });
+  await step('sources can be turned off', async () => {
+    await fill('#topic', 'Plain'); await click('Set up course'); await wizardTo('Check lessons against the web');
+    const sources = doc().querySelector('#plan-sources');
+    sources.click();
+    await until('sources unchecked', () => sources.getAttribute('aria-checked') === 'false');
+    await finishWizard();
+    await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Invite someone'));
+    await click('Plan settings');
+    const sw = await until('switch', () => doc().querySelector('[role=switch]'));
+    if (sw.getAttribute('aria-checked') !== 'false') throw new Error('still on');
+    keyDown(doc(), 'Escape');
+    const n = Number(await (await fetch('/count')).text());
+    await click('Start'); await see('Details may be out of date');
+    if (text().includes('hello researched')) throw new Error('researched');
+    await sleep(1500); await until('quiz ready', () => !btn('Building your quiz'));
+    const m = Number(await (await fetch('/count')).text());
+    if (m - n !== 5 /* video search, lesson, review, quiz, quick review */) throw new Error('AI calls ' + (m - n));
+    await click('Check against the web'); await answer('Rewrite lesson'); await see('hello researched');
+    await click('Switch to the other version'); await see('Details may be out of date');
+    await click('Home'); await see('Dashboard');
+  });
   await step('only the first lesson has a wait screen', async () => {
     await fill('#topic', 'CHAINTOPIC'); await click('Set up course'); await wizardTo('Check lessons against the web'); await finishWizard(); await until('plan page', () => /^\/plans\/plan-/.test(at()) && btn('Lesson One')); await click('Lesson One'); await see('You can leave this page'); await see('hello');
     let waits = 0; const labels = new Set(); const look = new F.contentWindow.MutationObserver(() => { const b = fin(); if (b) labels.add(b.textContent); if (/You can leave this page/.test(doc().body.innerText)) waits++; }); look.observe(doc().body, { childList: true, subtree: true, characterData: true });
@@ -519,17 +599,22 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       await see('Question 1 of 1'); const o = await until('answer', () => [...doc().querySelectorAll('main button')].find(b => /^[A-D]a$/.test(b.textContent.trim()))); o.click(); await sleep(100); await click('Finish quiz'); await see('You passed');
       if (mod === 'A') { const c = () => [...doc().querySelectorAll('main button')].find(b => /^(Continue|Planning|Finding|Writing|Saving)/.test(b.textContent)); await until('module ready', () => !c().disabled && c().textContent === 'Continue'); c().click(); }
     }
-    look.disconnect(); if (waits) throw new Error('wait screens: ' + waits); for (const l of ['Finding sources…', 'Writing the lesson…']) if (!labels.has(l)) throw new Error('never showed ' + l + ': ' + [...labels]); await click('Continue'); await until('finished', () => text().includes('2 of 2')); });
+    look.disconnect(); if (waits) throw new Error('wait screens: ' + waits); for (const l of ['Finding sources…', 'Writing the lesson…']) if (!labels.has(l)) throw new Error('never showed ' + l + ': ' + [...labels]); await click('Continue'); await until('finished', () => text().includes('2 of 2'));
+    // Course completion generates recommendations. Finish that work before measuring the cost of reopening lessons.
+    await see('Try a follow-up course.');
+  });
   await step('going back to written lessons creates nothing', async () => { const n = Number(await (await fetch('/count')).text()); let seen = 0; for (const name of ['Lesson One', 'Lesson Two', 'Lesson Three']) { if (!btn(name)) await click('CHAINMOD A'); await click(name); await until('open ' + name, () => doc().querySelector('article h1')?.textContent === name); await see('hello'); if (/You can leave this page/.test(text())) throw new Error('wait screen'); await sleep(1600); seen++; F.contentWindow.history.back(); await until('back on plan', () => /^\/plans\/[^/]+$/.test(at())); await sleep(200); } const m = Number(await (await fetch('/count')).text()); if (seen !== 3 || m !== n) throw new Error('AI calls: ' + (m - n)); await click('Home'); await see('Dashboard'); });
   await step('practice: the dashboard fits', async () => { await fill('#topic', 'Reading'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await until('plan page', () => btn('Invite someone')); await click('Home'); await see('Your plans'); fits(); for (const w of [2200, 1300, 800, 390]) { F.style.width = w + 'px'; await sleep(250); fits(); } F.style.width = ''; await sleep(250); });
   if (location.search.includes('stop')) { out.push('DONE'); document.getElementById('r').textContent = out.join('\n'); doc().querySelector('main .page')?.scrollTo(0, 9999); await sleep(400); return; }
   await step('AI failure is shown and recoverable', async () => { await fill('#topic', 'RATELIMIT'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await see('AI service is busy'); await click('Continue'); await see('Dashboard'); });
-  await step('leaving during generation does not pull you back', async () => { await fill('#topic', 'Second'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await see('Building your learning plan'); await click('Notes'); await see('private Markdown notebook'); await sleep(6000); await see('private Markdown notebook'); await click('Home'); await until('four plans', () => /Plans\s*8/.test(text())); });
-  await step('switching plan during generation', async () => { await fill('#topic', 'Third'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await click('Home'); await see('Dashboard'); await sleep(6000); await see('Dashboard'); await until('five plans', () => /Plans\s*9/.test(text())); });
+  const planCount = () => Number([...doc().querySelectorAll('section[aria-label="Your plans"] dt')]
+    .find(label => label.textContent === 'Plans')?.nextElementSibling.textContent);
+  await step('leaving during generation does not pull you back', async () => { const before = await until('dashboard plan total', planCount); await fill('#topic', 'Second'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await see('Building your learning plan'); await click('Notes'); await see('Your notes, in Markdown'); await sleep(6000); await see('Your notes, in Markdown'); await click('Home'); await until('one new plan', () => planCount() === before + 1); });
+  await step('switching plan during generation', async () => { const before = await until('dashboard plan total', planCount); await fill('#topic', 'Third'); await click('Set up course'); await wizardTo('How much do you know'); await finishWizard(); await click('Home'); await see('Dashboard'); await sleep(6000); await see('Dashboard'); await until('one new plan', () => planCount() === before + 1); });
   // Notes: "New note" opens a blank note; its title and text save on their own a moment after typing.
   const noteTitle = () => doc().querySelector('input[placeholder="Note title…"]');
   await step('notes add and edit', async () => {
-    await click('Notes'); await see('private Markdown notebook'); await click('New note');
+    await click('Notes'); await see('Your notes, in Markdown'); await click('New note');
     await until('the new note open', () => noteTitle()?.value === 'Untitled note');
     await fill('input[placeholder="Note title…"]', 'My note'); await see('Saving'); await see('Saved'); await sleep(600);
     await visit('/notes'); await until('kept after a reload', () => noteTitle()?.value === 'My note');
@@ -541,7 +626,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     w.fetch = (u, o) => (o && o.method === 'POST' && /\/notes$/.test(String(u))) ? Promise.resolve(new w.Response(JSON.stringify({ message: 'Notes are resting' }), { status: 500, headers: { 'Content-Type': 'application/json' } })) : real(u, o);
     try {
       await click('New note');
-      await until('error notice', () => [...doc().querySelectorAll('[role=alert]')].some(e => e.textContent.includes('Notes are resting')));
+      await until('error notice', () => notice('Notes are resting'));
     } finally { w.fetch = real; }
   });
   // One click on Delete, then the app's own dialog: no second confirmation on the page.
@@ -549,9 +634,9 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
   await step('back returns home', async () => { await click('Back'); await see('Dashboard'); });
   // The forum: a post is written in the "New discussion" dialog; a post's page has votes and replies.
   await step('forum post, vote, comment', async () => {
-    await click('Forum'); await click('New discussion'); await until('composer', () => doc().querySelector('[role=dialog][aria-label="New discussion"]'));
-    await fill('#forum-post-title', 'E2E post'); await fill('[role=dialog][aria-label="New discussion"] textarea', 'body'); await click('Publish discussion');
-    await until('composer closed', () => !doc().querySelector('[role=dialog][aria-label="New discussion"]'));
+    await click('Forum'); await click('New discussion'); await until('composer', () => namedDialog('New discussion'));
+    await fill('#forum-post-title', 'E2E post'); await fill('textarea', 'body', namedDialog('New discussion')); await click('Publish discussion');
+    await until('composer closed', () => !namedDialog('New discussion'));
     await until('post', () => btn('E2E post')); await click('E2E post'); await see('No replies yet');
     const score = () => btn('Upvote').nextElementSibling.textContent;
     await click('Upvote'); await until('score', () => score() === '1'); await click('Upvote'); await until('score 0', () => score() === '0');
@@ -559,9 +644,9 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     await fill('#new-comment', 'First!'); await click('Post reply'); await see('1 reply'); await see('First!');
   });
   await step('back goes to forum then home', async () => { await click('Back'); await see('New discussion'); await click('Back'); await see('Dashboard'); });
-  await step('share a plan', async () => { await click('Help'); await click('Share a plan'); const s = await until('select', () => doc().querySelector('#plan-select')); await until('options', () => s.options.length > 1); s.value = s.options[1].value; s.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true })); await sleep(100); const b = await until('share button', () => [...doc().querySelectorAll('form button')].find(x => x.textContent.includes('Share course with community') && !x.disabled)); b.click(); await see('Copy this course'); await click('Home'); });
-  await step('tutor answers', async () => { await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'hi'); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await until('answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'world')); await click('Expand chat'); await see('hi'); await click('Back'); });
-  await step('tutor refusal is shown', async () => { if (!doc().querySelector('input[placeholder="Ask anything..."]')) await click('Ask the tutor'); await fill('input[placeholder="Ask anything..."]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('input[placeholder="Ask anything..."]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
+  await step('share a plan', async () => { await click('Help'); await click('Share a plan'); const s = await until('select', () => doc().querySelector('#plan-select')); await selectOptions(s, name => name === 'T'); await sleep(100); const b = await until('share button', () => [...doc().querySelectorAll('form button')].find(x => x.textContent.includes('Share course with community') && !x.disabled)); b.click(); await see('Copy this course'); await click('Home'); });
+  await step('tutor answers', async () => { await click('Ask the tutor'); await fill('textarea[aria-label="Message the tutor"]', 'hi'); doc().querySelector('textarea[aria-label="Message the tutor"]').form.requestSubmit(); await until('answer', () => [...doc().querySelectorAll('strong')].some(x => x.textContent === 'world')); await click('Expand chat'); await see('hi'); await click('Back'); });
+  await step('tutor refusal is shown', async () => { if (!doc().querySelector('textarea[aria-label="Message the tutor"]')) await click('Ask the tutor'); await fill('textarea[aria-label="Message the tutor"]', 'REFUSEME'); await until('ready to send', () => btn('Send message')); doc().querySelector('textarea[aria-label="Message the tutor"]').form.requestSubmit(); await see('declined'); await click('Close chat'); });
   await step('profile save stays on profile', async () => { await click('Account menu'); await click('Profile'); await settingsTab('Account & Avatar'); await fill('#name', 'Renamed'); await click('Save changes'); await see('updated'); await see('Avatar'); await click('Back'); await see('Dashboard'); });
   await step('settings: theme, delete a plan', async () => { await click('Account menu'); await click('Settings'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); if (text().includes('Reset the app')) throw new Error('reset visible'); const dlg = () => doc().querySelector('[role=alertdialog]'); await settingsTab('Courses & Data'); await click('Delete all courses'); await until('dialog', dlg); await see('Export a backup first'); if (!/Cancel/.test(doc().activeElement.textContent)) throw new Error('focus is not on Cancel'); await answer('Cancel');
     { // a failed "Export a backup first" inside the dialog: its notice must be heard and dismissable
@@ -570,13 +655,24 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       w.fetch = (u, o) => /\/export$/.test(String(u)) ? Promise.resolve(new w.Response(JSON.stringify({ message: 'Export is resting' }), { status: 500, headers: { 'Content-Type': 'application/json' } })) : real(u, o);
       try {
         await click('Export a backup first');
-        const note = await until('notice', () => [...doc().querySelectorAll('[role=alert]')].find(e => e.textContent.includes('Export is resting')));
-        if (note.closest('[inert]')) throw new Error('the notice is inert behind the dialog');
+        await until('export failure announced', () => notice('Export is resting'));
       } finally { w.fetch = real; }
       await answer('Cancel');
     }
     await settingsTab('Courses & Data'); await click('Delete all courses'); await until('dialog', dlg); doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed by Escape', () => !dlg());
-    await settingsTab('Courses & Data'); await click('Delete all courses'); await until('dialog', dlg); dlg().parentElement.dispatchEvent(new F.contentWindow.MouseEvent('mousedown', { bubbles: true })); await until('closed by a click outside', () => !dlg()); (await until('button Delete T', () => doc().querySelector('button[aria-label="Delete T"]'))).click(); await until('dialog', dlg); if (!dlg().textContent.includes('“T”')) throw new Error('delete dialog does not name the plan'); if (!dlg().getAttribute('aria-modal')) throw new Error('not modal'); if (!doc().getElementById('root').hasAttribute('inert')) throw new Error('page behind is reachable'); await answer('Delete plan'); await until('two left', () => doc().querySelectorAll('button[aria-label^="Delete T"]').length === 8); await click('Back'); });
+    await settingsTab('Courses & Data'); await click('Delete all courses'); await until('dialog', dlg); await tapOutside(dlg());
+    await sleep(250);
+    if (!modalReady(dlg())) throw new Error('outside tap dismissed a destructive confirmation');
+    await answer('Cancel');
+    const deleteT = () => doc().querySelectorAll('button[aria-label="Delete T"]');
+    const before = await until('button Delete T', () => deleteT().length);
+    deleteT()[0].click();
+    await until('focus trapped in deletion dialog', () => modalReady(dlg()));
+    if (!dlg().textContent.includes('“T”')) throw new Error('delete dialog does not name the plan');
+    await answer('Delete plan');
+    await until('one fewer plan', () => deleteT().length === before - 1);
+    await click('Back');
+  });
   await step('the look follows the account', async () => {
     const root = () => doc().documentElement, me = async t => (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + t } })).json();
     const pick = async (mode, accent) => { if (!btn('Change appearance')) await settingsTab('General'); await click('Change appearance'); await until('dialog', () => doc().querySelector('[role=dialog]')); doc().querySelector(`[role=radio][data-value="${mode}"]`).click(); doc().querySelector(`[data-swatch][data-value="${accent}"]`).click(); await click('Done'); await until('closed', () => !doc().querySelector('[role=dialog]')); };
@@ -645,10 +741,10 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     const plan = (await (await fetch(`/api/users/${r.user.id}/plans`, { headers: H })).json()).find(p => p.title.startsWith('Search Course'));
     const note = await (await fetch(`/api/users/${r.user.id}/notes`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Zebra facts', content: 'stripes (black)' }) })).json();
     actAs(r.token);
-    const dlg = () => doc().querySelector('[role=dialog][aria-label="Search"]'), input = () => dlg().querySelector('input');
+    const dlg = () => namedDialog('Search'), input = () => dlg().querySelector('input');
     const searchBtn = () => doc().querySelector('header button[aria-label^="Search"]');
     const open = async () => { doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); await until('search dialog', () => dlg()); await until('focus in the box', () => doc().activeElement === input()); };
-    const query = async q => { await fill('[role=dialog][aria-label="Search"] input', q); await sleep(150); };
+    const query = async q => { await fill('input', q, dlg()); await sleep(150); };
     const rows = group => [...dlg().querySelectorAll(`[data-group="${group}"] [role=option]`)];
     const key = (target, init) => target.dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { bubbles: true, ...init }));
     try {
@@ -744,15 +840,15 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       named('Key takeaways').click(); await until('reading the end', () => named('Key takeaways')?.getAttribute('aria-current') === 'location');
       if (!/4 of 4/.test(toc().textContent) || named('Forgetting a phone number')) throw new Error('the end: ' + toc().innerText.slice(0, 80));
       // The lessons drawer uses the same rail: the open lesson ringed, the locked one hollow and read out as locked.
-      await click('Lessons'); const drw = await until('drawer', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      await click('Lessons'); const drw = await until('drawer', () => namedDialog('Lessons in this module'));
       const marks = [...drw.querySelectorAll('ol [data-mark]')].map(e => e.dataset.mark);
       if (marks.join() !== 'current,todo') throw new Error('drawer marks: ' + marks.join());
       if (!drw.querySelector('[data-rail-line]')) throw new Error('the drawer has no rail');
       const lockedOne = [...drw.querySelectorAll('ol button')].find(b => b.textContent.includes('Spacing it out'));
       if (!lockedOne || !lockedOne.textContent.includes(', locked')) throw new Error('a locked lesson is not read out as locked: ' + lockedOne?.textContent);
-      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed', () => !namedDialog('Lessons in this module'));
       // Phones and tablets: the sidebar is hidden, and the bottom bar opens the same contents in a sheet.
-      const sheet = () => doc().querySelector('[role=dialog][aria-label="On this page"]');
+      const sheet = () => namedDialog('On this page');
       const opener = () => doc().querySelector('[aria-label="Lesson navigation"] button[aria-haspopup="dialog"]');
       doc().getElementById('part-0').scrollIntoView(); await sleep(200);
       for (const w of [390, 800]) {
@@ -761,7 +857,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
           if (toc().getClientRects().length) throw new Error('the sidebar shows at ' + w + 'px');
           if (!opener() || !opener().getClientRects().length || !/1 of 4/.test(opener().textContent)) throw new Error('no contents button at ' + w + 'px: ' + opener()?.textContent);
           fits(); opener().click(); const sh = await until('contents sheet', () => sheet());
-          if (sh.getAttribute('aria-modal') !== 'true' || !sh.contains(doc().activeElement) || !doc().getElementById('root').hasAttribute('inert')) throw new Error('the sheet is not modal');
+          await until('focus trapped in contents sheet', () => modalReady(sh));
           const rows = [...sh.querySelectorAll('[data-toc]')].map(seen);
           if (rows.length !== 4 || !rows[1].startsWith('The forgetting curve')) throw new Error('sheet entries: ' + rows.join(' | '));
           [...sh.querySelectorAll('[data-toc]')].find(b => b.textContent.includes('The forgetting curve')).click();
@@ -771,8 +867,8 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
           doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('Escape closes the sheet', () => !sheet());
           await until('Escape gives focus back to the button', () => doc().activeElement === opener());
           opener().click(); await until('sheet once more', () => sheet());
-          sheet().previousElementSibling.click(); await until('a tap outside closes the sheet', () => !sheet());
-          if (doc().getElementById('root').hasAttribute('inert')) throw new Error('the page stays frozen after a tap outside');
+          await tapOutside(sheet()); await until('a tap outside closes the sheet', () => !sheet());
+          if (pageBlocked()) throw new Error('the page stays frozen after a tap outside');
           doc().getElementById('part-0').scrollIntoView(); await sleep(300);
         } finally { F.style.width = ''; await sleep(300); }
       }
@@ -786,7 +882,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       }
       F.style.width = '800px'; await sleep(300); opener().click(); await until('sheet before widening', () => sheet());
       F.style.width = ''; await until('widening closes the sheet', () => !sheet()); await sleep(200);
-      if (doc().getElementById('root').hasAttribute('inert')) throw new Error('the page stays frozen after widening');
+      if (pageBlocked()) throw new Error('the page stays frozen after widening');
       // The course book's contents: written lessons are links into the book, finished ones get a tick.
       await visit(`/plans/${sp.id}/book`); const contents = await until('book contents', () => doc().querySelector('nav[aria-label="Contents"]'));
       const link = [...contents.querySelectorAll('a')].find(a => a.textContent.includes('Why we forget'));
@@ -809,10 +905,10 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       if (lessonRows.find(li => li.textContent.includes('Spacing it out')).textContent.includes('finished')) throw new Error('an unfinished lesson is ticked');
       // ...and the drawer now reads the first lesson as finished and the second as open.
       await visit(`/plans/${sp.id}/lessons/${sp.modules[0].lessons[0].id}`); await click('Lessons');
-      const d2 = await until('drawer after finishing', () => doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      const d2 = await until('drawer after finishing', () => namedDialog('Lessons in this module'));
       const b2 = [...d2.querySelectorAll('ol button')];
       if (!b2[0].textContent.includes(', finished') || b2[1].textContent.includes(', locked')) throw new Error('drawer after finishing: ' + b2.map(b => b.textContent).join(' | '));
-      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed again', () => !doc().querySelector('[role=dialog][aria-label="Lessons in this module"]'));
+      doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('drawer closed again', () => !namedDialog('Lessons in this module'));
     } finally { noAct(); await visit('/'); }
   });
   // Learning tools — Teach it back, Highlights, Listen, Weak spots — as Lee: a new learner with one written lesson and a quiz.
@@ -858,7 +954,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     await asLee(async tester => {
       const w = F.contentWindow, QUOTE = 'forget most of a list within';
       const marks = () => [...doc().querySelectorAll('mark[data-highlight]')], marked = () => marks().map(m => m.textContent).join('');
-      const tab = async () => { await visit('/notes'); (await until('the Highlights tab', () => [...doc().querySelectorAll('[role=tab]')].find(t => t.textContent.trim() === 'Highlights'))).click(); };
+      const tab = async () => { await visit('/notes'); await settingsTab('Highlights'); };
       await visit(leeLesson()); await see('Why we forget');
       // A selection across plain and bold text.
       const p = await until('the first paragraph', () => [...doc().querySelectorAll('#part-0 p')].find(x => x.textContent.startsWith('We forget most of a list')));
@@ -973,7 +1069,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       [...player.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Play').click(); await until('reading again', () => said.length > n);
       await until('the code is skipped, said so', () => said.some(u => u.text === 'Code example, skipped.'));
       if (said.some(u => u.text.includes('print('))) throw new Error('the code itself was read out');
-      const speed = player.querySelector('#listen-speed'); speed.value = '1.5'; speed.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await selectOptions(player.querySelector('#listen-speed'), name => name === '1.5×');
       await until('faster', () => said.some(u => u.rate === 1.5));
       const g = fake.gen; await click('Notes'); await on(/^\/notes$/); await until('stopped on leaving', () => fake.gen > g);
       { const n2 = said.length; await sleep(400); if (said.length !== n2) throw new Error('still reading after leaving the lesson'); }
@@ -1040,8 +1136,8 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         await soft('it says the voice is being prepared', async () => { await until('"Preparing the voice"', () => player.textContent.includes('Preparing the voice')); });
         const voice = await until('the voice menu', () => player.querySelector('#listen-voice'));
         if (!voice.labels?.[0]) throw new Error('the voice menu has no label');
-        if (voice.value !== 'af_heart') throw new Error('Kokoro is not the first choice: ' + voice.value);
-        const names = [...voice.options].map(o => o.textContent);
+        if (!voice.textContent.includes('Heart')) throw new Error('Kokoro is not the first choice: ' + voice.textContent);
+        const names = await selectOptions(voice);
         if (!names.some(n => n.includes('Heart')) || !names.some(n => n.includes('George')) || !names.includes('Device voice')) throw new Error('voices: ' + names.join(', '));
         await until('reading, one part after another', () => played.length >= 2);
         if (said.some(u => u.text.trim())) throw new Error('the device voice spoke too');
@@ -1071,7 +1167,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         ctl(player, 'Play').click(); await until('playing again', () => played.length > paused);
         if (played[paused].src !== src) throw new Error('Play started another paragraph');
         // Speed is the audio's own.
-        const speed = player.querySelector('#listen-speed'); speed.value = '1.25'; speed.dispatchEvent(new w.Event('change', { bubbles: true }));
+        await selectOptions(player.querySelector('#listen-speed'), name => name === '1.25×');
         await until('faster', () => played.some(p => p.rate === 1.25));
         // A paragraph heard again isn't fetched again.
         const c2 = await count(); ctl(player, 'Previous paragraph').click(); await sleep(400);
@@ -1079,7 +1175,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         // The speech service stops answering: the device voice takes over, and the player says so. (Another voice,
         // so there is something not yet fetched: the short test lesson may be fetched to its end by now.)
         await fetch('/tts-break');
-        const pick = player.querySelector('#listen-voice'); pick.value = 'bm_george'; pick.dispatchEvent(new w.Event('change', { bubbles: true }));
+        await selectOptions(player.querySelector('#listen-voice'), name => name.includes('George'));
         await until('the device voice takes over', () => said.some(u => u.text.trim()) && /device voice is reading/i.test(player.textContent));
         await fetch('/tts-mend');
         await click('Listen'); await until('closed', () => !doc().querySelector('[role=region][aria-label="Listening"]'));
@@ -1088,7 +1184,7 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         await click('Notes'); await on(/^\/notes$/); w.history.back(); await see('Why we forget');
         await click('Listen');
         const menu = await until('the voice menu again', () => doc().querySelector('#listen-voice'));
-        if ([...menu.options].some(o => o.textContent === 'Device voice')) throw new Error('"Device voice" offered with no device voice');
+        if ((await selectOptions(menu)).includes('Device voice')) throw new Error('"Device voice" offered with no device voice');
         await click('Listen');
         flush();
       } finally { P.play = realPlay; P.pause = realPause; await fetch('/tts-mend'); await fetch('/tts-fast'); localStorage.removeItem('listen-voice'); }
@@ -1104,29 +1200,29 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       for (const k of [2, 3]) await fetch(`/api/review/${mod.id}/${k}`, { method: 'POST', headers: lee.H, body: JSON.stringify({ answer: `Right ${k + 1}` }) });
       await visit('/'); await until('the dashboard card', () => [...doc().querySelectorAll('main section')].find(x => x.textContent.includes('Weak spots') && x.textContent.includes('2 questions')));
       // The menu counts them like Review: on the closed Insights heading, then on the item once it is open.
-      const nav = doc().querySelector('nav[aria-label="Main"]');
+      const nav = doc().querySelector('[role=navigation][aria-label="Main"]');
       const insights = [...nav.querySelectorAll('button[aria-expanded]')].find(b => /^Insights/i.test(b.textContent.trim()));
       if (!insights) throw new Error('no Insights heading in the menu');
       if (insights.getAttribute('aria-expanded') === 'true') insights.click();
       await until('the count on the closed heading', () => insights.getAttribute('aria-expanded') === 'false' && insights.getAttribute('aria-label') === 'Insights, 2 waiting' && /2$/.test(insights.textContent.trim()));
       insights.click();
       const link = await until('Weak spots in the menu', () => [...nav.querySelectorAll('a')].find(a => a.textContent.trim().startsWith('Weak spots')));
-      if (link.getAttribute('aria-label') !== 'Weak spots, 2 to work on' || !/2$/.test(link.textContent.trim())) throw new Error('the Weak spots item reads: ' + link.getAttribute('aria-label') + ' / ' + link.textContent.trim());
+      if (link.getAttribute('aria-label') !== 'Weak spots, 2 to work on' || !/2$/.test(link.closest('li').textContent.trim())) throw new Error('the Weak spots item reads: ' + link.getAttribute('aria-label') + ' / ' + link.textContent.trim());
       const items = () => [...doc().querySelectorAll('main li[data-weak]')];
       await visit('/weak-spots'); await until('two weak spots', () => items().length === 2);
       if (!items().every(li => /Right [34]/.test(li.textContent)) || !text().includes('Memory Course')) throw new Error('weak spots: ' + items().map(li => li.textContent.slice(0, 60)).join(' | '));
-      [...items()[0].querySelectorAll('button')].find(b => b.textContent.trim() === 'Explain why').click();
+      [...items()[0].querySelectorAll('button')].find(b => b.textContent.trim() === 'Explain it').click();
       await until('the explanation', () => items()[0].querySelector('[role=status]')?.textContent.trim() === 'ok');
       // Practising before a question is due doesn't move it; once due, two right answers in a row clear it.
       const practise = async () => {
         await visit('/weak-spots'); await click('Practice these'); await on(/^\/review$/);
         if (!F.contentWindow.location.search.includes('weak=1')) throw new Error('practice is not the weak spots session');
-        await see('0 / 2 cleared');
+        await see('0 of 2');
         for (let k = 0; k < 2; k++) {
           const opt = await until('a right answer', () => [...doc().querySelectorAll('main button')].find(b => /Right [34]/.test(b.textContent) && !b.disabled));
           opt.click(); await until('checked', () => btn('Next') || btn('Finish')); (btn('Next') || btn('Finish')).click(); await sleep(200);
         }
-        await see('review cleared');
+        await see('Round done');
       };
       await sleep(2500); await practise();
       await visit('/weak-spots'); await until('still two after one right answer', () => items().length === 2);
@@ -1147,8 +1243,8 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     try {
       await asLee(async () => {
         await visit(`/plans/${lee.plan.id}`); const opener = await until('Invite someone', () => btn('Invite someone')); opener.focus(); opener.click();
-        const dlg = await until('the invite pop-up', () => doc().querySelector('[role=dialog][aria-label="Invite someone"]'));
-        if (dlg.getAttribute('aria-modal') !== 'true' || !dlg.contains(doc().activeElement)) throw new Error('not a modal with focus inside');
+        const dlg = await until('the invite pop-up', () => namedDialog('Invite someone'));
+        await until('focus trapped in invite dialog', () => modalReady(dlg));
         const options = () => [...dlg.querySelectorAll('[role=option]')], find = t => options().find(o => o.querySelector('.font-medium')?.textContent.trim() === t); // by the exact name (other suites add a "Feature Tester")
         const search = async q => { await fill('#invite-search', q); await sleep(600); };
         await search('T'); if (options().length) throw new Error('one letter already searches');
@@ -1190,36 +1286,38 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
         await search(mail); const fallback = await until('invite by the typed email', () => options().find(o => o.textContent.includes('Invite ' + mail)));
         fallback.click(); await until('the neutral answer', () => dlg.textContent.includes('If they have an account and accept invites'));
         if (await invites() !== 1) throw new Error('an invite reached someone who takes none');
-        doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed', () => !doc().querySelector('[role=dialog][aria-label="Invite someone"]'));
+        doc().dispatchEvent(new F.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until('closed', () => !namedDialog('Invite someone'));
         await soft('focus back', async () => { if (doc().activeElement !== opener) throw new Error('focus did not go back to Invite someone'); });
       });
       // The choices on the Settings page, saved to the account.
       await visit('/settings'); await settingsTab('Account & Privacy'); const sel = await until('Who can find you by name', () => doc().querySelector('#privacy-name'));
       for (const id of ['#privacy-name', '#privacy-email', '#privacy-invites', '#privacy-hint']) if (!doc().querySelector(id)?.labels?.[0]) throw new Error('no label for ' + id);
-      const change = e => e.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true }));
+      const privacyChoice = el => el?.textContent.trim() === 'No one' ? 'nobody' :
+        ['Everyone on this site', 'Anyone'].includes(el?.textContent.trim()) ? 'everyone' : null;
+      const hide = el => selectOptions(el, name => name === 'No one');
       {
         const realFetch = F.contentWindow.fetch; let puts = 0;
         F.contentWindow.fetch = (url, o) => (String(url).includes('/api/users/') && o?.method === 'PUT' && puts++ === 0 ? new Promise((_, no) => setTimeout(() => no(new TypeError('offline')), 700)) : realFetch(url, o));
         await soft('two quick changes', async () => { try {
           const byName = doc().querySelector('#privacy-name'), byEmail = doc().querySelector('#privacy-email');
-          byName.value = 'nobody'; change(byName); await sleep(50); byEmail.value = 'nobody'; change(byEmail); await sleep(1500);
+          await hide(byName); await sleep(50); await hide(byEmail); await sleep(1500);
           const v = (await me(tester)).privacy;
           if (v?.emailSearch !== 'nobody' || v?.nameSearch !== 'everyone') throw new Error('two quick changes saved as ' + JSON.stringify(v));
-          if (byName.value !== 'everyone' || byEmail.value !== 'nobody') throw new Error(`the page shows name ${byName.value}, email ${byEmail.value}, not what the account has`);
+          if (privacyChoice(byName) !== 'everyone' || privacyChoice(byEmail) !== 'nobody') throw new Error(`the page shows name ${privacyChoice(byName)}, email ${privacyChoice(byEmail)}, not what the account has`);
         } finally { F.contentWindow.fetch = realFetch; } });
-        await privacy({ nameSearch: 'everyone', emailSearch: 'everyone' }); await visit('/settings'); await settingsTab('Account & Privacy'); await until('the choices again', () => doc().querySelector('#privacy-email')?.value === 'everyone');
+        await privacy({ nameSearch: 'everyone', emailSearch: 'everyone' }); await visit('/settings'); await settingsTab('Account & Privacy'); await until('the choices again', () => privacyChoice(doc().querySelector('#privacy-email')) === 'everyone');
       }
       await soft('one choice changed twice', async () => {
         const byName = doc().querySelector('#privacy-name'), realFetch = F.contentWindow.fetch; let puts = 0;
         F.contentWindow.fetch = (url, o) => { if (String(url).includes('/api/users/') && o?.method === 'PUT') { const n = puts++; if (n === 0) return new Promise(ok => setTimeout(() => ok(realFetch(url, o)), 700)); if (n === 1) return Promise.reject(new TypeError('offline')); } return realFetch(url, o); };
         try {
-          byName.value = 'nobody'; change(byName); await sleep(50); byName.value = 'everyone'; change(byName); await sleep(2000);
+          await hide(byName); await sleep(50); await selectOptions(byName, name => name === 'Everyone on this site'); await sleep(2000);
           const v = (await me(tester)).privacy;
-          if (byName.value !== v?.nameSearch) throw new Error(`the page shows ${byName.value} but the account has ${v?.nameSearch}`);
+          if (privacyChoice(byName) !== v?.nameSearch) throw new Error(`the page shows ${privacyChoice(byName)} but the account has ${v?.nameSearch}`);
         } finally { F.contentWindow.fetch = realFetch; }
-        await privacy({ nameSearch: 'everyone' }); await visit('/settings'); await settingsTab('Account & Privacy'); await until('the choices again', () => doc().querySelector('#privacy-name')?.value === 'everyone');
+        await privacy({ nameSearch: 'everyone' }); await visit('/settings'); await settingsTab('Account & Privacy'); await until('the choices again', () => privacyChoice(doc().querySelector('#privacy-name')) === 'everyone');
       });
-      const sel2 = doc().querySelector('#privacy-name'); sel2.value = 'nobody'; change(sel2);
+      const sel2 = doc().querySelector('#privacy-name'); await hide(sel2);
       let u = await me(tester); for (let i = 0; i < 20 && u.privacy?.nameSearch !== 'nobody'; i++) { await sleep(200); u = await me(tester); }
       if (u.privacy?.nameSearch !== 'nobody') throw new Error('the Settings choice was not saved: ' + JSON.stringify(u.privacy));
       flush();
@@ -1234,11 +1332,11 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
     await until('message shown', () => heys()); await sleep(7000); if (heys() !== 1) throw new Error('shown ' + heys() + ' times');
   });
   await step('reload keeps session', async () => { F.contentWindow.location.reload(); await sleep(1500); await see('Live Meet & Chat'); if (at() !== '/live-chat') throw new Error('moved to ' + at()); await settingsTab('Live Chat'); await until('the message again', () => heys()); F.contentWindow.confirm = noConfirm; });
-  await step('expired session signs out', async () => { await click('Notes'); await see('private Markdown notebook'); actAs('bad'); F.contentWindow.alert = () => 0; await click('New note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); noAct(); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('private Markdown notebook'); });
+  await step('expired session signs out', async () => { await click('Notes'); await see('Your notes, in Markdown'); actAs('bad'); F.contentWindow.alert = () => 0; await click('New note'); await until('sign in', () => doc().querySelector('#password')); if (at() !== '/notes') throw new Error(at()); noAct(); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await see('Your notes, in Markdown'); });
   await step('sign out', async () => { await click('Account menu'); await click('Sign out'); await until('landing', () => btn('Create your first course')); if (at() !== '/') throw new Error(at()); });
   await step('transcript public signed out', async () => { if (!tr) throw new Error('no transcript issued'); await visit(tr); await see('Verified official record — issued by Learning with AI on'); await see('100%'); await see('<b>Tester</b>'); if (btn('Withdraw')) throw new Error('withdraw shown to the public'); if (!doc().querySelector('meta[name=robots][content*=noindex]')) throw new Error('indexable'); });
   await step('transcript check failing is not called withdrawn', async () => { if (!tr) throw new Error('no transcript issued'); await visit(tr); await see('Verified official record'); F.contentWindow.fetch = () => Promise.resolve(new F.contentWindow.Response('', { status: 503 })); F.contentWindow.history.pushState({}, '', '/transcripts/ZZZZZZZZZZZZ'); F.contentWindow.dispatchEvent(new F.contentWindow.PopStateEvent('popstate')); await see('Could not check this transcript right now'); if (text().includes('withdrawn')) throw new Error('called withdrawn'); });
-  await step('transcript withdraw', async () => { if (!tr) throw new Error('no transcript issued'); await visit('/login'); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await until('signed in', () => btn('Account menu')); await visit(tr); await click('Withdraw'); await until('dialog', () => doc().querySelector('[role=alertdialog]')); if (!doc().querySelector('.book').closest('[inert]')) throw new Error('the transcript page behind the dialog is reachable'); await answer('Withdraw transcript'); await on(/^\/settings/); await visit(tr); await see('No transcript has this code. It may have been withdrawn by its owner.'); });
+  await step('transcript withdraw', async () => { if (!tr) throw new Error('no transcript issued'); await visit('/login'); await fill('#email', mail); await fill('#password', 'longenough1'); doc().querySelector('form').requestSubmit(); await until('signed in', () => btn('Account menu')); await visit(tr); await click('Withdraw'); await until('dialog', () => doc().querySelector('[role=alertdialog]')); await until('focus trapped in withdrawal dialog', () => modalReady(doc().querySelector('[role=alertdialog]'))); await answer('Withdraw transcript'); await on(/^\/settings/); await visit(tr); await see('No transcript has this code. It may have been withdrawn by its owner.'); });
   // First-run setup: the site has no admin again (run.sh took it away), and run.sh passes the new setup code in the address.
   const setupCode = new URLSearchParams(location.search).get('setup') || '', owner = 'owner' + Date.now() + '@example.invalid';
   const signUp = async c => { await fill('#setup-code', c); await fill('#name', 'Owner'); await fill('#email-register', owner); await fill('#password-register', 'longenough1'); await fill('#confirm-register', 'longenough1'); doc().querySelector('form').requestSubmit(); };
@@ -1349,14 +1447,14 @@ const step = async (name, fn) => { missed = []; try { await fn(); await settle()
       await visit('/help-desk/help-none'); await see('Report not found');
       // The admin: sees it with who sent it and from where, replies, and marks it done.
       noAct(); await visit('/admin'); await settingsTab('Content & Help Desk');
-      const desk = await until('Help desk on the Admin page', () => [...doc().querySelectorAll('section')].find(x => x.querySelector('h2')?.textContent.includes('Help desk') && x.textContent.includes('The quiz button')));
+      const desk = await until('Help desk on the Admin page', () => [...doc().querySelectorAll('section')].find(x => x.querySelector('[role=heading][aria-level="2"]')?.textContent.includes('Help desk') && x.textContent.includes('The quiz button')));
       const who = (await (await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + tester } })).json()).name;
       if (!who || !desk.textContent.includes(who) || !desk.textContent.includes('New')) throw new Error('the admin list: ' + desk.innerText.slice(0, 160));
       await soft('unread read out', async () => { if (![...desk.querySelectorAll('button')].find(b => b.textContent.includes('The quiz button'))?.textContent.includes('Unread')) throw new Error('the unread mark is not read out'); });
       [...desk.querySelectorAll('a, button')].find(b => b.textContent.includes('The quiz button')).click();
       await until('the report, with its page', () => text().includes('/notes') && text().includes('The quiz button does nothing'));
       await fill('#help-reply', 'Thanks, it is fixed in the next update.'); await click('Send reply'); await see('Thanks, it is fixed');
-      const st = doc().querySelector('#help-status'); st.value = 'done'; st.dispatchEvent(new F.contentWindow.Event('change', { bubbles: true }));
+      await selectOptions(doc().querySelector('#help-status'), name => name === 'Done');
       // (the list, not the report itself: opening a report marks its reply read)
       for (let i = 0; i < 20; i++) { const r = (await (await fetch('/api/help', { headers: { Authorization: 'Bearer ' + tester } })).json()).find(x => x.id === id); if (r?.status === 'done') break; await sleep(200); }
       // The person: a badge in the Help menu, the reply and the status; the badge goes once read.

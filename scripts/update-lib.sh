@@ -153,7 +153,7 @@ backup_restore_hint() { # [backup file]: this update's, or else the newest one
   say "If you need the data exactly as it was before the update, restore that backup (this replaces everything"
   say "saved since then):"
   # shellcheck disable=SC2016 # shown to the reader as it should be typed
-  say "  gunzip -c $q_f | docker compose --project-directory $q_app exec -T db sh -c 'MYSQL_PWD=\"\$MYSQL_PASSWORD\" mysql -h127.0.0.1 -ulearning learning_ai_db'"
+  say "  gunzip -c $q_f | docker compose --project-directory $q_app exec -T db sh -c 'MYSQL_PWD=\"\$MYSQL_PASSWORD\" mysql --max_allowed_packet=128M -h127.0.0.1 -ulearning learning_ai_db'"
 }
 
 # --- The file reader, added to app folders from before it ---

@@ -133,15 +133,25 @@ const Hud: React.FC<{ user: AppUser }> = ({ user }) => {
   const drag = useRef<{ x: number; y: number; from: Spot; to: Spot | null } | null>(null);
   const dragged = useRef(false); // the click that ends a drag doesn't open the panel
 
+  const activeRef = useRef(true);
   const loadDevMode = useCallback(() => {
+    const targetUserId = user.id;
     db.getFeatures()
-      .then(f => { setEnabled(Boolean(f.devMode)); keepTelemetry(f.devMode ? user.id : null); })
+      .then(f => {
+        if (!activeRef.current) return;
+        setEnabled(Boolean(f.devMode));
+        keepTelemetry(f.devMode ? targetUserId : null);
+      })
       .catch(() => undefined);
   }, [user.id]);
   useEffect(() => {
+    activeRef.current = true;
     loadDevMode();
     window.addEventListener('lwa:features-changed', loadDevMode);
-    return () => window.removeEventListener('lwa:features-changed', loadDevMode);
+    return () => {
+      activeRef.current = false;
+      window.removeEventListener('lwa:features-changed', loadDevMode);
+    };
   }, [loadDevMode]);
 
   useEffect(() => {
@@ -365,4 +375,10 @@ const Hud: React.FC<{ user: AppUser }> = ({ user }) => {
 };
 
 // For admins only. If it breaks, it goes away quietly: it must never take the app with it.
-export const DevModeHud: React.FC<{ user: AppUser }> = ({ user }) => (user.isAdmin ? <ErrorBoundary quiet><Hud user={user} /></ErrorBoundary> : null);
+export const DevModeHud: React.FC<{ user: AppUser }> = ({ user }) => {
+  useEffect(() => {
+    if (!user.isAdmin) keepTelemetry(null);
+    return () => keepTelemetry(null);
+  }, [user.id, user.isAdmin]);
+  return user.isAdmin ? <ErrorBoundary quiet><Hud user={user} /></ErrorBoundary> : null;
+};

@@ -86,9 +86,9 @@ Optional local services and browser support determine which media features are a
 Turn completed lessons into an ongoing study routine.
 
 - **Quick review**: two or three skippable questions after each lesson; what you miss comes back in Review and Weak spots.
-- **Today's Review**: a keyboard-friendly queue that combines due questions and flashcards.
+- **Review**: due questions and flashcards in short rounds, weak spots first, all from the keyboard.
 - Spaced repetition, 3D flashcard flips, Anki CSV import/export, and short practice sprints.
-- Weak Spots drills and adaptive mini-lessons based on missed questions.
+- **Weak spots**: the questions you keep missing, by course and module, with practice and explanations for each.
 - Cross-course Knowledge Map, concept memory-strength estimates, and learning analytics.
 - Forgetting-curve forecasts, quiz mastery, study velocity, and a 52-week activity heatmap.
 - Study Planner with a plan for today, study time per weekday, finish dates, optional targets, and `.ics` calendar export.
@@ -185,10 +185,10 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/screenshots/review.webp" alt="Spaced repetition review queue"><br><b>Today's Review.</b><br>Work through due practice without searching through old lessons.
+<img src="docs/screenshots/review.webp" alt="Review: items ready by course, with a quick round or all of them"><br><b>Review.</b><br>A quick round of what is due, weak spots first.
 </td>
 <td valign="top">
-<img src="docs/screenshots/weak-spots.webp" alt="Weak spots practice screen"><br><b>Weak Spots.</b><br>Revisit challenging questions and turn mistakes into focused practice.
+<img src="docs/screenshots/weak-spots.webp" alt="Weak spots: missed questions by course and module, each with practice"><br><b>Weak Spots.</b><br>The questions you keep missing, a module at a time.
 </td>
 </tr>
 </table>

@@ -218,7 +218,7 @@ const Screenshot: React.FC<{ shot: Shot }> = ({ shot }) => (
 const BENTO = [
   ['2-Host Podcast Studio', 'Produce any module or full course into a 2-host conversation with live audio-reactive Studio Cams, clickable scrubber, live voice Call-In, 4 show formats (Deep Dive, Debate, Rapid Cram, ELI5), and MP3/WAV export.'],
   ['Real-World Roleplay & Socratic Tutor', 'Practice mock job interviews, live incident troubleshooting, client pitches, or custom scenarios with an executive 4-dimension rubric debrief — plus Socratic “Grill me” voice tutoring in 11 languages.'],
-  ['3D Flashcards, 5-Min Sprint & Streak Freezes', 'Flip 3D flashcards with Cram mode and Anki CSV import/export, launch a curated 5-Minute Study Sprint anytime, and protect momentum with 2 weekly Streak Freezes.'],
+  ['Flashcards, 5-Min Sprint & Streak Freezes', 'Review flashcards with your questions in short rounds, with Anki CSV import/export, launch a curated 5-Minute Study Sprint anytime, and protect momentum with 2 weekly Streak Freezes.'],
   ['Projects, Portfolios & Printable Cheat Sheets', 'Ship rubric-graded module projects with interactive checklists, share a Verified Learner Portfolio, export Course Books or condensed Cheat Sheets (.md/PDF), and get AI Next Skill Paths when you finish.'],
   ['Knowledge Map, Analytics & Study Planner', 'Explore your fullscreen Knowledge Map with spotlight dimming, cross-course Bridges, and SVG export; track retention forecasts on a 52-week heatmap; and plan each day around your own study time, with .ics calendar export.'],
   ['Teams, Classrooms & Self-Hosted', 'Run on Claude, OpenAI, Gemini, or 100% local Ollama in Docker (amd64/arm64). Includes Team Cohorts with Compliance CSV, White-Label Branding, Live Chat & DMs, OIDC/SSO, and offline PWA mode.'],
@@ -227,7 +227,7 @@ const BENTO = [
 const STEPS = [
   ['01', 'Bring any topic or source', 'Type a subject, drop a textbook PDF or syllabus, paste notes, or link a YouTube video. Take a 5-question Test Out to skip what you already know.'],
   ['02', 'Learn actively, not passively', 'Run sandboxed Python/JS & Interactive Simulation Labs, listen to 2-host podcasts with live call-in, practice Real-World Roleplay scenarios, or run a 5-Minute Sprint.'],
-  ['03', 'Prove & retain mastery', 'Ship rubric-graded projects, lock in concepts via 3D Flashcards & spaced review, publish a Verified Portfolio, and unlock AI-curated Next Skill Paths.'],
+  ['03', 'Prove & retain mastery', 'Ship rubric-graded projects, lock in concepts with flashcards & spaced review, publish a Verified Portfolio, and unlock AI-curated Next Skill Paths.'],
 ];
 
 export const LandingPage: React.FC<Props> = ({ onNavigate }) => {

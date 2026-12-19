@@ -115,13 +115,30 @@ const SCORM_JS = `// SCORM 1.2 Runtime API Wrapper
         }
       } catch (e) {}
     },
-    reportScore: function (scorePercent, passed) {
+    loadState: function () {
+      if (!api || !initialized) return null;
+      try {
+        var raw = api.LMSGetValue('cmi.suspend_data');
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    },
+    saveState: function (state, location) {
+      if (!api || !initialized) return;
+      try {
+        if (location !== undefined) api.LMSSetValue('cmi.core.lesson_location', String(location));
+        var data = JSON.stringify(state);
+        if (data.length <= 4096) api.LMSSetValue('cmi.suspend_data', data);
+        api.LMSCommit('');
+      } catch (e) {}
+    },
+    reportScore: function (scorePercent, status) {
       if (!api || !initialized) return;
       try {
         api.LMSSetValue('cmi.core.score.min', '0');
         api.LMSSetValue('cmi.core.score.max', '100');
         api.LMSSetValue('cmi.core.score.raw', String(Math.round(scorePercent)));
-        api.LMSSetValue('cmi.core.lesson_status', passed ? 'passed' : 'completed');
+        var s = typeof status === 'string' ? status : (status ? 'passed' : 'incomplete');
+        api.LMSSetValue('cmi.core.lesson_status', s);
         api.LMSCommit('');
       } catch (e) {}
     },
@@ -254,12 +271,17 @@ function md(s){
 }
 
 function reportProgress(){
+  const hasQuizzes = items.some(it => it.kind === 'quiz');
   const scoreVals = Object.values(quizScores);
   const avgQuiz = scoreVals.length ? Math.round(scoreVals.reduce((a,b)=>a+b,0)/scoreVals.length) : null;
   const pct = items.length ? Math.round((completed.size / items.length) * 100) : 100;
   const finalScore = avgQuiz !== null ? avgQuiz : pct;
   const allDone = completed.size >= items.length;
-  if (window.LwaScorm) window.LwaScorm.reportScore(finalScore, allDone && finalScore >= 70);
+  const status = !allDone ? 'incomplete' : (hasQuizzes ? (finalScore >= 70 ? 'passed' : 'failed') : 'completed');
+  if (window.LwaScorm) {
+    window.LwaScorm.saveState({ cur, completed: Array.from(completed), quizScores }, cur);
+    window.LwaScorm.reportScore(finalScore, status);
+  }
 }
 
 function renderNav(){
@@ -296,8 +318,8 @@ function render(){
     stage.innerHTML = '<div class="card"><h2>' + esc(it.data.title) + '</h2><p class="muted">' + esc(it.data.description) + '</p>' + (partsHtml || '<p>Lesson ready.</p>') + '<div style="margin-top:24px"><button class="btn" id="done-btn">' + (cur < items.length - 1 ? 'Mark complete &amp; Next →' : 'Mark course complete ✓') + '</button></div></div>';
     document.getElementById('done-btn').onclick = () => {
       completed.add(cur);
-      reportProgress();
       if (cur < items.length - 1) cur++;
+      reportProgress();
       render();
     };
   } else {
@@ -339,6 +361,18 @@ function render(){
     };
   }
 }
+window.addEventListener('load', function () {
+  if (window.LwaScorm) {
+    window.LwaScorm.init();
+    var saved = window.LwaScorm.loadState();
+    if (saved && typeof saved === 'object') {
+      if (Array.isArray(saved.completed)) saved.completed.forEach(function (n) { if (Number.isInteger(n) && n >= 0 && n < items.length) completed.add(n); });
+      if (saved.quizScores && typeof saved.quizScores === 'object') Object.assign(quizScores, saved.quizScores);
+      if (Number.isInteger(saved.cur) && saved.cur >= 0 && saved.cur < items.length) cur = saved.cur;
+      render();
+    }
+  }
+});
 render();
 </script>
 </body>

@@ -80,18 +80,78 @@ const readText = async (name: string, data?: string, text?: string): Promise<{ t
 const MAX_URL_BYTES = 2_000_000;
 const URL_TIMEOUT_MS = 12_000;
 
-const isPrivateIp = (ip: string): boolean => {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+const expandIpv6Groups = (raw: string): number[] | null => {
+  const s = raw.toLowerCase().split('%')[0];
+  // Handle embedded dotted-quad IPv4 suffix (e.g. ::ffff:127.0.0.1)
+  let work = s;
+  if (work.includes('.')) {
+    const lastColon = work.lastIndexOf(':');
+    if (lastColon === -1) return null;
+    const v4 = work.slice(lastColon + 1);
+    if (!net.isIPv4(v4)) return null;
+    const [a, b, c, d] = v4.split('.').map(Number);
+    work = `${work.slice(0, lastColon + 1)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
   }
-  const low = ip.toLowerCase();
-  if (low === '::1' || low === '::' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80') || low.startsWith('ff')) return true;
-  if (low.startsWith('::ffff:')) return isPrivateIp(low.slice(7));
+  const halves = work.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const fill = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (fill < 0 || (halves.length === 1 && left.length !== 8)) return null;
+  const parts = [...left, ...Array(fill).fill('0'), ...right];
+  if (parts.length !== 8) return null;
+  const groups: number[] = [];
+  for (const p of parts) {
+    if (!/^[0-9a-f]{1,4}$/.test(p)) return null;
+    groups.push(parseInt(p, 16));
+  }
+  return groups;
+};
+
+const isPrivateIpv4Octets = (a: number, b: number, c: number): boolean =>
+  a === 0 ||
+  a === 10 ||
+  a === 127 ||
+  (a === 169 && b === 254) ||
+  (a === 172 && b >= 16 && b <= 31) ||
+  (a === 192 && b === 168) ||
+  (a === 192 && b === 0 && c === 0) ||
+  (a === 198 && (b === 18 || b === 19)) ||
+  (a === 100 && b >= 64 && b <= 127) ||
+  a >= 224;
+
+export const isPrivateIp = (ip: string): boolean => {
+  const clean = ip.trim().replace(/^\[|\]$/g, '');
+  if (net.isIPv4(clean)) {
+    const [a, b, c] = clean.split('.').map(Number);
+    return isPrivateIpv4Octets(a, b, c);
+  }
+  const g = expandIpv6Groups(clean);
+  if (!g) return true; // fail closed on unparseable IP
+  // :: (unspecified) and ::1 (loopback)
+  const firstSixZero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0;
+  if (firstSixZero && g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true;
+  // IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96), and SIIT IPv4-translated (::ffff:0:0:0/96)
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && ((g[4] === 0 && (g[5] === 0xffff || g[5] === 0)) || (g[4] === 0xffff && g[5] === 0))) {
+    const a = (g[6] >> 8) & 0xff, b = g[6] & 0xff, c = (g[7] >> 8) & 0xff;
+    return isPrivateIpv4Octets(a, b, c);
+  }
+  // NAT64 well-known prefix 64:ff9b::/96 and local 64:ff9b:1::/48
+  if (g[0] === 0x0064 && g[1] === 0xff9b) return true;
+  // 6to4 (2002::/16) and Teredo (2001:0000::/32) tunneling prefixes
+  if (g[0] === 0x2002) return true;
+  if (g[0] === 0x2001 && g[1] === 0x0000) return true;
+  // Discard prefix 100::/64
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true;
+  // Unique local fc00::/7 (fc00..fdff), link-local fe80::/10, deprecated site-local fec0::/10, multicast ff00::/8
+  if ((g[0] & 0xfe00) === 0xfc00) return true;
+  if ((g[0] & 0xffc0) === 0xfe80) return true;
+  if ((g[0] & 0xffc0) === 0xfec0) return true;
+  if ((g[0] & 0xff00) === 0xff00) return true;
   return false;
 };
 
-const assertSafeUrl = async (raw: string): Promise<URL> => {
+export const assertSafeUrl = async (raw: string): Promise<URL> => {
   let u: URL;
   try { u = new URL(raw.trim()); } catch { throw bad('Enter a valid http:// or https:// URL.'); }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw bad('Only http:// and https:// URLs are supported.');
@@ -120,6 +180,7 @@ const safeFetchText = async (rawUrl: string): Promise<{ text: string; contentTyp
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LearningWithAI/1.0)', 'Accept-Language': 'en-US,en;q=0.9' },
       });
       if (res.status >= 300 && res.status < 400) {
+        res.body?.cancel().catch(() => undefined);
         const loc = res.headers.get('location');
         if (!loc) throw bad('That URL redirected to an invalid address.');
         current = await assertSafeUrl(new URL(loc, current).toString());
@@ -127,6 +188,10 @@ const safeFetchText = async (rawUrl: string): Promise<{ text: string; contentTyp
       }
       if (!res.ok) throw bad(`Could not load that URL (HTTP ${res.status}).`);
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType && !/^(text\/|application\/(xhtml\+xml|xml|json|rss\+xml|atom\+xml))/.test(contentType)) {
+        res.body?.cancel().catch(() => undefined);
+        throw bad('That URL points to a binary file rather than a web page. Download it and upload it as a file instead.');
+      }
       const reader = res.body?.getReader();
       if (!reader) return { text: await res.text(), contentType, finalUrl: current };
       const chunks: Uint8Array[] = [];

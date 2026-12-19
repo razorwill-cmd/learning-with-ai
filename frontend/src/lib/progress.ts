@@ -4,6 +4,10 @@ export const lessonsOf = (plan: LearningPlan): Lesson[] => plan.modules.flatMap(
 
 export const isUnlocked = (plan: LearningPlan, i: number): boolean => i === 0 || Boolean(plan.modules[i - 1]?.quizPassed);
 
+// A standalone assessment already has a quiz, even though it has no lessons.
+export const quizReady = (m: Module): boolean =>
+  m.lessons?.length ? m.lessons.every(l => l.completed) : (m.quiz?.length ?? m.quizCount ?? 0) > 0;
+
 const moduleProgress = (m: Module): number => {
   if (m.quizPassed) return 1;
   const ls = m.lessons || [];

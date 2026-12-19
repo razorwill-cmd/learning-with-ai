@@ -229,7 +229,7 @@ export const AnalyticsView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               {quizHistory.map(q => (
                 <li key={q.moduleId} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
                   <div className="min-w-0">
-                    <Link to={paths.results(q.planId, q.moduleId)} className="text-sm font-medium hover:underline">{q.moduleTitle}</Link>
+                    <Link to={paths.plan(q.planId)} className="text-sm font-medium hover:underline">{q.moduleTitle}</Link>
                     <p className="text-xs text-brand-text-muted">{shortTitle(q.planTitle)}</p>
                   </div>
                   <Badge variant="secondary" className="flex-shrink-0 tabular-nums">{q.score}% · {q.passed ? 'Passed' : 'Not passed'}</Badge>

@@ -42,10 +42,18 @@ export const addFlashcard = async (userId: string, input: any): Promise<Flashcar
   if (!front || !back) throw bad('Both front and back are required.');
   const [[{ n }]]: any = await pool.query('SELECT COUNT(*) AS n FROM flashcards WHERE userId = ?', [userId]);
   if (Number(n) >= MAX_CARDS) throw bad('You have reached the flashcard limit. Remove some first.');
+  const rawPlanId = typeof input?.planId === 'string' && input.planId.trim() ? input.planId.trim().slice(0, 255) : null;
+  if (rawPlanId) {
+    const [ok]: any[] = await pool.query(
+      'SELECT 1 FROM learning_plans WHERE id = ? AND (ownerId = ? OR JSON_CONTAINS(collaborators, CAST(? AS JSON))) LIMIT 1',
+      [rawPlanId, userId, JSON.stringify(userId)],
+    );
+    if (!ok.length) throw bad('Course not found.', 404);
+  }
   const now = Date.now();
   const card = {
     id: `fc-${uuid()}`, userId,
-    planId: typeof input?.planId === 'string' && input.planId ? input.planId.slice(0, 255) : null,
+    planId: rawPlanId,
     lessonId: typeof input?.lessonId === 'string' && input.lessonId ? input.lessonId.slice(0, 64) : null,
     front, back, stage: 0, dueAt: now, lapses: 0, createdAt: now,
   };
@@ -60,10 +68,16 @@ export const reviewFlashcard = async (userId: string, id: string, knew: boolean)
     const [rows]: any[] = await c.query('SELECT * FROM flashcards WHERE id = ? AND userId = ? FOR UPDATE', [id, userId]);
     if (!rows.length) { await c.rollback(); return null; }
     const now = Date.now();
+    // As with quiz questions, early practice and duplicate submissions keep the saved schedule.
+    if (Number(rows[0].dueAt) > now) {
+      await c.commit();
+      return row(rows[0]);
+    }
     const stage = knew ? Math.min(Number(rows[0].stage) + 1, INTERVALS.length - 1) : 0;
     const dueAt = dueAfter(stage, now);
     const lapses = Number(rows[0].lapses) + (knew ? 0 : 1);
     await c.query('UPDATE flashcards SET stage = ?, dueAt = ?, lapses = ? WHERE id = ? AND userId = ?', [stage, dueAt, lapses, id, userId]);
+    await c.query('INSERT INTO review_log (userId, reviewedAt, correct) VALUES (?, ?, ?)', [userId, now, Boolean(knew)]);
     await c.commit();
     return row({ ...rows[0], stage, dueAt, lapses });
   } catch (error) {

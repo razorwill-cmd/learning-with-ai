@@ -32,6 +32,8 @@ import { Badge } from '@/src/components/ui/badge';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
 import { Search } from 'lucide-react';
 
+import { csvCell } from '../lib/csv';
+
 interface AdminViewProps {
   user: AppUser;
   onBack: () => void;
@@ -39,11 +41,6 @@ interface AdminViewProps {
 }
 
 type AdminTab = 'ai' | 'users' | 'cohorts' | 'gradebook' | 'branding' | 'content' | 'debug';
-
-const csvCell = (val: string | number | boolean | undefined) => {
-  const s = String(val ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange }) => {
   const confirm = useConfirm();
@@ -118,8 +115,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'learner'>('all');
   const [planQuery, setPlanQuery] = useState('');
   const [postQuery, setPostQuery] = useState('');
+  const [resetBanner, setResetBanner] = useState<{ name: string; url: string } | null>(null);
 
-  const fetchData = useCallback(async (quiet = false) => {
+  const fetchData = useCallback(async (quiet = false): Promise<boolean> => {
     if (!quiet) setIsLoading(true);
     try {
       const [fetchedUsers, fetchedPlans, fetchedPosts, features, ai, voicesRes, reports, fetchedJobs] = await Promise.all([
@@ -140,9 +138,11 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       setVoiceCount(voicesRes.voices?.length || 0);
       setHelpReports(reports);
       setJobs(fetchedJobs);
+      return true;
     } catch (error) {
       console.error('Failed to fetch admin data:', error);
       notify('Could not load admin data.');
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -198,8 +198,17 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
     try {
       const { code } = await db.createResetLink(userId);
       const url = `${window.location.origin}${paths.resetPassword(code)}`;
-      await navigator.clipboard.writeText(url).catch(() => undefined);
-      notify(`Reset link for ${name} copied (valid 24 hours).`);
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+      setResetBanner({ name, url });
+      notify(copied ? `Reset link for ${name} copied (valid 24 hours).` : `Reset link created for ${name} — copy it from the banner below.`);
     } catch (error: any) {
       notify(error?.message || 'Could not create reset link.');
     }
@@ -325,7 +334,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" className="px-3 py-1.5 text-xs"
             type="button"
-            onClick={() => { fetchData(true); notify('Admin dashboard refreshed.'); }}
+            onClick={async () => { if (await fetchData(true)) notify('Admin dashboard refreshed.'); }}
           >
             Refresh
           </Button>
@@ -414,7 +423,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                 <Item variant="outline" className="justify-between">
                   <dt>AI Provider</dt>
                   <dd className="flex items-center gap-2">
-                    <Badge variant="secondary" className={`text-[11px] font-semibold ${aiStatus?.configured ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}`}>
+                    <Badge variant="secondary" className={`text-[11px] font-semibold ${aiStatus?.configured ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'}`}>
                       {aiStatus?.configured ? (aiStatus.provider || 'Configured') : 'Not configured'}
                     </Badge>
                   </dd>
@@ -438,7 +447,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                       disabled={savingChat}
                       className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                         liveChat
-                          ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
+                          ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-400'
                           : 'bg-brand-text/10 text-brand-text-muted hover:text-brand-text'
                       }`}
                     >
@@ -463,7 +472,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                         </p>
                       </div>
                       <Badge variant="secondary"
-                        className={`flex-shrink-0 text-[11px] font-semibold capitalize ${ j.status === 'running' ? 'bg-sky-500/15 text-sky-400' : j.status === 'done' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400' }`}
+                        className={`flex-shrink-0 text-[11px] font-semibold capitalize ${ j.status === 'running' ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400' : j.status === 'done' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-red-500/15 text-red-700 dark:text-red-400' }`}
                       >
                         {j.status}
                       </Badge>
@@ -501,6 +510,20 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
             <LoadingSpinner />
           ) : (
             <Panel title={`Users (${filteredUsers.length} of ${users.length})`}>
+              {resetBanner && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-gold/40 bg-brand-gold/10 px-3.5 py-2.5 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-brand-text">Password reset link for {resetBanner.name} (valid 24 hours):</p>
+                    <p className="mt-0.5 break-all font-mono text-[11px] text-brand-text-muted">{resetBanner.url}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button variant="outline" size="xs" type="button" onClick={async () => {
+                      try { await navigator.clipboard.writeText(resetBanner.url); notify('Reset link copied.'); } catch { notify('Select and copy the link manually.'); }
+                    }}>Copy</Button>
+                    <Button variant="ghost" size="xs" type="button" onClick={() => setResetBanner(null)}>Dismiss</Button>
+                  </div>
+                </div>
+              )}
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <ToggleGroup type="single" value={String(roleFilter)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
                   {([
@@ -562,7 +585,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                                     onClick={() => handleToggleAdmin(u)}
                                     className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
                                       u.isAdmin
-                                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
+                                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400'
                                         : 'border-brand-border bg-transparent text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
                                     }`}
                                   >
@@ -627,7 +650,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                   Off by default. Turn on to open Live Chat on its own (learners chat together in channels; private messages are in the Inbox). You can also start or end Live Chat directly from Live Meet &rarr; Live Chat.
                 </p>
               </div>
-              <Button variant={liveChat ? 'default' : 'outline'} type="button" onClick={toggleLiveChat} disabled={savingChat}>
+              <Button variant="outline" aria-pressed={liveChat} type="button" onClick={toggleLiveChat} disabled={savingChat}>
                 {savingChat ? 'Saving…' : liveChat ? 'Enabled (click to turn off)' : 'Disabled (click to turn on)'}
               </Button>
             </div>
@@ -689,9 +712,13 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
                         return (
                           <TableRow key={p.id}>
                             <TableCell>
-                              <Link to={paths.plan(p.id)} className="font-medium text-brand-text hover:text-brand-gold-text">
-                                {shortTitle(p.title)}
-                              </Link>
+                              {p.ownerId === user.id || (p.collaborators || []).includes(user.id) ? (
+                                <Link to={paths.plan(p.id)} className="font-medium text-brand-text hover:text-brand-gold-text">
+                                  {shortTitle(p.title)}
+                                </Link>
+                              ) : (
+                                <span className="font-medium text-brand-text">{shortTitle(p.title)}</span>
+                              )}
                               <p className="text-[11px] text-brand-text-muted">{modCount} modules · {lesCount} lessons</p>
                             </TableCell>
                             <TableCell className="text-brand-text-muted">

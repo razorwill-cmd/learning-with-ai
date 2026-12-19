@@ -37,7 +37,7 @@ export const getStudyPlan = async (userId: string, tz: number): Promise<StudyPla
   const today = localDay(tz, now), zero = dayNumber(today), start = zero * DAY_MS + tz * 60_000;
   const iso = (n: number) => new Date((zero + n) * DAY_MS).toISOString().slice(0, 10);
   const [mine, cards, [scheduleRows], [timeRows], [lessonRows], [quizRows], [flashRows], [[log]]]: any[] = await Promise.all([
-    plans.getPlansForUser(userId),
+    plans.getPlansForUser(userId, true),
     reviewSchedule(userId),
     pool.query('SELECT planId, targetDate FROM study_schedules WHERE userId = ? ORDER BY updatedAt, planId', [userId]),
     pool.query('SELECT minutes FROM study_time WHERE userId = ?', [userId]),
@@ -47,11 +47,17 @@ export const getStudyPlan = async (userId: string, tz: number): Promise<StudyPla
     pool.query('SELECT COUNT(*) AS n FROM review_log WHERE userId = ? AND reviewedAt >= ?', [userId, start]),
   ]);
   const saved = timeRows[0]?.minutes;
-  const week: number[] = saved ? (typeof saved === 'string' ? JSON.parse(saved) : saved) : DEFAULT_WEEK;
+  let week: number[] = DEFAULT_WEEK;
+  if (saved) {
+    try {
+      const parsed = typeof saved === 'string' ? JSON.parse(saved) : saved;
+      if (Array.isArray(parsed) && parsed.length === 7 && parsed.every(m => Number.isInteger(m) && m >= 0 && m <= 240)) week = parsed;
+    } catch { /* fall back to default week */ }
+  }
   const targets = new Map<string, string>(scheduleRows.map((r: any) => [r.planId, r.targetDate || '']));
   const lessonMinutes = (p: any) => LESSON_MINUTES[p.preferences?.minutes] ?? 40;
   const left = (p: any) => itemsLeft(
-    p.modules.map((m: any) => ({ id: m.id, title: m.title, passed: Boolean(m.quizPassed), lessons: m.lessons.map((l: any) => ({ id: l.id, title: l.title, completed: Boolean(l.completed) })) })),
+    p.modules.map((m: any) => ({ id: m.id, title: m.title, passed: Boolean(m.quizPassed), hasQuiz: Boolean(m.quiz?.length || m.quizCount), lessons: m.lessons.map((l: any) => ({ id: l.id, title: l.title, completed: Boolean(l.completed) })) })),
     lessonMinutes(p), p.preferences?.depth === 'overview' ? 4 : 7);
   const planned = [...targets.keys()].map(id => mine.find((p: any) => p.id === id)).filter(Boolean);
 
@@ -102,9 +108,15 @@ export const saveStudyTime = async (userId: string, week: unknown) => {
   await pool.query('INSERT INTO study_time (userId, minutes, updatedAt) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE minutes = VALUES(minutes), updatedAt = VALUES(updatedAt)', [userId, JSON.stringify(week), Date.now()]);
 };
 
+const isValidIsoDate = (s: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const ms = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s;
+};
+
 // An empty date plans the course without a target. updatedAt stays when it changes: it is the order courses were added in.
 export const saveStudyCourse = async (userId: string, planId: string, targetDate: unknown) => {
-  if (typeof targetDate !== 'string' || (targetDate && (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || Number.isNaN(Date.parse(targetDate))))) throw bad('Choose a valid target date.');
+  if (typeof targetDate !== 'string' || (targetDate && !isValidIsoDate(targetDate))) throw bad('Choose a valid target date.');
   await pool.query('INSERT INTO study_schedules (userId, planId, targetDate, updatedAt) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE targetDate = VALUES(targetDate)', [userId, planId, targetDate, Date.now()]);
 };
 export const dropStudyCourse = async (userId: string, planId: string) => {

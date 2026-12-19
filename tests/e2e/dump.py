@@ -84,6 +84,9 @@ def main():
                     loaded.append(1)
         loaded = []
         call('Page.enable')
+        # Headless Chromium can update activeElement without delivering focus events.
+        # Menus and roving tab stops depend on those events in the embedded app.
+        call('Emulation.setFocusEmulationEnabled', enabled=True)
         call('Page.navigate', url=url)
         while not loaded:
             m = json.loads(r.message())

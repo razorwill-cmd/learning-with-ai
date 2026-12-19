@@ -6,7 +6,11 @@ import { Accent, AppUser, Note, ForumPost, ForumComment, UserAvatar, DefaultThem
 import { pool } from './database';
 import * as inbox from './inbox';
 import { getPlanMeta } from './planMeta';
+import { disconnectUserEvents } from './userEvents';
+import { disconnectUserMeetings } from './webrtcSignaling';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
+
+const DUMMY_PASSWORD_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8uX8zM0q8lQ6gW1H1xI4mZ4h8O9c4S';
 
 // Who can find you and invite you. Anything not chosen is the default: everyone, with the email hint shown.
 export const DEFAULT_PRIVACY: Privacy = { nameSearch: 'everyone', emailSearch: 'everyone', invites: 'everyone', emailHint: true };
@@ -121,7 +125,10 @@ export const signInWithEmailAndPassword = async (email: string, password_plainte
     const lowerEmail = email.toLowerCase();
     const [rows]: any[] = await pool.query('SELECT * FROM users WHERE email = ?', [lowerEmail]);
     
-    if (rows.length === 0) throw new Error('Invalid credentials');
+    if (rows.length === 0) {
+        await bcrypt.compare(password_plaintext, DUMMY_PASSWORD_HASH).catch(() => false);
+        throw new Error('Invalid credentials');
+    }
 
     const user: AppUser = rowToUser(rows[0]);
     const passwordMatch = await bcrypt.compare(password_plaintext, user.passwordHash!);
@@ -139,6 +146,8 @@ export const signSessionToken = (user: { id: string; isAdmin?: boolean; tokenVer
 
 export const revokeUserSessions = async (userId: string) => {
     await pool.query('UPDATE users SET tokenVersion = tokenVersion + 1 WHERE id = ?', [userId]);
+    disconnectUserEvents(userId);
+    disconnectUserMeetings(userId);
 };
 
 export const getUserById = async (id: string): Promise<AppUser | null> => {
@@ -199,8 +208,15 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>): Pro
     }
     
     
-    if(Object.keys(updatePayload).length > 0) {
-        await pool.query('UPDATE users SET ? WHERE id = ?', [updatePayload, userId]);
+    if (Object.keys(updatePayload).length > 0) {
+        try {
+            await pool.query('UPDATE users SET ? WHERE id = ?', [updatePayload, userId]);
+        } catch (err: any) {
+            if (err?.code === 'ER_DUP_ENTRY') {
+                throw Object.assign(new Error('That username is already taken.'), { status: 409 });
+            }
+            throw err;
+        }
     }
     if (passwordChanged) await revokeUserSessions(userId);
     const updatedUser = await getUserById(userId);
@@ -546,11 +562,52 @@ export const deleteDirectMessage = async (id: string, userId: string): Promise<b
 export const getAllUsers = async () => { const [rows]: any[] = await pool.query('SELECT id, email, name, username, avatar, defaultTheme, model, isAdmin FROM users'); return rows.map(rowToUser); };
 export const setUserAdmin = async (userId: string, isAdmin: boolean): Promise<boolean> => {
     const [result]: any[] = await pool.query('UPDATE users SET isAdmin = ? WHERE id = ?', [isAdmin ? 1 : 0, userId]);
+    if (result.affectedRows > 0 && !isAdmin) {
+        await revokeUserSessions(userId);
+    }
     return result.affectedRows > 0;
 };
 export const deleteUserAndData = async (userId: string) => {
-    await pool.query('DELETE FROM ai_usage WHERE userId = ?', [userId]);
-    await pool.query('DELETE FROM users WHERE id = ?', [userId]); // Cascade delete handles the rest
+    const c = await pool.getConnection();
+    try {
+        await c.beginTransaction();
+        // Prune deleted user from collaborators JSON arrays on courses owned by others.
+        const [collabPlans]: any[] = await c.query(
+            'SELECT id, collaborators FROM learning_plans WHERE JSON_CONTAINS(collaborators, CAST(? AS JSON)) FOR UPDATE',
+            [JSON.stringify(userId)],
+        );
+        for (const p of collabPlans) {
+            let list: string[] = [];
+            try {
+                const parsed = typeof p.collaborators === 'string' ? JSON.parse(p.collaborators) : p.collaborators;
+                if (Array.isArray(parsed)) list = parsed.map((x: unknown) => String(x)).filter(id => id !== userId);
+            } catch { /* ignore */ }
+            await c.query(
+                'UPDATE learning_plans SET collaborators = ?, isCollaborative = ? WHERE id = ?',
+                [JSON.stringify(list), list.length > 0, p.id],
+            );
+        }
+        await c.query('DELETE FROM ai_usage WHERE userId = ?', [userId]);
+        await c.query('DELETE FROM study_schedules WHERE userId = ?', [userId]).catch(() => undefined);
+        await c.query('DELETE FROM chat_attachments WHERE userId = ?', [userId]).catch(() => undefined);
+        await c.query('DELETE FROM xapi_statements WHERE userId = ?', [userId]).catch(() => undefined);
+        await c.query('DELETE FROM direct_messages WHERE senderId = ? OR recipientId = ?', [userId, userId]).catch(() => undefined);
+        await c.query('DELETE FROM debug_error_logs WHERE userId = ?', [userId]).catch(() => undefined);
+        await c.query('DELETE FROM live_meetings WHERE createdBy = ?', [userId]).catch(() => undefined);
+        await c.query('DELETE FROM users WHERE id = ?', [userId]); // Cascade delete handles FK-linked tables
+        // Clean up any inbox threads left with zero participants after inbox_participants cascades.
+        await c.query(
+            'DELETE t FROM inbox_threads t LEFT JOIN inbox_participants p ON p.threadId = t.id WHERE p.threadId IS NULL',
+        ).catch(() => undefined);
+        await c.commit();
+    } catch (error) {
+        await c.rollback();
+        throw error;
+    } finally {
+        c.release();
+    }
+    disconnectUserEvents(userId);
+    disconnectUserMeetings(userId);
 };
 export const deletePostAndComments = async (postId: string) => { await pool.query('DELETE FROM forum_posts WHERE id = ?', [postId]); };
 export const clearEntireDatabase = async () => {
@@ -565,6 +622,14 @@ export const clearEntireDatabase = async () => {
         await connection.query('DELETE FROM learning_plans');
         await connection.query('DELETE FROM signup_invites');
         await connection.query('DELETE FROM ai_usage');
+        await connection.query('DELETE FROM scorm_packages').catch(() => undefined);
+        await connection.query('DELETE FROM live_meetings').catch(() => undefined);
+        await connection.query('DELETE FROM chat_attachments').catch(() => undefined);
+        await connection.query('DELETE FROM xapi_statements').catch(() => undefined);
+        await connection.query('DELETE FROM direct_messages').catch(() => undefined);
+        await connection.query('DELETE FROM inbox_threads').catch(() => undefined);
+        await connection.query('DELETE FROM brand_assets').catch(() => undefined);
+        await connection.query('DELETE FROM debug_error_logs').catch(() => undefined);
         await connection.query('DELETE FROM users');
         await connection.commit();
     } catch (error) {

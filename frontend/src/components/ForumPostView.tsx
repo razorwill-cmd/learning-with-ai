@@ -628,7 +628,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
-                        {post.userName === 'Admin' && (
+                        {post.userId === 'system' && (
                           <Badge variant="secondary" className="border border-brand-gold/35 bg-brand-gold/15 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
                             Official Thread
                           </Badge>

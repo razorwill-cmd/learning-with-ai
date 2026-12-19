@@ -129,7 +129,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     }
 
     if(lesson.exercises && lesson.exercises.length > 0) {
-        markdown += `## Knowledge Check\n\n`;
+        markdown += `## Check yourself\n\n`;
         lesson.exercises.forEach(exercise => {
             markdown += `**Q: ${exercise.question}**\n\n`;
             if(exercise.options) {
@@ -200,7 +200,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     if (hasExercises) {
         return (
             <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border">
-                <h3 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-brand-text mb-6 focus:outline-none">Knowledge Check</h3>
+                <h3 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-brand-text mb-6 focus:outline-none">Check yourself</h3>
                 <div className="space-y-8">
                     {lesson.exercises!.map((exercise, index) => (
                         <InteractiveExercise key={`${lesson.id}-${index}`} part={exercise} model={model} />
@@ -213,15 +213,15 @@ export const LessonView: React.FC<LessonViewProps> = ({
     return (
         <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border text-center">
              <span className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-brand-gold/15 text-brand-gold-text"><ClipboardCheckIcon className="h-7 w-7" /></span>
-            <h3 className="text-2xl font-semibold text-brand-text mt-4 mb-2">Ready to test your knowledge?</h3>
-            <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">Generate interactive exercises to check your understanding of the lesson content.</p>
+            <h3 className="text-2xl font-semibold text-brand-text mt-4 mb-2">Check yourself</h3>
+            <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">A few exercises on this lesson, to try what you just read.</p>
             {/* Written here, in place: the lesson stays on screen and the page doesn't move. */}
             <div aria-live="polite">
               {checkJob?.error
                 ? <><Alert variant="destructive" className="mx-auto max-w-lg focus:outline-none" ref={errorRef} tabIndex={-1}><CircleAlert /><AlertDescription>{checkJob.error}</AlertDescription></Alert><Button variant="outline" className="mt-4" onClick={() => { pressed.current = true; onRetryCheck?.(); }}>Try again</Button></>
                 : checkJob
                 ? <p ref={statusRef} tabIndex={-1} className="inline-flex items-center gap-2 text-brand-text-muted focus:outline-none"><Spinner className="text-brand-gold-text" aria-hidden="true" /><span className="shimmer">{checkJob.step || 'Writing your knowledge check…'}</span></p>
-                : <Button variant="outline" onClick={() => { pressed.current = true; onGenerateExercises(lesson, plan); }}>Generate Knowledge Check</Button>}
+                : <Button variant="outline" onClick={() => { pressed.current = true; onGenerateExercises(lesson, plan); }}>Write practice exercises</Button>}
             </div>
         </div>
     );
@@ -233,7 +233,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     const hasContent = lesson.contentParts && lesson.contentParts.length > 0;
 
     if (!hasContent) {
-      return <div className="text-center p-8 text-brand-text-muted">Generating lesson content...</div>;
+      return <div className="text-center p-8 text-brand-text-muted">Writing this lesson…</div>;
     }
     
     return (
@@ -249,6 +249,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
   const [drawer, setDrawer] = useState(false);
+  const [contentsOpen, setContentsOpen] = useState(false);
   // The lesson's own text (its parts), for highlights and for listening.
   const textRoot = useRef<HTMLDivElement>(null);
   const written = Boolean(lesson.contentParts?.length);
@@ -269,11 +270,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
     ? <Button className="min-w-0 px-4 text-center leading-tight sm:flex-shrink-0 sm:px-6" disabled={isCompleting || Boolean(waitingFor)} onClick={complete} aria-live="polite">{waitingFor || completionButtonText}</Button> : null;
   const done = lessons.filter(l => l.completed).length;
 
+  // Radix leaves live regions exposed. Keep the controls inside them inert while either portaled sheet is open.
   return (
-    <div className="absolute inset-0 flex flex-col">
+    <div inert={drawer || contentsOpen} className="absolute inset-0 flex flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
       <div ref={contentRef} className="page !relative !inset-auto min-h-0 flex-1">
-        <button onClick={onBackToPlan} className="mb-3 flex items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button>
+        <button onClick={onBackToPlan} className="mb-3 flex max-w-full items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4 flex-shrink-0" /><span className="truncate">{shortTitle(plan.title)}</span></button>
         <div className="mx-auto grid max-w-[1180px] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div className="min-w-0">
             <article ref={pdfExportRef} className="card p-6 sm:p-10">
@@ -285,27 +287,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
                   </Menu>
                   {written && (speechAvailable() || kokoro) && <Toggle pressed={listening} variant="outline" className="px-3 py-1.5" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }}><SpeakerIcon className="h-4 w-4" />Listen</Toggle>}
-                  {written && (
-                    <button
-                      type="button"
-                      onClick={() => setLabOpen(true)}
-                      className="rounded-lg border border-brand-accent/50 bg-brand-accent/12 px-3 py-1.5 text-sm font-medium text-brand-gold-text transition hover:bg-brand-accent/20"
-                    >
-                      ✦ Interactive Lab
-                    </button>
-                  )}
-                  {written && hasExplainer && (
-                    <button
-                      type="button"
-                      onClick={() => setExplainerOpen(true)}
-                      className="rounded-lg border border-brand-border bg-brand-surface px-3 py-1.5 text-sm font-medium text-brand-text transition hover:border-brand-accent hover:text-brand-accent"
-                    >
-                      ▶ Explainer
-                    </button>
-                  )}
+                  {written && <Button variant="outline" className="px-3 py-1.5" type="button" onClick={() => setLabOpen(true)}>Practice lab</Button>}
+                  {written && hasExplainer && <Button variant="outline" className="px-3 py-1.5" type="button" onClick={() => setExplainerOpen(true)}>Explainer video</Button>}
                   <ReadingComfortMenu />
                 </div>
-                <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
+                <h1 className="break-words [overflow-wrap:anywhere] text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
                 <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
                 {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><button type="button" title="Click to save as a flashcard" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></li>)}</ul></div>}
               </div>
@@ -334,7 +320,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">
           {/* On phones the contents button stands alone on the left and never shrinks under the main button. */}
           <div className={`flex items-center gap-3 ${hasContents ? 'flex-shrink-0 sm:min-w-0 sm:flex-shrink' : 'min-w-0'}`}>
-            <ContentsSheet parts={lesson.contentParts || []} lessonId={lesson.id} />
+            <ContentsSheet open={contentsOpen} setOpen={setContentsOpen} parts={lesson.contentParts || []} lessonId={lesson.id} />
             <p className={`min-w-0 truncate text-sm text-brand-text-muted ${hasContents ? 'hidden sm:block' : ''}`}>Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
           </div>
           {finish || (lesson.completed && nextUp ? <Button variant="outline" className="flex-shrink-0" onClick={() => onSelectLesson(nextUp)}>Next lesson<ArrowRightIcon className="h-4 w-4" /></Button>

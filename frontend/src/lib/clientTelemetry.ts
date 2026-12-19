@@ -39,6 +39,7 @@ const recentErrorKeys = new Map<string, number>();
 
 const STORE = 'devTelemetry';
 let keptFor: string | null = null; // the admin whose list outlives a reload
+let activeUser: string | null = null; // tracks any signed-in user so switching accounts always clears telemetry
 let saving = 0;
 const save = () => {
   clearTimeout(saving);
@@ -49,8 +50,19 @@ const save = () => {
 
 // With Dev Mode on, the list outlives a reload, until the tab closes. Only for the same person.
 export const keepTelemetry = (userId: string | null) => {
-  if (userId === keptFor) return;
-  if (keptFor) { networkEntries.length = 0; errorEntries.length = 0; } // someone else's
+  const switched = activeUser !== null && activeUser !== userId;
+  const hadKept = keptFor !== null && keptFor !== userId;
+  let cleared = false;
+  if (switched || hadKept || (userId === null && (networkEntries.length || errorEntries.length))) {
+    networkEntries.length = 0;
+    errorEntries.length = 0;
+    cleared = true;
+  }
+  activeUser = userId;
+  if (userId === keptFor) {
+    if (cleared) emitChange();
+    return;
+  }
   keptFor = userId;
   try {
     const kept = JSON.parse(sessionStorage.getItem(STORE) ?? 'null');

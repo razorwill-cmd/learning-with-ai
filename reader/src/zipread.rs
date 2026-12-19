@@ -3,6 +3,7 @@
 use crate::ReadError;
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 const SCORM_MAX_ENTRIES: usize = 500;
 const SCORM_MAX_UNPACKED: usize = 60 * 1024 * 1024;
@@ -60,20 +61,30 @@ pub fn scorm(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ReadError> {
     if total > SCORM_MAX_ENTRIES {
         return Err(ReadError::bad("SCORM package exceeds 500 file limit."));
     }
-    let (mut files, mut unpacked) = (Vec::new(), 0usize);
+    let (mut files, mut seen, mut unpacked) = (Vec::new(), HashSet::new(), 0usize);
     for _ in 0..total {
         if ptr + 46 > b.len() || u32_at(b, ptr) != 0x0201_4b50 {
             break;
         }
+        let host_os = b[ptr + 5];
         let method = u16_at(b, ptr + 10);
         let comp_size = u32_at(b, ptr + 20);
         let uncomp = u32_at(b, ptr + 24);
         let (name_len, extra_len, comment_len) = (u16_at(b, ptr + 28), u16_at(b, ptr + 30), u16_at(b, ptr + 32));
+        let ext_attr = u32_at(b, ptr + 38);
         let local = u32_at(b, ptr + 42);
         let name_end = (ptr + 46 + name_len).min(b.len());
         let raw = String::from_utf8_lossy(&b[ptr + 46..name_end]).into_owned();
         ptr += 46 + name_len + extra_len + comment_len;
+        // Skip Unix symlinks so archives cannot smuggle link targets as files.
+        if host_os == 3 && ((ext_attr >> 16) & 0o170000) == 0o120000 {
+            continue;
+        }
         let Some(path) = crate::paths::normalize(&raw) else { continue };
+        // Deduplicate case-insensitively to match MySQL's case-insensitive primary key on scorm_files.
+        if !seen.insert(path.to_ascii_lowercase()) {
+            continue;
+        }
         if local + 30 > b.len() || u32_at(b, local) != 0x0403_4b50 {
             continue;
         }
@@ -232,6 +243,17 @@ pub(crate) mod tests {
     fn not_a_zip_and_empty() {
         assert_eq!(scorm(b"hello, this is not a zip file at all"), Err(ReadError::bad("Invalid ZIP file (missing directory header).")));
         assert_eq!(scorm(&make_zip(&[])), Err(ReadError::bad("ZIP archive is empty.")));
+    }
+
+    #[test]
+    fn duplicate_paths_deduplicated() {
+        let z = make_zip(&[
+            ("index.html", b"first", 0, None),
+            ("INDEX.HTML", b"second", 0, None),
+            ("./index.html", b"third", 0, None),
+        ]);
+        let files = scorm(&z).unwrap();
+        assert_eq!(files, vec![("index.html".into(), b"first".to_vec())]);
     }
 
     #[test]

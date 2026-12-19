@@ -17,9 +17,9 @@ export const WEAK_SHARE = 1 / 3;
 // module as fading (review soon), not weak. Weak means a third or more of its questions, or reviews left 3+ days.
 export const lessonStrength = (mr: ModuleReview | undefined, completedAt: number | null, quizPassed: boolean,
                                now: number): MemoryStrength => {
+  if (!completedAt && !quizPassed) return 'unstarted';
   if (mr && mr.total > 0 && (mr.overdue3d > 0 || mr.weak / mr.total >= WEAK_SHARE)) return 'weak';
   if (mr && (mr.weak > 0 || mr.due > 0)) return 'fading';
   if (completedAt && now - completedAt > 14 * DAY_MS && (!mr || mr.maxStage < 2)) return 'fading';
-  if (completedAt || quizPassed) return 'strong';
-  return 'unstarted';
+  return 'strong';
 };

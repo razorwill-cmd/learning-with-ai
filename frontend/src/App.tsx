@@ -97,8 +97,9 @@ const App: React.FC = () => {
   const [initialSidebarOpen] = useState(readInitialSidebar);
   const [inboxUnread, setInboxUnread] = useState(0);
   const [convoUnread, setConvoUnread] = useState(0);
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!userId) { setInboxUnread(0); setConvoUnread(0); return; }
     let live = true;
     const load = () => {
       db.getInboxUnread().then(r => { if (live) setInboxUnread(r.count); }).catch(() => undefined);
@@ -108,7 +109,7 @@ const App: React.FC = () => {
     window.addEventListener('lwa:inbox-changed', load);
     window.addEventListener('lwa:inbox-pushed', load);
     return () => { live = false; window.removeEventListener('lwa:inbox-changed', load); window.removeEventListener('lwa:inbox-pushed', load); };
-  }, [user?.id]);
+  }, [userId]);
 
   // The plan in the address, or the one last opened, so the tutor keeps its subject while you visit other pages.
   const planInUrl = matchPath('/plans/:planId/*', pathname)?.params.planId;
@@ -116,9 +117,10 @@ const App: React.FC = () => {
   const lessonId = matchPath('/plans/:planId/lessons/:lessonId', pathname)?.params.lessonId;
   const [lastLesson, setLastLesson] = useState<string>();
   useEffect(() => {
+    if (!userId) { setLastPlan(undefined); setLastLesson(undefined); return; }
     if (planInUrl) { setLastPlan(planInUrl); setLastLesson(lessonId); }
     else if (pathname === paths.home) { setLastPlan(undefined); setLastLesson(undefined); }
-  }, [planInUrl, lessonId, pathname]);
+  }, [userId, planInUrl, lessonId, pathname]);
   const plan = learning.plans.find(p => p.id === (planInUrl || lastPlan)) || null;
   const lesson = (plan && lessonsOf(plan).find(l => l.id === lessonId)) || null;
 
@@ -129,10 +131,12 @@ const App: React.FC = () => {
   const notes = useNotes(user?.id, onNotesRoute);
   const forum = useForum(user, learning.plans, onForumRoute);
   const invitations = useInvitations(user?.id, learning.refreshPlans);
+  const { plans: learningPlans, ensureAllFull, openPlan, startLesson } = learning;
+  const { notes: userNotes, ensureLoaded: ensureNotesLoaded, beforeLogout } = notes;
   // Hydrate full lesson bodies when visiting Notes (for HighlightsPanel excerpts).
   useEffect(() => {
-    if (onNotesRoute && learning.plans.some(p => p.summary)) void learning.ensureAllFull();
-  }, [onNotesRoute, learning.plans, learning.ensureAllFull]);
+    if (onNotesRoute && learningPlans.some(p => p.summary)) void ensureAllFull();
+  }, [onNotesRoute, learningPlans, ensureAllFull]);
   usePageTitle(user ? pathname : '', plan, lesson, forum.post);  // signed out: just the app name
   // Top bar trail: on a lesson page, just the course title (the lesson title is already the H1 below); elsewhere the page's name.
   const name = pageName(pathname, plan, lesson, forum.post);
@@ -143,7 +147,12 @@ const App: React.FC = () => {
   ), [planInUrl, plan, pathname, lesson, name]);
 
   const goBack = useCallback(() => (key === 'default' ? navigate(paths.home) : navigate(-1)), [key, navigate]);
-  const onLogout = useCallback(async () => { await auth.logout(); navigate(paths.home); }, [auth.logout, navigate]);
+  const logout = auth.logout;
+  const onLogout = useCallback(async () => {
+    if (!await beforeLogout()) return;
+    await logout();
+    navigate(paths.home);
+  }, [beforeLogout, logout, navigate]);
   const onViewProfile = useCallback(() => navigate(paths.profile), [navigate]);
   const onViewSettings = useCallback(() => navigate(paths.settings), [navigate]);
   const onViewAdmin = useCallback(() => navigate(paths.admin), [navigate]);
@@ -151,22 +160,22 @@ const App: React.FC = () => {
   const onOpenNote = useCallback((n: { id: string }) => navigate(`${paths.notes}?note=${encodeURIComponent(n.id)}`), [navigate]);
 
   const onOpenSearch = useCallback(() => {
-    notes.ensureLoaded();
-    if (learning.plans.some(p => p.summary)) void learning.ensureAllFull();
-  }, [notes.ensureLoaded, learning.plans, learning.ensureAllFull]);
+    ensureNotesLoaded();
+    if (learningPlans.some(p => p.summary)) void ensureAllFull();
+  }, [ensureNotesLoaded, learningPlans, ensureAllFull]);
 
   const searchNode = useMemo(
     () => (
       <Search
-        plans={learning.plans}
-        notes={notes.notes}
+        plans={learningPlans}
+        notes={userNotes}
         onOpen={onOpenSearch}
-        onOpenCourse={learning.openPlan}
-        onOpenLesson={learning.startLesson}
+        onOpenCourse={openPlan}
+        onOpenLesson={startLesson}
         onOpenNote={onOpenNote}
       />
     ),
-    [learning.plans, notes.notes, onOpenSearch, learning.openPlan, learning.startLesson, onOpenNote]
+    [learningPlans, userNotes, onOpenSearch, openPlan, startLesson, onOpenNote]
   );
 
   const certificate = matchPath('/certificates/:code', pathname)?.params.code;

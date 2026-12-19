@@ -16,6 +16,7 @@ interface StoredQuestion {
 interface PlacementSession {
   userId: string;
   planId: string;
+  targetModuleIds: string[];
   questions: StoredQuestion[];
   expiresAt: number;
 }
@@ -63,7 +64,13 @@ export const startPlacement = async (planId: string, userId: string) => {
   });
 
   const sessionId = crypto.randomBytes(12).toString('base64url');
-  sessions.set(sessionId, { userId, planId, questions, expiresAt: Date.now() + TTL_MS });
+  sessions.set(sessionId, {
+    userId,
+    planId,
+    targetModuleIds: targetModules.map(m => m.id),
+    questions,
+    expiresAt: Date.now() + TTL_MS,
+  });
   return {
     sessionId,
     questions: questions.map(({ id, moduleId, moduleTitle, question, options }) => ({ id, moduleId, moduleTitle, question, options })),
@@ -107,20 +114,21 @@ export const submitPlacement = async (planId: string, userId: string, sessionId:
 
   const now = Date.now();
   const skippedModules: { id: string; title: string }[] = [];
-  for (const [moduleId, stat] of byModule) {
-    if (stat.total > 0 && stat.right === stat.total) {
-      skippedModules.push({ id: moduleId, title: stat.title });
-      const [lessons]: any[] = await pool.query('SELECT id FROM plan_lessons WHERE moduleId = ?', [moduleId]);
-      for (const l of lessons) {
-        await pool.query('INSERT IGNORE INTO lesson_progress (userId, lessonId, completedAt) VALUES (?, ?, ?)', [userId, l.id, now]);
-      }
-      await pool.query(
-        `INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt)
-         VALUES (?, ?, TRUE, 100, 1, ?)
-         ON DUPLICATE KEY UPDATE passed = TRUE, bestScore = GREATEST(bestScore, 100), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`,
-        [userId, moduleId, now],
-      );
+  // Only skip a contiguous prefix of mastered modules so earlier unmastered modules never remain locked behind skipped ones.
+  for (const moduleId of sess.targetModuleIds) {
+    const stat = byModule.get(moduleId);
+    if (!stat || stat.total === 0 || stat.right !== stat.total) break;
+    skippedModules.push({ id: moduleId, title: stat.title });
+    const [lessons]: any[] = await pool.query('SELECT id FROM plan_lessons WHERE moduleId = ?', [moduleId]);
+    for (const l of lessons) {
+      await pool.query('INSERT IGNORE INTO lesson_progress (userId, lessonId, completedAt) VALUES (?, ?, ?)', [userId, l.id, now]);
     }
+    await pool.query(
+      `INSERT INTO quiz_progress (userId, moduleId, passed, bestScore, attempts, updatedAt, passedAt)
+       VALUES (?, ?, TRUE, 100, 1, ?, ?)
+       ON DUPLICATE KEY UPDATE passedAt = IF(NOT passed, VALUES(updatedAt), passedAt), passed = TRUE, bestScore = GREATEST(bestScore, 100), attempts = attempts + 1, updatedAt = VALUES(updatedAt)`,
+      [userId, moduleId, now, now],
+    );
   }
 
   return { score, total: sess.questions.length, skippedModules, results };

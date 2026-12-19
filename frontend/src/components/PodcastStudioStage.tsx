@@ -294,9 +294,9 @@ export const PodcastStudioStage: React.FC<PodcastStudioStageProps> = ({
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-brand-text">Ready in the studio</p>
+              <p className="text-sm font-medium text-brand-text">Ready to play</p>
               <p className="mt-0.5 text-xs text-brand-text-muted">
-                Hit Play to watch {nameA} &amp; {nameB} break down this module live.
+                Press Play to hear {nameA} and {nameB} talk it through.
               </p>
             </div>
             <div className="flex items-center gap-2">

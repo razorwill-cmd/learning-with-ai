@@ -40,6 +40,8 @@ pub const TOO_SLOW: ReadError = ReadError::bad("That file took too long to read.
 
 /// The most address space a child may use.
 pub const CHILD_MEMORY: u64 = 640 * 1024 * 1024;
+/// Maximum bytes accepted from a child's stdout so a misbehaving child cannot OOM the parent.
+const MAX_CHILD_OUT: usize = 70 * 1024 * 1024;
 
 /// A child of `program` for one read. It (and whatever it starts) gets 640 MB of address space, is first in line for
 /// the out-of-memory killer, and runs in its own process group, which can be killed outright.
@@ -73,7 +75,7 @@ pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Re
     })?;
     let pid = child.id() as i32;
     let mut stdin = child.stdin.take().expect("piped");
-    let mut stdout = child.stdout.take().expect("piped");
+    let stdout = child.stdout.take().expect("piped");
     // Scoped threads: the file is written to the child straight from the caller's buffer, never copied.
     let (status, out) = std::thread::scope(|scope| {
         let writer = scope.spawn(move || {
@@ -81,7 +83,7 @@ pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Re
         });
         let reader = scope.spawn(move || {
             let mut out = Vec::new();
-            let _ = stdout.read_to_end(&mut out);
+            let _ = stdout.take(MAX_CHILD_OUT as u64 + 1).read_to_end(&mut out);
             out
         });
         let deadline = Instant::now() + limit;
@@ -102,6 +104,9 @@ pub fn run_with(program: &Path, kind: Kind, bytes: &[u8], limit: Duration) -> Re
         (status, reader.join().unwrap_or_default())
     });
     let Some(status) = status else { return Err(TOO_SLOW) };
+    if out.len() > MAX_CHILD_OUT {
+        return Err(failed(kind));
+    }
     match status.code() {
         Some(0) if valid(kind, &out) => Ok(out),
         Some(3) => Err(refusal(&out).unwrap_or_else(|| failed(kind))),

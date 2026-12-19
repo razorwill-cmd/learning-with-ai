@@ -1,5 +1,6 @@
 import { pool } from './database';
 import * as inbox from './inbox';
+import { getSetting, setSetting } from './settings';
 
 export interface GradebookWeights {
   quizWeight: number;   // 0..100
@@ -48,14 +49,21 @@ export const scoreToLetter = (score: number): string => {
   return 'F';
 };
 
+const parseBoundedInt = (raw: unknown, fallback: number, min: number, max: number): number => {
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+};
+
 export const getGradebookWeights = async (): Promise<GradebookWeights> => {
-  const [rows]: any[] = await pool
-    .query("SELECT k, v FROM settings WHERE k IN ('gb_quiz_weight', 'gb_lesson_weight', 'gb_pass_threshold')")
-    .catch(() => [[]]);
-  const map = new Map<string, string>(rows.map((r: any) => [String(r.k), String(r.v)]));
-  const quizWeight = Math.min(100, Math.max(0, Number(map.get('gb_quiz_weight') ?? 60)));
+  const [qw, pt] = await Promise.all([
+    getSetting('gb_quiz_weight').catch(() => null),
+    getSetting('gb_pass_threshold').catch(() => null),
+  ]);
+  const quizWeight = parseBoundedInt(qw, 60, 0, 100);
   const lessonWeight = 100 - quizWeight;
-  const passThreshold = Math.min(100, Math.max(50, Number(map.get('gb_pass_threshold') ?? 70)));
+  const passThreshold = parseBoundedInt(pt, 70, 50, 100);
   return { quizWeight, lessonWeight, passThreshold };
 };
 
@@ -63,13 +71,19 @@ export const saveGradebookWeights = async (input: {
   quizWeight?: unknown;
   passThreshold?: unknown;
 }): Promise<GradebookWeights> => {
-  const quizWeight = Math.min(100, Math.max(0, Math.round(Number(input.quizWeight ?? 60))));
+  const rawQuiz = input.quizWeight ?? 60;
+  const rawPass = input.passThreshold ?? 70;
+  if (!Number.isFinite(Number(rawQuiz)) || !Number.isFinite(Number(rawPass))) {
+    throw Object.assign(new Error('Quiz weight and pass threshold must be valid numbers.'), { status: 400 });
+  }
+  const quizWeight = parseBoundedInt(rawQuiz, 60, 0, 100);
   const lessonWeight = 100 - quizWeight;
-  const passThreshold = Math.min(100, Math.max(50, Math.round(Number(input.passThreshold ?? 70))));
-  const upsert = 'INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)';
-  await pool.query(upsert, ['gb_quiz_weight', String(quizWeight)]);
-  await pool.query(upsert, ['gb_lesson_weight', String(lessonWeight)]);
-  await pool.query(upsert, ['gb_pass_threshold', String(passThreshold)]);
+  const passThreshold = parseBoundedInt(rawPass, 70, 50, 100);
+  await Promise.all([
+    setSetting('gb_quiz_weight', String(quizWeight)),
+    setSetting('gb_lesson_weight', String(lessonWeight)),
+    setSetting('gb_pass_threshold', String(passThreshold)),
+  ]);
   return { quizWeight, lessonWeight, passThreshold };
 };
 
@@ -134,11 +148,11 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
   );
 
   const planIds = plans.map((p: any) => String(p.id));
-  const [modRows]: any[] = await pool.query('SELECT id, planId FROM plan_modules WHERE planId IN (?)', [planIds]);
-  const modsByPlan = new Map<string, string[]>();
+  const [modRows]: any[] = await pool.query('SELECT id, planId, quiz IS NOT NULL AS hasQuiz FROM plan_modules WHERE planId IN (?)', [planIds]);
+  const modsByPlan = new Map<string, { id: string; hasQuiz: boolean }[]>();
   for (const m of modRows) {
     const pid = String(m.planId);
-    modsByPlan.set(pid, [...(modsByPlan.get(pid) || []), String(m.id)]);
+    modsByPlan.set(pid, [...(modsByPlan.get(pid) || []), { id: String(m.id), hasQuiz: Boolean(m.hasQuiz) }]);
   }
 
   const allModIds = modRows.map((m: any) => String(m.id));
@@ -147,8 +161,11 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
     : [[]];
   const modToPlan = new Map<string, string>(modRows.map((m: any) => [String(m.id), String(m.planId)]));
   const lessonsByPlan = new Map<string, string[]>();
+  const lessonsByMod = new Map<string, number>();
   for (const l of lesRows) {
-    const pid = modToPlan.get(String(l.moduleId));
+    const mid = String(l.moduleId);
+    lessonsByMod.set(mid, (lessonsByMod.get(mid) || 0) + 1);
+    const pid = modToPlan.get(mid);
     if (pid) lessonsByPlan.set(pid, [...(lessonsByPlan.get(pid) || []), String(l.id)]);
   }
 
@@ -169,7 +186,8 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
     ? await pool.query(
         `SELECT qp.userId, m.planId,
                 SUM(CASE WHEN qp.passed = 1 THEN 1 ELSE 0 END) AS passedCount,
-                ROUND(AVG(CASE WHEN qp.bestScore > 0 THEN qp.bestScore ELSE NULL END)) AS avgScore
+                SUM(CASE WHEN qp.attempts > 0 THEN 1 ELSE 0 END) AS attemptedCount,
+                ROUND(AVG(CASE WHEN qp.attempts > 0 THEN qp.bestScore ELSE NULL END)) AS avgScore
          FROM quiz_progress qp
          JOIN plan_modules m ON m.id = qp.moduleId
          WHERE m.planId IN (?)
@@ -177,10 +195,14 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
         [planIds],
       )
     : [[]];
-  const qpMap = new Map<string, { passed: number; avg: number | null }>(
+  const qpMap = new Map<string, { passed: number; attempted: number; avg: number | null }>(
     qpRows.map((r: any) => [
       `${r.planId}:${r.userId}`,
-      { passed: Number(r.passedCount) || 0, avg: r.avgScore !== null && r.avgScore !== undefined ? Number(r.avgScore) : null },
+      {
+        passed: Number(r.passedCount) || 0,
+        attempted: Number(r.attemptedCount) || 0,
+        avg: r.avgScore !== null && r.avgScore !== undefined ? Number(r.avgScore) : null,
+      },
     ]),
   );
 
@@ -223,30 +245,43 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
     }
 
     const lessonsTotal = (lessonsByPlan.get(pid) || []).length;
-    const modulesTotal = (modsByPlan.get(pid) || []).length;
+    const planMods = modsByPlan.get(pid) || [];
+    const modulesTotal = planMods.length;
+    const quizModulesTotal = planMods.filter(m => m.hasQuiz).length;
+    const unwrittenModules = planMods.filter(m => (lessonsByMod.get(m.id) || 0) === 0 && !m.hasQuiz).length;
+    const generatedLessonModules = planMods.filter(m => (lessonsByMod.get(m.id) || 0) > 0).length;
 
     for (const uid of enrolled) {
       const u = userMap.get(uid);
       if (!u) continue;
       const key = `${pid}:${uid}`;
       const lessonsDone = lpMap.get(key) || 0;
-      const lessonPercent = lessonsTotal > 0 ? Math.round((lessonsDone / lessonsTotal) * 100) : 0;
-      const qp = qpMap.get(key) || { passed: 0, avg: null };
+      const rawLessonPercent = lessonsTotal > 0 ? (lessonsDone / lessonsTotal) * 100 : 0;
+      const lessonPercent =
+        lessonsTotal > 0
+          ? Math.round(
+              unwrittenModules > 0 && modulesTotal > 0
+                ? rawLessonPercent * (generatedLessonModules / modulesTotal)
+                : rawLessonPercent,
+            )
+          : 0;
+      const qp = qpMap.get(key) || { passed: 0, attempted: 0, avg: null };
       const ov = ovMap.get(key);
 
-      // Compute weighted score (if quiz-only course with 0 lessons, quiz carries 100%)
+      // Compute weighted score (quiz-only -> quiz 100%; lesson-only -> lesson 100%; mixed -> weighted)
       let autoScore: number;
-      if (lessonsTotal === 0 && modulesTotal > 0) {
+      if (lessonsTotal === 0 && quizModulesTotal > 0) {
         autoScore = qp.avg ?? 0;
-      } else if (modulesTotal === 0) {
+      } else if (quizModulesTotal === 0) {
         autoScore = lessonPercent;
+      } else if (qp.avg === null) {
+        autoScore = weights.lessonWeight === 0 ? 0 : Math.round((lessonPercent * weights.lessonWeight) / 100);
       } else {
-        const qScore = qp.avg ?? 0;
-        autoScore = Math.round((qScore * weights.quizWeight + lessonPercent * weights.lessonWeight) / 100);
+        autoScore = Math.round((qp.avg * weights.quizWeight + lessonPercent * weights.lessonWeight) / 100);
       }
 
       const finalScore = ov && ov.score !== null ? ov.score : autoScore;
-      const hasActivity = lessonsDone > 0 || qp.passed > 0 || qp.avg !== null || (ov && ov.score !== null);
+      const hasActivity = lessonsDone > 0 || qp.passed > 0 || qp.attempted > 0 || qp.avg !== null || (ov && ov.score !== null);
 
       let status: GradebookEntry['status'];
       if (ov && ov.score !== null) {
@@ -254,11 +289,17 @@ export const getGradebook = async (filter?: { planId?: string }): Promise<Gradeb
       } else if (!hasActivity) {
         status = 'not_started';
       } else if (
-        (modulesTotal > 0 ? qp.passed >= modulesTotal : lessonsDone >= lessonsTotal) &&
+        unwrittenModules === 0 &&
+        (quizModulesTotal > 0 ? qp.passed >= quizModulesTotal : lessonsTotal > 0 && lessonsDone >= lessonsTotal) &&
         finalScore >= weights.passThreshold
       ) {
         status = 'passed';
-      } else if (qp.avg !== null && qp.avg < weights.passThreshold && (lessonsTotal === 0 || lessonsDone >= lessonsTotal)) {
+      } else if (
+        unwrittenModules === 0 &&
+        finalScore < weights.passThreshold &&
+        (quizModulesTotal > 0 ? qp.attempted >= quizModulesTotal : true) &&
+        (lessonsTotal === 0 || lessonsDone >= lessonsTotal)
+      ) {
         status = 'failing';
       } else {
         status = 'in_progress';

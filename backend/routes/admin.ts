@@ -400,8 +400,9 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       }
       res.end();
     } catch (error) {
-      if (res.destroyed) return;
+      if (res.destroyed || (error as any)?.name === 'AbortError') return;
       const e = toAiError(error);
+      if (e.status === 499) return;
       if (!res.headersSent) return res.status(e.status).json({ message: e.message });
       res.end('\n\n_(The answer was interrupted. Please try again.)_');
     }

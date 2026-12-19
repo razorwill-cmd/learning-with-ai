@@ -242,7 +242,10 @@ const migrations: Migration[] = [
       const [has]: any[] = await c.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'push_subscriptions' AND column_name = 'endpointHash'");
       if (!has.length) {
         await c.query("ALTER TABLE push_subscriptions ADD COLUMN endpointHash CHAR(64) NOT NULL DEFAULT '' AFTER endpoint");
-        await c.query('UPDATE push_subscriptions SET endpointHash = SHA2(endpoint, 256)');
+      }
+      await c.query("UPDATE push_subscriptions SET endpointHash = SHA2(endpoint, 256) WHERE endpointHash = ''");
+      const [pk]: any[] = await c.query("SHOW INDEX FROM push_subscriptions WHERE Key_name = 'PRIMARY' AND Column_name = 'endpointHash'");
+      if (!pk.length) {
         await c.query('ALTER TABLE push_subscriptions DROP PRIMARY KEY, ADD PRIMARY KEY (userId, endpointHash)');
       }
     },
@@ -353,6 +356,9 @@ const migrations: Migration[] = [
       const [cols]: any[] = await c.query("SHOW COLUMNS FROM live_chat_messages LIKE 'channel'");
       if (!cols.length) {
         await c.query("ALTER TABLE live_chat_messages ADD COLUMN channel VARCHAR(64) NOT NULL DEFAULT 'general'");
+      }
+      const [idx]: any[] = await c.query("SHOW INDEX FROM live_chat_messages WHERE Key_name = 'idx_lcm_channel_created'");
+      if (!idx.length) {
         await c.query('CREATE INDEX idx_lcm_channel_created ON live_chat_messages (channel, createdAt)');
       }
       await c.query(`CREATE TABLE IF NOT EXISTS direct_messages (

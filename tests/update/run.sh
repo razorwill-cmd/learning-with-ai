@@ -35,7 +35,7 @@ mkdir -p "$APP" "$BACKUP_DIR"
 sed -e 's/^name: learning-with-ai$/name: lwa-uptest/' -e 's#build: ./backend#image: lwa-uptest-backend:latest#' \
     -e 's#build: ./frontend#image: lwa-uptest-frontend:latest#' -e 's#build: ./explainer#image: lwa-uptest-explainer:latest#' -e 's#127.0.0.1:8095:80#127.0.0.1:8094:80#' <(git show "$PRE_READER:compose.yaml") > "$APP/compose.yaml"
 sed -i 's#image: lwa-uptest-backend:latest#image: lwa-uptest-backend#' "$APP/compose.yaml" # untagged, as compose names images it builds
-cp -r db "$APP/db"
+cp -R db "$APP/db"
 cp "$APP/compose.yaml" "$T/compose.orig"
 printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\nSIGNUP=open\nCOMPOSE_PROFILES=explainer\n' "$PASSWORD" "$SECRET" > "$APP/.env"
 mkdir "$T/old" && git archive "$OLD" | tar -x -C "$T/old"

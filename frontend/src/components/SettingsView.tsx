@@ -72,13 +72,18 @@ const NOTIF_ITEMS: { key: db.NotificationKind; label: string; desc: string }[] =
 
 const SHORTCUTS: { group: string; keys: string; action: string }[] = [
   { group: 'Global', keys: '⌘K / Ctrl+K', action: 'Open global search' },
-  { group: '3D Flashcards', keys: 'Space', action: 'Flip current flashcard' },
-  { group: '3D Flashcards', keys: '1 / 2', action: 'Mark Need review / Got it' },
-  { group: '3D Flashcards', keys: 'A', action: 'Read current card aloud' },
-  { group: 'Podcast Studio', keys: 'Space', action: 'Play or pause episode' },
-  { group: 'Podcast Studio', keys: '← / →', action: 'Previous or next dialogue turn' },
-  { group: 'Podcast Studio', keys: 'T', action: 'Toggle Studio Cams / Transcript' },
-  { group: 'Podcast Studio', keys: 'Esc', action: 'Close studio modal' },
+  { group: 'Review', keys: '1–4', action: 'Answer a question' },
+  { group: 'Review', keys: 'Enter', action: 'Go on to the next one' },
+  { group: 'Review', keys: 'G', action: 'Right, but I guessed: back tomorrow' },
+  { group: 'Review', keys: 'Space, then 1 / 2', action: 'Turn a flashcard, then Not yet / I knew it' },
+  { group: 'Module quiz', keys: 'A–D or 1–4', action: 'Pick an answer' },
+  { group: 'Module quiz', keys: '← / →', action: 'Previous or next question' },
+  { group: 'Module quiz', keys: 'F', action: 'Flag a question to come back to' },
+  { group: 'Code in lessons', keys: 'Ctrl+Enter', action: 'Run the code you are editing' },
+  { group: 'Podcasts', keys: 'Space', action: 'Play or pause' },
+  { group: 'Podcasts', keys: '← / →', action: 'Previous or next turn' },
+  { group: 'Podcasts', keys: 'T', action: 'Switch between hosts and transcript' },
+  { group: 'Podcasts', keys: 'Esc', action: 'Close the player' },
 ];
 
 interface CourseDefaults {
@@ -229,6 +234,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         if (!k) continue;
         if (
           k.startsWith('lwa:project-draft:') ||
+          k.startsWith('lwa:project-steps:') ||
           k.startsWith('lwa:project-check:') ||
           k === 'lwa:read-notifications' ||
           k === 'lwa:podcast-last-played'
@@ -502,7 +508,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-4">
             <Panel
               title="Read-aloud & Podcast voices"
-              intro="Set your default neural voice, playback speed, and Podcast Studio co-hosts."
+              intro="The voice that reads lessons aloud, how fast, and the two podcast hosts."
             >
               <div className="space-y-4">
                 <div>
@@ -642,7 +648,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </Panel>
 
-            <Panel title="Keyboard shortcuts" intro="Navigate faster across Flashcards, Podcast Studio, and global search.">
+            <Panel title="Keyboard shortcuts" intro="Keys that work across the app.">
               <dl className="space-y-1.5">
                 {SHORTCUTS.map(s => (
                   <div key={`${s.group}-${s.keys}`} className="flex items-center justify-between gap-2 rounded-md bg-brand-text/[.04] px-3 py-1.5 text-xs">

@@ -14,7 +14,7 @@
   --sidebar: 248 249 251; --bar: 255 255 255; --key: 255 255 255; --ring: 15 23 42;
   --text: 15 23 42; --muted: 71 85 105;
   --accent: 37 99 235; --accent-2: 29 78 216; --ink: 255 255 255; --accent-text: 29 78 216;
-  --good: 21 128 61; --bad: 220 38 38; --amber: 180 83 9;
+  --good: 17 104 49; --bad: 170 25 25; --amber: 146 67 7;
   --shadow: 15 23 42; --radius: 0.5rem;
   --chart-1: 12 76% 61%; --chart-2: 173 58% 39%; --chart-3: 197 37% 24%; --chart-4: 43 74% 66%; --chart-5: 27 87% 67%;
 }
@@ -23,7 +23,7 @@
   --bg: 10 10 10; --well: 10 10 10; --surface: 14 14 16; --surface-2: 34 34 38; --border: 48 48 54;
   --sidebar: 16 16 18; --bar: 10 10 10; --key: 14 14 16; --ring: 212 212 212;
   --text: 250 250 250; --muted: 163 163 163;
-  --accent: 59 130 246; --accent-2: 96 165 250; --ink: 255 255 255; --accent-text: 96 165 250;
+  --accent: 59 130 246; --accent-2: 96 165 250; --ink: 10 10 10; --accent-text: 96 165 250;
   --good: 74 222 128; --bad: 248 113 113; --amber: 251 191 36;
   --shadow: 0 0 0;
   --chart-1: 220 70% 50%; --chart-2: 160 60% 45%; --chart-3: 30 80% 55%; --chart-4: 280 65% 60%; --chart-5: 340 75% 55%;
@@ -108,6 +108,10 @@
 .hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute { color: rgb(var(--good)); }
 .hljs-number, .hljs-type, .hljs-variable, .hljs-template-variable, .hljs-built_in { color: #c9a227; }
 .hljs-title, .hljs-attr, .hljs-symbol, .hljs-meta { color: rgb(var(--amber)); }
+/* Shiki syntax tokens: follow app theme AND override back to light on white/sepia paper (and dark on night paper). */
+.shiki-tok { color: var(--shiki-light); }
+:root[data-theme='dark'] .shiki-tok, :root[data-theme='mixed'] [data-shell] .shiki-tok, .paper[data-paper='night'] .shiki-tok { color: var(--shiki-dark); }
+:root[data-theme='dark'] .paper:not([data-paper='night']) .shiki-tok { color: var(--shiki-light); }
 /* On a light background (Light and Mixed pages, and the printable book in any look) these need a deeper shade. */
 :root:not([data-theme='dark']) .hljs-number, :root:not([data-theme='dark']) .hljs-type, :root:not([data-theme='dark']) .hljs-variable, :root:not([data-theme='dark']) .hljs-template-variable, :root:not([data-theme='dark']) .hljs-built_in, .paper .hljs-number, .paper .hljs-type, .paper .hljs-variable, .paper .hljs-template-variable, .paper .hljs-built_in { color: #7a5c00; }
 :root:not([data-theme='dark']) .hljs-title, :root:not([data-theme='dark']) .hljs-attr, :root:not([data-theme='dark']) .hljs-meta, .paper .hljs-title, .paper .hljs-attr, .paper .hljs-meta { color: rgb(var(--amber)); }
@@ -137,9 +141,24 @@
 .paper .text-sm { font-size: 0.875rem; line-height: 1.25rem; } /* the app's text-sm is 15px; documents keep 14px so they paginate as before */
 @media print {
   @page { margin: 16mm 15mm; }
-  :root, :root[data-theme] { color-scheme: light !important; --bg: 255 255 255 !important; }
-  html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
-  #root { display: none !important; }
+  /* Force full light ink/surface token set on print so Dark mode pages never print white-on-white. */
+  :root, :root[data-theme] {
+    color-scheme: light !important;
+    --bg: 255 255 255 !important;
+    --well: 245 246 248 !important;
+    --surface: 255 255 255 !important;
+    --surface-2: 235 237 240 !important;
+    --border: 203 210 219 !important;
+    --text: 15 23 42 !important;
+    --muted: 71 85 105 !important;
+    --good: 17 104 49 !important;
+    --bad: 170 25 25 !important;
+    --amber: 146 67 7 !important;
+  }
+  .shiki-tok { color: var(--shiki-light) !important; }
+  html, body, #root { background: #fff !important; color: #0f172a !important; height: auto !important; overflow: visible !important; }
+  /* Hide #root only when a portaled print view (.book: CourseBook, CertificatePage, Transcript) is mounted on body. */
+  body:has(> .book) #root { display: none !important; }
   .book { position: static !important; inset: auto !important; overflow: visible !important; height: auto !important; }
   .book-toolbar { display: none !important; }
   .book-page { break-before: page; }

@@ -17,19 +17,12 @@ interface QuizViewProps {
 
 const PASS_THRESHOLD = 0.7; // 70% to pass (7 out of 10 correct)
 
-const formatTime = (secs: number) => {
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-};
-
 export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBackToPlan }) => {
   const quiz = module.quiz || [];
   const quizLength = quiz.length;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>(() => Array.from({ length: quizLength }, () => null));
   const [flagged, setFlagged] = useState<boolean[]>(() => Array.from({ length: quizLength }, () => false));
-  const [elapsedSec, setElapsedSec] = useState(0);
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,16 +31,8 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
     setCurrentIndex(0);
     setAnswers(Array.from({ length: quizLength }, () => null));
     setFlagged(Array.from({ length: quizLength }, () => false));
-    setElapsedSec(0);
     setConfirmingSubmit(false);
   }, [module.id, quizLength]);
-
-  // Live exam timer
-  useEffect(() => {
-    if (!quiz.length || submitting) return;
-    const id = window.setInterval(() => setElapsedSec(s => s + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [quiz.length, submitting]);
 
   const currentQuestion = quiz[currentIndex];
 
@@ -56,7 +41,8 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
     if (!currentQuestion || submitting) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
       const idxMap: Record<string, number> = { a: 0, b: 1, c: 2, d: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
@@ -148,7 +134,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
     <div className="page">
       <PageHeader
         title={module.title}
-        intro={`Question ${currentIndex + 1} of ${quiz.length} · Exam mode · ${formatTime(elapsedSec)}`}
+        intro={`Question ${currentIndex + 1} of ${quiz.length} · ${need} right to pass`}
         onBack={onBackToPlan}
       />
 
@@ -289,13 +275,10 @@ export const QuizView: React.FC<QuizViewProps> = ({ module, onQuizComplete, onBa
           </div>
         </div>
 
-        {/* Desktop exam navigator sidebar */}
+        {/* Every question, on wide screens */}
         <aside className="card hidden p-5 lg:block">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-brand-text-muted">Test navigator</h2>
-            <span className="rounded-md bg-brand-text/[.06] px-2 py-0.5 font-mono text-xs text-brand-text-muted" aria-label="Elapsed time">
-              {formatTime(elapsedSec)}
-            </span>
+            <h2 className="text-sm font-medium text-brand-text-muted">Questions</h2>
           </div>
 
           <ol className="mt-3 grid grid-cols-5 gap-2">

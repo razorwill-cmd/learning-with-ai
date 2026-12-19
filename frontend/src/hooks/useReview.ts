@@ -5,13 +5,15 @@ import * as db from '../services/db';
 export const useReview = (userId?: string) => {
   const [review, setReview] = useState<db.Review | null>(null);
   const latest = useRef(userId);
+  const requestId = useRef(0);
   latest.current = userId;
 
   const refresh = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || latest.current !== userId) return;
+    const id = ++requestId.current;
     try {
       const fresh = await db.getReview();
-      if (latest.current === userId) setReview(fresh);
+      if (latest.current === userId && id === requestId.current) setReview(fresh);
     } catch (error) {
       console.error('Loading review failed', error);
     }

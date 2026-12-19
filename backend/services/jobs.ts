@@ -63,8 +63,11 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
   } else throw fail(400, 'Unknown kind of work.');
 
   const id = `job-${uuid()}`;
-  // The same lesson, quiz, exercise set or uploaded material can only be written once at a time.
-  const activeKey = kind === 'plan' ? (material ? `material:${material.id}` : id) : `${kind === 'refresh' ? 'content' : kind}:${targetId}`; // updating and writing a lesson exclude each other
+  // The same lesson, quiz, exercise set, material, or identical topic plan for the same user can only run once at a time.
+  const planKey = material
+    ? `material:${material.id}`
+    : `plan:${userId.slice(0, 36)}:${title.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 60)}`;
+  const activeKey = kind === 'plan' ? planKey : `${kind === 'refresh' ? 'content' : kind}:${targetId}`; // updating and writing a lesson exclude each other
   const limit = MAX_RUNNING + (ahead ? 1 : 0);
   await assertBudget(userId);
   const c = await pool.getConnection();
@@ -205,9 +208,14 @@ const execute = async (id: string, userId: string, kind: JobKind, planId: string
         }
       }
     }
-    // Started before this one counts as done, so the page never sees a moment with nothing running.
-    if (wrote && !ahead && kind === 'content') await writeAhead(userId, planId, await plans.aheadOfLesson(planId, targetId));
-    if (wrote && kind === 'lessons') await writeAhead(userId, planId, await plans.aheadInModule(planId, targetId)); // a new module needs its first lesson
+    // Trigger write-ahead BEFORE marking this job done so a polling client cannot race ahead
+    // of writeAhead and restart the chain with ahead=false; catch errors so completed work still succeeds.
+    try {
+      if (wrote && !ahead && kind === 'content') await writeAhead(userId, planId, await plans.aheadOfLesson(planId, targetId));
+      if (wrote && kind === 'lessons') await writeAhead(userId, planId, await plans.aheadInModule(planId, targetId)); // a new module needs its first lesson
+    } catch (aheadErr) {
+      console.log(`[job] write-ahead skipped: ${toAiError(aheadErr).message}`);
+    }
     await set(id, { status: 'done', activeKey: null });
   } catch (error) {
     const e = toAiError(error);

@@ -7,7 +7,7 @@ import { pool } from './database';
 // module's quiz (at most 50), from 1000 a lesson's question (see lessonCard in quickQuestions.ts).
 const DAY = Number(process.env.REVIEW_DAY_MS) || 24 * 60 * 60 * 1000;
 const INTERVALS = [1, 3, 7, 14, 30, 60, 120]; // days, by stage
-const SESSION = 20;
+const SESSION = 200; // Match the Weak spots list so "Practice all" includes every displayed question.
 
 // A little early, so reviewing each evening does not slip later every day.
 const dueAfter = (stage: number, now: number) => Math.round(now + INTERVALS[stage] * DAY - DAY / 6);
@@ -33,9 +33,15 @@ export const addCards = async (db: Db, userId: string, moduleId: string, results
 };
 
 // After the quick review of a lesson: the same start as after a quiz. A question already answered keeps its card.
-export const addLessonCard = async (userId: string, moduleId: string, position: number, right: boolean) => {
+export const addLessonCard = async (userId: string, moduleId: string, position: number, right: boolean): Promise<boolean> => {
   const stage = right ? 1 : 0;
-  await pool.query('INSERT IGNORE INTO review_cards (userId, moduleId, position, stage, dueAt, lapses) VALUES (?, ?, ?, ?, ?, ?)', [userId, moduleId, position, stage, dueAfter(stage, Date.now()), right ? 0 : 1]);
+  const now = Date.now();
+  const [res]: any = await pool.query('INSERT IGNORE INTO review_cards (userId, moduleId, position, stage, dueAt, lapses) VALUES (?, ?, ?, ?, ?, ?)', [userId, moduleId, position, stage, dueAfter(stage, now), right ? 0 : 1]);
+  if (res.affectedRows > 0) {
+    await pool.query('INSERT INTO review_log (userId, reviewedAt, correct) VALUES (?, ?, ?)', [userId, now, right]);
+    return true;
+  }
+  return false;
 };
 // Everyone's cards for a lesson's questions, when those questions go.
 export const dropLessonCards = async (db: Db, lessonId: string) => {
@@ -63,6 +69,7 @@ const keepOrder = (q: QuizQuestion) => q.options.some(o => /\b(all|none|both|nei
 
 // Weak spots: questions missed (in a quiz or in Review) and not yet answered right twice in a row since.
 const WEAK = 'AND c.lapses > 0 AND c.stage <= 1';
+const WEAK_ORDER = 'ORDER BY c.lapses DESC, c.dueAt, c.moduleId, c.position';
 
 // With weakOnly, the session is just the weak spots, due or not (answers before they're due are practice).
 // With a module too, just that module's.
@@ -71,8 +78,10 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   const only = weakOnly && moduleId ? 'AND c.moduleId = ?' : '';
   const args = only ? [...mine(userId), moduleId] : mine(userId);
   const [rows]: any[] = weakOnly
-    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${only} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT ?`, [...args, SESSION])
-    : await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} AND c.dueAt <= ? ORDER BY c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
+    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${only} ${WEAK} ${WEAK_ORDER} LIMIT ?`, [...args, SESSION])
+    : await pool.query(`SELECT c.moduleId, c.position, c.stage, (c.lapses > 0 AND c.stage <= 1) AS weak, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} AND c.dueAt <= ? ORDER BY (c.lapses > 0 AND c.stage <= 1) DESC, c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
+  // How many are due in each course, most first.
+  const [courses]: any[] = weakOnly ? [[]] : await pool.query(`SELECT p.id AS planId, p.title, COUNT(*) AS due ${MINE} AND c.dueAt <= ? GROUP BY p.id, p.title ORDER BY due DESC, p.title`, [...mine(userId), now]);
   const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE} ${only}`, [now, now, ...args]);
   const tz = Number.isFinite(tzMinutes) ? Math.max(-900, Math.min(900, tzMinutes)) : 0;
   const dayOf = (at: number) => Math.floor((at - tz * 60000) / 86400000); // the person's own calendar day
@@ -83,10 +92,11 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   for (let d = days[0] === today ? today : today - 1; days.includes(d); d--) streak++;
   return {
     due: weakOnly ? Number(sum.weak) : Number(sum.due), total: Number(sum.total), weak: Number(sum.weak), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
+    courses: courses.map((r: any) => ({ planId: r.planId as string, title: r.title as string, due: Number(r.due) })),
     // The right answer stays on the server until the question is answered.
     cards: rows.map((r: any) => {
       const q = parse(r.question);
-      return { moduleId: r.moduleId, position: r.position, planId: r.planId, planTitle: r.planTitle, moduleTitle: r.moduleTitle, question: q.question, options: keepOrder(q) ? q.options : shuffle(q.options) };
+      return { ...(weakOnly ? {} : { weak: Boolean(Number(r.weak)) }), moduleId: r.moduleId, position: r.position, planId: r.planId, planTitle: r.planTitle, moduleTitle: r.moduleTitle, question: q.question, options: keepOrder(q) ? q.options : shuffle(q.options) };
     }),
   };
 };
@@ -126,12 +136,22 @@ export const answerCard = async (userId: string, moduleId: string, position: num
   }
 };
 
-// Weak spots, most-missed first, with the right answer (the person has already answered each of them).
+// "Right, but I guessed": a question just answered right comes back in a day instead, with no miss counted. Only
+// ever earlier: a question already due in a day or less, or not answered right since it was due, is left as it is.
+export const guessedCard = async (userId: string, moduleId: string, position: number): Promise<{ nextAt: number } | null> => {
+  const nextAt = dueAfter(0, Date.now());
+  const [r]: any = await pool.query('UPDATE review_cards SET stage = 0, dueAt = ? WHERE userId = ? AND moduleId = ? AND position = ? AND stage >= 1 AND dueAt > ?', [nextAt, userId, moduleId, position, nextAt]);
+  return r.affectedRows ? { nextAt } : null;
+};
+
+// Weak spots, most-missed first, with the right answer (the person has already answered each of them), the lesson a
+// question came from (null for a module quiz's), right answers in a row since the last miss, and when it is due.
 export const weakSpotList = async (userId: string) => {
-  const [rows]: any[] = await pool.query(`SELECT c.moduleId, c.position, c.lapses, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${WEAK} ORDER BY c.lapses DESC, c.dueAt LIMIT 200`, mine(userId));
+  const [rows]: any[] = await pool.query(`SELECT c.moduleId, c.position, c.lapses, c.stage, c.dueAt, l.id AS lessonId, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${WEAK} ${WEAK_ORDER} LIMIT ?`, [...mine(userId), SESSION]);
   return rows.map((r: any) => {
     const q = parse(r.question);
-    return { planId: r.planId, planTitle: r.planTitle, moduleId: r.moduleId, moduleTitle: r.moduleTitle, position: r.position, question: q.question, answer: q.options[q.correctOptionIndex] ?? '', missed: Number(r.lapses) };
+    return { planId: r.planId, planTitle: r.planTitle, moduleId: r.moduleId, moduleTitle: r.moduleTitle, position: r.position, question: q.question, answer: q.options[q.correctOptionIndex] ?? '', missed: Number(r.lapses),
+      lessonId: (r.lessonId as string | null) ?? null, rightInARow: Number(r.stage), dueAt: Number(r.dueAt) };
   });
 };
 

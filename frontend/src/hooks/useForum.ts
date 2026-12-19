@@ -20,7 +20,12 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
     const owner = latestUser.current;
     if (!owner) return Promise.resolve();
     loadedFor.current = owner;
-    return db.getForumPosts().then(list => { if (latestUser.current === owner) setPosts(list); }).catch(error => console.error('Loading the forum failed', error));
+    return db.getForumPosts()
+      .then(list => { if (latestUser.current === owner) setPosts(list); })
+      .catch(error => {
+        if (loadedFor.current === owner) loadedFor.current = null;
+        console.error('Loading the forum failed', error);
+      });
   };
   const loadComments = async (postId: string) => {
     const fresh = await db.getCommentsForPost(postId);
@@ -28,8 +33,23 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
   };
 
   useEffect(() => {
-    if (!user) { loadedFor.current = null; setPosts([]); return; }
-    if (loadedFor.current && loadedFor.current !== user.id) { loadedFor.current = null; setPosts([]); }
+    if (!user) {
+      loadedFor.current = null;
+      openId.current = null;
+      setPosts([]);
+      setPost(null);
+      setComments([]);
+      setMissing(null);
+      return;
+    }
+    if (loadedFor.current && loadedFor.current !== user.id) {
+      loadedFor.current = null;
+      openId.current = null;
+      setPosts([]);
+      setPost(null);
+      setComments([]);
+      setMissing(null);
+    }
     if (active && loadedFor.current !== user.id) refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, active]);

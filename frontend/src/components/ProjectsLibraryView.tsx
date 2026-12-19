@@ -30,6 +30,8 @@ const verdictMeta = (item: db.ProjectLibraryItem) => {
   return { label: 'Submitted', cls: 'border-brand-accent/35 bg-brand-accent/15 text-brand-gold-text' };
 };
 
+const FILTER_FROM = 6;
+
 export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [items, setItems] = useState<db.ProjectLibraryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,46 +70,25 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
     });
   }, [items, filter, courseFilter, q]);
 
+  // The ones to work on first: asked to revise, then not handed in yet, then the rest.
+  const rank = (i: db.ProjectLibraryItem) => (i.verdict === 'not-yet' ? 0 : i.submissionCount === 0 ? 1 : 2);
+  const ordered = [...filtered].sort((a, b) => rank(a) - rank(b));
   return (
     <div className="page space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageHeader
           title="Projects"
-          intro="Hands-on module builds, AI-graded feedback, and proof-of-work across your courses."
+          intro="A hands-on project for each module, with feedback on what you hand in."
           onBack={onBack}
         />
         <Button asChild variant="outline" className="px-3.5 py-2 text-xs"><Link to={paths.profile}>
-          Public Portfolio →
+          Your portfolio
         </Link></Button>
       </div>
 
-      {/* 4-Stat KPI Strip */}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="text-xs text-brand-text-muted">Total projects</dt>
-          <dd className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-brand-text">{items.length}</span>
-            <span className="text-xs text-brand-text-muted">{courses.length} {courses.length === 1 ? 'course' : 'courses'}</span>
-          </dd>
-        </div>
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="flex items-center gap-1.5 text-xs text-brand-text-muted">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" /> Great work
-          </dt>
-          <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{greatCount}</dd>
-        </div>
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="text-xs text-brand-text-muted">Submitted</dt>
-          <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{submittedCount}</dd>
-        </div>
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="text-xs text-brand-text-muted">In progress</dt>
-          <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">{inProgressCount}</dd>
-        </div>
-      </dl>
 
-      {/* Filters & Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Filters only once there are enough projects to need them. */}
+      {items.length > FILTER_FROM && <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {([
             ['all', `All (${items.length})`],
@@ -150,7 +131,7 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
             placeholder="Search projects…"
           /></InputGroup>
         </div>
-      </div>
+      </div>}
 
       {loading ? (
         <LoadingSpinner />
@@ -160,7 +141,7 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
             <EmptyMedia variant="icon"><FolderKanban /></EmptyMedia>
             <EmptyTitle>{items.length === 0 ? 'No projects started yet' : 'No projects match your filters'}</EmptyTitle>
             <EmptyDescription>{items.length === 0
-              ? 'Open any module inside a course and click Project to generate a real-world hands-on brief with AI teacher feedback.'
+              ? 'Open a module on a course page and choose Project: you get a brief to build, and feedback when you hand it in.'
               : 'Try clearing your search or status filter.'}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>{items.length > 0 && (
@@ -174,7 +155,7 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
         </Empty>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filtered.map(item => {
+          {ordered.map(item => {
             const badge = verdictMeta(item);
             return (
               <Link
@@ -205,7 +186,7 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
                       ? `Updated ${new Date(item.lastSubmittedAt).toLocaleDateString()}`
                       : 'Ready to build'}
                   </span>
-                  <span className="font-semibold text-brand-gold-text">Open studio →</span>
+                  <span className="font-semibold text-brand-gold-text">{item.submissionCount ? 'Open' : 'Start'}</span>
                 </div>
               </Link>
             );

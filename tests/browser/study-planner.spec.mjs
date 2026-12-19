@@ -19,7 +19,8 @@ test('the planner says what to do today and when you finish', async ({ page, req
   const res = await request.post('/api/auth/register', { data: { name: 'Robin', email: `smoketest-pw-sp-${info.project.name}-${Date.now()}@example.invalid`, password: 'Long-pass-123!x' } });
   expect(res.ok()).toBeTruthy();
   const { token, user } = await res.json();
-  const headers = { Authorization: `Bearer ${token}` };
+  // In the browser's time zone, as the page asks: in the evening, UTC is already tomorrow.
+  const headers = { Authorization: `Bearer ${token}`, 'X-Timezone-Offset': String(new Date().getTimezoneOffset()) };
   const get = async path => (await request.get(path, { headers })).json();
   const sideways = () => page.locator('.page').evaluate(e => {
     const right = e.getBoundingClientRect().right;

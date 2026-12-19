@@ -23,25 +23,25 @@ const STYLE_META: Record<
   deep_dive: {
     label: 'Deep Dive',
     desc: 'Thorough 2-host exploration of concepts & trade-offs',
-    badge: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+    badge: 'bg-sky-500/15 text-sky-700 border-sky-500/30 dark:text-sky-400',
     bar: 'bg-sky-400',
   },
   debate: {
     label: 'Debate',
     desc: 'Lively point-counterpoint discussion between hosts',
-    badge: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+    badge: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-400',
     bar: 'bg-amber-400',
   },
   cram: {
     label: 'Rapid Cram',
     desc: 'Fast, high-yield exam review of key facts',
-    badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+    badge: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400',
     bar: 'bg-emerald-400',
   },
   eli5: {
     label: 'ELI5 Story',
     desc: 'Intuitive analogies and storytelling from first principles',
-    badge: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
+    badge: 'bg-violet-500/15 text-violet-700 border-violet-500/30 dark:text-violet-400',
     bar: 'bg-violet-400',
   },
 };
@@ -175,15 +175,6 @@ export const PodcastsLibraryView: React.FC<{
     });
   };
 
-  // KPI metrics
-  const stats = useMemo(() => {
-    const totalTurns = items.reduce((acc, i) => acc + (i.turnCount || 0), 0);
-    const totalMinutes = items.reduce((acc, i) => acc + estMinutes(i.turnCount || 0), 0);
-    const courses = new Set(items.map(i => i.planId)).size;
-    const fullCourse = items.filter(i => !i.moduleId).length;
-    return { count: items.length, totalTurns, totalMinutes, courses, fullCourse };
-  }, [items]);
-
   const courseOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const i of items) map.set(i.planId, i.planTitle);
@@ -250,8 +241,8 @@ export const PodcastsLibraryView: React.FC<{
       )}
 
       <PageHeader
-        title="Podcast Studio"
-        intro="Every 2-host episode across your courses — play with live studio cams, call in with your voice, or produce a new episode on demand."
+        title="Podcasts"
+        intro="Two hosts talk through a module or a whole course. Listen, or call in with a question."
         onBack={onBack}
       >
         {plans.length > 0 && (
@@ -259,36 +250,10 @@ export const PodcastsLibraryView: React.FC<{
             type="button"
             onClick={() => setShowProducer(s => !s)}
           >
-            {showProducer ? 'Close producer' : '+ Produce episode'}
+            {showProducer ? 'Close' : 'New episode'}
           </Button>
         )}
       </PageHeader>
-
-      {/* 4-Stat KPI Strip */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Episodes</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats.count}</p>
-          <p className="mt-0.5 text-xs text-brand-text-muted">Ready for instant replay</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Listening time</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">~{stats.totalMinutes} min</p>
-          <p className="mt-0.5 text-xs text-brand-text-muted">{stats.totalTurns} dialogue turns</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Courses covered</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats.courses}</p>
-          <p className="mt-0.5 text-xs text-brand-text-muted">of {plans.length || stats.courses} active courses</p>
-        </div>
-        <div className="card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Master recaps</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats.fullCourse}</p>
-          <p className="mt-0.5 text-xs text-brand-text-muted">
-            {stats.count - stats.fullCourse} module episodes
-          </p>
-        </div>
-      </div>
 
       {/* On-Demand Episode Producer */}
       {(showProducer || (!loading && items.length === 0 && plans.length > 0)) && selectedPlan && (
@@ -296,9 +261,9 @@ export const PodcastsLibraryView: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">
-                On-demand episode producer
+                New episode
               </p>
-              <h2 className="mt-0.5 text-base font-semibold">Record a new 2-host episode</h2>
+              <h2 className="mt-0.5 text-base font-semibold">Choose a course and a style</h2>
             </div>
             {items.length > 0 && (
               <button
@@ -337,7 +302,7 @@ export const PodcastsLibraryView: React.FC<{
                 onChange={e => setProdModuleId(e.target.value)}
                 className="field w-full text-sm"
               >
-                <option value="__course__">Full-Course Master Recap</option>
+                <option value="__course__">Whole-course recap</option>
                 {selectedPlan.modules.map((m, idx) => (
                   <option key={m.id} value={m.id}>
                     Module {idx + 1}: {m.title}
@@ -407,7 +372,7 @@ export const PodcastsLibraryView: React.FC<{
               <p className="mt-0.5 text-sm text-brand-text-muted">
                 {spotlight.ep.planTitle}
                 {' · '}
-                {spotlight.ep.moduleId ? spotlight.ep.moduleTitle : 'Full-Course Master Recap'}
+                {spotlight.ep.moduleId ? spotlight.ep.moduleTitle : 'Whole-course recap'}
               </p>
             </div>
 
@@ -510,7 +475,7 @@ export const PodcastsLibraryView: React.FC<{
             <EmptyTitle>No recorded episodes yet</EmptyTitle>
             <EmptyDescription>{plans.length > 0
               ? 'Use the Episode Producer above to record your first 2-host podcast — it will be saved right here for instant replay, live voice call-ins, and audio export.'
-              : 'Start a course first, then generate a 2-host podcast for any module or the entire course.'}</EmptyDescription>
+              : 'Start a course first, then make an episode for a module or the whole course.'}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : filtered.length === 0 ? (
@@ -566,7 +531,7 @@ export const PodcastsLibraryView: React.FC<{
                     {ep.title}
                   </h3>
                   <p className="mt-1 text-xs text-brand-text-muted">
-                    {ep.moduleId ? `Module: ${ep.moduleTitle}` : 'Full-Course Master Recap'}
+                    {ep.moduleId ? `Module: ${ep.moduleTitle}` : 'Whole-course recap'}
                   </p>
                 </button>
 

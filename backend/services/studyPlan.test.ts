@@ -92,3 +92,24 @@ test('modules that are not written yet are counted, as estimates', () => {
   assert.deepEqual([items[2].kind, items[2].id], ['quiz', '2']);
   assert.equal(itemsLeft([{ id: '1', title: 'One', passed: false, lessons: [] }], 40, 4).length, 5);
 });
+
+test('quiz-only modules do not fabricate phantom lessons', () => {
+  const items = itemsLeft([{ id: 'q1', title: 'Quiz Only', passed: false, hasQuiz: true, lessons: [] }], 40, 7);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind, 'quiz');
+  assert.equal(items[0].estimated, false);
+});
+
+test('reviews never overflow remaining free minutes today', () => {
+  // 30-min day with 25 min spent leaves 5 min = at most 15 reviews (not half the day = 45 reviews).
+  const p = simulate(input({ week: Array(7).fill(30), spentToday: 25, reviewedToday: 0, reviews: [100] }));
+  assert.equal(p.days[0].reviews, 15);
+});
+
+test('an already-overdue course does not starve an achievable future target', () => {
+  const overdue = course('late', 4, -2, 30);
+  const achievable = course('on-time', 3, 2, 30);
+  const p = simulate(input({ week: Array(7).fill(30), courses: [overdue, achievable] }));
+  const onTimeFinish = p.courses.find(c => c.id === 'on-time')!.finish!;
+  assert.ok(onTimeFinish <= 2, `expected achievable course to finish by day 2, got day ${onTimeFinish}`);
+});

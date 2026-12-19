@@ -15,9 +15,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 const VERDICT: Record<db.ProjectFeedback['verdict'], { label: string; tone: string }> = {
-  great: { label: 'Great work', tone: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400' },
-  good: { label: 'Good, with a few gaps', tone: 'border-amber-500/35 bg-amber-500/15 text-amber-400' },
-  'not-yet': { label: 'Not there yet', tone: 'border-red-500/35 bg-red-500/15 text-red-400' },
+  great: { label: 'Great work', tone: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' },
+  good: { label: 'Good, with a few gaps', tone: 'border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-400' },
+  'not-yet': { label: 'Not there yet', tone: 'border-red-500/35 bg-red-500/15 text-red-700 dark:text-red-400' },
 };
 const md = (t: string) => ({ __html: renderMarkdown(t) });
 
@@ -31,11 +31,11 @@ const Feedback: React.FC<{ f: db.ProjectFeedback }> = ({ f }) => (
     </div>
     {f.strengths.length > 0 && (
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-400">What went well</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">What went well</h3>
         <ul className="mt-2 space-y-1.5 text-sm">
           {f.strengths.map((s, i) => (
             <li key={i} className="flex gap-2">
-              <CheckIcon className="mt-1 h-4 w-4 flex-shrink-0 text-emerald-400" />
+              <CheckIcon className="mt-1 h-4 w-4 flex-shrink-0 text-emerald-700 dark:text-emerald-400" />
               <span>{s}</span>
             </li>
           ))}
@@ -44,7 +44,7 @@ const Feedback: React.FC<{ f: db.ProjectFeedback }> = ({ f }) => (
     )}
     {f.improvements.length > 0 && (
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-400">To improve</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">To improve</h3>
         <ol className="mt-2 space-y-3">
           {f.improvements.map((x, i) => (
             <li key={i} className="rounded-xl border border-brand-border bg-brand-well p-4">
@@ -86,13 +86,28 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
   const [editorMode, setEditorMode] = useState<'write' | 'preview'>('write');
   const [busy, setBusy] = useState<'' | 'making' | 'checking'>('');
   const [error, setError] = useState('');
+  const activeKeyRef = React.useRef(draftKey);
 
+  // Reload draft & checked steps when switching modules so module A's draft never overwrites module B's.
   useEffect(() => {
+    activeKeyRef.current = draftKey;
+    try { setWork(localStorage.getItem(draftKey) || ''); } catch { setWork(''); }
     try {
-      if (work) localStorage.setItem(draftKey, work);
-      else localStorage.removeItem(draftKey);
-    } catch { /* ignore */ }
-  }, [work, draftKey]);
+      const raw = JSON.parse(localStorage.getItem(checkKey) || '[]');
+      setCheckedSteps(new Set(Array.isArray(raw) ? raw.filter((n): n is number => typeof n === 'number') : []));
+    } catch { setCheckedSteps(new Set()); }
+  }, [draftKey, checkKey]);
+
+  const updateWork = (next: string | ((prev: string) => string)) => {
+    setWork(prev => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      try {
+        if (resolved) localStorage.setItem(activeKeyRef.current, resolved);
+        else localStorage.removeItem(activeKeyRef.current);
+      } catch { /* ignore */ }
+      return resolved;
+    });
+  };
 
   const toggleStep = (idx: number) => {
     setCheckedSteps(prev => {
@@ -105,27 +120,36 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
   };
 
   const run = async (kind: 'making' | 'checking', fn: () => Promise<db.ProjectState>) => {
+    const targetKey = draftKey;
     setBusy(kind);
     setError('');
     try {
       const next = await fn();
+      if (kind === 'checking') {
+        try { localStorage.removeItem(targetKey); } catch { /* ignore */ }
+      }
+      if (activeKeyRef.current !== targetKey) return;
       setState(next);
       if (kind === 'checking') {
         setWork('');
-        try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
         notify('Feedback ready!');
       }
     } catch (e: any) {
+      if (activeKeyRef.current !== targetKey) return;
       setError(e?.message || 'That did not work. Please try again.');
     } finally {
-      setBusy('');
+      if (activeKeyRef.current === targetKey) setBusy('');
     }
   };
 
   useEffect(() => {
+    let alive = true;
+    setState(null);
+    setError('');
     db.getProject(planId, moduleId)
-      .then(setState)
-      .catch((e: any) => setError(e?.message || 'The project could not be loaded.'));
+      .then(next => { if (alive) setState(next); })
+      .catch((e: any) => { if (alive) setError(e?.message || 'The project could not be loaded.'); });
+    return () => { alive = false; };
   }, [planId, moduleId]);
 
   const p = state?.project;
@@ -262,7 +286,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                   {latest && !work.trim() && (
                     <Button variant="outline" className="px-2.5 py-1 text-xs"
                       type="button"
-                      onClick={() => setWork(latest.work)}
+                      onClick={() => updateWork(latest.work)}
                     >
                       Load last attempt
                     </Button>
@@ -294,7 +318,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                   className="w-full resize-y bg-transparent p-5 font-mono text-[13.5px] leading-relaxed text-brand-text placeholder:text-brand-text-muted/60 focus:outline-none"
                   rows={13}
                   value={work}
-                  onChange={e => setWork(e.target.value)}
+                  onChange={e => updateWork(e.target.value)}
                   placeholder="Paste your code, solution, or Markdown write-up here…"
                   spellCheck={false}
                 />
@@ -312,7 +336,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
                 <div className="flex items-center gap-2 text-xs text-brand-text-muted">
                   <Tooltip><TooltipTrigger asChild><button
                     type="button"
-                    onClick={() => setWork(prev => `${prev}${prev && !prev.endsWith('\n') ? '\n' : ''}\`\`\`\n\n\`\`\``)}
+                    onClick={() => updateWork(prev => `${prev}${prev && !prev.endsWith('\n') ? '\n' : ''}\`\`\`\n\n\`\`\``)}
                     className="rounded border border-brand-border px-2 py-0.5 font-mono hover:text-brand-text"
                    
                   >

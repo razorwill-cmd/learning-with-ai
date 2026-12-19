@@ -62,7 +62,7 @@ export const CodeBlock: React.FC<{ code: string; lang?: string; runnable?: boole
       </CodeBlockHeader>
       {editing
         ? <textarea ref={area} value={text} onChange={e => setText(e.target.value)} spellCheck={false} aria-label={`Edit the ${lang} code`}
-            onKeyDown={e => { if (e.key === 'Tab') { e.preventDefault(); const t = e.currentTarget, s = t.selectionStart; setText(text.slice(0, s) + '    ' + text.slice(t.selectionEnd)); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; }); } if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } }}
+            onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); return; } if (e.key === 'Tab') { e.preventDefault(); const t = e.currentTarget, s = t.selectionStart; setText(text.slice(0, s) + '    ' + text.slice(t.selectionEnd)); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; }); } if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } }}
             className="block w-full resize-none overflow-hidden bg-transparent px-3 pb-3 pt-2 font-mono text-[13px] leading-relaxed text-foreground focus:outline-none" />
         : <CodeBlockContent wrap={WRAP.test((lang || '').trim())} onDoubleClick={() => runLang && setEditing(true)} className="text-[13px]">
             {highlighted.map((line, i) => <CodeBlockLine key={i}>{line}</CodeBlockLine>)}

@@ -220,6 +220,10 @@ export const MicroSprintModal: React.FC<MicroSprintModalProps> = ({ plans, onClo
         onClose();
         return;
       }
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if ((e.key === ' ' || e.key === 'Enter') && (tag === 'BUTTON' || tag === 'A' || target?.getAttribute('role') === 'button')) return;
       if (!items || done || busy) return;
       const cur = items[idx];
       if (!cur) return;

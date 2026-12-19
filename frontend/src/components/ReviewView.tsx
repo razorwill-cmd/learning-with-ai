@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { InlineCode } from './InlineCode';
-import { Badge } from '@/src/components/ui/badge';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { CircleAlert } from 'lucide-react';
 import * as db from '../services/db';
 import { messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
+import { plural, reviewMinutes } from '../lib/studyCalendar';
+import { InlineCode } from './InlineCode';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PageHeader } from './Page';
 import { FlashcardsPanel } from './FlashcardsPanel';
@@ -15,126 +16,135 @@ import { CheckIcon } from './icons/CheckIcon';
 import { XMarkIcon } from './icons/XMarkIcon';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { primeVoice, speakReply, stopSpeaking } from './VoiceInputButton';
+import { Badge } from '@/src/components/ui/badge';
 import { Button } from '@/src/components/ui/button';
 import { Progress } from '@/src/components/ui/progress';
 import { Alert, AlertDescription } from '@/src/components/ui/alert';
-import { CircleAlert } from 'lucide-react';
-import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
-type UnifiedItem =
+// Review: every due question and flashcard, in rounds. Weak spots and the longest waiting come first. With more than a
+// quick round ready, a start screen offers a quick round or all of them; with fewer, the round starts at once.
+export const QUICK = 10;
+
+type Item =
   | { kind: 'quiz'; key: string; card: db.ReviewCard }
   | { kind: 'flashcard'; key: string; card: db.Flashcard };
 
 const when = (at: number): string => {
-  const now = Date.now();
-  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
   return days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`;
 };
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const speakText = (text: string) => { primeVoice(); void speakReply(text); };
 
-const speakText = (text: string) => {
-  primeVoice();
-  void speakReply(text);
+// Questions in the server's order, with due flashcards taking every other place.
+const mix = (cards: db.ReviewCard[], flashcards: db.Flashcard[]): Item[] => {
+  const out: Item[] = [];
+  for (let i = 0; i < Math.max(cards.length, flashcards.length); i++) {
+    if (cards[i]) out.push({ kind: 'quiz', key: `q:${cards[i].moduleId}:${cards[i].position}`, card: cards[i] });
+    if (flashcards[i]) out.push({ kind: 'flashcard', key: `f:${flashcards[i].id}`, card: flashcards[i] });
+  }
+  return out;
 };
 
-export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> = ({ onChange, onBack }) => {
+interface Round { size: number; quick: boolean; queue: Item[]; missed: Set<string>; back: Map<string, number> }
+
+// Back goes where Review belongs (Home, or Weak spots when practising them), not to the page opened before it.
+export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => {
+  const query = new URLSearchParams(useLocation().search);
+  // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule); &module=ID, one module's.
+  const weak = query.get('weak') === '1';
+  const moduleId = weak ? query.get('module') ?? '' : '';
+  const navigate = useNavigate();
+
   const [session, setSession] = useState<db.Review | null>(null);
-  const [queue, setQueue] = useState<db.ReviewCard[]>([]);
-  const [missed, setMissed] = useState<Set<string>>(new Set());
+  const [ready, setReady] = useState<Item[]>([]);
+  const [flashcardCount, setFlashcardCount] = useState(0);
+  const [round, setRound] = useState<Round | null>(null);
+  const [finished, setFinished] = useState<Round | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [result, setResult] = useState<db.ReviewResult | null>(null);
-  const [error, setError] = useState('');
-  const [isBusy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'today' | 'quiz' | 'flashcards'>('today');
-  const [dueFlashcards, setDueFlashcards] = useState<db.Flashcard[]>([]);
-  const [totalFlashcards, setTotalFlashcards] = useState(0);
-  const [unifiedQueue, setUnifiedQueue] = useState<UnifiedItem[]>([]);
-  const [unifiedTotal, setUnifiedTotal] = useState(0);
+  const [guessed, setGuessed] = useState(false);
   const [flipped, setFlipped] = useState(false);
-
-  // Live session performance metrics
-  const [answeredCount, setAnsweredCount] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [runStreak, setRunStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-
-  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const nextRef = useRef<HTMLButtonElement>(null);
-  // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule).
-  const weak = new URLSearchParams(useLocation().search).get('weak') === '1';
-  const title = weak ? 'Practice weak spots' : 'Review';
+
+  const start = (items: Item[], quick: boolean) => {
+    const queue = quick ? items.slice(0, QUICK) : items;
+    setRound({ size: queue.length, quick, queue, missed: new Set(), back: new Map() });
+    setFinished(null);
+    setChosen(null);
+    setResult(null);
+    setGuessed(false);
+    setFlipped(false);
+    setError('');
+  };
 
   const loadSeq = useRef(0);
-  const load = useCallback(async () => {
+  // Refresh after a round or a deck edit without automatically starting another round.
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(async (refresh = false) => {
     const seq = ++loadSeq.current;
     setError('');
-    setSession(null);
+    setRefreshing(refresh);
+    if (!refresh) setSession(null);
+    setReady([]);
     try {
       const [fresh, fc] = await Promise.all([
-        db.getReview(weak),
-        weak ? Promise.resolve({ cards: [] as db.Flashcard[] }) : db.getFlashcards().catch(() => ({ cards: [] as db.Flashcard[] })),
+        db.getReview(weak, moduleId),
+        weak ? { cards: [], due: 0 } : db.getFlashcards(),
       ]);
       if (loadSeq.current !== seq) return;
-      const now = Date.now();
-      const dueFc = fc.cards.filter(c => c.dueAt <= now);
+      // The server lists cards by due date and counts them using its own clock.
+      const items = mix(fresh.cards, fc.cards.slice(0, fc.due));
       setSession(fresh);
-      setQueue(fresh.cards);
-      setDueFlashcards(dueFc);
-      setTotalFlashcards(fc.cards.length);
-      const mixed: UnifiedItem[] = [];
-      const maxLen = Math.max(fresh.cards.length, dueFc.length);
-      for (let i = 0; i < maxLen; i++) {
-        if (fresh.cards[i]) mixed.push({ kind: 'quiz', key: `q:${fresh.cards[i].moduleId}:${fresh.cards[i].position}`, card: fresh.cards[i] });
-        if (dueFc[i]) mixed.push({ kind: 'flashcard', key: `f:${dueFc[i].id}`, card: dueFc[i] });
+      setReady(items);
+      setFlashcardCount(fc.cards.length);
+      if (!refresh) {
+        setFinished(null);
+        if (items.length && (weak || items.length <= QUICK)) start(items, false);
+        else setRound(null);
       }
-      setUnifiedQueue(mixed);
-      setUnifiedTotal(mixed.length);
-      setMissed(new Set());
-      setChosen(null);
-      setResult(null);
-      setFlipped(false);
-      setAnsweredCount(0);
-      setCorrectCount(0);
-      setRunStreak(0);
-      setBestStreak(0);
     } catch (e) {
       if (loadSeq.current !== seq) return;
       setError(messageOf(e, 'Your review could not be loaded.'));
+    } finally {
+      if (loadSeq.current === seq) setRefreshing(false);
     }
-  }, [weak]);
+  }, [weak, moduleId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => () => stopSpeaking(), []);
 
-  const activeUnified = !weak && mode === 'today';
-  const unifiedItem = unifiedQueue[0];
-  const card = activeUnified ? (unifiedItem?.kind === 'quiz' ? unifiedItem.card : undefined) : queue[0];
-  const id = (c: db.ReviewCard) => `${c.moduleId}:${c.position}`;
+  const item = round?.queue[0];
+  const card = item?.kind === 'quiz' ? item.card : undefined;
+  const canGuess = item && card && result?.correct && !weak && !round?.missed.has(item.key);
 
-  const recordOutcome = (ok: boolean) => {
-    setAnsweredCount(n => n + 1);
-    if (ok) {
-      setCorrectCount(n => n + 1);
-      setRunStreak(s => {
-        const nextS = s + 1;
-        setBestStreak(b => Math.max(b, nextS));
-        return nextS;
-      });
-    } else {
-      setRunStreak(0);
-    }
+  // The item leaves the round when answered right, and goes to the end when missed. Its last answer says when it is back.
+  const move = (right: boolean, nextAt?: number) => {
+    if (!round || !item) return;
+    setError('');
+    const missed = new Set(round.missed);
+    const back = new Map(round.back);
+    if (nextAt !== undefined) back.set(item.key, nextAt);
+    if (!right) missed.add(item.key);
+    const queue = right ? round.queue.slice(1) : [...round.queue.slice(1), item];
+    setChosen(null);
+    setResult(null);
+    setGuessed(false);
+    setFlipped(false);
+    if (queue.length) { setRound({ ...round, queue, missed, back }); return; }
+    setFinished({ ...round, queue, missed, back });
+    setRound(null);
+    load(true);
   };
 
   const answer = async (option: string) => {
-    if (!card || isBusy || result) return;
+    if (!card || busy || result) return;
     setBusy(true);
     setChosen(option);
     setError('');
     try {
-      const r = await db.answerReview(card, option);
-      setResult(r);
-      recordOutcome(r.correct);
-      if (!r.correct) setMissed(prev => new Set(prev).add(id(card)));
+      setResult(await db.answerReview(card, option));
       onChange();
     } catch (e) {
       setChosen(null);
@@ -143,450 +153,324 @@ export const ReviewView: React.FC<{ onChange: () => void; onBack: () => void }> 
       setBusy(false);
     }
   };
-
-  const answerFlashcard = async (fc: db.Flashcard, knew: boolean) => {
-    if (isBusy) return;
+  const guess = async () => {
+    if (!canGuess || guessed || busy) return;
     setBusy(true);
     setError('');
     try {
-      await db.reviewFlashcard(fc.id, knew);
-      recordOutcome(knew);
-      setUnifiedQueue(prev => (knew ? prev.slice(1) : [...prev.slice(1), prev[0]]));
-      setFlipped(false);
+      const r = await db.guessedReview(card);
+      setResult({ ...result, nextAt: r.nextAt });
+      setGuessed(true);
+    } catch (e) {
+      setError(messageOf(e, 'That could not be saved.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // A flashcard missed earlier in the round is only checked again: its schedule was set by the miss.
+  const rateFlashcard = async (knew: boolean) => {
+    if (!round || item?.kind !== 'flashcard' || busy) return;
+    if (round.missed.has(item.key)) { move(knew); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await db.reviewFlashcard(item.card.id, knew);
       onChange();
+      move(knew, saved.dueAt);
     } catch (e) {
       setError(messageOf(e, 'Your answer could not be saved.'));
     } finally {
       setBusy(false);
     }
   };
-
-  // A missed question comes back at the end of the session until it is right.
-  const next = () => {
-    if (!result) return;
-    if (activeUnified) {
-      setUnifiedQueue(prev => (result.correct ? prev.slice(1) : [...prev.slice(1), prev[0]]));
-    } else {
-      setQueue(prev => (result.correct ? prev.slice(1) : [...prev.slice(1), prev[0]]));
-    }
-    setChosen(null);
-    setResult(null);
-  };
+  const next = () => { if (result && !busy) move(result.correct, result.nextAt); };
   const skip = () => {
-    if (activeUnified) setUnifiedQueue(prev => prev.slice(1));
-    else setQueue(prev => prev.slice(1));
+    if (!round || !item || busy) return;
     setError('');
+    const queue = round.queue.slice(1);
+    const size = round.size - (round.missed.has(item.key) ? 0 : 1);
     setChosen(null);
     setResult(null);
     setFlipped(false);
+    if (queue.length) setRound({ ...round, queue, size });
+    else { setFinished({ ...round, queue, size }); setRound(null); load(true); }
   };
 
   useEffect(() => { if (result) nextRef.current?.focus(); }, [result]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
-      if (activeUnified && unifiedItem?.kind === 'flashcard') {
+      if (!item || busy || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+          (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], [role="dialog"]'))) return;
+      if ((e.code === 'Space' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button, a')) return;
+      if (item.kind === 'flashcard') {
         if (e.code === 'Space') { e.preventDefault(); setFlipped(f => !f); }
-        else if (flipped && e.key === '1') { e.preventDefault(); answerFlashcard(unifiedItem.card, false); }
-        else if (flipped && e.key === '2') { e.preventDefault(); answerFlashcard(unifiedItem.card, true); }
+        else if (flipped && e.key === '1') { e.preventDefault(); rateFlashcard(false); }
+        else if (flipped && e.key === '2') { e.preventDefault(); rateFlashcard(true); }
         return;
       }
-      if (result && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); next(); return; }
+      if (result) {
+        if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); next(); }
+        else if (e.key.toLowerCase() === 'g' && canGuess) { e.preventDefault(); guess(); }
+        return;
+      }
       const option = card?.options[Number(e.key) - 1];
-      if (option && !result) { e.preventDefault(); answer(option); }
+      if (option) { e.preventDefault(); answer(option); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const modeTabs = !weak && (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <ToggleGroup type="single" value={String(mode)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
-        {([
-          ['today', `Today's review${session ? ` (${session.cards.length + dueFlashcards.length})` : ''}`],
-          ['quiz', `Quiz questions${session ? ` (${session.cards.length})` : ''}`],
-          ['flashcards', `Flashcards (${totalFlashcards})`],
-        ] as const).map(([m, label]) => (
-          <ToggleGroupItem value={String(m)}
-           
-            key={m}
-           
-            onClick={() => setMode(m)}
-            className="rounded-full px-3.5 py-1 font-medium"
-          >
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <div className="flex items-center gap-2">
-        <StreakTag />
-        <Button asChild variant="outline" className="px-3 py-1 text-xs"><Link to={paths.analytics}>
-          Analytics
-        </Link></Button>
-      </div>
-    </div>
+  const title = weak ? 'Practice weak spots' : 'Review';
+  const header = (intro?: string) => (
+    <PageHeader title={title} intro={intro} onBack={() => navigate(weak ? paths.weakSpots : paths.home)}>{!weak && <StreakTag />}</PageHeader>
   );
-
-  if (!weak && mode === 'flashcards') {
-    return (
-      <div className="page">
-        <PageHeader title="Review" intro="Spaced-repetition quizzes and 3D flashcards in one place." onBack={onBack} />
-        {modeTabs}
-        <FlashcardsPanel />
-      </div>
-    );
-  }
+  const flashcards = !weak && <div className="mt-10"><FlashcardsPanel onChange={() => load(true)} /></div>;
 
   if (!session) {
     return (
       <div className="page">
-        <PageHeader title={title} onBack={onBack} />
-        {modeTabs}
+        {header()}
         {error ? (
           <div className="space-y-4">
             <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
-            <Button onClick={load}>Try again</Button>
+            <Button onClick={() => load()}>Try again</Button>
           </div>
-        ) : (
-          <LoadingSpinner />
-        )}
+        ) : <LoadingSpinner />}
       </div>
     );
   }
 
-  const total = activeUnified ? unifiedTotal : session.cards.length;
-  const remaining = activeUnified
-    ? new Set(unifiedQueue.map(x => x.key)).size
-    : new Set(queue.map(id)).size;
-  const cleared = Math.max(0, total - remaining);
-  const accuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : null;
-  const estMinutes = Math.max(1, Math.ceil((remaining * 20) / 60));
-
-  const kpiStrip = (
-    <dl className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-        <dt className="text-xs text-brand-text-muted">Remaining</dt>
-        <dd className="mt-1 flex items-baseline gap-2">
-          <span className="text-2xl font-semibold tracking-tight text-brand-text">{remaining}</span>
-          {remaining > 0 && <span className="text-xs text-brand-text-muted">~{estMinutes} min</span>}
-        </dd>
-      </div>
-      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-        <dt className="text-xs text-brand-text-muted">Session accuracy</dt>
-        <dd className="mt-1 text-2xl font-semibold tracking-tight text-brand-text">
-          {accuracy === null ? '—' : `${accuracy}%`}
-        </dd>
-      </div>
-      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-        <dt className="text-xs text-brand-text-muted">Hot streak</dt>
-        <dd className="mt-1 flex items-baseline gap-2">
-          <span className="text-2xl font-semibold tracking-tight text-brand-gold-text">{runStreak}</span>
-          {bestStreak > 0 && <span className="text-xs text-brand-text-muted">best {bestStreak}</span>}
-        </dd>
-      </div>
-      <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-        <dt className="text-xs text-brand-text-muted">Review bank</dt>
-        <dd className="mt-1 text-sm font-medium text-brand-text">
-          {session.total} quiz · {totalFlashcards} cards
-        </dd>
-      </div>
-    </dl>
+  const weakCount = session.weak ?? 0;
+  const weakLink = !weak && weakCount > 0 && (
+    <Button asChild variant="outline"><Link to={paths.practiceWeak}>Practice {plural(weakCount, 'weak spot')}</Link></Button>
   );
 
-  // Unified Flashcard turn (3D Flip Card)
-  if (activeUnified && unifiedItem?.kind === 'flashcard') {
-    const fc = unifiedItem.card;
-    return (
-      <div className="page">
-        <PageHeader title={title} intro="Spaced-repetition quizzes and flashcards interleaved for maximum retention." onBack={onBack} />
-        {modeTabs}
-        {kpiStrip}
+  // In a round.
+  if (round && item) {
+    const left = new Set(round.queue.map(x => x.key)).size;
+    const done = round.size - left;
+    const retry = round.missed.has(item.key) && !result;
+    const progress = (
+      <div className="flex items-center gap-3 text-xs text-brand-text-muted">
+        <span className="font-medium tabular-nums text-brand-text">{done} of {round.size}{round.missed.size ? ` · ${round.missed.size} missed` : ''}</span>
+        <Progress value={(done / Math.max(1, round.size)) * 100} className="h-1.5 flex-1" aria-label="Round progress" />
+        {retry && <Badge variant="secondary" className="bg-amber-500/15 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Retry</Badge>}
+      </div>
+    );
 
-        <div className="mx-auto max-w-2xl space-y-4">
-          <div className="flex items-center gap-3 text-xs text-brand-text-muted">
-            <span className="font-medium tabular-nums text-brand-text">{cleared} / {total} cleared</span>
-            <Progress value={(cleared / Math.max(1, total)) * 100} className="h-1.5 flex-1" aria-label="Review progress" />
-            <Badge variant="secondary" className="border border-brand-accent/40 bg-brand-accent/12 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
-              Flashcard
-            </Badge>
+    if (item.kind === 'flashcard') {
+      const fc = item.card;
+      const face = (side: 'Front' | 'Back', text: string, hint: string, extra = '') => (
+        <div key={fc.id + side} inert={flipped !== (side === 'Back')} className={`fc-face card absolute inset-0 flex flex-col justify-between overflow-y-auto p-6 sm:p-8 ${extra}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-brand-text-muted">Flashcard · {side}</span>
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" type="button" aria-label={`Read the ${side.toLowerCase()} aloud`} onClick={e => { e.stopPropagation(); speakText(text); }}>
+              <SpeakerIcon className="h-4 w-4" />
+            </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
           </div>
-
-          <div className="fc-scene">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => setFlipped(f => !f)}
-              onKeyDown={e => { if (e.key === 'Enter') setFlipped(f => !f); }}
-              className={`fc-inner min-h-[260px] cursor-pointer select-none ${flipped ? 'is-flipped' : ''}`}
-              aria-label={flipped ? 'Flashcard answer, click to flip to front' : 'Flashcard question, click to reveal answer'}
-            >
-              <div className="fc-face card absolute inset-0 flex flex-col justify-between p-7 sm:p-9">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-accent">Front · Recall prompt</span>
-                  <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={e => { e.stopPropagation(); speakText(fc.front); }} aria-label="Read flashcard front aloud">
-                    <SpeakerIcon className="h-4 w-4" />
-                  </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
-                </div>
-                <p className="my-auto py-4 text-center text-xl font-semibold leading-relaxed text-brand-text sm:text-2xl">{fc.front}</p>
-                <p className="text-center text-xs text-brand-text-muted">Click card or press Space to flip</p>
-              </div>
-
-              <div className="fc-face fc-back card absolute inset-0 flex flex-col justify-between border-brand-accent/45 bg-brand-well p-7 sm:p-9">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Back · Answer</span>
-                  <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={e => { e.stopPropagation(); speakText(fc.back); }} aria-label="Read flashcard back aloud">
-                    <SpeakerIcon className="h-4 w-4" />
-                  </Button></TooltipTrigger><TooltipContent>Read aloud</TooltipContent></Tooltip>
-                </div>
-                <p className="my-auto whitespace-pre-wrap py-4 text-center text-lg leading-relaxed text-brand-text sm:text-xl">{fc.back}</p>
-                <p className="text-center text-xs text-brand-text-muted">Rate your recall below</p>
+          <p className="my-auto whitespace-pre-wrap break-words py-4 text-center text-lg font-semibold leading-relaxed sm:text-xl">{text}</p>
+          <p className="text-center text-xs text-brand-text-muted">{hint}</p>
+        </div>
+      );
+      return (
+        <div className="page">
+          {header()}
+          <div className="mx-auto max-w-2xl space-y-4">
+            {progress}
+            <div className="fc-scene">
+              <div role="button" tabIndex={0} onClick={() => setFlipped(f => !f)} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget && !e.repeat) setFlipped(f => !f); }}
+                className={`fc-inner min-h-[240px] cursor-pointer select-none ${flipped ? 'is-flipped' : ''}`}
+                aria-label={flipped ? 'Flashcard answer. Select to see the front' : 'Flashcard. Select to see the answer'}>
+                {face('Front', fc.front, 'Think of the answer, then turn the card over')}
+                {face('Back', fc.back, 'Did you know it?', 'fc-back bg-brand-well')}
               </div>
             </div>
-          </div>
-
-          {error && <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-
-          <div className="pt-1">
+            {error && <>
+              <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+              <Button variant="outline" disabled={busy} onClick={skip}>Skip this one</Button>
+            </>}
             {!flipped ? (
-              <Button className="w-full py-3 text-sm" type="button" onClick={() => setFlipped(true)}>
-                Reveal answer (Space)
-              </Button>
+              <Button className="w-full py-3" type="button" onClick={() => setFlipped(true)}>Show the answer</Button>
             ) : (
               <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => answerFlashcard(fc, false)}
-                  className="rounded-xl border border-brand-bad/40 bg-brand-bad/10 px-4 py-3 text-sm font-semibold text-brand-bad transition hover:bg-brand-bad/20"
-                >
-                  1 · Still learning
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => answerFlashcard(fc, true)}
-                  className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-semibold text-emerald-400 transition hover:bg-emerald-500/25"
-                >
-                  2 · Got it
-                </button>
+                <Button variant="outline" className="py-3" type="button" disabled={busy} onClick={() => rateFlashcard(false)}>Not yet</Button>
+                <Button className="py-3" type="button" disabled={busy} onClick={() => rateFlashcard(true)}>I knew it</Button>
               </div>
             )}
+            <p className="hidden text-center text-xs text-brand-text-muted sm:block">Keys: Space turns the card, then 1 not yet, 2 I knew it</p>
           </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  // Session Complete / Empty Queue State
-  if (!card) {
-    const done = activeUnified ? unifiedTotal : session.cards.length;
-    const first = Math.max(0, done - missed.size);
-    const hasAnything = session.total > 0 || totalFlashcards > 0;
+    const q = card!;
     return (
       <div className="page">
-        <PageHeader title={title} intro="Spaced-repetition review keeps knowledge sharp right before you would forget it." onBack={onBack} />
-        {modeTabs}
-        {kpiStrip}
-
-        <div className="card mx-auto max-w-2xl p-8 text-center sm:p-10">
-          <span className="inline-flex rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-xs font-semibold text-emerald-400">
-            {done ? 'Session complete' : hasAnything ? 'All caught up' : 'Ready when you are'}
-          </span>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight">
-            {done ? 'Nice work — review cleared!' : hasAnything ? 'Nothing due right now' : 'Your review starts with a lesson, quiz or flashcard'}
-          </h2>
-          <p className="mx-auto mt-2 max-w-[54ch] text-sm text-brand-text-muted">
-            {done
-              ? `You cleared ${plural(done, 'item')} (${first} right on the first try).${weak ? ' Practice doesn’t change when Review brings these back.' : missed.size ? ` ${plural(missed.size, 'question')} you missed will return tomorrow.` : ''}`
-              : hasAnything
-                ? `${plural(session.total, 'quiz question')} and ${plural(totalFlashcards, 'flashcard')} are tracked in your review bank.${session.nextAt ? ` Next quiz question due ${when(session.nextAt)}.` : ''}${!weak && session.weak ? ` ${plural(session.weak, 'question')} you missed ${session.weak === 1 ? 'is' : 'are'} still a weak spot until answered right twice when ${session.weak === 1 ? 'it comes' : 'they come'} back.` : ''}`
-                : 'Finish a lesson, take a module quiz or save a flashcard and it will come back here automatically.'}
-          </p>
-
-          {done > 0 && (
-            <dl className="mx-auto mt-6 grid max-w-md grid-cols-3 gap-3">
-              <div className="rounded-xl border border-brand-border bg-brand-text/[.03] px-3 py-2.5">
-                <dt className="text-[11px] text-brand-text-muted">Cleared</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-brand-text">{done}</dd>
+        {header(weak && moduleId ? `The questions you missed in “${q.moduleTitle}”.` : undefined)}
+        <div className="mx-auto max-w-3xl space-y-3">
+          {progress}
+          <div className="card overflow-hidden p-5 sm:p-8">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 text-xs text-brand-text-muted">
+                <Link to={paths.plan(q.planId)} className="font-medium hover:text-brand-text hover:underline">{shortTitle(q.planTitle)}</Link>
+                <span> · {q.moduleTitle}</span>
+              </p>
+              <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="-mt-2 flex-shrink-0 text-muted-foreground" type="button" onClick={() => speakText(q.question)} aria-label="Read question aloud">
+                <SpeakerIcon className="h-4 w-4" />
+              </Button></TooltipTrigger><TooltipContent>Read question aloud</TooltipContent></Tooltip>
+            </div>
+            <h2 className="mt-2 max-w-[62ch] break-words text-xl font-semibold leading-snug sm:text-2xl"><InlineCode text={q.question} /></h2>
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
+              {q.options.map((option, i) => {
+                const right = result && option === result.correctOption;
+                const wrong = result && option === chosen && !result.correct;
+                return (
+                  <button key={i} disabled={Boolean(result) || busy} onClick={() => answer(option)}
+                    className={`flex min-w-0 items-start rounded-xl border p-4 text-left text-sm transition ${
+                      right ? 'border-brand-good bg-brand-good/15' : wrong ? 'border-brand-bad bg-brand-bad/15' : result ? 'border-brand-border opacity-55' : 'border-brand-border bg-brand-text/[.03] hover:border-brand-accent/60 hover:bg-brand-surface-light'
+                    }`}>
+                    <span className={`mr-3 grid h-7 w-7 flex-shrink-0 place-items-center rounded-full text-xs font-semibold ${right ? 'bg-brand-good text-white' : wrong ? 'bg-brand-bad text-white' : 'bg-brand-text/10 text-brand-text'}`}>
+                      {right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}
+                    </span>
+                    <span className="min-w-0 break-words pt-0.5 leading-snug"><InlineCode text={option} /></span>
+                  </button>
+                );
+              })}
+            </div>
+            {error && (
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+                {!result && <Button variant="outline" onClick={skip}>Skip this one</Button>}
               </div>
-              <div className="rounded-xl border border-brand-border bg-brand-text/[.03] px-3 py-2.5">
-                <dt className="text-[11px] text-brand-text-muted">Accuracy</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-emerald-400">{accuracy ?? 100}%</dd>
+            )}
+            {result && (
+              <div className={`mt-5 rounded-xl border p-4 sm:p-5 ${result.correct ? 'border-brand-good/30 bg-brand-good/10' : 'border-brand-bad/30 bg-brand-bad/10'}`} aria-live="polite">
+                <p className={`flex items-center gap-2 text-sm font-semibold ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>
+                  {result.correct ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}
+                  {result.correct ? `Correct. Coming back ${when(result.nextAt)}.` : 'Not quite. It comes back at the end of this round.'}
+                </p>
+                {result.explanation && <p className="mt-2 max-w-[75ch] break-words text-sm leading-relaxed text-brand-text/90"><InlineCode text={result.explanation} /></p>}
+                {!result.correct && (
+                  <RemediationCard planTitle={q.planTitle} moduleTitle={q.moduleTitle} question={q.question} wrongAnswer={chosen || undefined}
+                    rightAnswer={result.correctOption} explanation={result.explanation} buttonLabel="Teach me differently before moving on" />
+                )}
               </div>
-              <div className="rounded-xl border border-brand-border bg-brand-text/[.03] px-3 py-2.5">
-                <dt className="text-[11px] text-brand-text-muted">Best streak</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-brand-gold-text">{bestStreak}</dd>
+            )}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
+              <p className="hidden text-xs text-brand-text-muted sm:block">
+                {result ? `Enter to go on${canGuess && !guessed ? ' · G if you guessed' : ''}` : `Keys: 1–${q.options.length} to answer`}
+              </p>
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                {!result && !error && <Button variant="ghost" type="button" disabled={busy} onClick={skip}>Skip</Button>}
+                {canGuess && (
+                  <Button variant="outline" type="button" disabled={guessed || busy} onClick={guess}>{guessed ? 'Back tomorrow' : 'Right, but I guessed'}</Button>
+                )}
+                {result && <Button className="px-6" ref={nextRef} disabled={busy} onClick={next}>{left === 1 && result.correct ? 'Finish' : 'Next'}</Button>}
               </div>
-            </dl>
-          )}
-
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
-            {done > 0 && session.due > session.cards.length && (
-              <Button className="px-5 py-2.5 text-sm" onClick={load}>
-                Keep going ({session.due - session.cards.length} left)
-              </Button>
-            )}
-            {!weak && !done && (session.weak ?? 0) > 0 && (
-              <Button asChild variant="outline" className="px-4 py-2 text-sm"><Link to={paths.practiceWeak}>
-                Practice {plural(session.weak ?? 0, 'weak spot')}
-              </Link></Button>
-            )}
-            {totalFlashcards > 0 && !weak && (
-              <Button variant="outline" className="px-4 py-2 text-sm" onClick={() => setMode('flashcards')}>
-                Open 3D Flashcards
-              </Button>
-            )}
-            <Button asChild variant="outline" className="px-4 py-2 text-sm"><Link to={paths.analytics}>
-              View Analytics
-            </Link></Button>
-            {weak ? (
-              <Button className="px-5 py-2 text-sm" onClick={() => navigate(paths.weakSpots)}>
-                Back to weak spots
-              </Button>
-            ) : (
-              <Button variant={done > 0 && session.due > session.cards.length ? 'outline' : 'default'} className={done > 0 && session.due > session.cards.length ? 'px-4 py-2 text-sm' : 'px-5 py-2 text-sm'}
-                onClick={() => navigate(paths.home)}
-              >
-                Dashboard
-              </Button>
-            )}
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
-  // Active Quiz Question Card
-  const isRetry = missed.has(id(card)) && !result;
+  const minutes = (n: number) => `about ${reviewMinutes(n)} min`;
+  const dueFlashcards = ready.filter(x => x.kind === 'flashcard').length;
+  const refreshStatus = refreshing ? <p role="status">Checking what’s ready…</p> : error && (
+    <div className="space-y-3">
+      <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
+      <Button onClick={() => load(true)}>Try again</Button>
+    </div>
+  );
+
+  // A round just finished.
+  if (finished) {
+    const first = Math.max(0, finished.size - finished.missed.size);
+    const groups = new Map<string, number>();
+    for (const at of [...finished.back.values()].sort((a, b) => a - b)) groups.set(when(at), (groups.get(when(at)) ?? 0) + 1);
+    const more = ready.length;
+    return (
+      <div className="page">
+        {header()}
+        <section aria-label="Round done" className="card mx-auto max-w-2xl p-6 text-center sm:p-8">
+          <h2 className="text-2xl font-semibold tracking-tight">{finished.size ? 'Round done' : 'Nothing answered'}</h2>
+          {finished.size > 0 && <p className="mt-2 text-brand-text-muted">{first} of {finished.size} right first time.{weak ? ' Practising early doesn’t change when Review brings these back.' : ''}</p>}
+          {groups.size > 0 && !weak && (
+            <ul className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2 text-sm" aria-label="Coming back">
+              {[...groups].map(([w, n]) => <li key={w} className="rounded-full border border-brand-border px-3 py-1">{plural(n, 'item')} {w}</li>)}
+            </ul>
+          )}
+          {refreshStatus}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            {more > 0 && !weak ? (
+              <Button onClick={() => start(ready, finished.quick)}>
+                Keep going ({more} left)
+              </Button>
+            ) : weak ? (
+              <Button onClick={() => navigate(paths.weakSpots)}>Back to weak spots</Button>
+            ) : (
+              <Button onClick={() => navigate(paths.home)}>Back to Home</Button>
+            )}
+            {more > 0 && !weak && <Button variant="outline" onClick={() => navigate(paths.home)}>Back to Home</Button>}
+            {!more && !refreshStatus && weakLink}
+          </div>
+        </section>
+        {flashcards}
+      </div>
+    );
+  }
+
+  // More than a quick round ready: choose.
+  if (ready.length) {
+    const courses = session.courses ?? [];
+    const weakReady = ready.filter(x => x.kind === 'quiz' && x.card.weak).length;
+    return (
+      <div className="page">
+        {header()}
+        <section aria-label="Ready to review" className="card mx-auto max-w-3xl p-5 sm:p-7">
+          <h2 className="text-2xl font-semibold tracking-tight">{plural(ready.length, 'item')} ready</h2>
+          <p className="mt-1 text-brand-text-muted">
+            About {reviewMinutes(ready.length)} min in all.{weakReady ? ` ${weakReady === 1 ? '1 is a weak spot' : `${weakReady} are weak spots`}, so they come first.` : ''}
+          </p>
+          <ul className="mt-4 flex flex-wrap gap-2 text-sm" aria-label="From">
+            {courses.map(c => (
+              <li key={c.planId} className="rounded-full border border-brand-border px-3 py-1">
+                <span className="font-medium">{shortTitle(c.title)}</span> <span className="tabular-nums text-brand-text-muted">{c.due}</span>
+              </li>
+            ))}
+            {dueFlashcards > 0 && <li className="rounded-full border border-brand-border px-3 py-1"><span className="font-medium">Flashcards</span> <span className="tabular-nums text-brand-text-muted">{dueFlashcards}</span></li>}
+          </ul>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+            {ready.length > QUICK && <Button className="sm:px-6" onClick={() => start(ready, true)}>Quick round: {QUICK} · {minutes(QUICK)}</Button>}
+            <Button variant={ready.length > QUICK ? 'outline' : 'default'} onClick={() => start(ready, false)}>Review all {ready.length}</Button>
+          </div>
+          {session.due > session.cards.length && <p className="mt-3 text-xs text-brand-text-muted">More are waiting: they come up once these are done.</p>}
+        </section>
+        {flashcards}
+      </div>
+    );
+  }
+
+  // Nothing ready.
+  const hasAny = session.total > 0 || flashcardCount > 0;
   return (
     <div className="page">
-      <PageHeader
-        title={title}
-        intro={weak ? 'Drill missed quiz questions until they stick.' : 'Spaced-repetition quizzes and flashcards interleaved for maximum retention.'}
-        onBack={onBack}
-      />
-      {modeTabs}
-      {kpiStrip}
-
-      <div className="mx-auto max-w-3xl space-y-3">
-        {/* Progress header */}
-        <div className="flex items-center gap-3 text-xs text-brand-text-muted">
-          <span className="font-medium tabular-nums text-brand-text">{cleared} / {total} cleared</span>
-          <Progress value={(cleared / Math.max(1, total)) * 100} className="h-1.5 flex-1" aria-label="Review progress" />
-          {isRetry && (
-            <Badge variant="secondary" className="bg-amber-500/15 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
-              Retry
-            </Badge>
-          )}
+      {header()}
+      {refreshStatus || <section aria-label="Nothing to review" className="card mx-auto max-w-2xl p-6 text-center sm:p-8">
+        <h2 className="text-2xl font-semibold tracking-tight">{weak ? 'No weak spots to practise' : hasAny ? 'Nothing to review right now' : 'Your review starts with a lesson'}</h2>
+        <p className="mx-auto mt-2 max-w-[54ch] text-brand-text-muted">
+          {weak
+            ? 'Questions you miss come here until you get them right twice in a row.'
+            : hasAny
+            ? `${session.nextAt ? `The next question comes back ${when(session.nextAt)}. ` : ''}Each one comes back just before you would forget it.`
+            : 'Finish a lesson, take a module quiz or add a flashcard, and it comes back here at the right time.'}
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          {weakLink}
+          <Button variant={weakLink ? 'outline' : 'default'} onClick={() => navigate(weak ? paths.weakSpots : paths.home)}>{weak ? 'Back to weak spots' : 'Back to Home'}</Button>
         </div>
-
-        <div className="card overflow-hidden p-6 sm:p-8">
-          {/* Course breadcrumb + Audio button */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-brand-text-muted">
-              {activeUnified && (
-                <Badge variant="outline" className="bg-brand-text/[.04] px-2.5 text-[10px] font-semibold uppercase tracking-wide">
-                  Quiz
-                </Badge>
-              )}
-              <Link to={paths.plan(card.planId)} className="font-medium hover:text-brand-text hover:underline">
-                {shortTitle(card.planTitle)}
-              </Link>
-              <span>·</span>
-              <span>{card.moduleTitle}</span>
-            </div>
-            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0"
-              type="button"
-              onClick={() => speakText(card.question)}
-             
-              aria-label="Read question aloud"
-            >
-              <SpeakerIcon className="h-4 w-4" />
-            </Button></TooltipTrigger><TooltipContent>Read question aloud</TooltipContent></Tooltip>
-          </div>
-
-          <h2 className="mt-3 max-w-[62ch] break-words text-xl font-semibold leading-snug sm:text-2xl">
-            <InlineCode text={card.question} />
-          </h2>
-
-          <div className="mt-6 grid gap-3 md:grid-cols-2">
-            {card.options.map((option, i) => {
-              const right = result && option === result.correctOption;
-              const wrong = result && option === chosen && !result.correct;
-              return (
-                <button
-                  key={i}
-                  disabled={Boolean(result) || isBusy}
-                  onClick={() => answer(option)}
-                  className={`flex min-w-0 items-start rounded-xl border p-4 text-left text-sm transition ${
-                    right
-                      ? 'border-brand-good bg-brand-good/15'
-                      : wrong
-                        ? 'border-brand-bad bg-brand-bad/15'
-                        : result
-                          ? 'border-brand-border opacity-55'
-                          : 'border-brand-border bg-brand-text/[.03] hover:border-brand-accent/60 hover:bg-brand-surface-light'
-                  }`}
-                >
-                  <span className={`mr-3 grid h-7 w-7 flex-shrink-0 place-items-center rounded-full text-xs font-semibold ${
-                    right ? 'bg-brand-good text-white' : wrong ? 'bg-brand-bad text-white' : 'bg-brand-text/10 text-brand-text'
-                  }`}>
-                    {right ? <CheckIcon className="h-4 w-4" /> : wrong ? <XMarkIcon className="h-4 w-4" /> : i + 1}
-                  </span>
-                  <span className="min-w-0 break-words pt-0.5 leading-snug"><InlineCode text={option} /></span>
-                </button>
-              );
-            })}
-          </div>
-
-          {error && (
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Alert variant="destructive"  role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
-              <Button variant="outline" onClick={skip}>Skip this one</Button>
-            </div>
-          )}
-
-          {result && (
-            <div className={`mt-5 rounded-xl border p-5 ${result.correct ? 'border-brand-good/30 bg-brand-good/10' : 'border-brand-bad/30 bg-brand-bad/10'}`} aria-live="polite">
-              <p className={`flex items-center gap-2 text-sm font-semibold ${result.correct ? 'text-brand-good' : 'text-brand-bad'}`}>
-                {result.correct ? <CheckIcon className="h-5 w-5" /> : <XMarkIcon className="h-5 w-5" />}
-                {result.correct ? `Correct! Coming back ${when(result.nextAt)}.` : 'Not quite — we’ll bring this one back shortly.'}
-              </p>
-              {result.explanation && <p className="mt-2 max-w-[75ch] break-words text-sm leading-relaxed text-brand-text/90"><InlineCode text={result.explanation} /></p>}
-
-              {!result.correct && (
-                <RemediationCard
-                  planTitle={card.planTitle}
-                  moduleTitle={card.moduleTitle}
-                  question={card.question}
-                  wrongAnswer={chosen || undefined}
-                  rightAnswer={result.correctOption}
-                  explanation={result.explanation}
-                  buttonLabel="Teach me differently before moving on"
-                />
-              )}
-            </div>
-          )}
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
-            <p className="text-xs text-brand-text-muted">
-              {result ? 'Press Enter to continue' : `Keys: 1–${card.options.length} to answer`}
-            </p>
-            <div className="flex items-center gap-2">
-              {!result && (
-                <Button variant="outline" className="px-3 py-2 text-xs" type="button" onClick={skip}>
-                  Skip
-                </Button>
-              )}
-              {result && (
-                <Button className="px-7 py-2.5 text-sm" ref={nextRef} onClick={next}>
-                  {remaining === 1 && result.correct ? 'Finish session' : 'Next →'}
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+      </section>}
+      {flashcards}
     </div>
   );
 };

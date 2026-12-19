@@ -183,14 +183,22 @@ export const checkLearnerDm = async (learnerId: string, adminId: string) => {
 const courseRecipients = async (planId: string, senderId: string): Promise<string[]> => {
   const [[plan]]: any[] = await pool.query('SELECT ownerId, collaborators FROM learning_plans WHERE id = ?', [planId]);
   if (!plan) throw fail(404, 'That course was not found.');
-  const collab = typeof plan.collaborators === 'string' ? JSON.parse(plan.collaborators || '[]') : plan.collaborators || [];
+  let collab: unknown[] = [];
+  try {
+    const parsed = typeof plan.collaborators === 'string' ? JSON.parse(plan.collaborators || '[]') : plan.collaborators || [];
+    if (Array.isArray(parsed)) collab = parsed;
+  } catch { /* ignore */ }
   const [members]: any[] = await pool.query('SELECT DISTINCT cm.userId FROM cohort_members cm JOIN cohorts c ON c.id = cm.cohortId WHERE c.planId = ?', [planId]);
-  return expandCourseRecipients({
+  const candidates = expandCourseRecipients({
     ownerId: String(plan.ownerId),
-    collaborators: Array.isArray(collab) ? collab.map(String) : [],
+    collaborators: collab.map(String),
     cohortMembers: members.map((m: any) => String(m.userId)),
     senderId,
   });
+  if (!candidates.length) return [];
+  const [existing]: any[] = await pool.query('SELECT id FROM users WHERE id IN (?)', [candidates]);
+  const valid = new Set<string>(existing.map((r: any) => String(r.id)));
+  return candidates.filter(id => valid.has(id));
 };
 
 export const startConversation = async (
@@ -208,9 +216,9 @@ export const startConversation = async (
   let recipients: string[];
   let coursePlan = typeof input.planId === 'string' && input.planId.trim() ? input.planId.trim() : null;
   if (!sender.isAdmin) {
-    if (targets[0] !== 'userId' || !(await isAdminId(target))) throw fail(403, 'You can message your teachers (admins) only.');
     if (isDemoMode()) throw fail(403, 'Starting conversations is off in the public demo.');
     if (!(await learnerConversationsAllowed())) throw fail(403, 'Starting conversations is turned off on this site. You can still reply to messages you receive.');
+    if (targets[0] !== 'userId' || !(await isAdminId(target))) throw fail(403, 'You can message your teachers (admins) only.');
     await checkDailyStarts(sender.id);
     recipients = [target];
   } else if (targets[0] === 'userId') {
@@ -230,7 +238,17 @@ export const startConversation = async (
   }
   if (!recipients.length) throw fail(400, 'Nobody to send to yet.');
   if (coursePlan) {
-    const [[p]]: any[] = await pool.query('SELECT id FROM learning_plans WHERE id = ?', [coursePlan]);
+    const [[p]]: any[] = sender.isAdmin
+      ? await pool.query('SELECT id FROM learning_plans WHERE id = ?', [coursePlan])
+      : await pool.query(
+          `SELECT lp.id FROM learning_plans lp
+           WHERE lp.id = ?
+             AND (lp.ownerId = ?
+                  OR JSON_CONTAINS(lp.collaborators, CAST(? AS JSON))
+                  OR EXISTS (SELECT 1 FROM cohorts c JOIN cohort_members cm ON cm.cohortId = c.id WHERE c.planId = lp.id AND cm.userId = ?))
+           LIMIT 1`,
+          [coursePlan, sender.id, JSON.stringify(sender.id), sender.id],
+        );
     if (!p) coursePlan = null;
   }
 
@@ -305,9 +323,18 @@ export const postNotice = async (
     }
   }
   if (!threadId) {
-    threadId = `it-${uuid()}`;
-    await pool.query('INSERT INTO inbox_threads SET ?', [{ id: threadId, kind: 'notice', noticeType: n.noticeType, subject, planId: n.planId ?? null, link: n.link ?? null, createdBy: n.senderId ?? null, createdAt: now, lastMessageAt: now, pairKey: key }]);
-    await pool.query('INSERT INTO inbox_participants (threadId, userId, lastReadAt) VALUES (?, ?, NULL)', [threadId, userId]);
+    const candidateId = `it-${uuid()}`;
+    try {
+      await pool.query('INSERT INTO inbox_threads SET ?', [{ id: candidateId, kind: 'notice', noticeType: n.noticeType, subject, planId: n.planId ?? null, link: n.link ?? null, createdBy: n.senderId ?? null, createdAt: now, lastMessageAt: now, pairKey: key }]);
+      threadId = candidateId;
+    } catch (e: any) {
+      if (e?.code !== 'ER_DUP_ENTRY' || !key) throw e;
+      const [[t]]: any[] = await pool.query('SELECT id FROM inbox_threads WHERE pairKey = ?', [key]);
+      if (!t) throw e;
+      threadId = String(t.id);
+      await pool.query('UPDATE inbox_threads SET subject = ? WHERE id = ?', [subject, threadId]);
+    }
+    await pool.query('INSERT IGNORE INTO inbox_participants (threadId, userId, lastReadAt) VALUES (?, ?, NULL)', [threadId, userId]);
   }
   await addMessage(threadId, n.senderId ?? null, body, now);
   pushUserEvent([userId], 'inbox', { threadId, toast: `🔔 ${subject}` });
@@ -326,14 +353,17 @@ export const pairThread = async (a: string, b: string, create = true): Promise<s
   const named = aAdmin !== bAdmin ? (aAdmin ? b : a) : b;
   const id = `it-${uuid()}`;
   const now = Date.now();
+  let threadId = id;
   try {
     await pool.query('INSERT INTO inbox_threads SET ?', [{ id, kind: 'conversation', noticeType: null, subject: `Messages with ${byId.get(named)?.name || 'a learner'}`.slice(0, SUBJECT_MAX), planId: null, link: null, createdBy: a, createdAt: now, lastMessageAt: now, pairKey: key }]);
   } catch (e: any) {
     if (e?.code !== 'ER_DUP_ENTRY') throw e;
-    return pairThread(a, b, false); // created at the same moment by another request
+    const [[dup]]: any[] = await pool.query('SELECT id FROM inbox_threads WHERE pairKey = ?', [key]);
+    if (!dup) throw e;
+    threadId = String(dup.id);
   }
-  await pool.query('INSERT INTO inbox_participants (threadId, userId, lastReadAt) VALUES (?, ?, ?), (?, ?, ?)', [id, a, now, id, b, now]);
-  return id;
+  await pool.query('INSERT IGNORE INTO inbox_participants (threadId, userId, lastReadAt) VALUES (?, ?, ?), (?, ?, NULL)', [threadId, a, now, threadId, b]);
+  return threadId;
 };
 
 // Old direct-message endpoints, kept working on top of pair threads (Live Chat's private rooms use them).

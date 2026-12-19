@@ -53,6 +53,7 @@ export const useMaterial = (onNamed: (name: string) => void) => {
   const add = useCallback(async (name: string, work: (signal: AbortSignal) => Promise<db.ImportState>) => {
     touched.current = true;
     setError('');
+    stop.current?.abort();
     const control = new AbortController();
     stop.current = control;
     try {
@@ -81,6 +82,7 @@ export const useMaterial = (onNamed: (name: string) => void) => {
     stop.current?.abort();
     stop.current = null;
     setSending(null);
+    setBusy(false);
     if (material) db.removeMaterial(material.id).catch(() => undefined);
     setMaterial(null);
   };

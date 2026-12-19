@@ -7,8 +7,9 @@ import { SHARE_PLAN_POST_ID } from '../constants';
 import { pool } from '../services/database';
 import { isDevModeEnabled, isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
-import { joinRoomSse, handleRoomSignal, closeRoom } from '../services/webrtcSignaling';
+import { joinRoomSse, handleRoomSignal, closeRoom, isUserKicked } from '../services/webrtcSignaling';
 import { subscribeUserEvents, pushUserEvent } from '../services/userEvents';
+import { tzOf } from '../services/activity';
 import * as help from '../services/helpdesk';
 import * as inbox from '../services/inbox';
 import * as tts from '../services/tts';
@@ -117,7 +118,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
       const map = await depth.estimateDepth(img.body, img.type, stop.signal);
       res.set({
         'Content-Type': map.type,
-        'Cache-Control': 'public, max-age=604800, immutable',
+        'Cache-Control': 'private, max-age=604800',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; sandbox",
       }).send(map.data);
@@ -156,15 +157,20 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   // --- Forum & Live Chat ---
   app.get('/api/forum/posts', async (_req, res) => res.json(await mysql.getForumPosts()));
-  app.get('/api/forum/posts/:postId', async (req, res) => res.json(await mysql.getForumPost(req.params.postId)));
+  app.get('/api/forum/posts/:postId', async (req, res) => {
+    const post = await mysql.getForumPost(req.params.postId);
+    return post ? res.json(post) : res.status(404).json({ message: 'Post not found.' });
+  });
   app.get('/api/forum/posts/:postId/comments', async (req, res) => res.json(await mysql.getCommentsForPost(req.params.postId)));
   app.post('/api/forum/posts', authMiddleware, async (req, res) => {
+    if (limited(`forum-post:${req.user!.id}`, 20, MIN15)) return res.status(429).json({ message: 'Too many posts. Please wait a few minutes.' });
     const title = text(req.body.title, 200), content = text(req.body.content, 20000);
     if (!title || !content) return res.status(400).json({ message: 'A title and some text are required.' });
     const u = req.user!;
     return res.status(201).json(await mysql.addForumPost({ title, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar }));
   });
   app.post('/api/forum/posts/:postId/comments', authMiddleware, async (req, res) => {
+    if (limited(`forum-comment:${req.user!.id}`, 60, MIN15)) return res.status(429).json({ message: 'Too many comments. Please wait a few minutes.' });
     const content = text(req.body.content, 10000);
     const sharedPlanTitle = text(req.body.sharedPlanTitle, 300) || undefined;
     if (!content && !sharedPlanTitle) return res.status(400).json({ message: 'A comment cannot be empty.' });
@@ -227,9 +233,10 @@ export const mountCommunityRoutes = (app: express.Express) => {
     return liveChat || hasLiveMeet;
   };
 
-  const canJoinMeeting = async (meetingId: string, u: { id: string; isAdmin?: boolean }): Promise<boolean> => {
-    const [[m]]: any[] = await pool.query('SELECT isPrivate, createdBy FROM live_meetings WHERE id = ?', [meetingId]);
+  const canJoinMeeting = async (meetingId: string, u: { id: string; isAdmin?: boolean }, requireLive = false): Promise<boolean> => {
+    const [[m]]: any[] = await pool.query('SELECT isPrivate, createdBy, status FROM live_meetings WHERE id = ?', [meetingId]);
     if (!m) return false;
+    if (requireLive && m.status !== 'live') return false;
     if (u.isAdmin || !m.isPrivate || m.createdBy === u.id) return true;
     const [[inv]]: any[] = await pool.query('SELECT 1 AS ok FROM live_meeting_invites WHERE meetingId = ? AND userId = ?', [meetingId, u.id]);
     return Boolean(inv?.ok);
@@ -240,12 +247,13 @@ export const mountCommunityRoutes = (app: express.Express) => {
       userHasMeetOrDmAccess(req.user!),
       isDevModeEnabled().catch(() => false),
     ]);
-    res.json({ ...access, devMode });
+    res.json({ ...access, devMode: devMode && Boolean(req.user!.isAdmin) }); // the developer panel is for admins
   });
 
   app.get('/api/notifications', authMiddleware, async (req, res) => {
     try {
-      res.json(await getNotificationsForUser(req.user!.id));
+      const tz = tzOf(req.query.tz ?? req.get('x-timezone-offset'));
+      res.json(await getNotificationsForUser(req.user!.id, tz));
     } catch (error) {
       console.error('Get Notifications Error:', error);
       res.status(500).json({ message: 'Failed to load notifications.' });
@@ -545,10 +553,18 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.delete('/api/chat/meetings/:id', authMiddleware, async (req, res) => {
     try {
       if (!req.user!.isAdmin) return res.status(403).json({ message: 'Only admins can delete meetings.' });
+      const [[m]]: any[] = await pool.query('SELECT isPrivate FROM live_meetings WHERE id = ?', [req.params.id]);
+      if (!m) return res.status(404).json({ message: 'Meeting not found.' });
+      let invitees: string[] = [];
+      if (m.isPrivate) {
+        const [invRows]: any[] = await pool.query('SELECT userId FROM live_meeting_invites WHERE meetingId = ?', [req.params.id]);
+        const [adminRows]: any[] = await pool.query('SELECT id FROM users WHERE isAdmin = 1');
+        invitees = [...new Set([...invRows.map((r: any) => String(r.userId)), ...adminRows.map((r: any) => String(r.id))])];
+      }
       closeRoom(req.params.id, 'deleted');
-      const [result]: any = await pool.query('DELETE FROM live_meetings WHERE id = ?', [req.params.id]);
-      pushUserEvent('all', 'meeting', { id: req.params.id, status: 'deleted' }, req.user!.id);
-      return result.affectedRows > 0 ? res.status(204).send() : res.status(404).json({ message: 'Meeting not found.' });
+      await pool.query('DELETE FROM live_meetings WHERE id = ?', [req.params.id]);
+      pushUserEvent(m.isPrivate ? invitees : 'all', 'meeting', { id: req.params.id, status: 'deleted' }, req.user!.id);
+      return res.status(204).send();
     } catch (error) {
       console.error('Delete Meeting Error:', error);
       res.status(500).json({ message: 'Failed to delete meeting.' });
@@ -600,7 +616,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.get('/api/chat/meetings/:id/events', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;
-      if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
+      if (!(await canJoinMeeting(req.params.id, u, true))) return res.status(403).json({ message: 'This meeting is not currently live or you are not invited.' });
+      if (!u.isAdmin && isUserKicked(req.params.id, u.id)) return res.status(403).json({ message: 'You were removed from this meeting.' });
       joinRoomSse(
         req.params.id,
         { id: u.id, name: u.username || u.name || 'Learner', avatar: (u.avatar || 'avatar01') as UserAvatar, isAdmin: Boolean(u.isAdmin) },
@@ -616,7 +633,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.post('/api/chat/meetings/:id/signal', authMiddleware, async (req, res) => {
     try {
       const u = req.user!;
-      if (!(await canJoinMeeting(req.params.id, u))) return res.status(403).json({ message: 'You are not invited to this meeting.' });
+      if (!(await canJoinMeeting(req.params.id, u, true))) return res.status(403).json({ message: 'This meeting is not currently live or you are not invited.' });
+      if (!u.isAdmin && isUserKicked(req.params.id, u.id)) return res.status(403).json({ message: 'You were removed from this meeting.' });
       const result = handleRoomSignal(req.params.id, { id: u.id, isAdmin: Boolean(u.isAdmin) }, req.body || {});
       if (!result.ok) return res.status(result.status || 400).json({ message: result.message || 'Signal rejected.' });
       res.json({ ok: true });
@@ -683,18 +701,43 @@ export const mountCommunityRoutes = (app: express.Express) => {
 
   app.get('/api/chat/attachments/:id', authMiddleware, async (req, res) => {
     try {
-      if (!(await canViewMeetOrChat(req.user!))) return res.status(403).json({ message: 'Live Meet & Chat is currently closed.' });
+      const u = req.user!;
+      const attId = String(req.params.id || '');
+      if (!/^[a-zA-Z0-9-]{4,64}$/.test(attId)) return res.status(404).json({ message: 'Attachment not found.' });
       const [[row]]: any[] = await pool.query(
-        'SELECT filename, mimeType, kind, sizeBytes, data FROM chat_attachments WHERE id = ?',
-        [req.params.id],
+        'SELECT userId, filename, mimeType, kind, sizeBytes, data FROM chat_attachments WHERE id = ?',
+        [attId],
       );
       if (!row || !row.data) return res.status(404).json({ message: 'Attachment not found.' });
+
+      const isOwnerOrAdmin = u.isAdmin || String(row.userId) === u.id;
+      if (!isOwnerOrAdmin) {
+        const needle = `%/api/chat/attachments/${attId}%`;
+        const uploaderId = String(row.userId);
+        // Only treat an attachment as shared when the uploader themselves posted it into the thread or chat.
+        const [[inInbox]]: any[] = await pool.query(
+          `SELECT 1 AS ok FROM inbox_messages m
+           JOIN inbox_participants p ON p.threadId = m.threadId AND p.userId = ?
+           WHERE m.senderId = ? AND m.body LIKE ? LIMIT 1`,
+          [u.id, uploaderId, needle],
+        ).catch(() => [[null]]);
+        if (!inInbox?.ok) {
+          const [[inLive]]: any[] = await pool.query(
+            'SELECT 1 AS ok FROM live_chat_messages WHERE userId = ? AND content LIKE ? LIMIT 1',
+            [uploaderId, needle],
+          ).catch(() => [[null]]);
+          if (!inLive?.ok || !(await canViewMeetOrChat(u))) {
+            return res.status(403).json({ message: 'You do not have access to this attachment.' });
+          }
+        }
+      }
 
       const data: Buffer = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
       const total = data.length;
       const forceDownload = req.query.download === '1' || row.kind === 'file';
       const safeName = String(row.filename || 'file').replace(/["\\]/g, '_');
 
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, max-age=86400');
       res.setHeader('Accept-Ranges', 'bytes');
@@ -702,11 +745,19 @@ export const mountCommunityRoutes = (app: express.Express) => {
       res.setHeader('Content-Disposition', `${forceDownload ? 'attachment' : 'inline'}; filename="${safeName}"`);
 
       const range = req.headers.range;
-      if (range && !forceDownload) {
+      if (range && !forceDownload && total > 0) {
         const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-        if (m) {
-          const start = m[1] ? parseInt(m[1], 10) : 0;
-          const end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+        if (m && (m[1] || m[2])) {
+          let start: number;
+          let end: number;
+          if (!m[1] && m[2]) {
+            const suffix = parseInt(m[2], 10);
+            start = Math.max(0, total - suffix);
+            end = total - 1;
+          } else {
+            start = parseInt(m[1], 10);
+            end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
+          }
           if (start >= 0 && start <= end && start < total) {
             res.status(206);
             res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);

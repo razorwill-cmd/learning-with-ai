@@ -5,10 +5,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cmd="${1:-start}"
+EPHEMERAL_DB_PW="${DEMO_DB_PASSWORD:-$(openssl rand -hex 24 2>/dev/null || head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
+EPHEMERAL_JWT="${DEMO_JWT_SECRET:-$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
 dc() {
   COMPOSE_PROFILES='' \
-  DB_PASSWORD="${DEMO_DB_PASSWORD:-demo-ephemeral-db-pw}" \
-  JWT_SECRET="${DEMO_JWT_SECRET:-demo-ephemeral-jwt-secret-change-not-needed}" \
+  DB_PASSWORD="$EPHEMERAL_DB_PW" \
+  JWT_SECRET="$EPHEMERAL_JWT" \
   docker compose -p lwa-demo -f compose.yaml -f compose.demo.yaml "$@"
 }
 
@@ -20,12 +22,18 @@ case "$cmd" in
   start)
     echo "Starting isolated Learning with AI demo + Cloudflare Tunnel..."
     dc up -d --build
+    ready=0
     for _ in $(seq 60); do
       if curl -sf "http://127.0.0.1:${LWA_DEMO_PORT:-8096}/api" >/dev/null 2>&1; then
+        ready=1
         break
       fi
       sleep 2
     done
+    if [ "$ready" -ne 1 ]; then
+      echo "Demo backend did not become ready in time." >&2
+      exit 1
+    fi
     url=""
     for _ in $(seq 30); do
       url="$(find_url)"

@@ -1,6 +1,7 @@
 import express from 'express';
 import os from 'os';
 import crypto from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
 import { pool } from './database';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -58,6 +59,9 @@ const POLLING_PATHS = new Set([
   '/api/admin/updates/progress',
 ]);
 
+// The request being answered, so that whatever is logged meanwhile can be found by its ID.
+const currentRequest = new AsyncLocalStorage<string>();
+
 const buffer: DebugLogEntry[] = [];
 const subscribers = new Set<(entry: DebugLogEntry) => void>();
 let nextId = 1;
@@ -78,13 +82,18 @@ const httpMetrics = {
   recentTimestamps: [] as number[],
 };
 
+
 // Sensitive value redaction
 const SENSITIVE_KEY_RE = /pass(word)?|secret|token|authorization|cookie|api[-_]?key|credential|jwt/i;
 const REDACT_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]'],
+  [/Basic\s+[A-Za-z0-9+/=]{8,}/gi, 'Basic [REDACTED]'],
   [/sk-ant-[A-Za-z0-9\-_]{10,}/g, 'sk-ant-[REDACTED]'],
   [/sk-[A-Za-z0-9\-_]{20,}/g, 'sk-[REDACTED]'],
+  [/AIza[0-9A-Za-z\-_]{30,}/g, 'AIza[REDACTED]'],
   [/lwa_session=[^;\s]+/gi, 'lwa_session=[REDACTED]'],
+  [/lwa_oidc_state=[^;\s]+/gi, 'lwa_oidc_state=[REDACTED]'],
+  [/(Setup code:\s*)[A-Z0-9-]+/gi, '$1[REDACTED]'],
 ];
 
 const redactString = (input: string, maxLen = 4000): string => {
@@ -131,8 +140,12 @@ const sanitizePath = (rawUrl: string): string => {
         u.searchParams.set(key, '[REDACTED]');
       }
     }
+    const maskedPath = u.pathname
+      .replace(/^(\/api\/auth\/reset\/)[^/]+/i, '$1[REDACTED]')
+      .replace(/^(\/api\/shared\/)[^/]+/i, '$1[REDACTED]')
+      .replace(/^(\/api\/admin\/invites\/)[^/]+/i, '$1[REDACTED]');
     const qs = u.searchParams.toString();
-    return qs ? `${u.pathname}?${qs}` : u.pathname;
+    return qs ? `${maskedPath}?${qs}` : maskedPath;
   } catch {
     return redactString(rawUrl, 300);
   }
@@ -142,13 +155,14 @@ export const pushLog = (
   entry: Omit<DebugLogEntry, 'id' | 'ts'> & { ts?: number },
   options: { skipPersist?: boolean } = {},
 ): DebugLogEntry => {
+  const requestId = entry.requestId || currentRequest.getStore();
   const clean: DebugLogEntry = {
     id: nextId++,
     ts: entry.ts ?? Date.now(),
     level: entry.level,
     source: entry.source,
     message: redactString(entry.message || ''),
-    ...(entry.requestId ? { requestId: entry.requestId } : {}),
+    ...(requestId ? { requestId } : {}),
     ...(entry.method ? { method: entry.method } : {}),
     ...(entry.path ? { path: entry.path } : {}),
     ...(typeof entry.status === 'number' ? { status: entry.status } : {}),
@@ -371,8 +385,11 @@ export const debugHttpMiddleware: express.RequestHandler = (req, res, next) => {
   (req as any).requestId = reqId;
   res.setHeader('X-Request-Id', reqId);
 
+  const fullPath = (req.originalUrl || req.url || req.path || '').split('?')[0];
+  const isDebugRoute = fullPath.startsWith('/api/admin/debug') || req.path.startsWith('/admin/debug');
+
   // Don't log SSE stream open/close as regular HTTP completion spam
-  if (req.path === '/api/admin/debug/stream') return next();
+  if (fullPath === '/api/admin/debug/stream' || req.path === '/admin/debug/stream') return next();
 
   const startNs = process.hrtime.bigint();
   res.on('finish', () => {
@@ -381,7 +398,7 @@ export const debugHttpMiddleware: express.RequestHandler = (req, res, next) => {
     const cleanPath = sanitizePath(req.originalUrl || req.url || req.path);
 
     // Update rolling metrics (exclude debug polling endpoints so metrics reflect real app traffic)
-    if (!req.path.startsWith('/api/admin/debug')) {
+    if (!isDebugRoute) {
       httpMetrics.total++;
       if (status >= 500) httpMetrics.s5xx++;
       else if (status >= 400) httpMetrics.s4xx++;
@@ -404,7 +421,7 @@ export const debugHttpMiddleware: express.RequestHandler = (req, res, next) => {
       status >= 500 ? 'error'
       : status >= 400 ? 'warn'
       : durationMs >= 2000 ? 'warn'
-      : req.path.startsWith('/api/admin/debug') ? 'debug'
+      : isDebugRoute ? 'debug'
       : 'info';
 
     const contentLen = res.getHeader('content-length');
@@ -429,7 +446,7 @@ export const debugHttpMiddleware: express.RequestHandler = (req, res, next) => {
     });
   });
 
-  next();
+  currentRequest.run(reqId, () => next());
 };
 
 export const logUnhandledError = (err: any, req: express.Request) => {
@@ -654,7 +671,7 @@ export const getSystemDiagnostics = async () => {
       nodeEnv: process.env.NODE_ENV || 'production',
       appUrl: process.env.APP_URL || 'http://localhost',
       signupMode: process.env.SIGNUP || 'invite',
-      demoMode: process.env.DEMO_MODE === '1' || process.env.DEMO_MODE === 'true',
+      demoMode: (process.env.DEMO_MODE || '').trim().toLowerCase() === 'on',
       aiDailyLimitPerUserUsd: Number(process.env.AI_DAILY_LIMIT_PER_USER_USD || 1),
       aiDailyLimitTotalUsd: Number(process.env.AI_DAILY_LIMIT_TOTAL_USD || 3),
       claudeModelMain: process.env.CLAUDE_MODEL_MAIN || 'default',

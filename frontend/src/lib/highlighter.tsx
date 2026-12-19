@@ -69,7 +69,7 @@ export async function loadHighlighter(language: string) {
       const tokens = lang === 'ansi' ? code.split('\n').flatMap(line => tokenize(line)) : tokenize(code);
       return {
         lines: tokens.map(line => line.map((token, index) => (
-          <span key={index} style={token.htmlStyle as React.CSSProperties} className="text-[color:var(--shiki-light)] dark:text-[color:var(--shiki-dark)]">
+          <span key={index} style={token.htmlStyle as React.CSSProperties} className="shiki-tok">
             {token.content}
           </span>
         ))),

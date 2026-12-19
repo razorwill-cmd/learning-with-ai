@@ -55,8 +55,8 @@ step "2. Backing up the database"
 mkdir -p "$BACKUP_DIR/before-update"
 BACKUP="$BACKUP_DIR/before-update/db-$(date +%Y%m%d-%H%M%S).sql.gz"
 # shellcheck disable=SC2016 # $MYSQL_PASSWORD is expanded inside the db container
-(umask 077; dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -h127.0.0.1 -ulearning --single-transaction --no-tablespaces learning_ai_db' | gzip > "$BACKUP.part")
-gunzip -c "$BACKUP.part" 2>/dev/null | tail -1 | grep -q 'Dump completed' || { rm -f "$BACKUP.part"; stop "the backup did not complete"; }
+(umask 077; dca exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -h127.0.0.1 -ulearning --single-transaction --no-tablespaces --hex-blob --max_allowed_packet=128M learning_ai_db' | gzip > "$BACKUP.part")
+gunzip -c "$BACKUP.part" 2>/dev/null | tail -1 | grep 'Dump completed' >/dev/null || { rm -f "$BACKUP.part"; stop "the backup did not complete"; }
 mv "$BACKUP.part" "$BACKUP"
 say "Saved $BACKUP"
 # Keep the newest 5 (the names sort by date).
@@ -126,7 +126,7 @@ YAML
   wait_started() { local i; for ((i = 0; i < 120; i++)); do [ "$(started)" -ge "$1" ] && return 0; sleep 1; done; return 1; }
   rc up -d --wait db > "$TMP/rehearse.log" 2>&1 || { tail -15 "$TMP/rehearse.log"; stop "the rehearsal database did not start"; }
   # shellcheck disable=SC2016 # expanded inside the container
-  gunzip -c "$BACKUP" | rc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db' 2>> "$TMP/rehearse.log" || { tail -15 "$TMP/rehearse.log"; stop "the backup could not be loaded into the rehearsal copy"; }
+  gunzip -c "$BACKUP" | rc exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --max_allowed_packet=128M -h127.0.0.1 -ulearning learning_ai_db' 2>> "$TMP/rehearse.log" || { tail -15 "$TMP/rehearse.log"; stop "the backup could not be loaded into the rehearsal copy"; }
   restored=$(rcount)
   rc up -d --no-build backend >> "$TMP/rehearse.log" 2>&1
   wait_started 1 || { rc logs --no-log-prefix --tail 20 backend; stop "the new version did not start on a copy of your data"; }

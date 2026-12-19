@@ -13,7 +13,7 @@
 2. [Dashboard & Daily Learning Hub](#2-dashboard--daily-learning-hub)
    - [Streaks & Streak Freezes](#21-streaks--streak-freezes)
    - [5-Minute Study Sprint](#22-5-minute-study-sprint)
-   - [Continue Learning, Quiz Scores, Review & Weak Spots](#23-continue-learning-quiz-scores-review--weak-spots)
+   - [Today, Continue Learning, Quiz Scores, Review & Weak Spots](#23-today-continue-learning-quiz-scores-review--weak-spots)
    - [52-Week Study Heatmap & Daily Goal Ring](#24-52-week-study-heatmap--daily-goal-ring)
    - [Your Plans, SCORM Courses Due Soon & Discover](#25-your-plans-scorm-courses-due-soon--discover)
 3. [Creating & Managing Courses](#3-creating--managing-courses)
@@ -26,19 +26,19 @@
 4. [Interactive Lessons, Code Labs & AI Tutor](#4-interactive-lessons-code-labs--ai-tutor)
    - [Lesson Reading Toolbar, Reading Comfort & Listen Aloud](#41-lesson-reading-toolbar-reading-comfort--listen-aloud)
    - [Explain Differently, Diagrams & Sandboxed Code Runner](#42-explain-differently-diagrams--sandboxed-code-runner)
-   - [Interactive Sim Labs, Knowledge Checks & Teach It Back](#43-interactive-sim-labs-knowledge-checks--teach-it-back)
+   - [Practice Labs, Check Yourself & Teach It Back](#43-practice-labs-check-yourself--teach-it-back)
    - [Highlights, Notes & Web Fact-Checking](#44-highlights-notes--web-fact-checking)
    - [Ask the Tutor & Socratic Mock Interview ("Grill me")](#45-ask-the-tutor--socratic-mock-interview-grill-me)
 5. [Quizzes, Projects, Certificates & Credentials](#5-quizzes-projects-certificates--credentials)
-   - [Exam-Mode Module Quizzes & Adaptive Remediation](#51-exam-mode-module-quizzes--adaptive-remediation)
+   - [Module Quizzes & Adaptive Remediation](#51-module-quizzes--adaptive-remediation)
    - [Hands-On Module Projects](#52-hands-on-module-projects)
    - [Course Certificates, Official Transcripts & Public Portfolio](#53-course-certificates-official-transcripts--public-portfolio)
 6. [Study Tools & Learning Insights](#6-study-tools--learning-insights)
-   - [Today's Review & 3D Flashcards (`/review`)](#61-todays-review--3d-flashcards-review)
+   - [Review & Flashcards (`/review`)](#61-review--flashcards-review)
    - [Notes & Highlights Library (`/notes`)](#62-notes--highlights-library-notes)
-   - [Weak Spots Drill Center (`/weak-spots`)](#63-weak-spots-drill-center-weak-spots)
-   - [2-Host Podcast Studio (`/podcasts`)](#64-2-host-podcast-studio-podcasts)
-   - [AI Study Planner (`/planner`)](#65-ai-study-planner-planner)
+   - [Weak Spots (`/weak-spots`)](#63-weak-spots-weak-spots)
+   - [Podcasts (`/podcasts`)](#64-podcasts-podcasts)
+   - [Study Planner (`/planner`)](#65-study-planner-planner)
    - [Personal Knowledge Map (`/knowledge-map`)](#66-personal-knowledge-map-knowledge-map)
    - [Learning Analytics (`/analytics`)](#67-learning-analytics-analytics)
    - [SCORM 1.2 / 2004 Course Player](#68-scorm-12--2004-course-player)
@@ -46,7 +46,7 @@
    - [WebRTC Live Meet Studio (Green Room & Live Stage)](#71-webrtc-live-meet-studio-green-room--live-stage)
    - [Session-Gated Live Chat & 25 MB Attachments](#72-session-gated-live-chat--25-mb-attachments)
    - [Private Admin ↔ Learner Direct Messages (`Messages` Drawer)](#73-private-admin--learner-direct-messages-messages-drawer)
-   - [Community Forum, FAQ & Plan of the Week (`/forum`)](#74-community-forum-faq--plan-of-the-week-forum)
+   - [Forum, FAQ & Plan of the Week (`/forum`)](#74-forum-faq--plan-of-the-week-forum)
    - [Real-Time Notifications & Course Invitations](#75-real-time-notifications--course-invitations)
 8. [Profile, Settings, Offline PWA & Help Desk](#8-profile-settings-offline-pwa--help-desk)
    - [Profile, 8 Milestone Badges & Public Portfolio Editor](#81-profile-8-milestone-badges--public-portfolio-editor)
@@ -90,14 +90,14 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
   - **Review** (`/review`) — Unified spaced-repetition queue with a live due-count badge.
   - **Inbox** (`/inbox`) — Conversations and notices from the app, with a badge counting the threads you haven't read.
 - **Study tools** *(collapsible, open by default)*:
-  - **Study planner** (`/planner`) — Deadlines, daily budgets, and `.ics` calendar export.
+  - **Study planner** (`/planner`) — Today's plan, your weekly study time, finish dates, and `.ics` calendar export.
   - **Notes** (`/notes`) — Markdown notebook & lesson highlights library.
-  - **Podcasts** (`/podcasts`) — 2-Host AI Podcast Studio & episode library.
+  - **Podcasts** (`/podcasts`) — Two-host episodes for a module or a whole course.
   - **Projects** (`/projects`) — Hands-on capstone projects across all courses.
 - **Insights** *(collapsible, collapsed by default)*:
-  - **Analytics** (`/analytics`) — Retention, 8-week velocity, forgetting-curve forecast.
-  - **Knowledge map** (`/knowledge-map`) — Interactive memory constellation & cross-course bridges.
-  - **Weak spots** (`/weak-spots`) — Missed quiz questions & adaptive mini-lessons, with a badge counting the questions still to work on (like Review's). A closed group shows the total of its badges on its heading.
+  - **Analytics** (`/analytics`) — What to do today, measured results, reviews coming up & what needs work.
+  - **Knowledge map** (`/knowledge-map`) — What you know in every course, what to learn next & cross-course bridges.
+  - **Weak spots** (`/weak-spots`) — Missed questions, by course and module, to practise and explain, with a badge counting the questions still to work on (like Review's). A closed group shows the total of its badges on its heading.
 - **Community** *(collapsible, open by default)*:
   - **Forum** (`/forum`) — Discussions, Q&A, FAQ, Feature Requests, and Plan of the Week.
   - **Live Meet** (`/live-chat`) — WebRTC video rooms & live chat *(always visible to Admins; visible to Learners whenever a Live Meet or Live Chat session is open)*.
@@ -142,7 +142,9 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 3. Keyboard-driven controls: `Space` to flip/reveal, `1` (*Need review / Still tricky*) or `2` (*Got it / Nailed it*), `Enter` to advance, `Esc` to exit.
 4. Completing a sprint credits your daily study streak and shows your accuracy & elapsed time.
 
-### 2.3 Continue Learning, Quiz Scores, Review & Weak Spots
+### 2.3 Today, Continue Learning, Quiz Scores, Review & Weak Spots
+- **Today** (once a course is in the [Study Planner](#65-study-planner-planner)): The planner's list for today, first on the page: what is done, what is left with **Start**, and the minutes done of today's time. It takes the place of the Review Card, and of the Continue Card unless the course you opened last isn't in the plan.
+- **Plan this course** (until then): Adds the current course to the Study Planner in one click.
 - **Continue Card**: Automatically tracks your most recently opened unfinished course (`lwa:last-activity`), displays a progress bar and module/lesson breadcrumb, and offers a 1-click primary CTA (*Write the lessons*, *Start first lesson*, *Continue learning*, or *Go to the quiz*) plus **View full plan**.
 - **Best Quiz Score for Each Module**: Bar chart under the Continue Card (appears once you pass ≥3 modules), with **Show as a table**.
 - **Review Card**: Shows due item count, estimated minutes, and **Start review** (`/review`).
@@ -186,21 +188,23 @@ After submitting, `/new/:id` shows live background generation progress — you c
 
 ### 3.2 Course Overview, Outline & Interactive Route Map
 Opening any course (`/plans/:planId`) shows:
+- **What's next**: Under the title, how far you are (`40% done · Module 2 of 12`) and the next step, with one button for it: **Start** or **Continue** for the next lesson, **Take the quiz** once every lesson in the module is done, or **Write the lessons** for a module that has none yet. A module whose quiz is waiting is marked **Quiz ready**.
+- **Buttons**: **Course book**, **Share link**, **Invite someone** and **Plan settings** (owner), and **More**: *Course podcast*, *Roleplay simulator*, *Test out of modules*, *Export course*, *Export SCORM 1.2*. On a phone the smaller buttons show only their icons.
 - **Cohort Assignment Banner** *(if part of a cohort)*: Cohort name, assigner, learner count, and Due / Overdue / Completed badge.
 - **View Switcher (`Outline` / `Map`)**:
   - **Outline**: Expandable module cards. Locked modules display unlock requirements; open modules let you click **Write the lessons**, open individual lessons (**Start** / **Review**), or launch the module's **Podcast**, **Project**, or **Quiz**.
   - **Map**: Interactive SVG town-plan route showing every module stop (completed, active, locked). Clicking any stop switches to Outline and scrolls straight to that module.
-- **Progress Sidebar**: Completion %, modules passed, lessons finished, quiz average, and course setup chips.
+- **Progress Sidebar** (wider screens): Completion %, modules passed, lessons finished, quiz average, and course setup chips.
 - **What's Next (`NextPathsPanel`)**: Once a course reaches ≥60% completion (or finishes), generates 3 tailored follow-up course paths (*Next Level*, *Hands-On Specialty*, *Adjacent Skill*) with 1-click **Start course →**.
 
 ### 3.3 Test Out Placement Diagnostic
-Click **Test out** in the Course Overview toolbar on any unfinished course:
+Choose **More → Test out of modules** on any unfinished course:
 1. AI generates a focused diagnostic quiz spanning remaining modules.
 2. Answer with mouse or keyboard (`A`–`D` / `1`–`4`), then click **Finish & place me**.
 3. Modules you already know are automatically marked **Tested out**, unlocking later modules immediately.
 
 ### 3.4 Real-World Roleplay & Scenario Simulator
-Click **Roleplay simulator** in the Course Overview toolbar to practice applying course knowledge under pressure:
+Choose **More → Roleplay simulator** to practice applying course knowledge under pressure:
 1. **Pick a Scenario**: Choose from 4 built-in presets (*Mock Job Interview*, *Live Troubleshooting & Crisis Call*, *Stakeholder Pitch & Objection Handling*, *Real-World Practical Consultation*) **or** check **Or design a custom scenario** to define any custom situation and counterpart role.
 2. **Live Simulation**: Chat via text or **Voice Dictation**. Toggle **Need a hint?** for a live AI coach suggestion without breaking character.
 3. **End & Get Debrief**: Receive an **Overall Score (`/100`)**, a **4-dimension rubric breakdown**, *What you nailed* vs. *Where to sharpen*, and a 1-click **+ Add Flashcard** button to capture your biggest gap.
@@ -213,7 +217,7 @@ Click **Course book** (`/plans/:planId/book`) to open a full-screen distraction-
 - **Export**: Download clean **Markdown (`.md`)** or click **Print / PDF** for a print-formatted book with Table of Contents, sources, and Practice Q&A appendix.
 
 ### 3.6 Sharing, Cloning, Inviting & Exporting Courses
-In the Course Overview toolbar:
+On the course page (**Export course** and **Export SCORM 1.2** are under **More**):
 - **Share link** *(owner)*: Generates a public read-only link (`/shared/:token`). Anyone opening it can preview the curriculum and click **Clone to my library** at **zero AI cost**. Click **Revoke** anytime to disable the link. Sharing the course in the Forum turns this link on too, and revoking it stops Forum copies.
 - **Invite someone** *(owner)*: Share the course directly with another user on your server.
 - **Export course**: Downloads a portable `.course.json` backup file (re-importable on the Dashboard).
@@ -234,7 +238,8 @@ Every lesson (`/plans/:planId/lessons/:lessonId`) includes a top toolbar:
   - Reads paragraph-by-paragraph with live highlighting and auto-scroll.
   - Supports **13 offline Kokoro neural voices** (with automatic pre-fetching) or your device's built-in speech engine.
   - Controls: *Previous*, *Play/Pause*, *Next*, *Voice selector*, *Speed* (`0.75×`–`1.5×`).
-- **✦ Interactive Lab**: Opens the AI-generated sandboxed simulation modal (see §4.3).
+- **Practice lab**: Opens the AI-generated sandboxed simulation (see §4.3).
+- **Explainer video** *(when the server runs the explainer service)*: An animated explainer of the lesson.
 - **Reading (`Aa`)**: Live **Reading Comfort** menu — Text size (`S/M/L/XL`), Line width (`Narrow/Default/Wide`), **Dyslexia-friendly spacing**, **High-contrast mode**, and **Reset**.
 - **Key Concept Chips**: Click any concept tag under the lesson title to save it as a **Flashcard** in one click.
 
@@ -247,9 +252,9 @@ Every lesson (`/plans/:planId/lessons/:lessonId`) includes a top toolbar:
   - **Reset** & **Copy**.
 - **Rich Media**: Lessons also render Mermaid diagrams, verified Wikipedia figures, and embedded YouTube references.
 
-### 4.3 Interactive Sim Labs, Knowledge Checks & Teach It Back
-- **✦ Interactive Sim Labs**: Generates a custom interactive HTML/JS simulation tailored to the lesson (e.g., physics sliders, sorting visualizers, financial calculators) inside a sandboxed iframe, complete with instructions, **Regenerate**, and **Expand / Compact** fullscreen mode.
-- **Knowledge Check Exercises**: Click **Generate Knowledge Check** (if not yet created) for interactive multiple-choice and free-text practice questions with instant AI-graded feedback and **Try again**.
+### 4.3 Practice Labs, Check Yourself & Teach It Back
+- **Practice lab**: Generates a custom interactive HTML/JS simulation tailored to the lesson (e.g., physics sliders, sorting visualizers, financial calculators) inside a sandboxed iframe, complete with instructions, **Regenerate**, and **Expand / Compact** fullscreen mode.
+- **Check yourself**: At the end of a lesson, click **Write practice exercises** (if not yet written) for interactive multiple-choice and free-text practice questions with instant AI-graded feedback and **Try again**.
 - **Teach It Back**: Explain the lesson's core idea in your own words (type or click **Speak explanation** for voice dictation). AI evaluates your explanation with a verdict (*Spot on*, *Mostly there*, or *Not yet*), *What you got right*, *What's missing or off*, and a concrete tip.
 
 ### 4.4 Highlights, Notes & Web Fact-Checking
@@ -270,9 +275,9 @@ Click **Ask the tutor** in the Top Bar (or expand to full-page `/tutor`):
 
 ## 5. Quizzes, Projects, Certificates & Credentials
 
-### 5.1 Exam-Mode Module Quizzes & Adaptive Remediation
+### 5.1 Module Quizzes & Adaptive Remediation
 Open a module's quiz once all lessons in that module are complete (70% required to pass):
-- **Exam Interface**: Live elapsed timer (`MM:SS`), **Flag for review (`F`)**, 2-column options (`A`–`D` or `1`–`4`), **← Previous / Next →**, and a desktop **Test navigator** grid showing answered and flagged questions.
+- **Quiz**: The top says which question you're on and how many right answers pass (`Question 3 of 10 · 7 right to pass`). **Flag for review (`F`)**, options (`A`–`D` or `1`–`4`), **← Previous / Next →**, and on wide screens a **Questions** grid showing answered and flagged ones. No timer.
 - **Unanswered Guard**: Clicking **Finish quiz** with unanswered or flagged questions shows an inline banner (**Review remaining** or **Submit anyway**).
 - **Results Screen**:
   - Visual `ScoreGauge`, pass/fail summary, and **+ Add all missed to Flashcards (N)**.
@@ -280,7 +285,7 @@ Open a module's quiz once all lessons in that module are complete (70% required 
   - **Teach me what I missed**: Generates an adaptive mini-lesson targeting the exact misconception behind any missed question.
 
 ### 5.2 Hands-On Module Projects
-Click **Project** on any module (or browse all projects in **Study tools → Projects**):
+Click **Project** on any module (or browse all projects in **Study tools → Projects**, which lists the ones to work on first: asked to revise, then not handed in yet; filters appear past 6 projects):
 - Generates a practical capstone brief tailored to the module.
 - Draft your submission (auto-saved locally), attach files/code, and submit for structured AI rubric grading with strengths, gaps, and revision guidance.
 
@@ -297,59 +302,69 @@ Click **Project** on any module (or browse all projects in **Study tools → Pro
 
 ## 6. Study Tools & Learning Insights
 
-### 6.1 Today's Review & 3D Flashcards (`/review`)
-- **Mode Tabs**:
-  - **Today's review**: Interleaves due questions (from module quizzes and the quick review after a lesson) and 3D flip flashcards in one keyboard-driven spaced-repetition queue.
-  - **Quiz questions**: Focuses exclusively on due quiz items (with **Read aloud**, `1`–`4` keys, **Skip**, and inline adaptive mini-lessons on wrong answers; missed items requeue at the end).
-  - **Flashcards**: Full 3D flip-card deck manager:
-    - **4-KPI Strip**: *Due now*, *Mastered (stage ≥3)*, *Learning (stage 1–2)*, *Session streak & accuracy*.
-    - **Toolbar**: **Due queue / Cram all** toggle, **Shuffle**, **Swap sides (Back → Front)**, **Import CSV** (up to 100 `front,back` rows), **Export Anki CSV**, and **+ New card** (with voice dictation).
-    - **Deck Library**: Filter by `All`, `Due`, `Mastered`, `Learning`, `New`, search, read aloud, or delete cards.
+### 6.1 Review & Flashcards (`/review`)
+Every question you have answered (in a module quiz or the quick review after a lesson) and every flashcard comes back here just before you would forget it: after 1, 3, 7, 14, 30, 60 and then 120 days while you keep getting it right, and after a day when you miss it.
+- **Start**: With more than 10 ready, the page says how many, about how long they take, which courses they come from and how many are weak spots. Choose **Quick round** (10) or **Review all**. Weak spots and the longest-waiting come first. With 10 or fewer, the round starts at once.
+- **A round**: Questions and flashcards take turns. One line shows how far you are (`3 of 10 · 1 missed`). Answer with the mouse or keys `1`–`4`; **Read aloud** and **Skip** are there too. A missed question shows the right answer, **Teach me differently before moving on**, and comes back at the end of the round marked **Retry**. Turn a flashcard with **Show the answer** (`Space`), then **Not yet** (`1`) or **I knew it** (`2`).
+- **Right, but I guessed** (`G`): After a right answer, brings the question back tomorrow instead of days later. It is not counted as a miss.
+- **Round done**: How many were right first time, when the answered items come back, and **Keep going** while more are ready, or **Back to Home**.
+- **Your flashcards** (below): **+ New card** (with voice dictation), **Import CSV** (up to 100 `front,back` rows), **Export Anki CSV**, and the list: filter by *All*, *Due*, *Mastered*, *Learning* or *New*, search, read aloud or delete.
+- **Practice weak spots** (`/review?weak=1`): Just the questions you have missed and not yet got right twice in a row, due or not. Answers before a question is due are practice: they don't change when Review brings it back.
 
 ### 6.2 Notes & Highlights Library (`/notes`)
 - **Notes Tab**:
-  - **3-KPI Strip**: *Notes*, *Words written*, *Pinned*.
   - **+ New note** + **4 Templates**: *Blank note*, *Lesson summary*, *Cornell notes*, *Code snippet*.
   - **Sidebar**: Search, Sort (*Newest*, *Title A–Z*, *Longest*), and Pin (`★`).
-  - **Editor**: Auto-save (550 ms debounce; `Ctrl/Cmd+S` immediate), **Write / Split / Preview** modes, Markdown toolbar (`B`, `I`, `H2`, List, Task, Quote, Code), voice dictation, **Copy**, **Export .md**, **+ Flashcard**, and **Delete**.
+  - **Saving** starts 550 ms after you stop typing, when you switch notes or leave the editor, or when you press `Ctrl/Cmd+S`. **Saved** means the server confirmed your changes. If you see **Retry save**, keep the tab open and try again. You can also use **Copy** or **Export .md** to keep a local copy.
+  - **Editor** tools include **Write / Split / Preview** modes, the Markdown toolbar (`B`, `I`, `H2`, List, Task, Quote, Code), voice dictation, **+ Flashcard**, and **Delete**.
 - **Highlights Tab**:
-  - **3-KPI Strip**: *Highlights*, *With notes*, *Courses marked*.
   - Filter by search, **With notes only**, or course pills; **Export .md**; click **Open in lesson →** to jump straight to the highlighted passage.
 
-### 6.3 Weak Spots Drill Center (`/weak-spots`)
-Questions you miss in a quiz or in the quick review after a lesson stay here until you answer them correctly **twice in a row**.
-- **4-KPI Strip**: *Weak spots*, *High priority (missed 3+)*, *Total misses*, *Top hotspot module*.
-- **Controls**: **Self-Test: Hide answers** toggle, **Practice weak spots →** (`/review?weak=1`), severity pills (*All*, *High priority*, *Repeated*, *Once*), course filter, sort (*Group by course* / *Most missed first*), and search.
-- **Per-Item Tools**: **Reveal answer**, **Explain why**, **+ Flashcard**, **Open course →**, and **Teach me differently** (adaptive mini-lesson).
+### 6.3 Weak Spots (`/weak-spots`)
+Questions you miss (in a module quiz, the quick review after a lesson, or Review) stay here until you answer them right **twice in a row** in Review.
+- **At the top**: How many there are, **Practice all**, and **Show all answers**.
+- **By course, then module**, most-missed first. Each module has **Practice these**, a practice round of just its questions (`/review?weak=1&module=…`). Only answers to questions that are already due change their review schedule.
+- **Each question** says how often you missed it, how close it is to leaving the list (*0 of 2 right* or *1 of 2 right*), and when it is back in Review. The answer stays hidden until **Show answer**.
+- **Explain it**: An explanation of the question and its answer. Under it, **Explain it another way** gives a short lesson with a check question.
+- **+ Flashcard** turns the question into a flashcard; **Go to the lesson** opens the lesson it came from (**Go to the course** for a module quiz's question).
+- Search appears once there are more than 20.
 
-### 6.4 2-Host Podcast Studio (`/podcasts`)
+### 6.4 Podcasts (`/podcasts`)
 Turn any module or entire course into an engaging 2-host audio episode:
-- **Produce Episode**: Choose Course, Scope (*Full-Course Master Recap* or specific Module), and **4 Show Formats** (*Deep Dive*, *Debate*, *Rapid Cram*, *ELI5 Story*) → **Record & open studio →**.
+- **New episode**: Choose Course, Scope (*Whole-course recap* or a module), and **4 Show Formats** (*Deep Dive*, *Debate*, *Rapid Cram*, *ELI5 Story*) → **Record & open studio →**.
 - **Studio Controls**:
   - Switch between **Studio cams** (audio-reactive visual hosts) and **Transcript** (clickable turns).
   - Choose **Host A** & **Host B** Kokoro voices, playback speed (`0.75×`–`2×`), and **Music** (WebAudio intro/outro stingers).
   - **Live Interrupt & Ask Call-In**: Type or speak a question mid-episode and click **Ask hosts** — the hosts pause and answer your question live in character!
   - **Download audio** (`.mp3`/`.wav`), **Save .txt** transcript, and full **MediaSession** lock-screen controls.
 
-### 6.5 AI Study Planner (`/planner`)
-- **4-KPI Strip**: *Today's queue*, *Active schedules*, *Lessons remaining*, *Next deadline*.
-- **Goal Builder**: Pick a course, choose a **Target finish date** (or quick presets: `7d`, `14d`, `30d`, `60d`), and drag the **Daily time budget** slider (`15–120 min/day`).
-- **Live Pace Preview**: Shows whether your goal is *Comfortable* or *Tight for budget* — with a 1-click **Match my Xm budget →** button that auto-adjusts the finish date.
-- **Views & Export**: Switch between **By course** and unified **7-day agenda**, or click **Export .ics** to import your 14-day study schedule into Google Calendar, Apple Calendar, or Outlook.
+### 6.5 Study Planner (`/planner`)
+Set your time once; it says what to do today and when you'll finish. It makes no AI calls.
+- **Today**: Reviews first, then the lessons and quizzes that fit today's time. Finished ones stay, ticked. When the time is used it says **Done for today**, with **Go ahead** for whoever wants more.
+- **My study time**: Minutes for each weekday (up to 4 hours), or **Off**. Shared by all your courses, and saved as you change it. Until you set it, 30 minutes every day.
+- **My courses**: What is left, when you'll finish at this pace, and an optional **Target date**. If the target can't be met, it offers more study time or a later date. Several courses take turns; one with a tight target goes first.
+- **The plan**: The **Next 7 days**, or the **Whole plan** by week. Miss a day or finish early, and it moves.
+- **Add to calendar** downloads the next 4 weeks as an `.ics` file for Google Calendar, Apple Calendar or Outlook, one all-day event per study day. The file doesn't update by itself: download it again after a change.
+- **How it counts**: Lessons take the length chosen for the course (40 minutes without one), quizzes 15 minutes, and three review questions a minute, up to half of a day. Modules not written yet count as many lessons as the course's others have on average, so those numbers say "about". A lesson longer than the day carries on the next day; its time counts once you finish it.
 
 ### 6.6 Personal Knowledge Map (`/knowledge-map`)
 - **Memory KPI Strip**: Clickable counts for *Total concepts*, *Strong* (green), *Fading soon* (amber), and *Weak spots* (red).
 - **3 Views**:
-  - **Constellation**: Interactive pan/zoom/fullscreen SVG map. Click any course hub to focus it, toggle **Show/Hide cross-links**, filter by memory strength, or **Export SVG**.
+  - **Map**: One card per course with a numbered dot per module (filled = all lessons done, outline = still to do, dashed = not open yet) and what comes next. Pick a course to see its modules in learning order with every concept; **Next** opens the next lesson or quiz. Toggle **Show/Hide links**, filter by memory strength, go fullscreen, or **Export SVG**.
+    - Keyboard: `Tab` to the map, arrow keys / `Home` / `End` to move, `Enter` to open, `Esc` to go back.
   - **By course**: Mastery progress bars + clickable concept chips.
-  - **Bridges**: Shared concepts linking multiple courses together.
+  - **Bridges**: Concepts in different courses with the same name, or sharing two or more meaningful words.
 - **Right Inspector**: Click any concept node to **Open lesson**, **+ Add to flashcards**, **Practice weak spots / Review now**, or jump to connected concepts.
 
 ### 6.7 Learning Analytics (`/analytics`)
-- **4-KPI Strip**: *Estimated retention*, *Measured quiz average*, *Active days (30d)*, *At-risk concepts*.
-- **8-Week Learning Velocity Chart**: Stacked bars of lessons & quizzes + recent module quiz results.
-- **Forgetting-Curve Forecast**: Up to 8 concepts predicted to fade within 7 days with 1-click **Rescue now** (`/review`).
-- **Course Mastery Breakdown**: Per-course progress, quiz average, and 3-color memory balance bar + **Export Report (.md)**.
+Every number is measured; with nothing to measure yet, the page says so.
+- **Today**: Questions and flashcards ready now (**Start review**), and the next step in the course you studied last (**Continue**).
+- **4 results**: *Reviews answered right*, *Quiz average* (best score per quiz taken), *Days studied* of the last 30, and *Lessons, last 7 days* against the 7 before.
+- **Study days**: The last 12 weeks, one square per day. **Reviews coming up**: ready now, later today, and each of the next 6 days.
+- **Needs work**: Modules with questions you missed, most missed first; **Practice** asks only that module's. Also lessons finished over two weeks ago that aren't in Review yet: **Take the quiz** (which adds them), or **Read again** while the module is unfinished.
+- **Last 8 weeks**: Lessons finished and quizzes taken in each 7 days, beside your recent quiz scores.
+- **Courses**: Most recently studied first, with the Knowledge Map's progress, module dots and next step.
+- **Export Report (.md)** downloads the same numbers.
 
 ### 6.8 SCORM 1.2 / 2004 Course Player
 - Launches uploaded SCORM 1.2 (`window.API`) and SCORM 2004 (`window.API_1484_11`) packages in a full-viewport player modal.
@@ -371,7 +386,7 @@ Accessible via **Community → Live Meet** (`/live-chat`).
   - *Agenda / announcement note*
   - Optional *External Zoom / Google Meet link* (leave blank to use the built-in WebRTC Studio)
   - *Announce in `#general`* (or *Send private DM invite to each selected person*)
-- **Meet Hub**: Displays **Live Now**, **Upcoming** (with **RSVP / Attending ✓** and **+ Calendar `.ics`**), and **Past Sessions**. Admins can **Go Live**, **End Meet**, or **Remove**.
+- **Meet Hub**: Lists meetings that are live, upcoming (with **RSVP / Attending ✓** and **+ Calendar `.ics`**), and past. Admins can **Go Live**, **End Meet**, or **Remove**.
 
 #### Phase 1 — Pre-Join Green Room
 Before entering a live call, participants check their setup in a dedicated Green Room:
@@ -401,7 +416,7 @@ Before entering a live call, participants check their setup in a dedicated Green
 - **Admins** see a searchable list of all learners with unread badges and previews; **Learners** open directly into their private thread with their admin.
 - Delivered in real time over SSE (`lwa:dm-received`) with instant toast alerts.
 
-### 7.4 Community Forum, FAQ & Plan of the Week (`/forum`)
+### 7.4 Forum, FAQ & Plan of the Week (`/forum`)
 - **3 Pinned Resources**: *Request a feature*, *Questions and answers* (searchable, categorized FAQ accordion), and *Share a plan*.
 - **Discussions**: Filter by category (*Discussion*, *Question*, *Showcase*, *Study Tip*, *Feature Idea*), sort (*Newest*, *Top voted*, *Most discussed*, *Unanswered*), search, upvote/downvote, quote replies, and write in Markdown with live preview & voice dictation.
 - **Share a Plan & Plan of the Week**: Share any of your courses with a recommendation note. A course you own is shared as a copy: its **Share link** turns on, and others click **Copy this course** to get the lessons already written at **no AI cost**. The copy starts fresh, so its lessons and modules open one by one as usual. While you have the Share link off (or after you delete the course), the reply says *This course is no longer shared.* and offers **Build with AI from its topic**. Courses you don't own, and shares from before copies, offer **Build this plan** (the AI writes a new course from the topic). Admins can click **Feature** on any shared plan to pin it as **★ Plan of the week** on every learner's Dashboard.
@@ -548,6 +563,11 @@ Open via **Account Menu → Admin** (`/admin`).
 ### 9.6 Tab 5: Branding & Features
 - **White-Label Branding**: Customize **App name**, upload a **Logo** (crop, zoom, optional dark-background version, phone icon background, live preview of every place it appears), and **Login tagline** → **Save branding** (updates live across all clients).
 - **Community Features**: Toggle **Standalone Live Chat session** On/Off.
+- **Dev Mode**: Turn **On** to show admins (nobody else) a floating **DEV** button. Drag it anywhere; click it or press `Ctrl+Shift+D` to open it.
+  - **Problems**: Failed requests, browser errors and requests over a second, with repeats grouped. The button counts the failures and errors.
+  - **Requests**: Search, filter by **Failed** or **Slow**, and tick **Background** to include the app's own regular checks.
+  - Click a row for the reason, the server and network time, and what the server logged about it, with a link to **Admin logs**.
+  - **Copy report** copies a summary without email addresses. The list lasts until you close the tab; what people type is not recorded.
 
 ### 9.7 Tab 6: Content & Help Desk
 - **Help Desk Triage**: View all user tickets with reporter metadata, originating page URL, and browser info; change ticket **Status** (`New`, `In progress`, `Done`) and reply directly.
@@ -564,7 +584,7 @@ flowchart LR
   A["1. Dashboard /start"] --> B["2. Upload PDF, URL, YouTube or Topic"]
   B --> C["3. Study Lessons (Code Labs, Listen, Notes)"]
   C --> D["4. Module Quiz + Adaptive Remediation"]
-  D --> E["5. Spaced Review, 3D Flashcards & 5-Min Sprint"]
+  D --> E["5. Spaced Review, Flashcards & 5-Min Sprint"]
   E --> F["6. Certificate + Official Transcript + Public Portfolio"]
 ```
 
@@ -610,11 +630,13 @@ flowchart LR
 | **Module Quiz** | `A`–`D` or `1`–`4` | Select answer option |
 | **Module Quiz** | `F` | Flag / unflag question for review |
 | **Module Quiz** | `←` / `→` | Previous / next question |
-| **Review / Flashcards / Sprint** | `Space` | Flip card / reveal answer / advance |
-| **Review / Flashcards / Sprint** | `1` / `2` | Rate *Still learning* / *Got it* |
+| **Review** | `1`–`4` | Answer a question |
+| **Review** | `Enter` | Go on to the next one |
+| **Review** | `G` | Right, but I guessed: back tomorrow |
+| **Review** | `Space`, then `1` / `2` | Turn a flashcard, then *Not yet* / *I knew it* |
 | **Code Runner (Edit mode)** | `Ctrl+Enter` / `⌘Enter` | Run code block |
 | **Notes Editor** | `Ctrl+S` / `⌘S` | Save note immediately |
-| **Podcast Studio** | `Space`, `←`/`→`, `T` | Play/Pause, Skip turn, Toggle transcript |
+| **Podcasts** | `Space`, `←`/`→`, `T` | Play/Pause, Skip turn, Switch hosts / transcript |
 
 ### Quick Troubleshooting
 

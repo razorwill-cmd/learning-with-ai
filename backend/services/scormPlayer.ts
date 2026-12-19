@@ -53,17 +53,33 @@ const mimeFor = (filePath: string): string => {
   return MIME_BY_EXT[ext] || 'application/octet-stream';
 };
 
+const decodeXmlEntities = (s: string): string =>
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, n) => {
+      const cp = Number(n);
+      return Number.isInteger(cp) && cp >= 0x20 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => {
+      const cp = parseInt(h, 16);
+      return Number.isInteger(cp) && cp >= 0x20 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&amp;/g, '&');
+
 const parseManifest = (xml: string): { title: string; version: '1.2' | '2004'; launchFile: string | null } => {
   const version: '1.2' | '2004' = /2004|CAM\s*1\.3|adlcp_v1p3/i.test(xml) ? '2004' : '1.2';
   const titleMatch = xml.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = titleMatch
-    ? titleMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').trim().slice(0, 240)
+    ? decodeXmlEntities(titleMatch[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '')).trim().slice(0, 240)
     : '';
   // Look for resource href (prefer adlcp:scormtype="sco" or first resource with href)
   const scoMatch = xml.match(/<resource\b[^>]*scormtype=["']sco["'][^>]*\bhref=["']([^"']+)["']/i)
     || xml.match(/<resource\b[^>]*\bhref=["']([^"']+)["'][^>]*scormtype=["']sco["']/i)
     || xml.match(/<resource\b[^>]*\bhref=["']([^"']+)["']/i);
-  const launchFile = scoMatch ? scoMatch[1].split('?')[0].replace(/^\/+/, '').trim() : null;
+  const launchFile = scoMatch ? decodeXmlEntities(scoMatch[1]).split('?')[0].replace(/^\/+/, '').trim() : null;
   return { title, version, launchFile };
 };
 
@@ -86,12 +102,20 @@ export const uploadScormPackage = async (
     }
   }
 
-  const normalizedFiles = prefix
+  const rawNormalized = prefix
     ? files
         .filter(f => f.filePath.startsWith(prefix))
         .map(f => ({ filePath: f.filePath.slice(prefix.length), data: f.data }))
         .filter(f => Boolean(f.filePath))
     : files;
+
+  // Deduplicate case-insensitively because MySQL's default utf8mb4_0900_ai_ci primary key is case-insensitive.
+  const deduped = new Map<string, { filePath: string; data: Buffer }>();
+  for (const f of rawNormalized) {
+    const key = f.filePath.toLowerCase();
+    if (!deduped.has(key)) deduped.set(key, f);
+  }
+  const normalizedFiles = [...deduped.values()];
 
   let title = filename.replace(/\.zip$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 240) || 'SCORM Course';
   let version: '1.2' | '2004' = '1.2';
@@ -118,6 +142,7 @@ export const uploadScormPackage = async (
   const id = `scorm-${crypto.randomBytes(6).toString('hex')}`;
   const now = Date.now();
   const c = await pool.getConnection();
+  let storedFiles = 0;
   try {
     await c.beginTransaction();
     await c.query(
@@ -126,10 +151,14 @@ export const uploadScormPackage = async (
       [id, title, version, launchFile, normalizedFiles.length, buf.length, createdBy, now],
     );
     for (const f of normalizedFiles) {
-      await c.query(
-        'INSERT INTO scorm_files (packageId, filePath, mimeType, data) VALUES (?, ?, ?, ?)',
+      const [ins]: any[] = await c.query(
+        'INSERT IGNORE INTO scorm_files (packageId, filePath, mimeType, data) VALUES (?, ?, ?, ?)',
         [id, f.filePath, mimeFor(f.filePath), f.data],
       );
+      if (ins?.affectedRows) storedFiles++;
+    }
+    if (storedFiles !== normalizedFiles.length) {
+      await c.query('UPDATE scorm_packages SET fileCount = ? WHERE id = ?', [storedFiles, id]);
     }
     await c.commit();
   } catch (err) {
@@ -139,7 +168,7 @@ export const uploadScormPackage = async (
     c.release();
   }
 
-  return { id, title, version, launchFile, fileCount: normalizedFiles.length };
+  return { id, title, version, launchFile, fileCount: storedFiles };
 };
 
 export const listScormPackages = async (userId: string, isAdmin: boolean): Promise<ScormPackageSummary[]> => {
@@ -241,11 +270,20 @@ export const saveScormCmi = async (
   if (!pkg) throw Object.assign(new Error('SCORM package not found.'), { status: 404 });
 
   const prev = await getScormCmi(packageId, userId);
-  const cmi: Record<string, string> = { ...prev.cmi };
+  const cmi: Record<string, string> = Object.create(null);
+  for (const [k, v] of Object.entries(prev.cmi)) {
+    if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') cmi[k] = v;
+  }
   for (const [k, v] of Object.entries(cmiInput || {})) {
-    if (typeof k === 'string' && k.length <= 120) {
-      cmi[k] = String(v ?? '').slice(0, 8000);
+    if (typeof k !== 'string' || k.length > 120 || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    cmi[k] = String(v ?? '').slice(0, 8000);
+    if (Object.keys(cmi).length > 200) {
+      throw Object.assign(new Error('Too many SCORM data fields.'), { status: 400 });
     }
+  }
+  const cmiJson = JSON.stringify(cmi);
+  if (Buffer.byteLength(cmiJson, 'utf8') > 65_536) {
+    throw Object.assign(new Error('SCORM progress payload is too large.'), { status: 400 });
   }
 
   // Extract normalized status & score across both SCORM 1.2 and SCORM 2004 keys
@@ -258,15 +296,33 @@ export const saveScormCmi = async (
     ? rawStatus
     : 'incomplete';
 
-  const rawScoreStr = cmi['cmi.core.score.raw'] ?? cmi['cmi.score.raw'];
-  const parsedScore = rawScoreStr !== undefined && rawScoreStr !== '' ? Math.round(Number(rawScoreStr)) : prev.scoreRaw;
-  const scoreRaw = parsedScore !== null && Number.isFinite(parsedScore) ? Math.min(100, Math.max(0, parsedScore)) : null;
+  const rawScoreStr = cmi['cmi.core.score.raw']?.trim() || cmi['cmi.score.raw']?.trim() || '';
+  const scaledScoreStr = cmi['cmi.score.scaled']?.trim() || '';
+  const minStr = cmi['cmi.core.score.min']?.trim() || cmi['cmi.score.min']?.trim() || '';
+  const maxStr = cmi['cmi.core.score.max']?.trim() || cmi['cmi.score.max']?.trim() || '';
+  let scoreRaw: number | null = prev.scoreRaw;
+  if (rawScoreStr !== '') {
+    const rawNum = Number(rawScoreStr);
+    if (Number.isFinite(rawNum)) {
+      const minNum = minStr !== '' && Number.isFinite(Number(minStr)) ? Number(minStr) : 0;
+      const maxNum = maxStr !== '' && Number.isFinite(Number(maxStr)) ? Number(maxStr) : 100;
+      const pct = maxNum > minNum && (maxNum !== 100 || minNum !== 0)
+        ? ((rawNum - minNum) / (maxNum - minNum)) * 100
+        : rawNum;
+      scoreRaw = Math.min(100, Math.max(0, Math.round(pct)));
+    }
+  } else if (scaledScoreStr !== '') {
+    const scaled = Number(scaledScoreStr);
+    if (Number.isFinite(scaled)) {
+      scoreRaw = Math.min(100, Math.max(0, Math.round(scaled * 100)));
+    }
+  }
 
   await pool.query(
     `INSERT INTO scorm_progress (packageId, userId, status, scoreRaw, cmiData, updatedAt)
      VALUES (?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE status = VALUES(status), scoreRaw = VALUES(scoreRaw), cmiData = VALUES(cmiData), updatedAt = VALUES(updatedAt)`,
-    [packageId, userId, status, scoreRaw, JSON.stringify(cmi), Date.now()],
+    [packageId, userId, status, scoreRaw, cmiJson, Date.now()],
   );
 
   // Emit xAPI statement when transitioning to passed / failed / completed
@@ -334,12 +390,13 @@ export interface ScormPackageResults {
 const formatScormTime = (cmi: Record<string, string>): string => {
   const raw = (cmi['cmi.core.total_time'] || cmi['cmi.total_time'] || cmi['cmi.core.session_time'] || cmi['cmi.session_time'] || '').trim();
   if (!raw) return '—';
-  // Convert ISO 8601 duration (SCORM 2004 e.g. PT12M34.5S) to compact H:MM:SS
-  const iso = raw.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
-  if (iso) {
-    const h = Number(iso[1] || 0);
-    const m = Number(iso[2] || 0);
-    const s = Math.round(Number(iso[3] || 0));
+  // Convert ISO 8601 duration (SCORM 2004 e.g. PT12M34.5S or P0DT0H12M34S) to compact H:MM:SS
+  const iso = raw.match(/^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
+  if (iso && (iso[1] || iso[2] || iso[3] || iso[4])) {
+    const h = Number(iso[1] || 0) * 24 + Number(iso[2] || 0);
+    const m = Number(iso[3] || 0);
+    const s = Math.round(Number(iso[4] || 0));
+    if (h === 0 && m === 0 && s === 0) return '—';
     return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
   }
   // Convert SCORM 1.2 HH:MM:SS(.ss)
@@ -358,19 +415,40 @@ export const getScormPackageResults = async (packageId: string): Promise<ScormPa
   const [[pkg]]: any[] = await pool.query('SELECT * FROM scorm_packages WHERE id = ? LIMIT 1', [packageId]);
   if (!pkg) throw Object.assign(new Error('SCORM package not found.'), { status: 404 });
 
-  const [rows]: any[] = await pool.query(
-    `SELECT u.id AS userId,
-            COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), u.email) AS userName,
-            u.email AS userEmail,
-            p.status,
-            p.scoreRaw,
-            p.cmiData,
-            p.updatedAt
-     FROM users u
-     LEFT JOIN scorm_progress p ON p.userId = u.id AND p.packageId = ?
-     ORDER BY (p.updatedAt IS NULL) ASC, p.updatedAt DESC, userName ASC`,
-    [packageId],
-  );
+  const [cohortCheck]: any[] = await pool
+    .query('SELECT 1 FROM cohorts WHERE scormPackageId = ? LIMIT 1', [packageId])
+    .catch(() => [[]]);
+  const hasCohorts = cohortCheck.length > 0;
+
+  const [rows]: any[] = hasCohorts
+    ? await pool.query(
+        `SELECT u.id AS userId,
+                COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), u.email) AS userName,
+                u.email AS userEmail,
+                p.status,
+                p.scoreRaw,
+                p.cmiData,
+                p.updatedAt
+         FROM users u
+         LEFT JOIN scorm_progress p ON p.userId = u.id AND p.packageId = ?
+         WHERE p.userId IS NOT NULL
+            OR EXISTS (SELECT 1 FROM cohorts c JOIN cohort_members cm ON cm.cohortId = c.id WHERE c.scormPackageId = ? AND cm.userId = u.id)
+         ORDER BY (p.updatedAt IS NULL) ASC, p.updatedAt DESC, userName ASC`,
+        [packageId, packageId],
+      )
+    : await pool.query(
+        `SELECT u.id AS userId,
+                COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), u.email) AS userName,
+                u.email AS userEmail,
+                p.status,
+                p.scoreRaw,
+                p.cmiData,
+                p.updatedAt
+         FROM users u
+         LEFT JOIN scorm_progress p ON p.userId = u.id AND p.packageId = ?
+         ORDER BY (p.updatedAt IS NULL) ASC, p.updatedAt DESC, userName ASC`,
+        [packageId],
+      );
 
   const learners: ScormLearnerResult[] = rows.map((r: any) => {
     let cmi: Record<string, string> = {};
@@ -440,7 +518,8 @@ export const getScormPackageResults = async (packageId: string): Promise<ScormPa
 };
 
 const csvCell = (val: string | number | null | undefined): string => {
-  const s = val === null || val === undefined ? '' : String(val);
+  let s = val === null || val === undefined ? '' : String(val);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -490,11 +569,15 @@ export const nudgeScormLearners = async (
     customMsg ||
     `Friendly reminder: please complete the SCORM training "${res.package.title}". You'll find it in SCORM Courses.`;
 
+  let sent = 0;
   for (const t of filtered) {
-    await inbox.postNotice(t.userId, { noticeType: 'cohort', subject: `Reminder: ${res.package.title}`, body: text, senderId: actor.id })
-      .catch(e => console.error('SCORM reminder failed:', e));
+    try {
+      await inbox.postNotice(t.userId, { noticeType: 'cohort', subject: `Reminder: ${res.package.title}`, body: text, senderId: actor.id });
+      sent++;
+    } catch (e) {
+      console.error('SCORM reminder failed:', e);
+    }
   }
 
-
-  return { sent: filtered.length };
+  return { sent };
 };

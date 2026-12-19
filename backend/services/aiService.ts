@@ -86,7 +86,14 @@ export const saveProviderConfig = async (input: { provider?: string; baseUrl?: s
   }
   const modelMain = String(input.modelMain || '').trim().slice(0, 120) || 'gpt-4o';
   const modelFast = String(input.modelFast || '').trim().slice(0, 120) || modelMain;
-  const apiKey = typeof input.apiKey === 'string' && input.apiKey.trim() ? input.apiKey.trim().slice(0, 400) : OPENAI_API_KEY;
+  const baseChanged = baseUrl !== OPENAI_BASE_URL;
+  const apiKey =
+    typeof input.apiKey === 'string' && input.apiKey.trim()
+      ? input.apiKey.trim().slice(0, 400)
+      : baseChanged
+        ? ''
+        : OPENAI_API_KEY;
+  await setSecret('ai_provider_config', JSON.stringify({ provider: 'openai-compatible', baseUrl, apiKey, modelMain, modelFast }));
   activeProvider = 'openai-compatible';
   OPENAI_BASE_URL = baseUrl;
   OPENAI_API_KEY = apiKey;
@@ -94,7 +101,6 @@ export const saveProviderConfig = async (input: { provider?: string; baseUrl?: s
   OPENAI_FAST = modelFast;
   providerSource = 'admin';
   syncModels();
-  await setSecret('ai_provider_config', JSON.stringify({ provider: 'openai-compatible', baseUrl, apiKey, modelMain, modelFast }));
   return aiStatus();
 };
 
@@ -132,9 +138,14 @@ let reservedTotal = 0;
 const withReservation = async <T>(est: number, fn: () => Promise<T>): Promise<T> => {
   const uid = who.getStore();
   if (!uid) return fn();
-  reservedByUser.set(uid, (reservedByUser.get(uid) || 0) + est);
+  const prevMine = reservedByUser.get(uid) || 0;
+  const prevTotal = reservedTotal;
+  reservedByUser.set(uid, prevMine + est);
   reservedTotal += est;
   try {
+    const { mine, total } = await getAiSpendToday(uid);
+    if (mine + prevMine >= USER_LIMIT) throw new AiError(429, 'You have reached your AI limit for today. It resets tomorrow.');
+    if (total + prevTotal >= TOTAL_LIMIT) throw new AiError(429, 'The app has reached its AI limit for today. It resets tomorrow.');
     return await fn();
   } finally {
     const next = Math.max(0, (reservedByUser.get(uid) || 0) - est);
@@ -270,6 +281,7 @@ const requireClient = (): Anthropic => {
 
 export const toAiError = (e: unknown): AiError => {
   if (e instanceof AiError) return e;
+  if (e instanceof Anthropic.APIUserAbortError || (e as any)?.name === 'AbortError') return new AiError(499, 'Request cancelled.');
   if (e instanceof Anthropic.AuthenticationError) return new AiError(503, 'The Claude API key was rejected. Check ANTHROPIC_API_KEY.');
   if (e instanceof Anthropic.PermissionDeniedError) return new AiError(503, 'The Claude API key does not have access to this model.');
   if (e instanceof Anthropic.RateLimitError) return new AiError(429, 'The AI service is busy. Please wait a moment and try again.');
@@ -315,19 +327,34 @@ const askOpenAiJson = async (task: string, model: string, schema: Schema, system
   const sys = `${system ? `${system}\n\n` : ''}Respond with ONLY valid JSON matching this JSON Schema (no markdown fences, no commentary):\n${JSON.stringify(schema)}`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (OPENAI_API_KEY) headers.Authorization = `Bearer ${OPENAI_API_KEY}`;
-  const res = await withReservation(0.02, () => fetch(`${OPENAI_BASE_URL}/chat/completions`, {
-    method: 'POST', headers,
-    body: JSON.stringify({
-      model, max_tokens: maxTokens, response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
-    }),
-    signal: AbortSignal.timeout(180_000),
-  }));
+  const res = await withReservation(0.02, async () => {
+    let last: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      last = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+        method: 'POST', headers,
+        body: JSON.stringify({
+          model, max_tokens: maxTokens, response_format: { type: 'json_object' },
+          messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
+        }),
+        signal: AbortSignal.timeout(180_000),
+      });
+      if (last.ok || (last.status !== 429 && last.status !== 502 && last.status !== 503)) break;
+      await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+    }
+    return last!;
+  });
   if (!res.ok) throw new AiError(res.status === 429 ? 429 : 502, await readOpenAiError(res, model));
   const data: any = await res.json();
   const u = data?.usage;
   logUsage(task, data?.model || model, { input_tokens: u?.prompt_tokens || 0, output_tokens: u?.completion_tokens || 0 });
-  const raw = String(data?.choices?.[0]?.message?.content || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const finish = data?.choices?.[0]?.finish_reason;
+  if (finish === 'content_filter') throw new AiError(422, 'The AI declined this request. Please rephrase it.');
+  if (finish === 'length') throw new AiError(502, 'The AI answer was cut short. Please try again.');
+  const raw = String(data?.choices?.[0]?.message?.content || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
   try { return JSON.parse(raw); } catch { throw new AiError(502, 'The AI returned an unreadable answer. Please try again.'); }
 };
 
@@ -437,6 +464,7 @@ You must search the web. Prefer official documentation, standards, primary sourc
 // YouTube videos that teach the lesson. Only videos the search really returned, that still exist
 // and allow embedding, are offered to the lesson writer. Never throws.
 export const findVideos = async (i: { planTitle: unknown; title: unknown; concepts: unknown }): Promise<LessonVideo[]> => {
+  if (useOpenAi()) return [];
   const c = client;
   if (!c) return [];
   try {
@@ -451,7 +479,7 @@ Key concepts: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}
 
 Then list the best videos in one short line each.` }],
     };
-    const m = await c.beta.messages.stream(params).finalMessage();
+    const m = await withReservation(0.015, () => c.beta.messages.stream(params).finalMessage());
     logUsage('videos', m.model, m.usage);
     const ids = new Set<string>();
     for (const b of m.content as any[]) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content) { const id = youtubeId(String(r.url)); if (id) ids.add(id); }
@@ -609,24 +637,40 @@ export const writeQuickReview = async (i: { planTitle: string; title: string; pa
 
 // Course writing. Only the job runner calls these.
 export const GENERATE: Record<'plan' | 'lessons' | 'content' | 'exercises' | 'quiz' | 'project' | 'feedback', (i: any) => Promise<any>> = {
-  project: i => askJson('project', MAIN, 'medium', SCHEMAS.project, P.PROJECT_PROMPT,
-    `Course: "${s(i.planTitle)}"\nModule: "${s(i.title)}", about "${s(i.description)}"\nLessons in it:\n${sl(i.lessons).map((l: any) => `- ${s(l.title)}: ${s(l.description)}`).join('\n')}\n\nDesign the module project.${profile(i.preferences, 'practice')}${materialBlock(i.material, 'Base the project on what it covers.')}`),
+  project: async i => {
+    const r = await askJson('project', MAIN, 'medium', SCHEMAS.project, P.PROJECT_PROMPT,
+      `Course: "${s(i.planTitle)}"\nModule: "${s(i.title)}", about "${s(i.description)}"\nLessons in it:\n${sl(i.lessons).map((l: any) => `- ${s(l.title)}: ${s(l.description)}`).join('\n')}\n\nDesign the module project.${profile(i.preferences, 'practice')}${materialBlock(i.material, 'Base the project on what it covers.')}`);
+    if (!r || typeof r.title !== 'string' || !r.title.trim() || typeof r.brief !== 'string' || !r.brief.trim()) {
+      throw new AiError(502, 'The AI returned an incomplete project brief. Please try again.');
+    }
+    return {
+      title: s(r.title, 200),
+      brief: s(r.brief, 4000),
+      steps: sl(r.steps, 20).map(x => s(x, 500)).filter(Boolean),
+      deliverable: s(r.deliverable, 500) || 'Submit your completed work.',
+      criteria: sl(r.criteria, 10).map(x => s(x, 500)).filter(Boolean),
+    };
+  },
   feedback: i => askJson('feedback', MAIN, 'medium', SCHEMAS.feedback, P.FEEDBACK_PROMPT,
     `Course: "${s(i.planTitle)}"\nModule: "${s(i.moduleTitle)}"\n\n<project>\n${s(i.project?.title)}\n${s(i.project?.brief, 4000)}\nSteps:\n${sl(i.project?.steps).map((x: any) => `- ${s(x, 500)}`).join('\n')}\nHand in: ${s(i.project?.deliverable, 500)}\nChecks:\n${sl(i.project?.criteria).map((x: any) => `- ${s(x, 500)}`).join('\n')}\n</project>${i.previous ? `\n\nTheir previous attempt got: ${s(i.previous.verdict, 20)}. ${s(i.previous.summary, 500)}` : ''}${profile(i.preferences, 'practice')}\n\n<submission>\n${s(i.work, 40000)}\n</submission>`),
   plan: i => nonEmpty(askJson('plan', MAIN, 'medium', SCHEMAS.plan, P.MODULE_LIST_GENERATION_PROMPT,
     `Generate a learning plan outline for the topic: "${s(i.topic, 500)}"${profile(i.preferences, 'plan')}${materialBlock(i.material, 'Plan the modules to teach what it covers, in a sensible order for learning, and name the topic after it. Its scope decides the course: do not pad it with unrelated subjects.')}`), 'modules'),
-  lessons: i => nonEmpty((async () => (await askJson('lessons', MAIN, 'medium', SCHEMAS.lessons, P.MODULE_LESSONS_GENERATION_PROMPT,
-    `The module is titled "${s(i.title)}" and is about "${s(i.description)}". Generate the lessons for it.${profile(i.preferences, 'lessons')}${materialBlock(i.material, 'Below are the parts that match this module. Plan lessons that teach them.')}`)).lessons)()),
-  quiz: i => nonEmpty((async () => (await askJson('quiz', MAIN, 'medium', SCHEMAS.quiz, P.QUIZ_GENERATION_PROMPT,
-    `Based on the module "${s(i.title)}" which covers:\n${sl(i.lessons).map(l => `- ${s(l.title)}: ${s(l.description)}`).join('\n')}\n\nCreate a quiz.${profile(i.preferences, 'practice')}`)).questions.filter(validQuestion).slice(0, 10).map(shuffleOptions))()),
-  content: i => nonEmpty((async () => attachMedia(await writeLesson(i), i.media).map((p: any) => {
-    const count = i.research?.sources.length || 0;
-    const { sources, ...rest } = p;
-    const good = [...new Set(sl(sources).filter((n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= count))];
-    return good.length ? { ...rest, sources: good } : rest;
-  }))()),
-  exercises: i => nonEmpty((async () => (await askJson('exercises', MAIN, 'medium', SCHEMAS.exercises, P.LESSON_EXERCISES_INSTRUCTION,
-    `The lesson is titled "${s(i.title)}" and is about "${s(i.description)}". Key concepts for this lesson include: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}.\n\nNow, generate exercises based on these concepts.${profile(i.preferences, 'practice')}`)).exercises
+  lessons: i => nonEmpty((async () => sl((await askJson('lessons', MAIN, 'medium', SCHEMAS.lessons, P.MODULE_LESSONS_GENERATION_PROMPT,
+    `The module is titled "${s(i.title)}" and is about "${s(i.description)}". Generate the lessons for it.${profile(i.preferences, 'lessons')}${materialBlock(i.material, 'Below are the parts that match this module. Plan lessons that teach them.')}`))?.lessons))()),
+  quiz: i => nonEmpty((async () => sl((await askJson('quiz', MAIN, 'medium', SCHEMAS.quiz, P.QUIZ_GENERATION_PROMPT,
+    `Based on the module "${s(i.title)}" which covers:\n${sl(i.lessons).map(l => `- ${s(l.title)}: ${s(l.description)}`).join('\n')}\n\nCreate a quiz.${profile(i.preferences, 'practice')}`))?.questions).filter(validQuestion).slice(0, 10).map(shuffleOptions))()),
+  content: i => nonEmpty((async () => {
+    const written = await writeLesson(i);
+    if (!Array.isArray(written) || !written.length) throw new AiError(502, 'The AI returned an empty lesson. Please try again.');
+    return attachMedia(written, i.media).map((p: any) => {
+      const count = i.research?.sources.length || 0;
+      const { sources, ...rest } = p;
+      const good = [...new Set(sl(sources).filter((n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= count))];
+      return good.length ? { ...rest, sources: good } : rest;
+    });
+  })()),
+  exercises: i => nonEmpty((async () => sl((await askJson('exercises', MAIN, 'medium', SCHEMAS.exercises, P.LESSON_EXERCISES_INSTRUCTION,
+    `The lesson is titled "${s(i.title)}" and is about "${s(i.description)}". Key concepts for this lesson include: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}.\n\nNow, generate exercises based on these concepts.${profile(i.preferences, 'practice')}`))?.exercises)
     .filter((e: any) => e?.exerciseType !== 'multiple-choice' || (Array.isArray(e.options) && e.options.length >= 2)))()),
 };
 
@@ -761,10 +805,12 @@ export const generateInteractiveLab = async (input: {
     `Course: "${s(input.planTitle, 250)}"\nModule: "${s(input.moduleTitle, 250)}"\nLesson: "${s(input.lessonTitle, 250)}"\n\nLesson summary:\n${s(input.lessonExcerpt, 2200)}\n\nBuild an engaging interactive lab that lets the learner experiment directly with the core concept of this lesson.`,
     6000,
   );
+  const rawHtml = s(r?.html, 48000).trim();
+  if (!rawHtml) throw new AiError(502, 'The AI did not return a playable interactive lab. Please try again.');
   return {
     title: s(r?.title, 200) || `Interactive Lab: ${s(input.lessonTitle, 120)}`,
     instructions: s(r?.instructions, 1200),
-    html: hardenLabHtml(s(r?.html, 48000)),
+    html: hardenLabHtml(rawHtml),
   };
 };
 
@@ -813,13 +859,16 @@ export const generatePlacementQuiz = async (planTitle: string, modules: { title:
   return qs
     .filter((q: any) => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length >= 2)
     .slice(0, 5)
-    .map((q: any, idx: number) => ({
-      moduleIndex: Math.max(0, Math.min(modules.length - 1, Number.isInteger(q.moduleIndex) ? q.moduleIndex : idx % modules.length)),
-      question: s(q.question, 1000),
-      options: (q.options as any[]).slice(0, 4).map(x => s(x, 400)),
-      correctOptionIndex: Math.max(0, Math.min((q.options as any[]).length - 1, Number(q.correctOptionIndex) || 0)),
-      explanation: s(q.explanation, 600),
-    }));
+    .map((q: any, idx: number) => {
+      const options = (q.options as any[]).slice(0, 4).map(x => s(x, 400));
+      return {
+        moduleIndex: Math.max(0, Math.min(modules.length - 1, Number.isInteger(q.moduleIndex) ? q.moduleIndex : idx % modules.length)),
+        question: s(q.question, 1000),
+        options,
+        correctOptionIndex: Math.max(0, Math.min(options.length - 1, Number(q.correctOptionIndex) || 0)),
+        explanation: s(q.explanation, 600),
+      };
+    });
 };
 
 export type PodcastStyle = 'deep_dive' | 'debate' | 'cram' | 'eli5';
@@ -929,8 +978,10 @@ export const generateNextPaths = async (
   planTitle: string,
   topic: string,
   moduleTitles: string[],
+  planId = '',
 ): Promise<{ paths: NextPathItem[] }> => {
-  const key = `next-paths:${s(planTitle, 120).toLowerCase()}`;
+  const sig = `${planId}:${s(planTitle, 120).toLowerCase()}:${moduleTitles.slice(0, 6).join('|').toLowerCase().slice(0, 120)}`;
+  const key = `next-paths:${sig}`;
   return cached(key, DAY, async () => {
     const r = await askJson(
       'next_paths',
@@ -942,6 +993,7 @@ export const generateNextPaths = async (
       1200,
     );
     const items = Array.isArray(r?.paths) ? r.paths : [];
+    if (!items.length) throw new AiError(502, 'Could not generate next-course recommendations. Please try again.');
     const normalized: NextPathItem[] = items.slice(0, 3).map((x: any, idx: number) => ({
       kind: (['next_level', 'specialization', 'adjacent'].includes(x?.kind)
         ? x.kind
@@ -1131,14 +1183,33 @@ export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tuto
       ...sl(turns, 200).map((t): any => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: s(t.text, 8000) || '(image)' })),
     ];
     const ac = new AbortController();
+    const userId = who.getStore();
+    const estInTokens = Math.ceil(msgs.reduce((sum, m) => sum + String(m.content || '').length, 0) / 4);
+    let streamedChars = 0;
+    let observedUsage: { input_tokens: number; output_tokens: number } | null = null;
+    let stopReason: string | null = 'end_turn';
+    let logged = false;
+    const recordChatUsage = (label: string) => {
+      if (logged) return;
+      logged = true;
+      const u = observedUsage || { input_tokens: estInTokens, output_tokens: Math.ceil(streamedChars / 4) };
+      logUsage(label, MAIN, u, userId);
+    };
     const gen = (async function* () {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (OPENAI_API_KEY) headers.Authorization = `Bearer ${OPENAI_API_KEY}`;
-      const res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+      const openStream = (withUsageOpts: boolean) => fetch(`${OPENAI_BASE_URL}/chat/completions`, {
         method: 'POST', headers,
-        body: JSON.stringify({ model: MAIN, stream: true, messages: msgs }),
+        body: JSON.stringify(withUsageOpts
+          ? { model: MAIN, stream: true, stream_options: { include_usage: true }, messages: msgs }
+          : { model: MAIN, stream: true, messages: msgs }),
         signal: AbortSignal.any([ac.signal, AbortSignal.timeout(180_000)]),
       });
+      let res = await openStream(true);
+      if ((res.status === 400 || res.status === 422) && !ac.signal.aborted) {
+        await res.body?.cancel().catch(() => undefined);
+        res = await openStream(false);
+      }
       if (!res.ok || !res.body) throw new AiError(res.status === 429 ? 429 : 502, await readOpenAiError(res, MAIN));
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -1157,8 +1228,18 @@ export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tuto
             if (payload === '[DONE]') return;
             try {
               const j = JSON.parse(payload);
+              if (j?.usage) {
+                observedUsage = {
+                  input_tokens: Number(j.usage.prompt_tokens) || 0,
+                  output_tokens: Number(j.usage.completion_tokens) || 0,
+                };
+              }
+              const fin = j?.choices?.[0]?.finish_reason;
+              if (fin === 'length') stopReason = 'max_tokens';
+              else if (fin === 'content_filter') stopReason = 'refusal';
               const delta = j?.choices?.[0]?.delta?.content;
               if (typeof delta === 'string' && delta) {
+                streamedChars += delta.length;
                 yield { type: 'content_block_delta', delta: { type: 'text_delta', text: delta } };
               }
             } catch { /* ignore partial chunk */ }
@@ -1166,12 +1247,17 @@ export const streamChat = (context: TutorContext, turns: ChatTurn[], mode: 'tuto
         }
       } finally {
         reader.releaseLock();
+        recordChatUsage(ac.signal.aborted ? 'chat-cancelled' : 'chat');
       }
     })();
     return {
       [Symbol.asyncIterator]: () => gen,
-      abort: () => ac.abort(),
-      finalMessage: async () => ({ model: MAIN, usage: { input_tokens: 0, output_tokens: 0 } }),
+      abort: () => { ac.abort(); recordChatUsage('chat-cancelled'); },
+      finalMessage: async () => ({
+        model: MAIN,
+        stop_reason: stopReason,
+        usage: observedUsage || { input_tokens: estInTokens, output_tokens: Math.ceil(streamedChars / 4) },
+      }),
     };
   }
   const c = requireClient();

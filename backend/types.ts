@@ -59,6 +59,7 @@ export interface Module {
   lessons: Lesson[];
   quiz?: QuizQuestion[];
   quizCount?: number; // present on summary plan payloads where quiz is omitted
+  project?: any;
   quizPassed?: boolean;
   quizScore?: number;
 }

@@ -10,6 +10,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { ConfirmProvider } from './components/Confirm';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastHost } from './components/Toast';
 import { TooltipProvider } from './components/ui/tooltip';
 
@@ -21,7 +22,7 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <BrowserRouter><TooltipProvider delayDuration={300}><ConfirmProvider><App /></ConfirmProvider><ToastHost /></TooltipProvider></BrowserRouter>
+    <BrowserRouter><TooltipProvider delayDuration={300}><ConfirmProvider><ErrorBoundary><App /></ErrorBoundary></ConfirmProvider><ToastHost /></TooltipProvider></BrowserRouter>
   </React.StrictMode>
 );
 

@@ -18,9 +18,9 @@ A self-hosted AI learning platform that turns your curiosity, documents, and stu
 
 [Quick start](#quick-start) · [Features](#the-learning-platform) · [Visual tour](#visual-tour) · [Architecture](#system-architecture--deployment) · [Full manual](docs/MANUAL.md) · [Commercial licensing](COMMERCIAL-LICENSE.md)
 
-<img src="docs/screenshots/dashboard.webp" alt="Learning with AI dashboard with course progress, quiz mastery, review queue, weak spots, and study activity" width="100%">
+<img src="docs/screenshots/dashboard.webp" alt="Learning with AI dashboard with today’s reviews, quizzes and lessons, and the minutes done" width="100%">
 
-<sub>One place to continue a course, review what you have learned, revisit weak concepts, and see your progress.</sub>
+<sub>One place to see what to do today, continue a course, revisit weak concepts, and follow your progress.</sub>
 
 </div>
 
@@ -86,12 +86,12 @@ Optional local services and browser support determine which media features are a
 Turn completed lessons into an ongoing study routine.
 
 - **Quick review**: two or three skippable questions after each lesson; what you miss comes back in Review and Weak spots.
-- **Today's Review**: a keyboard-friendly queue that combines due questions and flashcards.
+- **Review**: due questions and flashcards in short rounds, weak spots first, all from the keyboard.
 - Spaced repetition, 3D flashcard flips, Anki CSV import/export, and short practice sprints.
-- Weak Spots drills and adaptive mini-lessons based on missed questions.
+- **Weak spots**: the questions you keep missing, by course and module, with practice and explanations for each.
 - Cross-course Knowledge Map, concept memory-strength estimates, and learning analytics.
 - Forgetting-curve forecasts, quiz mastery, study velocity, and a 52-week activity heatmap.
-- Study Planner with target dates, time budgets, rolling schedules, and `.ics` calendar export.
+- Study Planner with a plan for today, study time per weekday, finish dates, optional targets, and `.ics` calendar export.
 
 Retention forecasts and memory strength are estimates; quiz and activity records provide separate measures of performance.
 
@@ -167,7 +167,7 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 <img src="docs/screenshots/podcasts.webp" alt="Two-host podcast studio"><br><b>Podcast Studio.</b><br>Turn course material into a conversation you can listen to and interact with.
 </td>
 <td width="50%" valign="top">
-<img src="docs/screenshots/planner.webp" alt="Study planner with target date and daily time budget"><br><b>Study at your pace.</b><br>Plan a course around your available time and target finish date.
+<img src="docs/screenshots/planner.webp" alt="Study planner with today’s reviews and lessons, and study time for each weekday"><br><b>Study at your pace.</b><br>Plan a course around your available time and target finish date.
 </td>
 </tr>
 </table>
@@ -180,15 +180,15 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 <img src="docs/screenshots/knowledge-map.webp" alt="Cross-course knowledge map"><br><b>Knowledge Map.</b><br>Explore concept relationships and estimated memory strength across your courses.
 </td>
 <td width="50%" valign="top">
-<img src="docs/screenshots/analytics.webp" alt="Learning analytics dashboard"><br><b>Learning Analytics.</b><br>Track measured quiz results, study activity, and retention forecasts.
+<img src="docs/screenshots/analytics.webp" alt="Learning analytics dashboard"><br><b>Learning Analytics.</b><br>See what to do today, measured results, upcoming reviews, and what needs work.
 </td>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/screenshots/review.webp" alt="Spaced repetition review queue"><br><b>Today's Review.</b><br>Work through due practice without searching through old lessons.
+<img src="docs/screenshots/review.webp" alt="Review: items ready by course, with a quick round or all of them"><br><b>Review.</b><br>A quick round of what is due, weak spots first.
 </td>
 <td valign="top">
-<img src="docs/screenshots/weak-spots.webp" alt="Weak spots practice screen"><br><b>Weak Spots.</b><br>Revisit challenging questions and turn mistakes into focused practice.
+<img src="docs/screenshots/weak-spots.webp" alt="Weak spots: missed questions by course and module, each with practice"><br><b>Weak Spots.</b><br>The questions you keep missing, a module at a time.
 </td>
 </tr>
 </table>

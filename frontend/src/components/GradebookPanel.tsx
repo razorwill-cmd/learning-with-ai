@@ -42,7 +42,8 @@ const gradeCls = (letter: string) => {
 };
 
 const csvEscape = (v: unknown) => {
-  const s = String(v ?? '');
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

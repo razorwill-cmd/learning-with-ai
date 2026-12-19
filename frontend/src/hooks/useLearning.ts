@@ -4,7 +4,7 @@ import { AppUser, LearningPlan, Lesson, Module, PlanPreferences } from '../types
 import * as db from '../services/db';
 import { attempt, messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
-import { shortTitle } from '../lib/progress';
+import { quizReady, shortTitle } from '../lib/progress';
 import { useConfirm } from '../components/Confirm';
 import { notify } from '../components/Toast';
 import { exportBackup } from '../lib/backup';
@@ -17,6 +17,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const [plans, setPlans] = useState<LearningPlan[]>([]);
   const [isLoaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [planError, setPlanError] = useState<{ id: string; message: string } | null>(null);
   const [answers, setAnswers] = useState<Record<string, number[]>>({}); // latest quiz answers, by module id
   const navigate = useNavigate();
   const userId = user?.id;
@@ -24,6 +25,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   latestUser.current = userId;
   const inflightPlan = useRef(new Map<string, Promise<LearningPlan | null>>());
   const inflightAll = useRef<Promise<void> | null>(null);
+  const listRequest = useRef(0);
 
   const put = useCallback((fresh: LearningPlan) => setPlans(prev => (prev.some(p => p.id === fresh.id) ? prev.map(p => (p.id === fresh.id ? fresh : p)) : [...prev, fresh])), []);
   const reload = useCallback(async (planId: string): Promise<LearningPlan> => {
@@ -38,9 +40,15 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const ensurePlan = useCallback((planId: string): Promise<LearningPlan | null> => {
     const existing = inflightPlan.current.get(planId);
     if (existing) return existing;
+    setPlanError(null);
     const p = reload(planId)
-      .catch(error => { console.error('Loading full plan failed', error); return null; })
-      .finally(() => { inflightPlan.current.delete(planId); });
+      .catch(error => {
+        if (inflightPlan.current.get(planId) === p) {
+          setPlanError({ id: planId, message: messageOf(error, 'Please try again.') });
+        }
+        return null;
+      })
+      .finally(() => { if (inflightPlan.current.get(planId) === p) inflightPlan.current.delete(planId); });
     inflightPlan.current.set(planId, p);
     return p;
   }, [reload]);
@@ -52,10 +60,15 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     if (inflightAll.current) return inflightAll.current;
     const p = db.getPlansForUser(owner, false)
       .then(fresh => {
-        if (latestUser.current === owner) setPlans(fresh);
+        if (latestUser.current !== owner || inflightAll.current !== p) return;
+        // An older search response must not undo a grade, restore a deleted plan or drop a new one.
+        const full = new Map(fresh.map(plan => [plan.id, plan]));
+        setPlans(prev => prev.some(plan => plan.summary && full.has(plan.id))
+          ? prev.map(plan => plan.summary ? full.get(plan.id) ?? plan : plan)
+          : prev);
       })
       .catch(() => undefined)
-      .finally(() => { inflightAll.current = null; });
+      .finally(() => { if (inflightAll.current === p) inflightAll.current = null; });
     inflightAll.current = p;
     return p;
   }, []);
@@ -64,18 +77,18 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
 
   const refreshPlans = useCallback(async () => {
     if (!userId) return;
+    const request = ++listRequest.current;
     try {
       const fresh = await db.getPlansForUser(userId, true);
-      if (latestUser.current !== userId) return;
-      // Keep any already-hydrated full plan's lesson bodies unless its summary no longer matches; update metadata/progress cleanly.
+      if (latestUser.current !== userId || listRequest.current !== request) return;
       setPlans(fresh);
       setLoadError('');
     } catch (error) {
-      if (latestUser.current !== userId) return;
+      if (latestUser.current !== userId || listRequest.current !== request) return;
       console.error('Loading plans failed', error);
       setLoadError(messageOf(error, 'Your plans could not be loaded.'));
     } finally {
-      if (latestUser.current === userId) setLoaded(true);
+      if (latestUser.current === userId && listRequest.current === request) setLoaded(true);
     }
   }, [userId]);
 
@@ -84,6 +97,8 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     inflightAll.current = null;
     setPlans([]);
     setAnswers({});
+    setPlanError(null);
+    setLoadError('');
     setLoaded(false);
     refreshPlans();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,13 +108,14 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   const openPlan = (plan: LearningPlan) => {
     if (userId) rememberActivity(userId, plan.id);
     navigate(paths.plan(plan.id));
-    reload(plan.id).catch(error => console.error('Refreshing the plan failed', error));
+    void ensurePlan(plan.id);
   };
 
   // Every way of starting a course goes through the setup questions first.
   const setUpPlan = (topic: string) => navigate(paths.start(topic));
 
-  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => { jobs.start({ kind: 'plan', topic, preferences, useSources, ...(materialId ? { materialId } : {}) }); };
+  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) =>
+    jobs.start({ kind: 'plan', topic, preferences, useSources, ...(materialId ? { materialId } : {}) });
 
   const deletePlan = async (planId: string) => {
     const doomed = plans.find(p => p.id === planId);
@@ -137,8 +153,12 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   // `review` shows the lesson's quick review, if it has one, and answers when the learner is through with it.
   const completeLesson = (lesson: Lesson, plan: LearningPlan, review: (questions: db.QuickQuestion[]) => Promise<void>) => attempt('Finishing the lesson', async () => {
     await db.markLessonAsComplete(plan.id, lesson.id);
+    if (latestUser.current !== userId) return;
     const [fresh, questions] = await Promise.all([reload(plan.id), db.getQuickReview(plan.id, lesson.id).catch(() => [])]);
+    const stillReading = () => latestUser.current === userId && window.location.pathname === paths.lesson(plan.id, lesson.id);
+    if (!stillReading()) return;
     if (questions.length) await review(questions);
+    if (!stillReading()) return;
     const module = fresh.modules.find(m => m.lessons?.some(l => l.id === lesson.id));
     const lessons = module?.lessons || [];
     const next = lessons[lessons.findIndex(l => l.id === lesson.id) + 1];
@@ -157,11 +177,24 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   };
 
   const finishQuiz = (module: Module, plan: LearningPlan, given: number[]) => attempt('Saving the quiz', async () => {
-    await db.submitQuiz(plan.id, module.id, given);
+    const grade = await db.submitQuiz(plan.id, module.id, given);
+    if (latestUser.current !== userId) return;
     setAnswers(prev => ({ ...prev, [module.id]: given }));
     onQuizTaken();
-    await reload(plan.id);
-    navigate(paths.results(plan.id, module.id), { replace: true });
+    // Grading has already committed. A failed follow-up GET must not prompt another attempt.
+    try {
+      await reload(plan.id);
+    } catch {
+      if (latestUser.current !== userId) return;
+      setPlans(prev => prev.map(p => p.id !== plan.id ? p : {
+        ...p, modules: p.modules.map(m => m.id !== module.id ? m : {
+          ...m, quizPassed: m.quizPassed || grade.passed, quizScore: Math.max(m.quizScore ?? 0, grade.score),
+        }),
+      }));
+    }
+    if (latestUser.current === userId && window.location.pathname === paths.quiz(plan.id, module.id)) {
+      navigate(paths.results(plan.id, module.id), { replace: true });
+    }
   });
 
   // After a passed quiz, straight on to the next module's first lesson.
@@ -170,6 +203,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
     const next = module.quizPassed ? plan.modules[i + 1] : undefined;
     if (!next) navigate(paths.plan(plan.id));
     else if (next.lessons.length) startLesson(next.lessons.find(l => !l.completed) || next.lessons[0], plan);
+    else if (quizReady(next)) startQuiz(next, plan);
     else writeLessons(next, plan);
   };
 
@@ -192,7 +226,7 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   };
 
   return {
-    plans, jobs, isLoaded, loadError, answers, refreshPlans, ensurePlan, ensureAllFull, addSample, copySharedCourse,
+    plans, jobs, isLoaded, loadError, planError, answers, refreshPlans, ensurePlan, ensureAllFull, addSample, copySharedCourse,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans,
     startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };

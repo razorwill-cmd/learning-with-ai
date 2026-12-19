@@ -332,28 +332,35 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
   const peerIdRef = useRef<string>('');
   const iceServersRef = useRef<RTCIceServer[]>(ICE_SERVERS);
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recStreamRef = useRef<MediaStream | null>(null);
   const recChunksRef = useRef<Blob[]>([]);
+  const mountedRef = useRef(true);
+  const mediaReqSeqRef = useRef(0);
+  const onLeaveRef = useRef(onLeave);
+  onLeaveRef.current = onLeave;
   const stateRef = useRef({ muted: false, camOff: false, handRaised: false, sharing: false });
 
   const myName = user.username || user.name || 'Learner';
   const { level: previewMicLevel } = useAudioActivity(phase === 'preview' ? localStream : null, muted);
 
-  const refreshDevices = async () => {
+  const refreshDevices = React.useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
       const list = await navigator.mediaDevices.enumerateDevices();
+      if (!mountedRef.current) return;
       setAudioDevices(list.filter(d => d.kind === 'audioinput'));
       setVideoDevices(list.filter(d => d.kind === 'videoinput'));
     } catch {
       /* ignore */
     }
-  };
+  }, []);
 
-  const acquireLocalMedia = async (audioId?: string, videoId?: string) => {
+  const acquireLocalMedia = React.useCallback(async (audioId?: string, videoId?: string) => {
+    const seq = ++mediaReqSeqRef.current;
     localStreamRef.current?.getTracks().forEach(t => t.stop());
     let stream: MediaStream | null = null;
     setMediaNotice('');
@@ -379,18 +386,29 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: videoConstraint });
     } catch {
+      if (!mountedRef.current || seq !== mediaReqSeqRef.current) return;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
+        if (!mountedRef.current || seq !== mediaReqSeqRef.current) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         setCamOff(true);
         stateRef.current.camOff = true;
         setMediaNotice('Microphone ready (no camera detected).');
       } catch {
+        if (!mountedRef.current || seq !== mediaReqSeqRef.current) return;
         setMuted(true);
         setCamOff(true);
         stateRef.current.muted = true;
         stateRef.current.camOff = true;
         setMediaNotice('Listen-only mode (allow mic/camera in your browser to speak).');
       }
+    }
+
+    if (!mountedRef.current || seq !== mediaReqSeqRef.current) {
+      stream?.getTracks().forEach(t => t.stop());
+      return;
     }
 
     if (stream) {
@@ -405,30 +423,37 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     localStreamRef.current = stream;
     setLocalStream(stream);
     await refreshDevices();
-  };
+  }, [refreshDevices]);
 
   // Initialize Green Room preview stream & fetch ICE/TURN config on mount; clean up everything on unmount
   useEffect(() => {
+    mountedRef.current = true;
+    const pcs = pcsRef.current;
+    const pendingIce = pendingIceRef.current;
     void acquireLocalMedia();
     fetch('/api/chat/meetings/ice-config', { credentials: 'include' })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
-        if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+        if (mountedRef.current && Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
           iceServersRef.current = data.iceServers;
         }
       })
       .catch(() => undefined);
     return () => {
+      mountedRef.current = false;
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         try { recorderRef.current.stop(); } catch { /* ignore */ }
       }
       recStreamRef.current?.getTracks().forEach(t => t.stop());
-      pcsRef.current.forEach(pc => pc.close());
-      pcsRef.current.clear();
+      pcs.forEach(pc => pc.close());
+      pcs.clear();
+      pendingIce.clear();
       localStreamRef.current?.getTracks().forEach(t => t.stop());
+      localStreamRef.current = null;
       screenStreamRef.current?.getTracks().forEach(t => t.stop());
+      screenStreamRef.current = null;
     };
-  }, [meeting.id]);
+  }, [meeting.id, acquireLocalMedia]);
 
   // Bind Green Room preview <video>
   useEffect(() => {
@@ -457,7 +482,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     return () => clearInterval(t);
   }, [recording]);
 
-  const postSignal = async (type: string, payload: any, toPeerId?: string) => {
+  const postSignal = React.useCallback(async (type: string, payload: any, toPeerId?: string) => {
     if (!peerIdRef.current) return;
     try {
       await fetch(`/api/chat/meetings/${encodeURIComponent(meeting.id)}/signal`, {
@@ -469,7 +494,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     } catch {
       /* ignore transient signal error */
     }
-  };
+  }, [meeting.id]);
 
   const syncState = (patch: Partial<typeof stateRef.current>) => {
     stateRef.current = { ...stateRef.current, ...patch };
@@ -494,17 +519,19 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
   useEffect(() => {
     if (phase !== 'in-call') return;
     let alive = true;
+    const pcs = pcsRef.current;
+    const pendingIce = pendingIceRef.current;
 
     const getActiveVideoTrack = () =>
       screenStreamRef.current?.getVideoTracks()[0] || localStreamRef.current?.getVideoTracks()[0] || null;
     const getActiveAudioTrack = () => localStreamRef.current?.getAudioTracks()[0] || null;
 
     const createPc = (remotePeerId: string) => {
-      const existing = pcsRef.current.get(remotePeerId);
+      const existing = pcs.get(remotePeerId);
       if (existing) return existing;
 
       const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
-      pcsRef.current.set(remotePeerId, pc);
+      pcs.set(remotePeerId, pc);
 
       const audioTrack = getActiveAudioTrack();
       const videoTrack = getActiveVideoTrack();
@@ -517,17 +544,32 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       };
 
       pc.ontrack = e => {
-        const stream = e.streams[0] || new MediaStream([e.track]);
         setPeers(prev => {
           const cur = prev[remotePeerId];
           if (!cur) return prev;
-          return { ...prev, [remotePeerId]: { ...cur, stream } };
+          // Preserve existing live tracks of other kinds (e.g. keep remote audio when screen-share video replaces camera).
+          const merged = new MediaStream();
+          if (cur.stream) {
+            for (const t of cur.stream.getTracks()) {
+              if (t.readyState === 'live' && t.kind !== e.track.kind) merged.addTrack(t);
+            }
+          }
+          merged.addTrack(e.track);
+          if (e.streams[0]) {
+            for (const t of e.streams[0].getTracks()) {
+              if (t.id !== e.track.id && t.readyState === 'live' && !merged.getTracks().some(x => x.kind === t.kind)) {
+                merged.addTrack(t);
+              }
+            }
+          }
+          return { ...prev, [remotePeerId]: { ...cur, stream: merged } };
         });
       };
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-          pcsRef.current.delete(remotePeerId);
+          pcs.delete(remotePeerId);
+          pendingIce.delete(remotePeerId);
         }
       };
 
@@ -579,11 +621,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     es.addEventListener('peer-left', (ev: MessageEvent) => {
       if (!alive) return;
       const { peerId } = JSON.parse(ev.data) as { peerId: string };
-      const pc = pcsRef.current.get(peerId);
+      const pc = pcs.get(peerId);
       if (pc) {
         pc.close();
-        pcsRef.current.delete(peerId);
+        pcs.delete(peerId);
       }
+      pendingIce.delete(peerId);
       setPinnedId(cur => (cur === peerId ? null : cur));
       setPeers(prev => {
         const next = { ...prev };
@@ -612,7 +655,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
         stateRef.current.handRaised = false;
       } else if (action === 'kick') {
         notify(`${by || 'Host'} removed you from the meeting.`, 'error');
-        onLeave();
+        onLeaveRef.current();
       }
     });
 
@@ -620,8 +663,17 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       if (!alive) return;
       notify('The host ended this Live Meet.');
       window.dispatchEvent(new Event('lwa:features-changed'));
-      onLeave();
+      onLeaveRef.current();
     });
+
+    const drainIce = async (remotePeerId: string, pc: RTCPeerConnection) => {
+      const queued = pendingIce.get(remotePeerId);
+      if (!queued?.length) return;
+      pendingIce.delete(remotePeerId);
+      for (const c of queued) {
+        await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => undefined);
+      }
+    };
 
     es.addEventListener('signal', async (ev: MessageEvent) => {
       if (!alive) return;
@@ -630,13 +682,21 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       try {
         if (type === 'offer') {
           await pc.setRemoteDescription(new RTCSessionDescription(payload));
+          await drainIce(fromPeerId, pc);
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           await postSignal('answer', answer, fromPeerId);
         } else if (type === 'answer') {
           await pc.setRemoteDescription(new RTCSessionDescription(payload));
+          await drainIce(fromPeerId, pc);
         } else if (type === 'ice' && payload) {
-          await pc.addIceCandidate(new RTCIceCandidate(payload));
+          if (!pc.remoteDescription) {
+            const q = pendingIce.get(fromPeerId) || [];
+            if (q.length < 64) q.push(payload);
+            pendingIce.set(fromPeerId, q);
+          } else {
+            await pc.addIceCandidate(new RTCIceCandidate(payload));
+          }
         }
       } catch {
         /* ignore race condition on ICE */
@@ -646,11 +706,12 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     return () => {
       alive = false;
       es.close();
-      pcsRef.current.forEach(pc => pc.close());
-      pcsRef.current.clear();
+      pcs.forEach(pc => pc.close());
+      pcs.clear();
+      pendingIce.clear();
       setConnected(false);
     };
-  }, [phase, meeting.id]);
+  }, [phase, meeting.id, postSignal]);
 
   const toggleMic = () => {
     const track = localStreamRef.current?.getAudioTracks()[0];
@@ -713,6 +774,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     }
     try {
       const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      if (!mountedRef.current) {
+        display.getTracks().forEach(t => t.stop());
+        return;
+      }
       const track = display.getVideoTracks()[0];
       screenStreamRef.current = display;
       setScreenStream(display);
@@ -735,6 +800,10 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
     }
     try {
       const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      if (!mountedRef.current) {
+        capture.getTracks().forEach(t => t.stop());
+        return;
+      }
       const tracks: MediaStreamTrack[] = [...capture.getVideoTracks()];
       const captureAudio = capture.getAudioTracks()[0];
       const micAudio = localStreamRef.current?.getAudioTracks()[0];
@@ -742,7 +811,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       else if (micAudio) tracks.push(micAudio.clone());
 
       const combined = new MediaStream(tracks);
-      recStreamRef.current = capture;
+      recStreamRef.current = combined;
       recChunksRef.current = [];
 
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
@@ -758,6 +827,7 @@ export const ConferenceRoom: React.FC<ConferenceRoomProps> = ({
       };
       rec.onstop = () => {
         setRecording(false);
+        combined.getTracks().forEach(t => t.stop());
         capture.getTracks().forEach(t => t.stop());
         recStreamRef.current = null;
         recorderRef.current = null;

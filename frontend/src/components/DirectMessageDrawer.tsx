@@ -36,6 +36,9 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const threadSeqRef = useRef(0);
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
 
   const loadList = useCallback(async () => {
     try {
@@ -46,10 +49,16 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
   }, []);
 
   const loadThread = useCallback(async (id: string) => {
+    const seq = ++threadSeqRef.current;
     try {
-      setThread(await db.getInboxThread(id));
+      const data = await db.getInboxThread(id);
+      if (seq !== threadSeqRef.current) return;
+      setThread(data);
       db.inboxChanged();
-    } catch { setOpenId(null); }
+    } catch {
+      if (seq !== threadSeqRef.current) return;
+      setOpenId(null);
+    }
   }, []);
 
   // Opening the drawer refreshes it; a person's id opens their conversation.
@@ -62,7 +71,8 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
   }, [open, initialPeerId, loadList]);
 
   useEffect(() => {
-    if (!open || !openId) { setThread(null); return; }
+    setInput('');
+    if (!open || !openId) { threadSeqRef.current++; setThread(null); return; }
     void loadThread(openId);
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open, openId, loadThread]);
@@ -82,17 +92,22 @@ export const DirectMessageDrawer: React.FC<DirectMessageDrawerProps> = ({ open, 
   const send = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
-    if (!openId || !text || sending) return;
+    const targetId = openId;
+    if (!targetId || !text || sending) return;
     setSending(true);
     try {
-      await db.replyInbox(openId, text);
-      setInput('');
-      await Promise.all([loadThread(openId), loadList()]);
+      await db.replyInbox(targetId, text);
+      if (openIdRef.current === targetId) {
+        setInput('');
+        await Promise.all([loadThread(targetId), loadList()]);
+      } else {
+        await loadList();
+      }
     } catch (err: any) {
       notify(err?.message || 'Could not send your message.', 'error');
     } finally {
       setSending(false);
-      requestAnimationFrame(() => inputRef.current?.focus());
+      if (openIdRef.current === targetId) requestAnimationFrame(() => inputRef.current?.focus());
     }
   };
 

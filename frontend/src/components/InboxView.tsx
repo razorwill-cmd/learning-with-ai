@@ -60,25 +60,33 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   const [hasMore, setHasMore] = useState(false);
   const seenCourses = useRef(new Map<string, string>());
   const endRef = useRef<HTMLDivElement>(null);
+  const listSeqRef = useRef(0);
+  const threadSeqRef = useRef(0);
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
 
   useEffect(() => { const t = window.setTimeout(() => setQuery(q.trim()), 250); return () => window.clearTimeout(t); }, [q]);
   useEffect(() => { db.getInboxRecipients().then(setRecipients).catch(() => setRecipients(null)); }, []);
 
   const loadList = useCallback(async () => {
+    const seq = ++listSeqRef.current;
     try {
       // Fetch one more than is shown, in server-sized batches, to know whether there is more.
       const all: db.InboxThread[] = [];
       while (all.length < shown + 1) {
         const batch = await db.getInboxThreads({ view, planId: planId || undefined, q: query || undefined, limit: 100, offset: all.length });
+        if (seq !== listSeqRef.current) return;
         all.push(...batch);
         if (batch.length < 100) break;
       }
+      if (seq !== listSeqRef.current) return;
       setHasMore(all.length > shown);
       const list = all.slice(0, shown);
       for (const t of list) if (t.planId && t.planTitle) seenCourses.current.set(t.planId, t.planTitle);
       setThreads(list);
       setError('');
     } catch (e: any) {
+      if (seq !== listSeqRef.current) return;
       setError(e?.message || 'Could not load your Inbox.');
       setThreads(prev => prev ?? []);
     }
@@ -86,19 +94,26 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   useEffect(() => { setShown(PAGE); }, [view, planId, query]);
 
   const loadThread = useCallback(async (id: string) => {
+    const seq = ++threadSeqRef.current;
     try {
       const t = await db.getInboxThread(id);
+      if (seq !== threadSeqRef.current) return;
       setOpen(t);
       if (t.thread.planId && t.thread.planTitle) seenCourses.current.set(t.thread.planId, t.thread.planTitle);
       db.inboxChanged();
     } catch (e: any) {
+      if (seq !== threadSeqRef.current) return;
       setOpen(null);
       setError(e?.status === 404 ? 'That conversation isn’t here.' : e?.message || 'Could not open that conversation.');
     }
   }, []);
 
   useEffect(() => { loadList(); }, [loadList]);
-  useEffect(() => { if (openId) loadThread(openId); else setOpen(null); }, [openId, loadThread]);
+  useEffect(() => {
+    setReplyText('');
+    if (openId) loadThread(openId);
+    else { threadSeqRef.current++; setOpen(null); }
+  }, [openId, loadThread]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [open?.messages.length]);
   useEffect(() => {
     const onChange = () => { loadList(); };
@@ -114,6 +129,7 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
 
   const courses = useMemo(() => {
     const m = new Map(seenCourses.current);
+    for (const t of threads || []) if (t.planId && t.planTitle) m.set(t.planId, t.planTitle);
     for (const p of learningPlans) m.set(p.id, p.title);
     if (recipients?.learners) for (const c of recipients.courses) m.set(c.id, c.title);
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -131,14 +147,20 @@ export const InboxView: React.FC<{ user: AppUser; learningPlans: LearningPlan[];
   };
 
   const send = async () => {
-    if (!open || !replyText.trim()) return;
+    if (!open || !replyText.trim() || sending) return;
+    const targetId = open.thread.id;
+    const body = replyText;
     setSending(true);
     try {
-      await db.replyInbox(open.thread.id, replyText);
-      setReplyText('');
-      await loadThread(open.thread.id);
+      await db.replyInbox(targetId, body);
+      if (openIdRef.current === targetId) {
+        setReplyText('');
+        await loadThread(targetId);
+      } else {
+        void loadList();
+      }
     } catch (e: any) {
-      setError(e?.message || 'Could not send your reply.');
+      if (openIdRef.current === targetId) setError(e?.message || 'Could not send your reply.');
     } finally {
       setSending(false);
     }

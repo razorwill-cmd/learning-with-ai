@@ -21,7 +21,12 @@ interface ConnectedPeer extends RoomPeerState {
 
 const ALLOWED_REACTIONS = new Set(['👏', '🔥', '❤️', '👍', '🎉', '😂']);
 
+const MAX_SIGNAL_PAYLOAD_BYTES = 65_536;
 const rooms = new Map<string, Map<string, ConnectedPeer>>();
+const kickedUsers = new Map<string, Set<string>>();
+
+export const isUserKicked = (roomId: string, userId: string): boolean =>
+  Boolean(kickedUsers.get(roomId)?.has(userId));
 
 const publicPeer = (p: ConnectedPeer): RoomPeerState => ({
   peerId: p.peerId,
@@ -72,11 +77,20 @@ export const joinRoomSse = (
   }
 
   const existingPeers = [...room.values()].map(publicPeer);
+  const cleanup = () => {
+    clearInterval(heartbeat);
+    const cur = rooms.get(roomId);
+    if (!cur || !cur.has(peerId)) return;
+    cur.delete(peerId);
+    if (cur.size === 0) rooms.delete(roomId);
+    else broadcast(roomId, 'peer-left', { peerId });
+  };
+
   const heartbeat = setInterval(() => {
     try {
       res.write(': ping\n\n');
     } catch {
-      /* ignore */
+      cleanup();
     }
   }, 20_000);
 
@@ -97,15 +111,6 @@ export const joinRoomSse = (
   room.set(peerId, peer);
   sendEvent(res, 'welcome', { peerId, peers: existingPeers });
   broadcast(roomId, 'peer-joined', publicPeer(peer), peerId);
-
-  const cleanup = () => {
-    clearInterval(heartbeat);
-    const cur = rooms.get(roomId);
-    if (!cur || !cur.has(peerId)) return;
-    cur.delete(peerId);
-    if (cur.size === 0) rooms.delete(roomId);
-    else broadcast(roomId, 'peer-left', { peerId });
-  };
 
   req.on('close', cleanup);
   res.on('close', cleanup);
@@ -186,21 +191,38 @@ export const handleRoomSignal = (
     if (type === 'mod-kick') {
       const target = room.get(toPeerId);
       if (!target || target.peerId === fromPeerId) return { ok: true };
-      sendEvent(target.res, 'mod-action', { action: 'kick', by: sender.name });
-      clearInterval(target.heartbeat);
-      room.delete(target.peerId);
-      try {
-        target.res.end();
-      } catch {
-        /* already closed */
+      let banned = kickedUsers.get(roomId);
+      if (!banned) {
+        banned = new Set();
+        kickedUsers.set(roomId, banned);
       }
-      if (room.size === 0) rooms.delete(roomId);
-      else broadcast(roomId, 'peer-left', { peerId: target.peerId });
+      banned.add(target.userId);
+      // Disconnect every active tab/peer belonging to the kicked user in this room.
+      const toDisconnect = [...room.values()].filter(p => p.userId === target.userId);
+      for (const p of toDisconnect) {
+        sendEvent(p.res, 'mod-action', { action: 'kick', by: sender.name });
+        clearInterval(p.heartbeat);
+        room.delete(p.peerId);
+        try {
+          p.res.end();
+        } catch {
+          /* already closed */
+        }
+      }
+      if (room.size === 0) {
+        rooms.delete(roomId);
+      } else {
+        for (const p of toDisconnect) broadcast(roomId, 'peer-left', { peerId: p.peerId });
+      }
       return { ok: true };
     }
   }
 
   if (type === 'offer' || type === 'answer' || type === 'ice') {
+    const rawPayload = JSON.stringify(body.payload ?? null);
+    if (rawPayload.length > MAX_SIGNAL_PAYLOAD_BYTES) {
+      return { ok: false, status: 413, message: 'Signal payload too large.' };
+    }
     const toPeerId = String(body.toPeerId || '');
     const target = room.get(toPeerId);
     if (!target) return { ok: true }; // peer already left
@@ -214,6 +236,7 @@ export const handleRoomSignal = (
 export const getRoomParticipantCount = (roomId: string): number => rooms.get(roomId)?.size || 0;
 
 export const closeRoom = (roomId: string, reason = 'ended') => {
+  kickedUsers.delete(roomId);
   const room = rooms.get(roomId);
   if (!room) return;
   for (const peer of room.values()) {
@@ -226,4 +249,17 @@ export const closeRoom = (roomId: string, reason = 'ended') => {
     }
   }
   rooms.delete(roomId);
+};
+
+export const disconnectUserMeetings = (userId: string) => {
+  for (const [roomId, room] of rooms.entries()) {
+    for (const [peerId, peer] of room.entries()) {
+      if (peer.userId !== userId) continue;
+      clearInterval(peer.heartbeat);
+      room.delete(peerId);
+      try { peer.res.end(); } catch { /* ignore */ }
+      broadcast(roomId, 'peer-left', { peerId });
+    }
+    if (room.size === 0) rooms.delete(roomId);
+  }
 };

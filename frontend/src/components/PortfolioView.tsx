@@ -52,12 +52,12 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
   return (
     <div className="min-h-dvh bg-brand-bg text-brand-text">
       <header className="sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-8">
+        <div className="mx-auto flex min-h-16 max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-8">
           <Link to={paths.home} className="flex items-center gap-3">
             <SiteLogoIcon className="h-8 w-8 text-brand-gold" />
             <span className="font-display text-lg font-semibold">Learning with AI</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {data && (
               <>
                 <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={copyLink}>
@@ -91,7 +91,7 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
               <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
                 <Avatar avatar={data.avatar as UserAvatar} className="h-20 w-20 flex-shrink-0 rounded-full ring-2 ring-brand-gold/40" />
                 <div className="min-w-0 flex-1">
-                  <Badge variant="secondary" className="gap-1.5 border border-emerald-500/35 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-400">
+                  <Badge variant="secondary" className="gap-1.5 border border-emerald-500/35 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                     ✓ Verified learner portfolio
                   </Badge>
                   <h1 className="mt-2 text-3xl font-semibold tracking-tight">{data.name}</h1>
@@ -140,7 +140,7 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
                       <div>
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-semibold group-hover:text-brand-gold-text">{c.course}</p>
-                          <Badge variant="secondary" className="bg-emerald-500/15 text-[11px] font-semibold tabular-nums text-emerald-400">
+                          <Badge variant="secondary" className="bg-emerald-500/15 text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                             {c.score}%
                           </Badge>
                         </div>

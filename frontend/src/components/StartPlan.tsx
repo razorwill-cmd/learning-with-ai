@@ -81,7 +81,7 @@ const CourseText = v.object({
 });
 
 // showCosts: only the person who pays for the AI (an admin) is told about costs.
-export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => void; onBack: () => void; showCosts: boolean }> = ({ onCreate, onBack, showCosts }) => {
+export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => Promise<boolean> | void; onBack: () => void; showCosts: boolean }> = ({ onCreate, onBack, showCosts }) => {
   const [params] = useSearchParams();
   const asked = (params.get('topic') || '').trim().slice(0, 300);
   const form = useForm({ schema: CourseText, initialInput: { topic: asked, goal: '' } });
@@ -102,6 +102,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
   const [sources, setSources] = useState(true);
   const [step, setStep] = useState(0);
   const [furthest, setFurthest] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
 
   const set = <K extends keyof PlanPreferences>(k: K) => (v: PlanPreferences[K]) => setPrefs(p => ({ ...p, [k]: v }));
 
@@ -121,13 +122,21 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
   const { material } = source;
   const unusable = material?.status === 'failed';
 
-  const submit = (out: v.InferOutput<typeof CourseText>) => {
+  const submit = async (out: v.InferOutput<typeof CourseText>) => {
     if (step < STEPS.length - 1) { goTo(step + 1); return; }
-    if (source.reading || unusable) return;
+    if (submitting || source.reading || unusable) return;
+    setSubmitting(true);
     try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '', language })); } catch { /* private window */ }
     const langNote = language !== 'English' ? `Write the entire course (modules, lessons, quizzes, flashcards, and projects) in ${language}.` : '';
-    const combinedGoal = [out.goal, langNote].filter(Boolean).join(' ').slice(0, 300);
-    onCreate(out.topic, { ...prefs, goal: combinedGoal }, sources, material?.id);
+    const maxGoal = langNote ? Math.max(0, 300 - langNote.length - 1) : 300;
+    const trimmedGoal = out.goal.slice(0, maxGoal).trim();
+    const combinedGoal = [trimmedGoal, langNote].filter(Boolean).join(' ');
+    try {
+      const ok = await onCreate(out.topic, { ...prefs, goal: combinedGoal }, sources, material?.id);
+      if (ok === false) setSubmitting(false);
+    } catch {
+      setSubmitting(false);
+    }
   };
 
   const levelLabel = LEVELS.find(o => o.value === prefs.level)?.label ?? prefs.level;
@@ -277,7 +286,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
           {step < STEPS.length - 1 ? (
             <Button className="px-6 py-2.5" type="submit">Next →</Button>
           ) : (
-            <Button className="px-8 py-3 text-base" type="submit" disabled={source.reading || unusable}>{source.reading ? 'Waiting for your file to be read' : unusable ? 'Your file could not be read' : 'Create my course'}</Button>
+            <Button className="px-8 py-3 text-base" type="submit" disabled={submitting || source.reading || unusable}>{submitting ? 'Creating…' : source.reading ? 'Waiting for your file to be read' : unusable ? 'Your file could not be read' : 'Create my course'}</Button>
           )}
         </div>
       </Form>

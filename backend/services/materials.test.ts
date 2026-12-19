@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitText, indexedPage, overview } from './materials';
+import { fitText, indexedPage, isPrivateIp, overview } from './materials';
 
 test('textbook citations use original page numbers across skipped PDF pages', () => {
   const book = '[Page 1]\nFirst paragraph.\n\nSecond paragraph.\n\n[Page 3]\nLast page.';
@@ -44,4 +44,40 @@ test('planning sees the start of a long book and then all the way through it', (
   assert.match(seen, /Section 1[89]\d\d /);
   assert.ok(seen.length <= 125_000, String(seen.length));
   assert.ok(seen.length > 100_000, String(seen.length));
+});
+
+test('isPrivateIp blocks IPv4 private/metadata ranges and IPv4-mapped IPv6 canonical forms', () => {
+  for (const blocked of [
+    '127.0.0.1',
+    '10.0.0.1',
+    '172.16.0.1',
+    '192.168.1.1',
+    '169.254.169.254',
+    '100.64.0.1',
+    '198.18.0.1',
+    '192.0.0.1',
+    '0.0.0.0',
+    '::1',
+    '::',
+    'fe80::1',
+    'fc00::1',
+    'fd12:3456::1',
+    '::ffff:127.0.0.1',
+    '::ffff:7f00:1',
+    '::ffff:7f00:0001',
+    '::ffff:a9fe:a9fe',
+    '::ffff:169.254.169.254',
+    '::ffff:0:127.0.0.1',
+    '64:ff9b::7f00:1',
+    '64:ff9b::a9fe:a9fe',
+    '2002:7f00:1::1',
+    '2001:0:4136:e378::1',
+    'fec0::1',
+    '100::1',
+  ]) {
+    assert.equal(isPrivateIp(blocked), true, `expected ${blocked} to be blocked`);
+  }
+  for (const allowed of ['1.1.1.1', '8.8.8.8', '93.184.216.34', '2606:4700:4700::1111', '2001:4860:4860::8888']) {
+    assert.equal(isPrivateIp(allowed), false, `expected ${allowed} to be allowed`);
+  }
 });

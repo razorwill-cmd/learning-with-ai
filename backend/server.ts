@@ -82,14 +82,30 @@ app.get('/api', (_req, res) => {
 // In public DEMO_MODE, block all deletions and sensitive admin/account mutations while keeping learning interactive.
 app.use('/api', (req, res, next) => {
   if (!isDemoMode()) return next();
+  const p = (req.path || '').toLowerCase().replace(/\/+$/, '') || '/';
   if (req.method === 'DELETE') {
     return res.status(403).json({ message: 'Deleting items is disabled in this public demo.' });
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    const p = req.path || '';
-    if (p.startsWith('/admin') || p.includes('/password') || p.endsWith('/import') || p.startsWith('/portfolio')) {
-      return res.status(403).json({ message: 'This setting is read-only in the public demo.' });
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (p.startsWith('/admin/debug') || p === '/admin/users' || p.startsWith('/admin/xapi') || p.startsWith('/admin/updates')) {
+      return res.status(403).json({ message: 'This diagnostics view is disabled in the public demo.' });
     }
+    return next();
+  }
+  if (
+    p.startsWith('/admin') ||
+    p.includes('/password') ||
+    p.endsWith('/import') ||
+    p.startsWith('/portfolio') ||
+    p.startsWith('/users/') ||
+    p.startsWith('/chat/meetings') ||
+    p.startsWith('/chat/attachments') ||
+    p.startsWith('/chat/dm') ||
+    p.startsWith('/inbox/threads') ||
+    p.startsWith('/marketplace/install') ||
+    /^\/shared\/[^/]+\/clone$/.test(p)
+  ) {
+    return res.status(403).json({ message: 'This setting is read-only in the public demo.' });
   }
   next();
 });
@@ -108,7 +124,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   if (res.headersSent) return next(err);
   if (err?.type === 'entity.too.large') return res.status(413).json({ message: 'That is too large to upload.' });
   if (err?.type === 'entity.parse.failed' || err instanceof URIError) return res.status(400).json({ message: 'Invalid request.' });
-  if (err?.status === 400) return res.status(400).json({ message: err.message });
+  if (err?.status && err.status >= 400 && err.status < 500) return res.status(err.status).json({ message: err.message });
   logUnhandledError(err, req);
   console.error('Unhandled error:', err);
   return res.status(500).json({ message: 'Something went wrong. Please try again.' });

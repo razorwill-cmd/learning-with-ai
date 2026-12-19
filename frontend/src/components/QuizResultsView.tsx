@@ -13,6 +13,7 @@ import { notify } from './Toast';
 import { Button } from '@/src/components/ui/button';
 
 interface QuizResultsViewProps {
+  hasNextModule: boolean;
   waitingFor: string; // why Continue has to wait, or empty
   module: Module;
   userAnswers: number[];
@@ -24,6 +25,7 @@ interface QuizResultsViewProps {
 type ReviewFilter = 'missed' | 'all' | 'correct';
 
 export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
+  hasNextModule,
   waitingFor,
   module,
   userAnswers,
@@ -45,10 +47,12 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
 
   const [filter, setFilter] = useState<ReviewFilter>(incorrectQuestions.length > 0 ? 'missed' : 'all');
   const [savedCards, setSavedCards] = useState<Set<number>>(() => new Set());
-  const [savingAll, setSavingAll] = useState(false);
+  const [saving, setSaving] = useState<'one' | 'all' | null>(null);
+  const unsaved = incorrectQuestions.filter(q => !savedCards.has(q.index));
 
   const saveOneCard = async (q: (typeof items)[number]) => {
-    if (savedCards.has(q.index)) return;
+    if (saving || savedCards.has(q.index)) return;
+    setSaving('one');
     try {
       await db.addFlashcard({
         front: q.question,
@@ -58,29 +62,31 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
       notify('Added to your Flashcards deck.');
     } catch {
       notify('Could not add flashcard.');
+    } finally {
+      setSaving(null);
     }
   };
 
   const saveAllMissed = async () => {
-    if (savingAll) return;
-    const todo = incorrectQuestions.filter(q => !savedCards.has(q.index));
-    if (!todo.length) return;
-    setSavingAll(true);
+    if (saving) return;
+    if (!unsaved.length) return;
+    setSaving('all');
+    const added = new Set(savedCards);
     try {
-      const added = new Set(savedCards);
-      for (const q of todo) {
+      for (const q of unsaved) {
         await db.addFlashcard({
           front: q.question,
           back: `${q.options[q.correctOptionIndex] || ''}${q.explanation ? `\n\n${q.explanation}` : ''}`.trim(),
         });
         added.add(q.index);
       }
-      setSavedCards(added);
-      notify(`Added ${todo.length} missed ${todo.length === 1 ? 'question' : 'questions'} to Flashcards.`);
+      notify(`Added ${unsaved.length} missed ${unsaved.length === 1 ? 'question' : 'questions'} to Flashcards.`);
     } catch {
       notify('Could not add all flashcards.');
     } finally {
-      setSavingAll(false);
+      // Keep successful saves even when a later request fails, so retry only adds the missing cards.
+      setSavedCards(added);
+      setSaving(null);
     }
   };
 
@@ -100,23 +106,23 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
           <ScoreGauge value={score} />
           <p className="mt-2 font-medium">{correctAnswersCount} of {quiz.length} correct</p>
           <p className="mt-1 text-sm text-brand-text-muted">
-            {passed ? 'The next module is open.' : 'Review the graded answers, then try again. You need 70%.'}
+            {passed ? (hasNextModule ? 'The next module is open.' : 'You finished the course.') : 'Review the graded answers, then try again. You need 70%.'}
           </p>
           {incorrectQuestions.length > 0 && (
             <div className="mt-3 space-y-2">
               <p className="rounded-xl bg-brand-gold/10 px-3 py-2 text-xs text-brand-text">
-                Your next lessons will revisit {incorrectQuestions.length === 1 ? 'the question' : `the ${incorrectQuestions.length} questions`} you missed, and they come back in Review.
+                {incorrectQuestions.length === 1 ? 'The question you missed comes' : `The ${incorrectQuestions.length} questions you missed come`} back in Review.
               </p>
               <Button variant="outline" className="w-full py-2 text-xs"
                 type="button"
-                disabled={savingAll || incorrectQuestions.every(q => savedCards.has(q.index))}
+                disabled={Boolean(saving) || !unsaved.length}
                 onClick={saveAllMissed}
               >
-                {incorrectQuestions.every(q => savedCards.has(q.index))
+                {!unsaved.length
                   ? 'All missed saved to Flashcards ✓'
-                  : savingAll
+                  : saving === 'all'
                     ? 'Saving to Flashcards…'
-                    : `+ Add all missed to Flashcards (${incorrectQuestions.length})`}
+                    : `+ Add all missed to Flashcards (${unsaved.length})`}
               </Button>
             </div>
           )}
@@ -141,7 +147,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
 
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium text-brand-text-muted">Graded exam review</h2>
+            <h2 className="text-sm font-medium text-brand-text-muted">Your answers</h2>
             <Tabs value={filter} activationMode="manual"><TabsList aria-label="Filter graded questions" className="h-auto flex-wrap justify-start">
               <TabsTrigger value={'all'} onClick={() => setFilter('all')}>
                 All ({items.length})
@@ -208,7 +214,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={savedCards.has(q.index)}
+                        disabled={Boolean(saving) || savedCards.has(q.index)}
                         onClick={() => saveOneCard(q)}
                         className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
                           savedCards.has(q.index)

@@ -57,7 +57,13 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
       if (!live) return;
       setVoices(list);
       const saved = savedVoice();
-      setVoice(saved === DEVICE && device ? DEVICE : list.some(v => v.id === saved) ? saved : list[0]?.id || DEVICE);
+      const chosen = saved === DEVICE && device ? DEVICE : list.some(v => v.id === saved) ? saved : list[0]?.id || (device ? DEVICE : '');
+      if (!chosen) {
+        setProblem('No voice is available for reading aloud on this device.');
+        setPlaying(false);
+        return;
+      }
+      setVoice(chosen);
     });
     return () => { live = false; };
   }, [device]);
@@ -191,7 +197,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
   const now = pieces.current[at]?.text;
   const select = 'rounded-md border border-brand-border bg-brand-surface px-1.5 py-1 text-sm';
 
-  const btn = 'h-10 w-10 flex-shrink-0 text-muted-foreground order-4 sm:order-none sm:h-9 sm:w-9'; // 40px to tap on a phone
+  const btn = 'max-sm:size-10 flex-shrink-0 text-muted-foreground order-4 sm:order-none';
   return (
     <>
       {showAvatar && (
@@ -221,9 +227,9 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           <p className="order-1 min-w-0 flex-1 truncate text-sm text-brand-text-muted sm:order-none" role={problem ? 'alert' : undefined}>{problem || note || (finished ? 'Finished. Play to start again.' : !voice ? 'Getting ready…' : preparing && playing ? 'Preparing the voice…' : now || 'Getting ready…')}</p>
           <span className="sr-only" aria-live="polite">{note}</span>
           <span className="order-3 basis-full sm:hidden" aria-hidden="true" />
-          <Button type="button" variant="ghost" size="icon" onClick={() => go(-1)} aria-label="Previous paragraph" className={btn}><ArrowLeftIcon className="h-4 w-4" /></Button>
-          <Button type="button" variant="ghost" size="icon" onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className={btn}>{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</Button>
-          <Button type="button" variant="ghost" size="icon" onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></Button>
+          <Button type="button" variant="ghost" size="icon" disabled={!voice} onClick={() => go(-1)} aria-label="Previous paragraph" className={btn}><ArrowLeftIcon className="h-4 w-4" /></Button>
+          <Button type="button" variant="ghost" size="icon" disabled={!voice} onClick={toggle} aria-label={playing && !finished ? 'Pause' : 'Play'} className={btn}>{playing && !finished ? <PauseGlyph /> : <PlayGlyph />}</Button>
+          <Button type="button" variant="ghost" size="icon" disabled={!voice} onClick={() => go(1)} aria-label="Next paragraph" className={btn}><ArrowRightIcon className="h-4 w-4" /></Button>
           {voices.length > 0 && <>
             <label htmlFor="listen-voice" className="sr-only">Voice</label>
             <Dropdown id="listen-voice" value={voice} onChange={e => choose(e.target.value)} className={`${select} order-4 max-w-[8.5rem] sm:order-none`}>
@@ -244,7 +250,7 @@ export const ListenPlayer: React.FC<{ root: RefObject<HTMLElement | null>; onClo
           >
             Avatar
           </Toggle></TooltipTrigger><TooltipContent>Show or hide the talking teacher</TooltipContent></Tooltip>
-          <Button variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground order-2 flex-shrink-0 sm:order-none sm:h-9 sm:w-9" type="button" onClick={onClose} aria-label="Stop listening"><XIcon className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" className="max-sm:size-10 text-muted-foreground order-2 flex-shrink-0 sm:order-none" type="button" onClick={onClose} aria-label="Stop listening"><XIcon className="h-4 w-4" /></Button>
         </div>
       </div>
     </>

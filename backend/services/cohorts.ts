@@ -146,7 +146,7 @@ export const listCohorts = async (): Promise<CohortSummary[]> => {
       if (modIds.length) {
         const [[qp]]: any[] = await pool.query(
           `SELECT SUM(CASE WHEN passed = 1 THEN 1 ELSE 0 END) AS passedCount,
-                  ROUND(AVG(CASE WHEN bestScore > 0 THEN bestScore ELSE NULL END)) AS avgScore
+                  ROUND(AVG(CASE WHEN attempts > 0 THEN bestScore ELSE NULL END)) AS avgScore
            FROM quiz_progress WHERE userId = ? AND moduleId IN (?)`,
           [m.userId, modIds],
         );
@@ -242,49 +242,72 @@ export const createCohort = async (
     return { id };
   }
 
-  const [planCheck]: any[] = await pool.query('SELECT id, title, ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1', [planId]);
-  if (!planCheck.length) throw Object.assign(new Error('Selected course was not found.'), { status: 404 });
-  const planRow = planCheck[0];
-
-  await pool.query('INSERT INTO cohorts SET ?', [{ id, name, planId, scormPackageId: null, dueAt: cleanDue, createdBy, createdAt: now }]);
-
-  // Parse existing collaborators JSON array on learning_plans so cohort members immediately receive the course
-  let collaborators: string[] = [];
-  if (planRow.collaborators) {
-    try {
-      const parsed = typeof planRow.collaborators === 'string' ? JSON.parse(planRow.collaborators) : planRow.collaborators;
-      if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
-    } catch {
-      /* ignore malformed JSON */
-    }
-  }
-  let collabChanged = false;
-
-  for (const uid of memberIds) {
-    await pool.query('INSERT IGNORE INTO cohort_members SET ?', [{ cohortId: id, userId: uid, addedAt: now }]).catch(() => undefined);
-    if (uid !== String(planRow.ownerId) && !collaborators.includes(uid)) {
-      collaborators.push(uid);
-      collabChanged = true;
-    }
-  }
-
-  await noticeAdded(id, memberIds.filter(uid => uid !== createdBy));
-
-  if (collabChanged) {
-    await pool.query(
-      'UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?',
-      [JSON.stringify(collaborators), planId],
+  const conn = await pool.getConnection();
+  let planTitle: string;
+  const insertedMembers: string[] = [];
+  try {
+    await conn.beginTransaction();
+    const [planCheck]: any[] = await conn.query(
+      'SELECT id, title, ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1 FOR UPDATE',
+      [planId],
     );
+    if (!planCheck.length) throw Object.assign(new Error('Selected course was not found.'), { status: 404 });
+    const planRow = planCheck[0];
+    planTitle = String(planRow.title);
+
+    await conn.query('INSERT INTO cohorts SET ?', [{ id, name, planId, scormPackageId: null, dueAt: cleanDue, createdBy, createdAt: now }]);
+
+    let collaborators: string[] = [];
+    if (planRow.collaborators) {
+      try {
+        const parsed = typeof planRow.collaborators === 'string' ? JSON.parse(planRow.collaborators) : planRow.collaborators;
+        if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
+      } catch {
+        /* ignore malformed JSON */
+      }
+    }
+    let collabChanged = false;
+
+    const validUsers = memberIds.length
+      ? new Set<string>(
+          ((await conn.query('SELECT id FROM users WHERE id IN (?)', [memberIds]))[0] as any[]).map((r: any) => String(r.id)),
+        )
+      : new Set<string>();
+
+    for (const uid of memberIds) {
+      if (!validUsers.has(uid)) continue;
+      await conn.query('INSERT IGNORE INTO cohort_members SET ?', [{ cohortId: id, userId: uid, addedAt: now }]);
+      insertedMembers.push(uid);
+      if (uid !== String(planRow.ownerId) && !collaborators.includes(uid)) {
+        collaborators.push(uid);
+        collabChanged = true;
+      }
+    }
+
+    if (collabChanged) {
+      await conn.query(
+        'UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?',
+        [JSON.stringify(collaborators), planId],
+      );
+    }
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
   }
 
-  if (memberIds.length > 0) {
+  await noticeAdded(id, insertedMembers.filter(uid => uid !== createdBy));
+
+  if (insertedMembers.length > 0) {
     pushUserEvent(
-      memberIds,
+      insertedMembers,
       'cohort',
       {
         cohortId: id,
         planId,
-        toast: `📚 Added to cohort "${name}" — "${planRow.title}" is now in your courses.`,
+        toast: `📚 Added to cohort "${name}" — "${planTitle}" is now in your courses.`,
       },
       createdBy,
     );
@@ -344,42 +367,61 @@ export const addCohortMembers = async (
   if (!memberIds.length) return { added: 0 };
 
   const isScorm = Boolean(c.scormPackageId);
-  let collaborators: string[] = [];
-  if (!isScorm && c.collaborators) {
-    try {
-      const parsed = typeof c.collaborators === 'string' ? JSON.parse(c.collaborators) : c.collaborators;
-      if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
-    } catch { /* ignore */ }
-  }
-
   const now = Date.now();
   let added = 0;
-  let collabChanged = false;
   const newlyAdded: string[] = [];
 
-  for (const uid of memberIds) {
-    const [res]: any = await pool.query(
-      'INSERT IGNORE INTO cohort_members (cohortId, userId, addedAt) VALUES (?, ?, ?)',
-      [id, uid, now],
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    let collaborators: string[] = [];
+    let ownerId = String(c.ownerId || '');
+    if (!isScorm && c.planId) {
+      const [[lp]]: any[] = await conn.query('SELECT ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1 FOR UPDATE', [c.planId]);
+      if (lp) {
+        ownerId = String(lp.ownerId);
+        try {
+          const parsed = typeof lp.collaborators === 'string' ? JSON.parse(lp.collaborators) : lp.collaborators;
+          if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
+        } catch { /* ignore */ }
+      }
+    }
+    const validUsers = new Set<string>(
+      ((await conn.query('SELECT id FROM users WHERE id IN (?)', [memberIds]))[0] as any[]).map((r: any) => String(r.id)),
     );
-    if (res.affectedRows > 0) {
-      added += 1;
-      newlyAdded.push(uid);
+    let collabChanged = false;
+
+    for (const uid of memberIds) {
+      if (!validUsers.has(uid)) continue;
+      const [res]: any = await conn.query(
+        'INSERT IGNORE INTO cohort_members (cohortId, userId, addedAt) VALUES (?, ?, ?)',
+        [id, uid, now],
+      );
+      if (res.affectedRows > 0) {
+        added += 1;
+        newlyAdded.push(uid);
+      }
+      if (!isScorm && c.planId && uid !== ownerId && !collaborators.includes(uid)) {
+        collaborators.push(uid);
+        collabChanged = true;
+      }
     }
-    if (!isScorm && c.planId && uid !== String(c.ownerId) && !collaborators.includes(uid)) {
-      collaborators.push(uid);
-      collabChanged = true;
+
+    if (collabChanged && c.planId) {
+      await conn.query('UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?', [
+        JSON.stringify(collaborators),
+        c.planId,
+      ]);
     }
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
   }
 
   await noticeAdded(id, newlyAdded);
-
-  if (collabChanged && c.planId) {
-    await pool.query('UPDATE learning_plans SET collaborators = ?, isCollaborative = TRUE WHERE id = ?', [
-      JSON.stringify(collaborators),
-      c.planId,
-    ]);
-  }
 
   if (newlyAdded.length) {
     pushUserEvent(
@@ -399,8 +441,58 @@ export const addCohortMembers = async (
   return { added };
 };
 
+const revokePlanCollaboratorsIfUnused = async (conn: any, planId: string, candidateUserIds: string[]) => {
+  if (!planId || !candidateUserIds.length) return;
+  const [[lp]]: any[] = await conn.query('SELECT ownerId, collaborators FROM learning_plans WHERE id = ? LIMIT 1 FOR UPDATE', [planId]);
+  if (!lp) return;
+  let collaborators: string[] = [];
+  try {
+    const parsed = typeof lp.collaborators === 'string' ? JSON.parse(lp.collaborators) : lp.collaborators;
+    if (Array.isArray(parsed)) collaborators = parsed.map((x: unknown) => String(x));
+  } catch { /* ignore */ }
+  if (!collaborators.length) return;
+
+  // Keep anyone still enrolled in another cohort for this plan or holding an accepted direct invitation.
+  const [stillInCohort]: any[] = await conn.query(
+    `SELECT DISTINCT cm.userId FROM cohort_members cm
+     JOIN cohorts c ON c.id = cm.cohortId
+     WHERE c.planId = ? AND cm.userId IN (?)`,
+    [planId, candidateUserIds],
+  );
+  const keep = new Set<string>(stillInCohort.map((r: any) => String(r.userId)));
+  const [acceptedInv]: any[] = await conn.query(
+    `SELECT DISTINCT u.id AS userId FROM invitations i
+     JOIN users u ON LOWER(u.email) = LOWER(i.inviteeEmail)
+     WHERE i.planId = ? AND i.status = 'accepted' AND u.id IN (?)`,
+    [planId, candidateUserIds],
+  );
+  for (const r of acceptedInv) keep.add(String(r.userId));
+
+  const toRemove = new Set(candidateUserIds.filter(uid => uid !== String(lp.ownerId) && !keep.has(uid)));
+  if (!toRemove.size) return;
+  const next = collaborators.filter(uid => !toRemove.has(uid));
+  if (next.length !== collaborators.length) {
+    await conn.query(
+      'UPDATE learning_plans SET collaborators = ?, isCollaborative = ? WHERE id = ?',
+      [JSON.stringify(next), next.length > 0, planId],
+    );
+  }
+};
+
 export const removeCohortMember = async (id: string, userId: string): Promise<void> => {
-  await pool.query('DELETE FROM cohort_members WHERE cohortId = ? AND userId = ?', [id, userId]);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[c]]: any[] = await conn.query('SELECT planId FROM cohorts WHERE id = ? LIMIT 1', [id]);
+    await conn.query('DELETE FROM cohort_members WHERE cohortId = ? AND userId = ?', [id, userId]);
+    if (c?.planId) await revokePlanCollaboratorsIfUnused(conn, String(c.planId), [userId]);
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
   pushUserEvent([userId], 'cohort', { cohortId: id });
 };
 
@@ -429,15 +521,21 @@ export const nudgeCohortMembers = async (
     `Friendly reminder for cohort "${cohort.name}": please continue working on "${cohort.planTitle}"${dueStr ? ` (due ${dueStr})` : ''}.`;
 
   // A cohort notice in each member's Inbox, from the admin who sent it.
+  let sent = 0;
   for (const m of targets) {
     if (m.userId === actor.id) continue;
-    await inbox.postNotice(m.userId, {
-      noticeType: 'cohort', subject: `Cohort reminder: ${cohort.planTitle || cohort.name}`, body: text,
-      planId: cohort.planId ?? null, link: cohort.planId ? `/plans/${cohort.planId}` : null, senderId: actor.id,
-    }).catch(e => console.error('Cohort reminder failed:', e));
+    try {
+      await inbox.postNotice(m.userId, {
+        noticeType: 'cohort', subject: `Cohort reminder: ${cohort.planTitle || cohort.name}`, body: text,
+        planId: cohort.planId ?? null, link: cohort.planId ? `/plans/${cohort.planId}` : null, senderId: actor.id,
+      });
+      sent++;
+    } catch (e) {
+      console.error('Cohort reminder failed:', e);
+    }
   }
 
-  return { sent: targets.length };
+  return { sent };
 };
 
 export const createCustomLessonCohort = async (
@@ -476,9 +574,9 @@ export const createCustomLessonCohort = async (
             ? q.options.map((o: unknown) => (typeof o === 'string' ? o.trim().slice(0, 300) : '')).filter(Boolean).slice(0, 6)
             : [];
           if (!question || options.length < 2) return null;
-          const idx = Math.max(0, Math.min(options.length - 1, Number(q?.correctAnswer) || 0));
+          const idx = Math.max(0, Math.min(options.length - 1, Number(q?.correctOptionIndex ?? q?.correctAnswer) || 0));
           const explanation = typeof q?.explanation === 'string' ? q.explanation.trim().slice(0, 600) : '';
-          return { question, options, correctAnswer: idx, ...(explanation ? { explanation } : {}) };
+          return { question, options, correctOptionIndex: idx, ...(explanation ? { explanation } : {}) };
         })
         .filter(Boolean)
     : [];
@@ -633,5 +731,23 @@ export const getCohortAnswerKey = async (
 };
 
 export const deleteCohort = async (id: string) => {
-  await pool.query('DELETE FROM cohorts WHERE id = ?', [id]);
+  const conn = await pool.getConnection();
+  let memberIds: string[];
+  try {
+    await conn.beginTransaction();
+    const [[c]]: any[] = await conn.query('SELECT planId FROM cohorts WHERE id = ? LIMIT 1', [id]);
+    const [members]: any[] = await conn.query('SELECT userId FROM cohort_members WHERE cohortId = ?', [id]);
+    memberIds = members.map((m: any) => String(m.userId));
+    await conn.query('DELETE FROM cohorts WHERE id = ?', [id]);
+    if (c?.planId && memberIds.length) {
+      await revokePlanCollaboratorsIfUnused(conn, String(c.planId), memberIds);
+    }
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+  if (memberIds.length) pushUserEvent(memberIds, 'cohort', { cohortId: id });
 };

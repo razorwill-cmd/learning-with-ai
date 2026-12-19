@@ -37,3 +37,7 @@ test('a lesson finished over two weeks ago with no settled reviews is fading', (
 test('nothing done is unstarted', () => {
   assert.equal(lessonStrength(undefined, null, false, now), 'unstarted');
 });
+
+test('an unstarted lesson stays unstarted even if its module has missed quiz questions', () => {
+  assert.equal(lessonStrength(mod({ weak: 5, due: 3, overdue3d: 2 }), null, false, now), 'unstarted');
+});

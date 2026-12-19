@@ -49,8 +49,22 @@ export const saveMyPortfolio = async (userId: string, body: any): Promise<MyPort
     return { code: existing.code, headline, bio, showProjects, showCertificates, updatedAt };
   }
   const code = crypto.randomBytes(9).toString('base64url');
-  await pool.query('INSERT INTO portfolios SET ?', [{ code, userId, headline, bio, showProjects, showCertificates, updatedAt }]);
-  return { code, headline, bio, showProjects, showCertificates, updatedAt };
+  try {
+    await pool.query('INSERT INTO portfolios SET ?', [{ code, userId, headline, bio, showProjects, showCertificates, updatedAt }]);
+    return { code, headline, bio, showProjects, showCertificates, updatedAt };
+  } catch (err: any) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      const raced = await getMyPortfolio(userId);
+      if (raced) {
+        await pool.query(
+          'UPDATE portfolios SET headline = ?, bio = ?, showProjects = ?, showCertificates = ?, updatedAt = ? WHERE userId = ?',
+          [headline, bio, showProjects, showCertificates, updatedAt, userId],
+        );
+        return { code: raced.code, headline, bio, showProjects, showCertificates, updatedAt };
+      }
+    }
+    throw err;
+  }
 };
 
 export const removeMyPortfolio = async (userId: string): Promise<void> => {
@@ -87,11 +101,13 @@ export const lookupPortfolio = async (code: string) => {
      LEFT JOIN plan_modules pm ON pm.planId = lp.id
      LEFT JOIN quiz_progress qp ON qp.moduleId = pm.id AND qp.userId = ?
      WHERE lp.ownerId = ?
+        OR JSON_CONTAINS(lp.collaborators, CAST(? AS JSON))
+        OR EXISTS (SELECT 1 FROM cohorts c JOIN cohort_members cm ON cm.cohortId = c.id WHERE c.planId = lp.id AND cm.userId = ?)
      GROUP BY lp.id, lp.title
      HAVING passedModules > 0
      ORDER BY passedModules DESC
      LIMIT 30`,
-    [userId, userId],
+    [userId, userId, JSON.stringify(userId), userId],
   );
 
   const projects: any[] = [];

@@ -19,8 +19,14 @@ const formatDay = (iso: string) => {
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 };
 
-export const StudyHeatmap: React.FC = React.memo(() => {
-  const [data, setData] = useState<db.HeatmapData | null>(null);
+// With `days`, only the most recent of them, and without the daily goal: the small calendar in Learning Analytics.
+export const StudyHeatmap: React.FC<{ days?: number }> = React.memo(({ days }) => {
+  const [full, setFull] = useState<db.HeatmapData | null>(null);
+  const data = useMemo(() => {
+    if (!full || !days) return full;
+    const cells = full.cells.slice(-days);
+    return { ...full, cells, activeDays: cells.filter(c => c.count > 0).length };
+  }, [full, days]);
   const [goal, setGoal] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem(GOAL_KEY));
@@ -32,7 +38,7 @@ export const StudyHeatmap: React.FC = React.memo(() => {
 
   useEffect(() => {
     let alive = true;
-    db.getActivityHeatmap().then(d => { if (alive) setData(d); }).catch(() => undefined);
+    db.getActivityHeatmap().then(d => { if (alive) setFull(d); }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
 
@@ -103,13 +109,13 @@ export const StudyHeatmap: React.FC = React.memo(() => {
   };
 
   const numWeeks = weeks.length;
-  const spanLabel = numWeeks >= 48 ? 'past year' : `last ${numWeeks} weeks`;
+  const spanLabel = days ? `last ${Math.round(days / 7)} weeks` : numWeeks >= 48 ? 'past year' : `last ${numWeeks} weeks`;
 
   return (
-    <section className="card p-5 sm:p-6" aria-label="Study activity">
+    <section className={days ? 'card p-5' : 'card p-5 sm:p-6'} aria-label={days ? 'Study days' : 'Study activity'}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="relative grid h-14 w-14 flex-shrink-0 place-items-center" aria-label={`Daily goal ${pct}% complete`}>
+          {!days && <div className="relative grid h-14 w-14 flex-shrink-0 place-items-center" aria-label={`Daily goal ${pct}% complete`}>
             <svg className="h-14 w-14 -rotate-90" viewBox="0 0 48 48">
               <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-brand-text/10" />
               <circle
@@ -119,20 +125,18 @@ export const StudyHeatmap: React.FC = React.memo(() => {
               />
             </svg>
             <span className={`absolute text-xs font-semibold ${goalMet ? 'text-brand-gold-text' : 'text-brand-text'}`}>{pct}%</span>
-          </div>
+          </div>}
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold">Study activity</h2>
+              <h2 className="text-base font-semibold">{days ? 'Study days' : 'Study activity'}</h2>
               <Badge variant="secondary" className="bg-brand-text/[.07] text-[11px] font-medium text-brand-text-muted">{spanLabel}</Badge>
             </div>
             <p className="mt-0.5 text-xs text-brand-text-muted">
-              <span className="font-medium text-brand-text">{data.todayCount} of {goal}</span> today
-              {' · '}
-              <span className="font-medium text-brand-text">{weekTotal}</span> this week
-              {' · '}
+              {!days && <><span className="font-medium text-brand-text">{data.todayCount} of {goal}</span> today{' · '}
+              <span className="font-medium text-brand-text">{weekTotal}</span> this week{' · '}</>}
               <span className="font-medium text-brand-text">{data.activeDays}</span> active {data.activeDays === 1 ? 'day' : 'days'}
-              {totalActivities > 0 && (
+              {!days && totalActivities > 0 && (
                 <>
                   {' · '}
                   <span className="font-medium text-brand-text">{totalActivities}</span> total
@@ -142,7 +146,7 @@ export const StudyHeatmap: React.FC = React.memo(() => {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs">
+        {!days && <div className="flex items-center gap-1.5 text-xs">
           <span className="mr-1 text-brand-text-muted">Daily goal</span>
           <ToggleGroup type="single" value={String(goal)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 gap-0">
             {GOALS.map(g => (
@@ -157,12 +161,12 @@ export const StudyHeatmap: React.FC = React.memo(() => {
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-        </div>
+        </div>}
       </div>
 
       {/* Full-width responsive calendar grid */}
       <div className="mt-5 overflow-x-auto pb-1">
-        <div className="min-w-[640px]">
+        <div className={days ? undefined : 'min-w-[640px]'} style={days ? { maxWidth: numWeeks * 26 + 36 } : undefined}>
           {/* Month labels row */}
           <div className="mb-1.5 flex items-center gap-2">
             <div className="w-7 flex-shrink-0" />
@@ -225,7 +229,7 @@ export const StudyHeatmap: React.FC = React.memo(() => {
 
       {/* Legend */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-brand-text-muted">
-        <span>Lessons finished, quizzes taken, and reviews completed count toward your daily goal.</span>
+        <span>{days ? 'A lesson, quiz or review makes it a study day.' : 'Lessons finished, quizzes taken, and reviews completed count toward your daily goal.'}</span>
         <div className="flex items-center gap-1.5">
           <span>Less</span>
           <span className="h-3 w-3 rounded-[3px] bg-brand-text/[.10] dark:bg-brand-text/[.08]" />

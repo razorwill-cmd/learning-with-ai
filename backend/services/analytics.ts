@@ -1,275 +1,106 @@
-import { isAbout } from './quickQuestions';
 import { pool } from './database';
-import * as plans from './planService';
-import { getKnowledgeGraph } from './knowledgeGraph';
+import { getKnowledgeGraph, GraphCourse } from './knowledgeGraph';
+import { localDay } from './activity';
+import { isAbout } from './quickQuestions';
+import { reviewSchedule } from './reviewService';
+import { needsWork, NeedsWork, StudiedModule, StudyWeek, studyWeeks, upcomingReviews, UpcomingReviews } from './learningStats';
 
-const DAY_MS = 86_400_000;
-const WEEK_MS = 7 * DAY_MS;
-
-export interface AnalyticsVelocityWeek {
-  weekLabel: string;
-  lessons: number;
-  quizzes: number;
-}
-
-export interface AtRiskConcept {
-  id: string;
-  label: string;
-  planId: string;
-  planTitle: string;
-  moduleId: string;
-  moduleTitle: string;
-  lessonId: string;
-  urgency: 'weak' | 'overdue' | 'fading_soon';
-  daysUntilFade: number;
-  reason: string;
-}
-
-export interface CourseAnalyticsRow {
-  id: string;
-  title: string;
-  percent: number;
-  lessonsDone: number;
-  lessonsTotal: number;
-  modulesPassed: number;
-  modulesTotal: number;
+export interface CourseAnalyticsRow extends Pick<GraphCourse, 'id' | 'title' | 'percent' | 'modules' | 'next'> {
   quizAvg: number | null;
-  strong: number;
-  fading: number;
-  weak: number;
+  lastStudied: number | null;
 }
 
 export interface LearningAnalytics {
   overview: {
-    retentionRate: number | null;
+    reviewsAnswered: number;
+    reviewsRight: number | null; // percent; null until a review has been answered
+    quizzesTaken: number;
+    quizAverage: number | null;
+    activeDays30d: number;
     lessonsCompleted: number;
-    totalLessons: number;
     modulesPassed: number;
     totalModules: number;
-    quizAverage: number | null;
-    weakCount: number;
-    dueReviewCount: number;
-    activeDays30d: number;
+    dueQuestions: number;
+    dueFlashcards: number;
   };
-  velocity: AnalyticsVelocityWeek[];
-  atRisk: AtRiskConcept[];
-  courseBreakdown: CourseAnalyticsRow[];
-  quizHistory: { moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
+  weeks: StudyWeek[];
+  upcoming: UpcomingReviews;
+  needsWork: NeedsWork[];
+  courses: CourseAnalyticsRow[]; // most recently studied first
+  quizHistory: { moduleId: string; planId: string; moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
 }
 
-export const getLearningAnalytics = async (userId: string): Promise<LearningAnalytics> => {
-  const [userPlans, graph] = await Promise.all([
-    plans.getPlansForUser(userId),
-    getKnowledgeGraph(userId),
-  ]);
+const average = (n: number[]) => (n.length ? Math.round(n.reduce((a, b) => a + b, 0) / n.length) : null);
 
+export const getLearningAnalytics = async (userId: string, tz: number): Promise<LearningAnalytics> => {
   const now = Date.now();
-  const eightWeeksAgo = now - 8 * WEEK_MS;
-
-  const [[lpRows], [qpRows], [rcRows], [actRows]]: any[] = await Promise.all([
+  const [graph, cards, [lessonRows], [quizRows], [flashRows], [[log]], [[active]]]: any[] = await Promise.all([
+    getKnowledgeGraph(userId),
+    reviewSchedule(userId),
     pool.query('SELECT lessonId, completedAt FROM lesson_progress WHERE userId = ?', [userId]),
-    pool.query('SELECT moduleId, bestScore, passed, updatedAt FROM quiz_progress WHERE userId = ? ORDER BY updatedAt DESC', [userId]),
-    pool.query('SELECT moduleId, position, stage, dueAt, lapses FROM review_cards WHERE userId = ?', [userId]),
-    pool.query('SELECT day FROM activity_days WHERE userId = ? AND day >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)', [userId]),
+    // A quiz that was opened but never handed in has no score.
+    pool.query('SELECT moduleId, bestScore, passed, updatedAt FROM quiz_progress WHERE userId = ? AND attempts > 0 ORDER BY updatedAt DESC', [userId]),
+    pool.query('SELECT dueAt FROM flashcards WHERE userId = ?', [userId]),
+    pool.query('SELECT COUNT(*) AS n, COALESCE(SUM(correct), 0) AS ok FROM review_log WHERE userId = ?', [userId]),
+    pool.query('SELECT COUNT(*) AS n FROM activity_days WHERE userId = ? AND day BETWEEN ? AND ?', [userId, localDay(tz, now - 29 * 86_400_000), localDay(tz, now)]),
   ]);
+  const courses: GraphCourse[] = graph.courses;
+  const quizzes = new Map<string, any>(quizRows.map((q: any) => [q.moduleId, q]));
 
-  // 8-week velocity buckets
-  const velocity: AnalyticsVelocityWeek[] = Array.from({ length: 8 }, (_, idx) => {
-    const start = eightWeeksAgo + idx * WEEK_MS;
-    const d = new Date(start);
-    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return { weekLabel: label, lessons: 0, quizzes: 0 };
-  });
+  const cardsOf = new Map<string, typeof cards>();
+  for (const c of cards) cardsOf.set(c.moduleId, [...(cardsOf.get(c.moduleId) ?? []), c]);
 
-  for (const r of lpRows) {
-    const ts = Number(r.completedAt);
-    if (ts >= eightWeeksAgo && ts <= now) {
-      const bi = Math.min(7, Math.max(0, Math.floor((ts - eightWeeksAgo) / WEEK_MS)));
-      velocity[bi].lessons++;
-    }
-  }
-  for (const r of qpRows) {
-    const ts = Number(r.updatedAt);
-    if (ts >= eightWeeksAgo && ts <= now) {
-      const bi = Math.min(7, Math.max(0, Math.floor((ts - eightWeeksAgo) / WEEK_MS)));
-      velocity[bi].quizzes++;
-    }
-  }
-
-  // Lesson-level completion timestamps for individual decay estimation
-  const lessonCompletedAt = new Map<string, number>();
-  for (const r of lpRows) lessonCompletedAt.set(r.lessonId, Number(r.completedAt));
-
-  // Review cards due now / due within 7 days
-  let dueReviewCount = 0;
-  // By lesson: the cards about it, summed.
-  const modCards = new Map<string, any[]>();
-  for (const r of rcRows) {
-    const dueAt = Number(r.dueAt);
-    if (dueAt <= now) dueReviewCount++;
-    modCards.set(r.moduleId, [...(modCards.get(r.moduleId) ?? []), r]);
-  }
-  const reviewed = new Map<string, { lapses: number; maxStage: number }>();
-  for (const m of userPlans.flatMap(p => p.modules)) for (const [li, l] of m.lessons.entries()) {
-    const about = (modCards.get(m.id) ?? []).filter(c => isAbout(c.position, li));
-    if (about.length) reviewed.set(l.id, { lapses: about.reduce((n, c) => n + (Number(c.lapses) || 0), 0), maxStage: Math.max(...about.map(c => Number(c.stage) || 0)) });
-  }
-
-  // Estimated concept-level retention using individual lesson age + spaced-repetition stability.
-  // Returns null when no concepts have been studied yet (avoids misleading 100% on empty accounts).
-  const studiedItems = graph.courses.flatMap(c => c.concepts).filter(item => item.strength !== 'unstarted');
-  let retentionRate: number | null = null;
-  if (studiedItems.length > 0) {
-    let sumRetention = 0;
-    for (const item of studiedItems) {
-      const md = reviewed.get(item.lessonId);
-      const compAt = lessonCompletedAt.get(item.lessonId) ?? item.completedAt ?? now;
-      const daysSince = Math.max(0, (now - compAt) / DAY_MS);
-      // Higher spaced-repetition stage increases memory half-life; lapses reduce it.
-      const stabilityDays = Math.max(4, (10 + (md?.maxStage || 0) * 12) / (1 + (md?.lapses || 0) * 0.6));
-      let est = Math.exp(-daysSince / stabilityDays);
-      if (item.strength === 'weak') est = Math.min(est, 0.35);
-      else if (item.strength === 'fading') est = Math.min(est, 0.65);
-      sumRetention += est;
-    }
-    retentionRate = Math.round((sumRetention / studiedItems.length) * 100);
-  }
-
-  // At-risk concepts (weak, overdue, or predicted to fade within 7 days based on per-lesson decay)
-  const atRisk: AtRiskConcept[] = [];
-  const seenAtRisk = new Set<string>();
-  for (const c of graph.courses) {
-    for (const item of c.concepts) {
-      if (seenAtRisk.has(item.lessonId)) continue;
-      const md = reviewed.get(item.lessonId);
-      const compAt = lessonCompletedAt.get(item.lessonId) ?? item.completedAt;
-      const daysSince = compAt ? Math.max(0, (now - compAt) / DAY_MS) : 0;
-      const stabilityDays = Math.max(4, (10 + (md?.maxStage || 0) * 12) / (1 + (md?.lapses || 0) * 0.6));
-      // Predict when this individual lesson's estimated retention drops below 60% (~0.51 * stabilityDays)
-      const fadeThresholdDays = Math.round(stabilityDays * 0.51);
-      const daysLeftByAge = compAt ? Math.round(fadeThresholdDays - daysSince) : 99;
-
-      if (item.strength === 'weak') {
-        seenAtRisk.add(item.lessonId);
-        atRisk.push({
-          id: item.id,
-          label: item.label,
-          planId: item.planId,
-          planTitle: item.planTitle,
-          moduleId: item.moduleId,
-          moduleTitle: item.moduleTitle,
-          lessonId: item.lessonId,
-          urgency: 'weak',
-          daysUntilFade: 0,
-          reason: md && md.lapses > 0 ? `Missed ${md.lapses}× in review` : 'Weak spot in quiz',
-        });
-      } else if (item.strength === 'fading' || (compAt && daysLeftByAge <= 0)) {
-        seenAtRisk.add(item.lessonId);
-        atRisk.push({
-          id: item.id,
-          label: item.label,
-          planId: item.planId,
-          planTitle: item.planTitle,
-          moduleId: item.moduleId,
-          moduleTitle: item.moduleTitle,
-          lessonId: item.lessonId,
-          urgency: 'overdue',
-          daysUntilFade: 0,
-          reason: 'Ready for spaced review now',
-        });
-      } else if (compAt && daysLeftByAge > 0 && daysLeftByAge <= 7) {
-        seenAtRisk.add(item.lessonId);
-        atRisk.push({
-          id: item.id,
-          label: item.label,
-          planId: item.planId,
-          planTitle: item.planTitle,
-          moduleId: item.moduleId,
-          moduleTitle: item.moduleTitle,
-          lessonId: item.lessonId,
-          urgency: 'fading_soon',
-          daysUntilFade: daysLeftByAge,
-          reason: `Est. fade in ${daysLeftByAge}d`,
-        });
-      }
-    }
-  }
-  const urgencyRank = { weak: 0, overdue: 1, fading_soon: 2 };
-  atRisk.sort((a, b) => urgencyRank[a.urgency] - urgencyRank[b.urgency] || a.daysUntilFade - b.daysUntilFade);
-
-  // Course breakdown + quiz history
-  const modMeta = new Map<string, { moduleTitle: string; planTitle: string }>();
-  const graphByCourse = new Map(graph.courses.map(gc => [gc.id, gc]));
-  let lessonsCompleted = 0;
-  let totalLessons = 0;
-  let modulesPassed = 0;
-  let totalModules = 0;
-  const allScores: number[] = [];
-
-  const courseBreakdown: CourseAnalyticsRow[] = userPlans.map(p => {
-    const ls = p.modules.flatMap(m => m.lessons);
-    const done = ls.filter(l => l.completed).length;
-    const passed = p.modules.filter(m => m.quizPassed).length;
-    const scores = p.modules.filter(m => typeof m.quizScore === 'number').map(m => m.quizScore as number);
-    scores.forEach(sc => allScores.push(sc));
-    p.modules.forEach(m => modMeta.set(m.id, { moduleTitle: m.title, planTitle: p.title }));
-
-    lessonsCompleted += done;
-    totalLessons += ls.length;
-    modulesPassed += passed;
-    totalModules += p.modules.length;
-
-    const gc = graphByCourse.get(p.id);
-    const strong = gc ? gc.concepts.filter(c => c.strength === 'strong').length : 0;
-    const fading = gc ? gc.concepts.filter(c => c.strength === 'fading').length : 0;
-    const weak = gc ? gc.concepts.filter(c => c.strength === 'weak').length : 0;
-
+  const studied: StudiedModule[] = courses.flatMap(course => course.modules.map((m): StudiedModule => {
+    const own = cardsOf.get(m.id) ?? [];
+    const missed = own.filter((c: any) => c.weak);
+    const lessons = m.lessons.map((l, position) => ({ ...l, position }));
+    // Only a lesson's own question says which lesson: a quiz question is about the whole module.
+    const about = lessons.find(l => missed.some((c: any) => c.position >= 1000 && isAbout(c.position, l.position)));
     return {
-      id: p.id,
-      title: p.title,
-      percent: ls.length ? Math.round((done / ls.length) * 100) : 0,
-      lessonsDone: done,
-      lessonsTotal: ls.length,
-      modulesPassed: passed,
-      modulesTotal: p.modules.length,
-      quizAvg: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
-      strong,
-      fading,
-      weak,
+      planId: course.id, planTitle: course.title, moduleId: m.id, moduleTitle: m.title,
+      questions: own.length,
+      missed: missed.length,
+      missedLesson: about ? { id: about.id, title: about.title } : null,
+      stale: lessons.filter(l => l.completedAt && l.strength === 'fading' && !own.some((c: any) => isAbout(c.position, l.position))).map(l => ({ id: l.id, title: l.title })),
+      quizReady: !m.passed && lessons.length > 0 && m.lessonsDone === m.lessonsTotal,
     };
-  });
+  }));
 
-  const quizHistory = qpRows
-    .filter((r: any) => typeof r.bestScore === 'number' && modMeta.has(r.moduleId))
-    .slice(0, 12)
-    .map((r: any) => {
-      const meta = modMeta.get(r.moduleId)!;
-      return {
-        moduleTitle: meta.moduleTitle,
-        planTitle: meta.planTitle,
-        score: Number(r.bestScore),
-        passed: Boolean(r.passed),
-        updatedAt: Number(r.updatedAt),
-      };
-    });
+  const rows = courses.map((c): CourseAnalyticsRow => {
+    const taken = c.modules.map(m => quizzes.get(m.id)).filter(Boolean);
+    const times = [...c.modules.flatMap(m => m.lessons.map(l => l.completedAt ?? 0)), ...taken.map(q => Number(q.updatedAt))];
+    return {
+      id: c.id, title: c.title, percent: c.percent, modules: c.modules, next: c.next,
+      quizAvg: average(taken.map(q => Number(q.bestScore))),
+      lastStudied: Math.max(0, ...times) || null,
+    };
+  }).sort((a, b) => (b.lastStudied ?? 0) - (a.lastStudied ?? 0) || a.title.localeCompare(b.title));
 
-  const quizAverage = allScores.length ? Math.round(allScores.reduce((a, b) => a + b, 0) / allScores.length) : null;
+  const modules = courses.flatMap(c => c.modules.map(m => ({ m, course: c })));
+  const placeOf = new Map(modules.map(x => [x.m.id, x]));
+  const scored = quizRows.filter((q: any) => placeOf.has(q.moduleId));
+  const dueAt = cards.map((c: any) => c.dueAt as number), flashDue = flashRows.map((f: any) => Number(f.dueAt));
 
   return {
     overview: {
-      retentionRate,
-      lessonsCompleted,
-      totalLessons,
-      modulesPassed,
-      totalModules,
-      quizAverage,
-      weakCount: graph.summary.weak,
-      dueReviewCount,
-      activeDays30d: actRows.length,
+      reviewsAnswered: Number(log.n),
+      reviewsRight: Number(log.n) ? Math.round((Number(log.ok) / Number(log.n)) * 100) : null,
+      quizzesTaken: scored.length,
+      quizAverage: average(scored.map((q: any) => Number(q.bestScore))),
+      activeDays30d: Number(active.n),
+      lessonsCompleted: modules.reduce((n, x) => n + x.m.lessonsDone, 0),
+      modulesPassed: modules.filter(x => x.m.passed).length,
+      totalModules: modules.length,
+      dueQuestions: dueAt.filter((at: number) => at <= now).length,
+      dueFlashcards: flashDue.filter((at: number) => at <= now).length,
     },
-    velocity,
-    atRisk: atRisk.slice(0, 12),
-    courseBreakdown,
-    quizHistory,
+    weeks: studyWeeks(lessonRows.map((l: any) => Number(l.completedAt)), quizRows.map((q: any) => Number(q.updatedAt)), now, tz),
+    upcoming: upcomingReviews([...dueAt, ...flashDue], now, tz),
+    needsWork: needsWork(studied),
+    courses: rows,
+    quizHistory: scored.slice(0, 5).map((q: any) => {
+      const { m, course } = placeOf.get(q.moduleId)!;
+      return { moduleId: m.id, planId: course.id, moduleTitle: m.title, planTitle: course.title, score: Number(q.bestScore), passed: Boolean(q.passed), updatedAt: Number(q.updatedAt) };
+    }),
   };
 };

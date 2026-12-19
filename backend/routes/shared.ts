@@ -38,13 +38,13 @@ const isSecureCookie = (req: express.Request) =>
 export const setSessionCookie = (res: express.Response, req: express.Request, token: string) => {
   const parts = [`${COOKIE_NAME}=${encodeURIComponent(token)}`, 'HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=604800'];
   if (isSecureCookie(req)) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+  res.append('Set-Cookie', parts.join('; '));
 };
 
 export const clearSessionCookie = (res: express.Response, req: express.Request) => {
   const parts = [`${COOKIE_NAME}=`, 'HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=0'];
   if (isSecureCookie(req)) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+  res.append('Set-Cookie', parts.join('; '));
 };
 
 export const authMiddleware: Mw = async (req, res, next) => {

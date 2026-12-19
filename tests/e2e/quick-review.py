@@ -71,8 +71,8 @@ ck('each person answers for themselves',len(r('GET',at(l1),t=tc)[1]['questions']
 r('POST',f'/plans/{pid}/lessons/{l1}/complete',{},to)
 look={c['lessonId']:c['strength'] for k in r('GET','/knowledge-graph',t=to)[1]['courses'] for c in k['concepts'] if c['planId']==pid}
 ck('a miss marks its own lesson on the knowledge map, not the lessons after it',look.get(l1)=='weak' and 'weak' not in [v for k,v in look.items() if k!=l1] and look.get(l2)=='unstarted',look)
-risk=[x['lessonId'] for x in r('GET','/learning/analytics',t=to)[1].get('atRisk',[]) if x['planId']==pid]
-ck('and only that one is at risk in Analytics',risk==[l1],risk)
+work=[(x['kind'],x['lessonId'],x['missed'],x['questions']) for x in r('GET','/learning/analytics',t=to)[1].get('needsWork',[]) if x['planId']==pid]
+ck('and Analytics sends the learner back to that one',work==[('practice',l1,1,2)],work)
 
 spots=r('GET','/weak-spots',t=to)[1]['items']
 ck('the miss is a weak spot, by its own words',[(x['question'],x['answer'],x['moduleTitle'],x['missed']) for x in spots]==[(q[1]['question'],RIGHT[q[1]['question']],'Ownership',1)],spots)

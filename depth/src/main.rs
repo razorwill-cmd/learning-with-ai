@@ -71,7 +71,7 @@ fn estimate_depth(state: &State, raw: &[u8]) -> Result<Vec<u8>, String> {
     let input = Tensor::from_array(([1usize, 3, side, side], to_chw(resized.as_raw()))).map_err(|e| e.to_string())?;
 
     let (depth, dw, dh) = {
-        let mut session = state.session.lock().map_err(|_| "model lock poisoned".to_string())?;
+        let mut session = state.session.lock().unwrap_or_else(|p| p.into_inner());
         let outputs = session.run(ort::inputs![input]).map_err(|e| e.to_string())?;
         let (shape, data) = outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
         let dims: Vec<i64> = shape.iter().copied().collect();
@@ -147,18 +147,27 @@ enum Outcome {
     Bad,
 }
 
+struct AdmitGuard<'a>(&'a AtomicUsize);
+
+impl Drop for AdmitGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 fn compute_or_get(state: &State, raw: &[u8]) -> Outcome {
     let digest: String = Sha256::digest(raw).iter().map(|b| format!("{b:02x}")).collect();
     let path = state.cache.join(format!("{digest}.png"));
     if let Some(hit) = cached(&path) {
         return Outcome::Png(hit, "hit");
     }
-    // One render at a time, with at most `queue` more waiting.
+    // One render at a time, with at most `queue` more waiting. RAII guard prevents slot leaks on panic.
     if state.admitted.fetch_add(1, Ordering::SeqCst) > state.queue {
         state.admitted.fetch_sub(1, Ordering::SeqCst);
         return Outcome::Busy;
     }
-    let result = match cached(&path) {
+    let _admit = AdmitGuard(&state.admitted);
+    match cached(&path) {
         Some(hit) => Outcome::Png(hit, "hit"),
         None => match estimate_depth(state, raw) {
             Ok(png) => {
@@ -170,9 +179,7 @@ fn compute_or_get(state: &State, raw: &[u8]) -> Outcome {
                 Outcome::Bad
             }
         },
-    };
-    state.admitted.fetch_sub(1, Ordering::SeqCst);
-    result
+    }
 }
 
 fn header(k: &str, v: &str) -> Header {

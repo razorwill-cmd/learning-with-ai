@@ -7,18 +7,20 @@ and can still report while the app restarts. docs/MANUAL.md (9.2) says how to se
 
 Both need "Authorization: Bearer $UPDATE_WEBHOOK_TOKEN". Only Python's standard library is used.
 """
-import getpass, grp, hmac, json, os, re, subprocess, threading, time
+import getpass, grp, hmac, json, os, re, signal, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 TOKEN = os.environ.get("UPDATE_WEBHOOK_TOKEN", "")
 SRC_DIR = Path(os.environ.get("UPDATER_SRC_DIR") or Path(__file__).resolve().parent.parent)
 APP_DIR = Path(os.environ.get("UPDATER_APP_DIR") or SRC_DIR)
-# The containers reach this over Docker's bridge. Block the port on the network's firewall if others can reach it.
-BIND = os.environ.get("UPDATER_BIND", "0.0.0.0")
+# Bind to loopback by default; install.sh sets UPDATER_BIND to Docker's bridge IP in the systemd unit.
+BIND = os.environ.get("UPDATER_BIND", "127.0.0.1")
 PORT = int(os.environ.get("UPDATER_PORT", "9099"))
+CMD_TIMEOUT = int(os.environ.get("UPDATER_TIMEOUT_SEC", "1800"))
 MAX_LINES = 400
 STEP = re.compile(r"^([1-7])\. (.+)$")  # the headings update.sh prints
+CRED_RE = re.compile(r"(https?://[^/\s:@]+:)[^@\s]+(@)", re.IGNORECASE)
 
 lock = threading.Lock()
 # state: idle, running, succeeded, stopped (nothing changed), rolled_back (the old version runs again), broken
@@ -36,22 +38,49 @@ def begin_step(number):
 
 def record(line):
     """Keeps one line of output for /status, and prints it so it is in the service's log too."""
-    print(line, flush=True)
-    if not line.strip():
+    safe = CRED_RE.sub(r"\1[REDACTED]\2", line)
+    print(safe, flush=True)
+    if not safe.strip():
         return
     with lock:
-        heading = STEP.match(line)
+        heading = STEP.match(safe)
         if heading:
             begin_step(int(heading.group(1)))
-        status["lines"] = (status["lines"] + [line])[-MAX_LINES:]
+        status["lines"] = (status["lines"] + [safe])[-MAX_LINES:]
 
 
 def run(command):
     """Runs a command, recording its output as it appears. Returns its exit code."""
     with subprocess.Popen(command, cwd=SRC_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, errors="replace") as process:
-        for line in process.stdout:
-            record(line.rstrip("\n"))
+                          stderr=subprocess.STDOUT, text=True, errors="replace",
+                          start_new_session=True) as process:
+        timed_out = False
+        def _kill():
+            nonlocal timed_out
+            timed_out = True
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+                process.wait(timeout=5)
+            except Exception:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except Exception:
+                    try:
+                        process.kill()
+                    except Exception:
+                        pass
+        timer = threading.Timer(CMD_TIMEOUT, _kill)
+        timer.daemon = True
+        timer.start()
+        try:
+            for line in process.stdout:
+                record(line.rstrip("\n"))
+            process.wait()
+        finally:
+            timer.cancel()
+        if timed_out:
+            record(f"Stopped: command timed out after {CMD_TIMEOUT}s")
+            return 124
     return process.returncode
 
 
@@ -112,7 +141,9 @@ def update():
             message = "The new version could not be downloaded from GitHub."
         else:
             code = run([str(SRC_DIR / "scripts" / "update.sh"), "--app-dir", str(APP_DIR), "--yes"])
-            state, message = outcome(code, status["lines"])
+            with lock:
+                lines_snap = list(status["lines"])
+            state, message = outcome(code, lines_snap)
     except Exception as error:  # still report it: nobody is watching this thread
         record(f"{type(error).__name__}: {error}")
     finally:
@@ -148,6 +179,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
+        try:
+            cl = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.reply(400, {"message": "Invalid Content-Length."})
+        if cl < 0:
+            return self.reply(400, {"message": "Invalid Content-Length."})
+        if cl > 65536:
+            return self.reply(413, {"message": "Request body too large."})
+        if cl > 0:
+            self.rfile.read(cl)
         if self.path != "/update":
             return self.reply(404, {"message": "Not found."})
         with lock:

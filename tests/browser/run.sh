@@ -10,19 +10,19 @@ export LWA_TEST_PORT="${LWA_TEST_PORT:-8091}" LWA_TEST_KEY="${LWA_TEST_KEY:-sk-a
 dc() { docker compose -p "${LWA_TEST_PROJECT:-lwa-test}" -f compose.yaml -f tests/e2e/compose.test.yaml "$@"; }
 trap 'dc down -v >/dev/null 2>&1' EXIT
 dc up -d --build >/dev/null 2>&1 || { echo "could not start"; exit 1; }
-up() { for _ in $(seq 60); do curl -sf "http://127.0.0.1:$LWA_TEST_PORT/api" >/dev/null && return; sleep 2; done; }
-up
+up() { for _ in $(seq 60); do curl -sf "http://127.0.0.1:$LWA_TEST_PORT/api" >/dev/null && return; sleep 2; done; return 1; }
+up || { echo "test backend did not become ready"; exit 1; }
 # An admin (signed up with the one-time setup code the empty copy prints) and a learner, made once for every spec
 # and screen size: sign-ups are limited to 10 per 15 minutes. Throwaway, like the copy.
 code=$(dc logs backend 2>/dev/null | sed -n 's/.*Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -1)
 export LWA_ADMIN_EMAIL="pw-admin-$RANDOM$RANDOM@example.invalid" LWA_ADMIN_PASSWORD="Pw-admin-$RANDOM$RANDOM!x"
 export LWA_LEARNER_EMAIL="pw-learner-$RANDOM$RANDOM@example.invalid" LWA_LEARNER_PASSWORD="Pw-learner-$RANDOM$RANDOM!x"
 signup() { curl -sf -o /dev/null -H 'Content-Type: application/json' -d "{\"name\":\"$1\",\"email\":\"$2\",\"password\":\"$3\",\"setupCode\":\"${4:-}\"}" "http://127.0.0.1:$LWA_TEST_PORT/api/auth/register"; }
-if ! { signup 'Test Admin' "$LWA_ADMIN_EMAIL" "$LWA_ADMIN_PASSWORD" "$code" && signup 'Test Learner' "$LWA_LEARNER_EMAIL" "$LWA_LEARNER_PASSWORD"; }; then
+if ! { [ -n "$code" ] && signup 'Test Admin' "$LWA_ADMIN_EMAIL" "$LWA_ADMIN_PASSWORD" "$code" && signup 'Test Learner' "$LWA_LEARNER_EMAIL" "$LWA_LEARNER_PASSWORD"; }; then
   echo "could not sign up the test admin and learner"; exit 1
 fi
-# Sign-ups and sign-ins are limited (10 per 15 minutes) and every spec signs in again at each screen size, so each
-# size runs on its own after a restart, which clears the counts (as in tests/e2e/run.sh).
+# There are more than ten registrations per screen size. Restart the isolated backend between
+# batches to clear its in-memory counts without changing the production limits.
 if command -v npx >/dev/null && npx --no-install playwright --version >/dev/null 2>&1; then
   pw() { npx --no-install playwright test "$@"; }
 else
@@ -30,14 +30,34 @@ else
   [ -d node_modules/@playwright/test ] || inside npm ci --no-audit --no-fund >/dev/null || { echo "could not install the test tools"; exit 1; }
   pw() { inside npx --no-install playwright test "$@"; }
 fi
-# Each size keeps its own results (a run clears its output folder), and Ctrl+C stops them all. Asked for a size
-# with --project, it runs just as asked.
+# Each batch keeps its own results (a run clears its output folder), and Ctrl+C stops them all.
 trap 'exit 130' INT
-sizes="desktop laptop phone" # the projects in playwright.config.mjs
-case " $* " in *" --project"*) sizes=asked ;; esac
+sizes=(desktop laptop phone) # the projects in playwright.config.mjs
 failed=0
-for size in $sizes; do
-  dc restart backend >/dev/null 2>&1; up
-  if [ "$size" = asked ]; then pw "$@" || failed=1; else pw --project "$size" --output "test-results/$size" "$@" || failed=1; fi
+batch() {
+  if ! dc restart backend >/dev/null 2>&1 || ! up; then echo "could not restart test backend"; exit 1; fi
+  pw "$@" || failed=1
+}
+# Split full runs, including a single requested project. Forward other Playwright selections as-is.
+if [[ ${1:-} == --project && ${2:-} =~ ^(desktop|laptop|phone)$ ]]; then
+  sizes=("$2"); shift 2
+elif [[ ${1:-} =~ ^--project=(desktop|laptop|phone)$ ]]; then
+  sizes=("${BASH_REMATCH[1]}"); shift
+elif [[ " $* " == *" --project"* ]]; then
+  batch "$@"; exit "$failed"
+fi
+output=test-results
+if [[ ${1:-} == --output && -n ${2:-} ]]; then output=$2; shift 2; fi
+for size in "${sizes[@]}"; do
+  dir="$output/$size"
+  if [[ ${#sizes[@]} == 1 && $output != test-results ]]; then dir=$output; fi
+  if [ "$#" = 0 ]; then
+    # The audit scenarios register four additional learners per viewport.
+    for part in 1 2 3 4; do
+      batch --project "$size" --shard "$part/4" --output "$dir/$part"
+    done
+  else
+    batch --project "$size" --output "$dir" "$@"
+  fi
 done
 exit "$failed"

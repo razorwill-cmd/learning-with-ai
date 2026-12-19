@@ -164,7 +164,9 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
     const before = document.title;
     document.title = mode === 'cheatsheet' ? `${plan.title} — Cheat Sheet` : plan.title;
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Leave Escape to nested dialogs (e.g. TextbookProse PDF modal) when one is open.
+      if (document.querySelector('[role="dialog"]')) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
         setSearch('');
@@ -226,7 +228,7 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
   }, [written, mode, search]);
 
   const q = search.trim().toLowerCase();
-  const matchesLesson = (title: string, desc?: string, parts?: FormattedCodePart[]) => {
+  const matchesLesson = React.useCallback((title: string, desc?: string, parts?: FormattedCodePart[]) => {
     if (!q) return true;
     if (title.toLowerCase().includes(q) || (desc || '').toLowerCase().includes(q)) return true;
     return Boolean(
@@ -236,11 +238,11 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
           (p.content || '').toLowerCase().includes(q),
       ),
     );
-  };
+  }, [q]);
 
   const matchedLessonCount = useMemo(
     () => written.filter(l => matchesLesson(l.title, l.description, l.contentParts)).length,
-    [written, q],
+    [written, matchesLesson],
   );
 
   const exportMarkdown = () => {
@@ -721,9 +723,13 @@ export const CourseBook: React.FC<{ plan: LearningPlan; user: AppUser; onBack: (
                             {l.sources.map((s, k) => (
                               <li key={k} className="[overflow-wrap:anywhere]">
                                 <span className="font-medium text-brand-text">{s.title}</span> —{' '}
-                                <a href={s.url} target="_blank" rel="noopener noreferrer" className={link}>
-                                  {s.url}
-                                </a>
+                                {/^https?:\/\//i.test(s.url) ? (
+                                  <a href={s.url} target="_blank" rel="noopener noreferrer" className={link}>
+                                    {s.url}
+                                  </a>
+                                ) : (
+                                  <span>{s.url}</span>
+                                )}
                               </li>
                             ))}
                           </ol>

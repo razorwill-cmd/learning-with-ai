@@ -87,21 +87,17 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
 
   const pinnedIds = [REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID];
 
-  const { pinnedPosts, regularPosts, totalReplies, totalScore } = useMemo(() => {
+  const { pinnedPosts, regularPosts } = useMemo(() => {
     const pinned: ForumPost[] = [];
     const regular: ForumPost[] = [];
-    let replies = 0;
-    let score = 0;
 
     for (const post of posts) {
-      replies += post.commentCount || 0;
-      score += Math.max(0, (post.upvotes || 0) - (post.downvotes || 0));
       if (pinnedIds.includes(post.id)) pinned.push(post);
       else regular.push(post);
     }
 
     pinned.sort((a, b) => pinnedIds.indexOf(a.id) - pinnedIds.indexOf(b.id));
-    return { pinnedPosts: pinned, regularPosts: regular, totalReplies: replies, totalScore: score };
+    return { pinnedPosts: pinned, regularPosts: regular };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posts]);
 
@@ -162,8 +158,8 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
       {/* Header + Primary CTA */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageHeader
-          title="Community Forum"
-          intro="Ask questions, share custom courses, and trade study tips with other learners."
+          title="Forum"
+          intro="Ask other learners, share a course, or pass on a study tip."
           onBack={onBack}
         />
         <Button className="px-4 py-2.5 text-sm"
@@ -175,26 +171,6 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
         </Button>
       </div>
 
-      {/* 3-stat Community KPI strip */}
-      <dl className="grid grid-cols-3 gap-3">
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="text-xs text-brand-text-muted">Discussions</dt>
-          <dd className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-xl font-semibold tracking-tight text-brand-text">{regularPosts.length}</span>
-            {pinnedPosts.length > 0 && (
-              <span className="text-xs text-brand-text-muted">+ {pinnedPosts.length} pinned</span>
-            )}
-          </dd>
-        </div>
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="text-xs text-brand-text-muted">Replies</dt>
-          <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalReplies}</dd>
-        </div>
-        <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-          <dt className="text-xs text-brand-text-muted">Community votes</dt>
-          <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalScore}</dd>
-        </div>
-      </dl>
 
       {/* Pinned Spotlight Cards */}
       {pinnedPosts.length > 0 && (

@@ -2,6 +2,7 @@ name: learning-with-ai
 services:
   db:
     image: mysql:8.4
+    command: ["--max-allowed-packet=134217728"]
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: learning_ai_db
@@ -51,7 +52,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
       OIDC_SCOPES: ${OIDC_SCOPES:-}
-      OIDC_AUTO_SIGNUP: ${OIDC_AUTO_SIGNUP:-on}
+      OIDC_AUTO_SIGNUP: ${OIDC_AUTO_SIGNUP:-auto}
       UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
       UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
       TURN_URL: ${TURN_URL:-}
@@ -136,18 +137,32 @@ services:
       - "3478:3478/udp"
       - "3478:3478/tcp"
       - "49152-49200:49152-49200/udp"
-    command:
-      - "-n"
-      - "--log-file=stdout"
-      - "--min-port=49152"
-      - "--max-port=49200"
-      - "--lt-cred-mech"
-      - "--fingerprint"
-      - "--no-multicast-peers"
-      - "--no-cli"
-      - "--realm=${TURN_REALM:-learning-with-ai.local}"
-      - "--user=${TURN_USERNAME:-lwa}:${TURN_PASSWORD:-changeme}"
-      - "--external-ip=${TURN_EXTERNAL_IP:-}"
+    environment:
+      TURN_REALM: ${TURN_REALM:-learning-with-ai.local}
+      TURN_USERNAME: ${TURN_USERNAME:-lwa}
+      TURN_PASSWORD: ${TURN_PASSWORD:-}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+    entrypoint:
+      - "/bin/sh"
+      - "-c"
+      - |
+        if [ -z "$$TURN_PASSWORD" ] || [ "$$TURN_PASSWORD" = "changeme" ]; then
+          echo "ERROR: Set a strong TURN_PASSWORD in .env before enabling the turn profile." >&2
+          exit 1
+        fi
+        set -- turnserver -n --log-file=stdout --min-port=49152 --max-port=49200 \
+          --lt-cred-mech --fingerprint --no-multicast-peers --no-loopback-peers --no-cli \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 \
+          --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
+          --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 \
+          --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=:: --denied-peer-ip=::1 \
+          --denied-peer-ip=::ffff:0.0.0.0-::ffff:255.255.255.255 \
+          --denied-peer-ip=64:ff9b::-64:ff9b::ffff:ffff \
+          --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff \
+          --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff \
+          --realm="$$TURN_REALM" --user="$$TURN_USERNAME:$$TURN_PASSWORD"
+        [ -n "$$TURN_EXTERNAL_IP" ] && set -- "$$@" --external-ip="$$TURN_EXTERNAL_IP"
+        exec "$$@"
 networks:
   default:
   files:

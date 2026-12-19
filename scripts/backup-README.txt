@@ -16,7 +16,7 @@ to your home folder first; do not run it from this drive):
 2. Create .env with: ANTHROPIC_API_KEY, DB_PASSWORD, JWT_SECRET
    (make random values with: openssl rand -hex 32)
 3. docker compose up -d --wait db
-4. gunzip -c database.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -ulearning learning_ai_db'
+4. gunzip -c database.sql.gz | docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --max_allowed_packet=128M -h127.0.0.1 -ulearning learning_ai_db'
 5. docker compose up -d     then open http://localhost:8095
 Warning: on the computer where the app already runs, this uses the same
 project name and data. Stop the original first and reuse its .env.

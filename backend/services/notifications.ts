@@ -1,5 +1,6 @@
 import { pool } from './database';
 import { unreadCount } from './inbox';
+import { localDay } from './activity';
 
 export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
 
@@ -13,7 +14,7 @@ export interface AppNotification {
   urgent?: boolean;
 }
 
-export const getNotificationsForUser = async (userId: string): Promise<AppNotification[]> => {
+export const getNotificationsForUser = async (userId: string, tz = 0): Promise<AppNotification[]> => {
   const now = Date.now();
   const fourteenDaysAgo = now - 14 * 86_400_000;
   const items: AppNotification[] = [];
@@ -73,10 +74,13 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
   // 2. Pending course collaboration invitations
   try {
     const [invRows]: any[] = await pool.query(
-      `SELECT id, planTitle, inviterName, createdAt
-       FROM invitations
-       WHERE inviteeId = ? AND status = 'pending'
-       ORDER BY createdAt DESC
+      `SELECT i.id, p.title AS planTitle, COALESCE(NULLIF(inv.username, ''), inv.name, 'a learner') AS inviterName, i.createdAt
+       FROM invitations i
+       JOIN users me ON LOWER(me.email) = LOWER(i.inviteeEmail) AND me.id = ?
+       JOIN learning_plans p ON p.id = i.planId
+       LEFT JOIN users inv ON inv.id = i.inviterId
+       WHERE i.status = 'pending'
+       ORDER BY i.createdAt DESC
        LIMIT 10`,
       [userId],
     );
@@ -148,35 +152,51 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     }
   } catch { /* ignore */ }
 
-  // 4. Spaced repetition review cards due now
+  // 4. Spaced repetition review cards & flashcards due now (scoped to accessible courses)
+  const userJson = JSON.stringify(userId);
   try {
     const [[dueRow]]: any[] = await pool.query(
-      'SELECT COUNT(*) AS cnt, MAX(dueAt) AS latestDue FROM review_cards WHERE userId = ? AND dueAt <= ?',
-      [userId, now],
+      `SELECT COUNT(*) AS cnt, MAX(c.dueAt) AS latestDue
+       FROM review_cards c
+       JOIN plan_modules m ON m.id = c.moduleId
+       JOIN learning_plans p ON p.id = m.planId
+       WHERE c.userId = ? AND c.dueAt <= ?
+         AND (p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON)))`,
+      [userId, now, userId, userJson],
     );
-    const due = Number(dueRow?.cnt || 0);
+    const [[fcRow]]: any[] = await pool.query(
+      'SELECT COUNT(*) AS cnt, MAX(dueAt) AS latestDue FROM flashcards WHERE userId = ? AND dueAt <= ?',
+      [userId, now],
+    ).catch(() => [[{ cnt: 0, latestDue: null }]]);
+    const due = (Number(dueRow?.cnt) || 0) + (Number(fcRow?.cnt) || 0);
     if (due > 0) {
-      const dayBucket = new Date().toISOString().slice(0, 10);
+      const dayBucket = localDay(tz, now);
+      const latestDue = Math.max(Number(dueRow?.latestDue) || 0, Number(fcRow?.latestDue) || 0) || now;
       items.push({
         id: `review:${dayBucket}:${due}`,
         kind: 'review',
-        title: `${due} ${due === 1 ? 'question' : 'questions'} ready for Today’s Review`,
+        title: `${due} ${due === 1 ? 'item' : 'items'} ready for Today’s Review`,
         body: 'Quick spaced-repetition session to lock in what you learned.',
         to: '/review',
-        createdAt: Number(dueRow?.latestDue) || now,
+        createdAt: latestDue,
       });
     }
   } catch { /* ignore */ }
 
-  // 5. Weak spots needing adaptive remediation
+  // 5. Weak spots needing adaptive remediation (scoped to accessible courses)
   try {
     const [[weakRow]]: any[] = await pool.query(
-      'SELECT COUNT(*) AS cnt FROM review_cards WHERE userId = ? AND lapses > 0 AND stage < 2',
-      [userId],
+      `SELECT COUNT(*) AS cnt
+       FROM review_cards c
+       JOIN plan_modules m ON m.id = c.moduleId
+       JOIN learning_plans p ON p.id = m.planId
+       WHERE c.userId = ? AND c.lapses > 0 AND c.stage < 2
+         AND (p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON)))`,
+      [userId, userId, userJson],
     );
     const weak = Number(weakRow?.cnt || 0);
     if (weak > 0) {
-      const dayBucket = new Date().toISOString().slice(0, 10);
+      const dayBucket = localDay(tz, now);
       items.push({
         id: `weak:${dayBucket}:${weak}`,
         kind: 'weak_spots',
@@ -188,27 +208,32 @@ export const getNotificationsForUser = async (userId: string): Promise<AppNotifi
     }
   } catch { /* ignore */ }
 
-  // 6. Active Study Planner deadlines within 7 days
+  // 6. Study Planner targets within 7 days, for accessible courses not finished yet
   try {
     const [schedRows]: any[] = await pool.query(
       `SELECT s.planId, s.targetDate, s.updatedAt, p.title
        FROM study_schedules s
        JOIN learning_plans p ON p.id = s.planId
-       WHERE s.userId = ?
+       WHERE s.userId = ? AND s.targetDate <> ''
+         AND (p.ownerId = ? OR JSON_CONTAINS(p.collaborators, CAST(? AS JSON)))
+         AND EXISTS (SELECT 1 FROM plan_modules m LEFT JOIN quiz_progress q ON q.moduleId = m.id AND q.userId = s.userId
+                     WHERE m.planId = s.planId AND COALESCE(q.passed, FALSE) = FALSE)
        ORDER BY s.targetDate ASC
        LIMIT 5`,
-      [userId],
+      [userId, userId, userJson],
     );
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = localDay(tz, now);
+    const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
     for (const r of schedRows) {
       const targetMs = Date.parse(`${r.targetDate}T00:00:00Z`);
-      const daysLeft = Math.ceil((targetMs - now) / 86_400_000);
+      if (!Number.isFinite(targetMs)) continue;
+      const daysLeft = Math.round((targetMs - todayMs) / 86_400_000);
       if (daysLeft <= 7) {
         items.push({
           id: `planner:${r.planId}:${todayStr}`,
           kind: 'planner',
           title: daysLeft <= 0 ? `Target date reached: ${r.title}` : `${daysLeft}d left for "${r.title}"`,
-          body: `Scheduled target date is ${r.targetDate}. Check your daily queue in Study Planner.`,
+          body: `Scheduled target date is ${r.targetDate}. See today’s plan in Study Planner.`,
           to: '/planner',
           createdAt: Number(r.updatedAt) || now,
         });

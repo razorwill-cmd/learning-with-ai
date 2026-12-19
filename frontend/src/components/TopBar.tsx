@@ -91,11 +91,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   };
 
   return (
-    <header data-shell="bar" className="z-20 flex h-14 flex-shrink-0 items-center justify-between gap-2 border-b bg-brand-bar px-3 sm:gap-3 sm:px-4">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+    <header data-shell="bar" className="z-20 flex h-14 flex-shrink-0 items-center justify-between gap-1.5 border-b bg-brand-bar px-2 sm:gap-3 sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
         <SidebarTrigger aria-label="Show or hide the menu" />
-        <Separator orientation="vertical" className="mr-1 h-4" />
-        {picker && <div className="min-w-0 flex-1 xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}
+        <Separator orientation="vertical" className="mr-1 hidden h-4 sm:block" />
+        {picker && <div className="hidden min-w-0 flex-1 sm:block xl:hidden"><CurrentPlanDropdown plan={plan!} activeLesson={lesson!} onSelectLesson={onSelectLesson!} /></div>}
         {crumbs.length > 0 && (
           <Breadcrumb aria-label="You are here" className={`min-w-0 ${picker ? 'hidden xl:block' : 'hidden sm:block'}`}>
             <BreadcrumbList className="flex-nowrap">
@@ -112,7 +112,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         )}
         {job && <Link to={jobPath(job)} className={badgeVariants({ variant: 'outline', className: 'min-w-0 max-w-[260px] gap-2 py-1 font-normal' })}><span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-primary" /><span className="shimmer truncate">{jobTitle(job)}</span></Link>}
       </div>
-      <div className="flex flex-shrink-0 items-center gap-2">
+      <div className="flex flex-shrink-0 items-center gap-1 sm:gap-2">
         {offline && (
           <Badge variant="secondary" title="You are offline — cached courses, lessons, flashcards, and notes remain available.">Offline mode</Badge>
         )}

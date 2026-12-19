@@ -8,6 +8,7 @@ import * as courseShares from '../services/courseShares';
 import * as placement from '../services/placement';
 import * as knowledgeGraph from '../services/knowledgeGraph';
 import * as analytics from '../services/analytics';
+import * as planner from '../services/planner';
 import * as portfolios from '../services/portfolios';
 import * as quick from '../services/quickReview';
 import * as review from '../services/reviewService';
@@ -205,16 +206,21 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // --- Review, Weak Spots, Highlights & Flashcards ---
-  app.get('/api/review', authMiddleware, async (req, res) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1')));
+  app.get('/api/review', authMiddleware, async (req, res) => res.json(await review.getReview(req.user!.id, Number(req.query.tz), req.query.weak === '1', typeof req.query.module === 'string' ? req.query.module : undefined)));
   app.post('/api/review/:moduleId/:position', authMiddleware, learned, async (req, res) => {
     const position = Number(req.params.position);
     const result = Number.isInteger(position) && position >= 0 ? await review.answerCard(req.user!.id, req.params.moduleId, position, req.body.answer) : null;
     return result ? res.json(result) : res.status(404).json({ message: 'That question is no longer available.' });
   });
+  app.post('/api/review/:moduleId/:position/guessed', authMiddleware, async (req, res) => {
+    const position = Number(req.params.position);
+    const result = Number.isInteger(position) && position >= 0 ? await review.guessedCard(req.user!.id, req.params.moduleId, position) : null;
+    return result ? res.json(result) : res.status(409).json({ message: 'Only a question you just answered right can come back sooner.' });
+  });
   app.get('/api/weak-spots', authMiddleware, async (req, res) => res.json({ items: await review.weakSpotList(req.user!.id) }));
   app.get('/api/knowledge-graph', authMiddleware, async (req, res) => res.json(await knowledgeGraph.getKnowledgeGraph(req.user!.id)));
   app.get('/api/learning/analytics', authMiddleware, async (req, res) => {
-    try { res.json(await analytics.getLearningAnalytics(req.user!.id)); } catch (error: any) { sendError(res, error); }
+    try { res.json(await analytics.getLearningAnalytics(req.user!.id, tzOf(req.get('x-timezone-offset')))); } catch (error: any) { sendError(res, error); }
   });
   app.post('/api/learning/remediate', authMiddleware, async (req, res) => {
     const { planTitle, moduleTitle, question, wrongAnswer, rightAnswer, explanation } = req.body || {};
@@ -245,9 +251,15 @@ export const mountLearningRoutes = (app: express.Express) => {
     const [rows]: any[] = await pool.query('SELECT html FROM lesson_labs WHERE lessonId = ? LIMIT 1', [req.params.lessonId]);
     if (!rows.length) return res.status(404).type('text/plain').send('Lab not generated yet.');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader(
+      'Content-Security-Policy',
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; frame-ancestors 'self'",
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.send(themeLabHtml(String(rows[0].html || ''), req.query.theme === 'light' ? 'light' : 'dark'));
   });
+  const labInFlight = new Map<string, Promise<{ title: string; instructions: string; html: string }>>();
   app.post('/api/plans/:planId/lessons/:lessonId/lab', authMiddleware, planMember, lessonOk, async (req, res) => {
     const { planId, lessonId } = req.params;
     const regenerate = Boolean(req.body?.regenerate) && !isDemoMode();
@@ -255,6 +267,8 @@ export const mountLearningRoutes = (app: express.Express) => {
       if (!regenerate) {
         const [cached]: any[] = await pool.query('SELECT title, instructions, html FROM lesson_labs WHERE lessonId = ? LIMIT 1', [lessonId]);
         if (cached.length) return res.json({ ...cached[0], cached: true });
+        const pending = labInFlight.get(lessonId);
+        if (pending) return res.json({ ...(await pending), cached: true });
       }
       const plan = await plans.getPlan(planId, req.user!.id);
       if (!plan) return res.status(404).json({ message: 'Course not found.' });
@@ -268,14 +282,27 @@ export const mountLearningRoutes = (app: express.Express) => {
         .slice(0, 2200) || lesson.description || lesson.title;
 
       await assertBudget(req.user!.id);
-      const lab = await runAs(req.user!.id, () =>
-        generateInteractiveLab({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
-      );
-      await pool.query(
-        'INSERT INTO lesson_labs (lessonId, planId, title, instructions, html, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), instructions=VALUES(instructions), html=VALUES(html), createdAt=VALUES(createdAt)',
-        [lessonId, planId, lab.title, lab.instructions, lab.html, Date.now()],
-      );
-      res.json({ ...lab, cached: false });
+      if (!regenerate) {
+        const existing = labInFlight.get(lessonId);
+        if (existing) return res.json({ ...(await existing), cached: true });
+      }
+      const work = (async () => {
+        const lab = await runAs(req.user!.id, () =>
+          generateInteractiveLab({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
+        );
+        await pool.query(
+          'INSERT INTO lesson_labs (lessonId, planId, title, instructions, html, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), instructions=VALUES(instructions), html=VALUES(html), createdAt=VALUES(createdAt)',
+          [lessonId, planId, lab.title, lab.instructions, lab.html, Date.now()],
+        );
+        return lab;
+      })();
+      if (!regenerate) labInFlight.set(lessonId, work);
+      try {
+        const lab = await work;
+        res.json({ ...lab, cached: false });
+      } finally {
+        if (labInFlight.get(lessonId) === work) labInFlight.delete(lessonId);
+      }
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
@@ -283,6 +310,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // --- Narrated explainer videos (scene cached per lesson; drawn by the Rust renderer) ---
+  const explainerInFlight = new Map<string, Promise<{ title: string; narration: string; outline: string[]; version: number }>>();
   app.get('/api/explainer/status', async (_req, res) => res.json({ available: await explainer.available() }));
   app.post('/api/plans/:planId/lessons/:lessonId/explainer', authMiddleware, planMember, lessonOk, async (req, res) => {
     const { planId, lessonId } = req.params;
@@ -295,6 +323,8 @@ export const mountLearningRoutes = (app: express.Express) => {
         const [cached]: any[] = await pool.query('SELECT title, narration, code, createdAt FROM lesson_explainers WHERE lessonId = ? LIMIT 1', [lessonId]);
         const steps = cached.length ? parseStored(String(cached[0].code || '')) : null; // old Manim rows parse as null
         if (steps) return res.json({ title: cached[0].title, narration: cached[0].narration, outline: outline(steps), version: Number(cached[0].createdAt), cached: true });
+        const pending = explainerInFlight.get(lessonId);
+        if (pending) return res.json({ ...(await pending), cached: true });
       }
       const plan = await plans.getPlan(planId, req.user!.id);
       if (!plan) return res.status(404).json({ message: 'Course not found.' });
@@ -308,16 +338,29 @@ export const mountLearningRoutes = (app: express.Express) => {
         .slice(0, 2200) || lesson.description || lesson.title;
 
       await assertBudget(req.user!.id);
-      const scene = await runAs(req.user!.id, () =>
-        generateExplainerScene({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
-      );
-      if (!scene.steps.length) return res.status(502).json({ message: 'The AI returned an empty animation. Please try again.' });
-      const version = Date.now(); // goes in the video URL, so a regenerated scene never plays a cached old video
-      await pool.query(
-        'INSERT INTO lesson_explainers (lessonId, planId, title, narration, code, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), narration=VALUES(narration), code=VALUES(code), createdAt=VALUES(createdAt)',
-        [lessonId, planId, scene.title, scene.narration, toStored(scene.steps), version],
-      );
-      res.json({ title: scene.title, narration: scene.narration, outline: outline(scene.steps), version, cached: false });
+      if (!regenerate) {
+        const existing = explainerInFlight.get(lessonId);
+        if (existing) return res.json({ ...(await existing), cached: true });
+      }
+      const work = (async () => {
+        const scene = await runAs(req.user!.id, () =>
+          generateExplainerScene({ planTitle: plan.title, moduleTitle: mod.title, lessonTitle: lesson.title, lessonExcerpt: excerpt }),
+        );
+        if (!scene.steps.length) throw Object.assign(new Error('The AI returned an empty animation. Please try again.'), { status: 502 });
+        const version = Date.now(); // goes in the video URL, so a regenerated scene never plays a cached old video
+        await pool.query(
+          'INSERT INTO lesson_explainers (lessonId, planId, title, narration, code, createdAt) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title), narration=VALUES(narration), code=VALUES(code), createdAt=VALUES(createdAt)',
+          [lessonId, planId, scene.title, scene.narration, toStored(scene.steps), version],
+        );
+        return { title: scene.title, narration: scene.narration, outline: outline(scene.steps), version };
+      })();
+      if (!regenerate) explainerInFlight.set(lessonId, work);
+      try {
+        const built = await work;
+        res.json({ ...built, cached: false });
+      } finally {
+        if (explainerInFlight.get(lessonId) === work) explainerInFlight.delete(lessonId);
+      }
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
@@ -354,34 +397,17 @@ export const mountLearningRoutes = (app: express.Express) => {
     }
   });
 
-  // --- Adaptive Study Planner ---
-  app.get('/api/planner/schedules', authMiddleware, async (req, res) => {
-    const [rows]: any[] = await pool.query(
-      'SELECT planId, targetDate, minutesPerDay, updatedAt FROM study_schedules WHERE userId = ? ORDER BY targetDate ASC',
-      [req.user!.id],
-    );
-    res.json(rows.map((r: any) => ({
-      planId: r.planId,
-      targetDate: r.targetDate,
-      minutesPerDay: Number(r.minutesPerDay),
-      updatedAt: Number(r.updatedAt),
-    })));
-  });
-  app.put('/api/planner/schedules/:planId', authMiddleware, planMember, async (req, res) => {
-    const targetDate = typeof req.body?.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.targetDate) ? req.body.targetDate : '';
-    if (!targetDate) return res.status(400).json({ message: 'Choose a valid target date (YYYY-MM-DD).' });
-    const minutesPerDay = Math.max(10, Math.min(240, Math.round(Number(req.body?.minutesPerDay) || 30)));
-    const now = Date.now();
-    await pool.query(
-      'INSERT INTO study_schedules (userId, planId, targetDate, minutesPerDay, updatedAt) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE targetDate=VALUES(targetDate), minutesPerDay=VALUES(minutesPerDay), updatedAt=VALUES(updatedAt)',
-      [req.user!.id, req.params.planId, targetDate, minutesPerDay, now],
-    );
-    res.json({ planId: req.params.planId, targetDate, minutesPerDay, updatedAt: now });
-  });
-  app.delete('/api/planner/schedules/:planId', authMiddleware, async (req, res) => {
-    await pool.query('DELETE FROM study_schedules WHERE userId = ? AND planId = ?', [req.user!.id, req.params.planId]);
-    res.status(204).send();
-  });
+  // --- Study Planner: each change answers with the new plan ---
+  const sendPlan = async (req: express.Request, res: express.Response, change?: () => Promise<void>) => {
+    try {
+      await change?.();
+      res.json(await planner.getStudyPlan(req.user!.id, tzOf(req.get('x-timezone-offset'))));
+    } catch (error: any) { sendError(res, error); }
+  };
+  app.get('/api/planner', authMiddleware, (req, res) => sendPlan(req, res));
+  app.put('/api/planner/time', authMiddleware, (req, res) => sendPlan(req, res, () => planner.saveStudyTime(req.user!.id, req.body?.week)));
+  app.put('/api/planner/courses/:planId', authMiddleware, planMember, (req, res) => sendPlan(req, res, () => planner.saveStudyCourse(req.user!.id, req.params.planId, req.body?.targetDate ?? '')));
+  app.delete('/api/planner/courses/:planId', authMiddleware, (req, res) => sendPlan(req, res, () => planner.dropStudyCourse(req.user!.id, req.params.planId)));
   app.post('/api/weak-spots/:moduleId/:position/explain', authMiddleware, async (req, res) => {
     const position = Number(req.params.position);
     const q = Number.isInteger(position) && position >= 0 ? await review.weakSpot(req.user!.id, req.params.moduleId, position) : null;
@@ -411,7 +437,8 @@ export const mountLearningRoutes = (app: express.Express) => {
     try { res.status(201).json(await flashcards.addFlashcard(req.user!.id, req.body)); } catch (e: any) { sendError(res, e); }
   });
   app.post('/api/flashcards/:id/review', authMiddleware, async (req, res) => {
-    const card = await flashcards.reviewFlashcard(req.user!.id, req.params.id, Boolean(req.body?.knew));
+    if (typeof req.body?.knew !== 'boolean') return res.status(400).json({ message: 'Please say whether you knew the answer.' });
+    const card = await flashcards.reviewFlashcard(req.user!.id, req.params.id, req.body.knew);
     if (!card) return res.status(404).json({ message: 'Flashcard not found.' });
     await recordActivity(req.user!.id, tzOf(req.get('x-timezone-offset'))).catch(() => undefined);
     return res.json(card);
@@ -519,7 +546,7 @@ export const mountLearningRoutes = (app: express.Express) => {
       const plan = await plans.getPlan(req.params.planId, req.user!.id);
       if (!plan) return res.status(404).json({ message: 'Course not found.' });
       const result = await runAs(req.user!.id, () =>
-        generateNextPaths(plan.title, plan.topic || plan.title, (plan.modules || []).map((m: any) => m.title)),
+        generateNextPaths(plan.title, plan.topic || plan.title, (plan.modules || []).map((m: any) => m.title), plan.id),
       );
       res.json(result);
     } catch (error: any) {
@@ -593,6 +620,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     return buf;
   };
 
+  const podcastInFlight = new Map<string, Promise<any>>();
   const handleAudioOverview = async (req: express.Request, res: express.Response, moduleId?: string) => {
     try {
       const { planId } = req.params;
@@ -604,10 +632,18 @@ export const mountLearningRoutes = (app: express.Express) => {
       const voiceB = voices.find(v => v.id === 'af_bella')?.id || voices.find(v => v.id !== voiceA)?.id || voiceA;
 
       if (!regenerate) {
-        const [cachedRows]: any[] = await pool.query('SELECT script FROM podcast_episodes WHERE cacheKey = ? LIMIT 1', [cacheKey]);
+        const [cachedRows]: any[] = await pool.query('SELECT script FROM podcast_episodes WHERE cacheKey = ? AND planId = ? LIMIT 1', [cacheKey, planId]);
         if (cachedRows.length) {
-          const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
-          return res.json({ ...parsed, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
+          let parsed: any = null;
+          try { parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script; } catch { parsed = null; }
+          if (parsed && Array.isArray(parsed.turns) && parsed.turns.length) {
+            return res.json({ ...parsed, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
+          }
+        }
+        const pending = podcastInFlight.get(cacheKey);
+        if (pending) {
+          const script = await pending;
+          return res.json({ ...script, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
         }
       }
 
@@ -645,19 +681,38 @@ export const mountLearningRoutes = (app: express.Express) => {
       }
 
       await assertBudget(req.user!.id);
-      const script = await runAs(req.user!.id, () =>
-        generateAudioOverview(
-          plan.title,
-          scopeTitle,
-          scopeLessons.map((l: any) => ({ title: l.title, description: l.description, concepts: l.concepts })),
-          style,
-        ),
-      );
-      await pool.query(
-        'INSERT INTO podcast_episodes (cacheKey, planId, script, createdAt) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
-        [cacheKey, planId, JSON.stringify(script), Date.now()],
-      );
-      res.json({ ...script, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: false });
+      if (!regenerate) {
+        const existing = podcastInFlight.get(cacheKey);
+        if (existing) {
+          const script = await existing;
+          return res.json({ ...script, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: true });
+        }
+      }
+      const work = (async () => {
+        const script = await runAs(req.user!.id, () =>
+          generateAudioOverview(
+            plan.title,
+            scopeTitle,
+            scopeLessons.map((l: any) => ({ title: l.title, description: l.description, concepts: l.concepts })),
+            style,
+          ),
+        );
+        if (!script.turns || !script.turns.length) {
+          throw Object.assign(new Error('Could not generate a podcast episode. Please try again.'), { status: 502 });
+        }
+        await pool.query(
+          'INSERT INTO podcast_episodes (cacheKey, planId, script, createdAt) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE script = VALUES(script), createdAt = VALUES(createdAt)',
+          [cacheKey, planId, JSON.stringify(script), Date.now()],
+        );
+        return script;
+      })();
+      if (!regenerate) podcastInFlight.set(cacheKey, work);
+      try {
+        const script = await work;
+        res.json({ ...script, style, voices: { A: voiceA, B: voiceB }, availableVoices: voices, cached: false });
+      } finally {
+        if (podcastInFlight.get(cacheKey) === work) podcastInFlight.delete(cacheKey);
+      }
     } catch (error) {
       const e = toAiError(error);
       res.status(e.status).json({ message: e.message });
@@ -698,7 +753,13 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
 
   // Stitch a 2-host audio overview into a single downloadable MP3 or WAV file via Kokoro.
+  const podcastDownloadsInFlight = new Map<string, number>();
   const handleAudioDownload = async (req: express.Request, res: express.Response, moduleId?: string) => {
+    const uid = req.user!.id;
+    if (limited(`pod-dl:${uid}`, 12, MIN15)) return res.status(429).json({ message: 'Too many podcast exports. Please wait a few minutes.' });
+    const active = podcastDownloadsInFlight.get(uid) || 0;
+    if (active >= 2) return res.status(429).json({ message: 'Another podcast export is already in progress.' });
+    podcastDownloadsInFlight.set(uid, active + 1);
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
     try {
@@ -727,11 +788,14 @@ export const mountLearningRoutes = (app: express.Express) => {
           text: String(t?.text || '').slice(0, 480),
         })).filter((t: { text: string }) => t.text.trim());
       } else {
-        const [cachedRows]: any[] = await pool.query('SELECT script FROM podcast_episodes WHERE cacheKey = ? LIMIT 1', [cacheKey]);
+        const [cachedRows]: any[] = await pool.query('SELECT script FROM podcast_episodes WHERE cacheKey = ? AND planId = ? LIMIT 1', [cacheKey, planId]);
         if (cachedRows.length) {
-          const parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script;
-          title = parsed.title || title;
-          turns = Array.isArray(parsed.turns) ? parsed.turns : [];
+          let parsed: any = null;
+          try { parsed = typeof cachedRows[0].script === 'string' ? JSON.parse(cachedRows[0].script) : cachedRows[0].script; } catch { parsed = null; }
+          if (parsed) {
+            title = parsed.title || title;
+            turns = Array.isArray(parsed.turns) ? parsed.turns : [];
+          }
         }
       }
 
@@ -776,10 +840,14 @@ export const mountLearningRoutes = (app: express.Express) => {
     } catch (error: any) {
       if (abort.signal.aborted) return;
       res.status(error?.status || 503).json({ message: error?.message || 'Could not export podcast audio.' });
+    } finally {
+      const rem = (podcastDownloadsInFlight.get(uid) || 1) - 1;
+      if (rem <= 0) podcastDownloadsInFlight.delete(uid);
+      else podcastDownloadsInFlight.set(uid, rem);
     }
   };
 
-  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, planMember, (req, res) =>
+  app.post('/api/plans/:planId/modules/:moduleId/audio-overview/download', authMiddleware, planMember, moduleOk, (req, res) =>
     handleAudioDownload(req, res, req.params.moduleId));
   app.post('/api/plans/:planId/audio-overview/download', authMiddleware, planMember, (req, res) =>
     handleAudioDownload(req, res));
@@ -914,6 +982,7 @@ export const mountLearningRoutes = (app: express.Express) => {
   });
   app.post('/api/reminders/off', authMiddleware, async (req, res) => { await unsubscribe(req.user!.id, req.body?.endpoint); res.status(204).send(); });
   app.post('/api/reminders/test', authMiddleware, async (req, res) => {
+    if (limited(`rem-test:${req.user!.id}`, 10, MIN15)) return res.status(429).json({ message: 'Too many test reminders. Please wait a few minutes.' });
     try { await sendTest(req.user!.id, req.body?.endpoint); res.status(204).send(); } catch (e: any) { res.status(e?.status || 502).json({ message: e?.status ? e.message : 'The test reminder could not be sent.' }); }
   });
 };

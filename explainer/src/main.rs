@@ -263,29 +263,32 @@ fn handle_render(state: &State, raw: &[u8]) -> Outcome {
     if let Some(hit) = cached(&path) {
         return Outcome::Video(hit, "hit");
     }
-    // One render at a time, with at most `queue` more waiting.
+    // One render at a time, with at most `queue` more waiting. RAII guard prevents slot leaks on panic.
+    struct AdmitGuard<'a>(&'a AtomicUsize);
+    impl Drop for AdmitGuard<'_> {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
     if state.admitted.fetch_add(1, Ordering::SeqCst) > state.queue {
         state.admitted.fetch_sub(1, Ordering::SeqCst);
         return Outcome::Busy;
     }
-    let result = {
-        let _turn = state.render_lock.lock().unwrap_or_else(|p| p.into_inner());
-        match cached(&path) {
-            Some(hit) => Outcome::Video(hit, "hit"),
-            None => match render(state, &tl, audio.as_deref().map(|a| (a, ext))) {
-                Ok(mp4) => {
-                    keep(state, &path, &mp4);
-                    Outcome::Video(mp4, "miss")
-                }
-                Err(e) => {
-                    eprintln!("[explainer] render failed: {e}");
-                    Outcome::Failed
-                }
-            },
-        }
-    };
-    state.admitted.fetch_sub(1, Ordering::SeqCst);
-    result
+    let _admit = AdmitGuard(&state.admitted);
+    let _turn = state.render_lock.lock().unwrap_or_else(|p| p.into_inner());
+    match cached(&path) {
+        Some(hit) => Outcome::Video(hit, "hit"),
+        None => match render(state, &tl, audio.as_deref().map(|a| (a, ext))) {
+            Ok(mp4) => {
+                keep(state, &path, &mp4);
+                Outcome::Video(mp4, "miss")
+            }
+            Err(e) => {
+                eprintln!("[explainer] render failed: {e}");
+                Outcome::Failed
+            }
+        },
+    }
 }
 
 fn header(k: &str, v: &str) -> Header {

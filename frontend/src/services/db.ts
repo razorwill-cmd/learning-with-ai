@@ -16,28 +16,58 @@ type AuthListener = (user: AppUser | null) => void;
 
 // --- Local State Management ---
 let currentUser: AppUser | null = null;
+let sessionVersion = 0;
 let authListeners: AuthListener[] = [];
 let isAuthInitialized = false;
 
 // --- Helper Functions ---
 
 // Legacy token helper: used only to seamlessly migrate existing localStorage sessions to HttpOnly cookies.
-const legacyToken = (): string | null => localStorage.getItem('authToken');
-const clearLegacyToken = (): void => localStorage.removeItem('authToken');
+const legacyToken = (): string | null => { try { return localStorage.getItem('authToken'); } catch { return null; } };
+const clearLegacyToken = (): void => { try { localStorage.removeItem('authToken'); } catch { /* ignore */ } };
+const AUTH_SYNC_KEY = 'lwa:auth-sync';
+
+const clearApiCache = () => {
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' }); } catch { /* ignore */ }
+    try { if (typeof caches !== 'undefined') void caches.delete('lwa-api-v3').catch(() => undefined); } catch { /* ignore */ }
+};
+
+const broadcastAuth = (type: 'logout' | 'login', userId?: string) => {
+    try { localStorage.setItem(AUTH_SYNC_KEY, JSON.stringify({ type, userId: userId ?? null, ts: Date.now() })); } catch { /* ignore */ }
+};
 
 class ApiError extends Error {
     constructor(public status: number, message: string, public problem?: string) { super(message); }
 }
 
-const endSession = () => {
+const endSession = (broadcast = true) => {
     clearLegacyToken();
-    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' }); } catch { /* ignore */ }
+    clearApiCache();
+    currentTutorMode = 'tutor';
+    currentTutorLanguage = 'English';
+    sessionVersion++;
+    if (broadcast) broadcastAuth('logout');
     if (!currentUser) return;
     currentUser = null;
     notifyAuthListeners();
 };
 
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (e: StorageEvent) => {
+        if (e.key !== AUTH_SYNC_KEY || !e.newValue) return;
+        try {
+            const msg = JSON.parse(e.newValue);
+            if (msg?.type === 'logout') {
+                endSession(false);
+            } else if (msg?.type === 'login' && currentUser && msg.userId && msg.userId !== currentUser.id) {
+                endSession(false);
+            }
+        } catch { /* ignore */ }
+    });
+}
+
 const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<any> => {
+    const session = sessionVersion;
     const token = legacyToken();
     const headers = new Headers(options.headers);
     if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
@@ -63,7 +93,7 @@ const apiFetch = async (endpoint: string, options: RequestInit = {}): Promise<an
             errorData = { message: [502, 503, 504].includes(response.status) ? 'The app was restarting. Please try again in a few seconds.' : `Something went wrong (error ${response.status}).` };
         }
         // An expired session signs the user out instead of failing everywhere.
-        if (response.status === 401 && currentUser && endpoint !== '/auth/login') endSession();
+        if (response.status === 401 && currentUser && session === sessionVersion && endpoint !== '/auth/login') endSession();
         throw new ApiError(response.status, errorData.message || 'Something went wrong.', errorData.problem);
     }
 
@@ -90,14 +120,20 @@ let authInitStarted = false;
 const initializeAuth = async () => {
     if (authInitStarted) return;
     authInitStarted = true;
+    const session = sessionVersion;
     try {
         // Verify HttpOnly session cookie (or migrate legacy localStorage token once).
         const user = await apiFetch('/auth/me');
-        currentUser = user;
-        clearLegacyToken();
+        if (session === sessionVersion) {
+            currentUser = user;
+            clearLegacyToken();
+        }
     } catch (error) {
-        if (error instanceof ApiError && error.status === 401) clearLegacyToken();
-        currentUser = null;
+        if (error instanceof ApiError && error.status === 401) {
+            clearLegacyToken();
+            clearApiCache();
+        }
+        if (session === sessionVersion) currentUser = null;
     }
     isAuthInitialized = true;
     notifyAuthListeners();
@@ -119,34 +155,38 @@ export interface SignupStatus { inviteOnly: boolean; invite: 'none' | 'valid' | 
 export const getSignupStatus = (invite?: string): Promise<SignupStatus> => apiFetch(`/auth/signup${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`);
 
 export const registerUser = async (name: string, email: string, password_plaintext: string, invite?: string, setupCode?: string, username?: string): Promise<AppUser> => {
+    clearApiCache();
     const { user } = await apiFetch('/auth/register', {
         method: 'POST',
         body: JSON.stringify({ name, email, password: password_plaintext, invite, setupCode, username }),
     });
+    clearApiCache();
     return user;
 };
 
 export const loginUser = async (email: string, password_plaintext: string): Promise<AppUser> => {
+    clearApiCache();
     const { user } = await apiFetch('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password: password_plaintext }),
     });
     clearLegacyToken();
+    clearApiCache();
+    sessionVersion++;
     currentUser = user;
+    broadcastAuth('login', user.id);
     notifyAuthListeners();
     return user;
 };
 
 export const logoutUser = async () => {
+    const session = sessionVersion;
     try {
         await apiFetch('/auth/logout', { method: 'POST' });
     } catch (error) {
         console.warn("Could not notify server of logout. Clearing session locally.", error);
     }
-    clearLegacyToken();
-    currentUser = null;
-    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_API_CACHE' }); } catch { /* ignore */ }
-    notifyAuthListeners();
+    if (session === sessionVersion) endSession();
 };
 
 export const updateUser = async (userId: string, updates: Partial<AppUser>): Promise<{ success: boolean, message: string }> => {
@@ -587,14 +627,15 @@ export const getJob = (id: string): Promise<Job> => apiFetch(`/jobs/${id}`);
 export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`, { method: 'DELETE' });
 
 // --- Review ---
-export interface ReviewCard { moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
-export interface Review { due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
+export interface ReviewCard { weak?: boolean; moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
+export interface ReviewCourse { planId: string; title: string; due: number }
+export interface Review { courses?: ReviewCourse[]; due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
 export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }
 
-export const getReview = (weakOnly = false): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}`);
+export const getReview = (weakOnly = false, moduleId = ''): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}${moduleId ? `&module=${encodeURIComponent(moduleId)}` : ''}`);
 
 // --- Weak spots: questions missed and not yet answered right twice in a row ---
-export interface WeakSpot { planId: string; planTitle: string; moduleId: string; moduleTitle: string; position: number; question: string; answer: string; missed: number }
+export interface WeakSpot { planId: string; planTitle: string; moduleId: string; moduleTitle: string; position: number; question: string; answer: string; missed: number; lessonId?: string | null; rightInARow?: number; dueAt?: number }
 export const getWeakSpots = (): Promise<{ items: WeakSpot[] }> => apiFetch('/weak-spots');
 export const explainWeakSpot = (w: WeakSpot): Promise<{ explanation: string }> => apiFetch(`/weak-spots/${w.moduleId}/${w.position}/explain`, { method: 'POST' });
 
@@ -653,6 +694,7 @@ export const setHighlightNote = (id: string, note: string): Promise<Highlight> =
 export const removeHighlight = (id: string): Promise<void> => apiFetch(`/highlights/${id}`, { method: 'DELETE' });
 export const answerReview = (card: ReviewCard, answer: string): Promise<ReviewResult> =>
     apiFetch(`/review/${card.moduleId}/${card.position}`, { method: 'POST', body: JSON.stringify({ answer }) });
+export const guessedReview = (card: ReviewCard): Promise<{ nextAt: number }> => apiFetch(`/review/${card.moduleId}/${card.position}/guessed`, { method: 'POST' });
 
 // --- AI (handled by the backend) ---
 
@@ -698,9 +740,17 @@ export interface GraphConcept {
   moduleId: string; moduleTitle: string; lessonId: string; lessonTitle: string;
   strength: MemoryStrength; completedAt: number | null;
 }
+export interface GraphModule {
+  id: string; title: string; lessonsDone: number; lessonsTotal: number; passed: boolean; open: boolean; strength: MemoryStrength;
+  lessons: { id: string; title: string; completedAt: number | null; strength: MemoryStrength }[];
+}
+export interface GraphCourse {
+  id: string; title: string; percent: number; concepts: GraphConcept[]; modules: GraphModule[];
+  next: { kind: 'lesson' | 'quiz' | 'module'; id: string; title: string; moduleId: string } | null;
+}
 export interface KnowledgeGraph {
   summary: { totalConcepts: number; strong: number; fading: number; weak: number; courses: number; dueQuestions?: number; weakQuestions?: number };
-  courses: { id: string; title: string; percent: number; concepts: GraphConcept[] }[];
+  courses: GraphCourse[];
   connections: { from: string; to: string; sharedTerm: string }[];
 }
 export const getKnowledgeGraph = (): Promise<KnowledgeGraph> => apiFetch('/knowledge-graph');
@@ -1233,6 +1283,7 @@ export const nudgeScormLearners = (id: string, userId?: string, message?: string
     });
 
 export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
+    const session = sessionVersion;
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -1248,7 +1299,7 @@ export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>>
     } catch {
         throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
     }
-    if (response.status === 401 && currentUser) endSession();
+    if (response.status === 401 && currentUser && session === sessionVersion) endSession();
     if (!response.ok || !response.body) {
         const err = await response.json().catch(() => ({}));
         throw new ApiError(response.status, err.message || 'The AI service is unavailable.');
@@ -1277,45 +1328,34 @@ export const remediateConcept = (input: {
 }): Promise<RemediationLesson> =>
     apiFetch('/learning/remediate', { method: 'POST', body: JSON.stringify(input) });
 
+export interface NeedsWork {
+    kind: 'practice' | 'quiz' | 'reread';
+    planId: string; planTitle: string; moduleId: string; moduleTitle: string;
+    lessonId: string | null; lessonTitle: string | null;
+    missed: number; questions: number; lessons: number;
+}
+export interface CourseAnalytics extends Pick<GraphCourse, 'id' | 'title' | 'percent' | 'modules' | 'next'> {
+    quizAvg: number | null;
+    lastStudied: number | null;
+}
 export interface LearningAnalytics {
     overview: {
-        retentionRate: number | null;
+        reviewsAnswered: number;
+        reviewsRight: number | null; // percent; null until a review has been answered
+        quizzesTaken: number;
+        quizAverage: number | null;
+        activeDays30d: number;
         lessonsCompleted: number;
-        totalLessons: number;
         modulesPassed: number;
         totalModules: number;
-        quizAverage: number | null;
-        weakCount: number;
-        dueReviewCount: number;
-        activeDays30d: number;
+        dueQuestions: number;
+        dueFlashcards: number;
     };
-    velocity: { weekLabel: string; lessons: number; quizzes: number }[];
-    atRisk: {
-        id: string;
-        label: string;
-        planId: string;
-        planTitle: string;
-        moduleId: string;
-        moduleTitle: string;
-        lessonId: string;
-        urgency: 'weak' | 'overdue' | 'fading_soon';
-        daysUntilFade: number;
-        reason: string;
-    }[];
-    courseBreakdown: {
-        id: string;
-        title: string;
-        percent: number;
-        lessonsDone: number;
-        lessonsTotal: number;
-        modulesPassed: number;
-        modulesTotal: number;
-        quizAvg: number | null;
-        strong: number;
-        fading: number;
-        weak: number;
-    }[];
-    quizHistory: { moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
+    weeks: { from: string; lessons: number; quizzes: number }[]; // the last one ends today
+    upcoming: { now: number; laterToday: number; days: { day: string; due: number }[] };
+    needsWork: NeedsWork[]; // most missed first
+    courses: CourseAnalytics[]; // most recently studied first
+    quizHistory: { moduleId: string; planId: string; moduleTitle: string; planTitle: string; score: number; passed: boolean; updatedAt: number }[];
 }
 
 export const getLearningAnalytics = (): Promise<LearningAnalytics> => apiFetch('/learning/analytics');
@@ -1351,21 +1391,43 @@ export const getLessonExplainer = (planId: string, lessonId: string, regenerate 
 export const getLessonExplainerVideo = (planId: string, lessonId: string, version: number, signal?: AbortSignal): Promise<Blob> =>
     apiFetch(`/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/explainer/video?v=${encodeURIComponent(String(version))}`, { signal });
 
-export interface StudySchedule {
-    planId: string;
-    targetDate: string; // YYYY-MM-DD
-    minutesPerDay: number;
-    updatedAt: number;
+export interface StudyEntry {
+    kind: 'lesson' | 'quiz';
+    id: string | null; // null for a lesson that isn't written yet
+    title: string; planId: string; moduleId: string; moduleTitle: string;
+    estimated: boolean; // its module isn't written yet
+    first: boolean; // the course's next step: the only one that is open now
+    minutes: number;
+    spend: number; // minutes on this day
+    before: number; // minutes already spent on it on earlier days
+}
+export interface StudyDay { day: string; minutes: number; reviews: number; entries: StudyEntry[] }
+export interface StudyCourse {
+    id: string; title: string;
+    target: string; // YYYY-MM-DD, or '' without one
+    lessonsLeft: number; quizzesLeft: number; minutesLeft: number; estimated: boolean;
+    finish: string | null; // null: over three years away, or no study time
+    late: number; // days past the target
+    moreTime: number[] | null; // the week that would meet it
+}
+export interface StudyPlan {
+    today: string;
+    week: number[]; // minutes, Monday first
+    weekSaved: boolean;
+    spent: number;
+    reviewedToday: number;
+    reviewsReady: number; // of today's, those that can be answered now
+    done: { kind: 'lesson' | 'quiz'; planId: string; planTitle: string; title: string; minutes: number }[];
+    days: StudyDay[]; // today, then every day with something on it
+    courses: StudyCourse[];
+    available: { id: string; title: string }[];
 }
 
-export const getStudySchedules = (): Promise<StudySchedule[]> => apiFetch('/planner/schedules');
-export const saveStudySchedule = (planId: string, targetDate: string, minutesPerDay: number): Promise<StudySchedule> =>
-    apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ targetDate, minutesPerDay }),
-    });
-export const deleteStudySchedule = (planId: string): Promise<void> =>
-    apiFetch(`/planner/schedules/${encodeURIComponent(planId)}`, { method: 'DELETE' });
+export const getStudyPlan = (): Promise<StudyPlan> => apiFetch('/planner');
+export const saveStudyTime = (week: number[]): Promise<StudyPlan> => apiFetch('/planner/time', { method: 'PUT', body: JSON.stringify({ week }) });
+export const saveStudyCourse = (planId: string, targetDate: string): Promise<StudyPlan> =>
+    apiFetch(`/planner/courses/${encodeURIComponent(planId)}`, { method: 'PUT', body: JSON.stringify({ targetDate }) });
+export const dropStudyCourse = (planId: string): Promise<StudyPlan> => apiFetch(`/planner/courses/${encodeURIComponent(planId)}`, { method: 'DELETE' });
 
 export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
 export interface AppNotification {

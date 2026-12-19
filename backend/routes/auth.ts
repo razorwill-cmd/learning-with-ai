@@ -45,6 +45,7 @@ export const mountAuthRoutes = (app: express.Express) => {
   });
 
   app.get('/api/auth/oidc/login', async (req, res) => {
+    if (demo.isDemoMode()) return res.status(403).json({ message: 'SSO is disabled in this public demo.' });
     if (!oidc.isOidcEnabled()) return res.status(404).json({ message: 'SSO is not configured.' });
     if (limited(`oidc:${req.ip}`, 30, MIN15)) return res.status(429).json({ message: 'Too many requests.' });
     try {
@@ -52,7 +53,7 @@ export const mountAuthRoutes = (app: express.Express) => {
       const secure = req.secure || (process.env.APP_URL || '').startsWith('https://');
       const parts = [`lwa_oidc_state=${encodeURIComponent(stateToken)}`, 'HttpOnly', 'SameSite=Lax', 'Path=/api/auth/oidc', 'Max-Age=600'];
       if (secure) parts.push('Secure');
-      res.setHeader('Set-Cookie', parts.join('; '));
+      res.append('Set-Cookie', parts.join('; '));
       res.redirect(302, url);
     } catch (error: any) {
       console.error('OIDC login error:', error);
@@ -61,6 +62,8 @@ export const mountAuthRoutes = (app: express.Express) => {
   });
 
   app.get('/api/auth/oidc/callback', async (req, res) => {
+    if (demo.isDemoMode()) return res.status(403).json({ message: 'SSO is disabled in this public demo.' });
+    if (limited(`oidc-cb:${req.ip}`, 30, MIN15)) return res.status(429).json({ message: 'Too many requests.' });
     const clearState = () => {
       const secure = req.secure || (process.env.APP_URL || '').startsWith('https://');
       const parts = ['lwa_oidc_state=', 'HttpOnly', 'SameSite=Lax', 'Path=/api/auth/oidc', 'Max-Age=0'];
@@ -69,7 +72,7 @@ export const mountAuthRoutes = (app: express.Express) => {
     };
     try {
       const errParam = text(req.query.error_description || req.query.error, 200);
-      if (errParam) { clearState(); return res.redirect(302, `/login?oidcError=${encodeURIComponent(errParam)}`); }
+      if (errParam) { clearState(); return res.redirect(302, `/login?oidcError=${encodeURIComponent('SSO sign-in was cancelled or denied.')}`); }
       const code = text(req.query.code, 2048);
       const state = text(req.query.state, 256);
       if (!code || !state) { clearState(); return res.redirect(302, `/login?oidcError=${encodeURIComponent('Missing OIDC authorization code.')}`); }
@@ -88,7 +91,10 @@ export const mountAuthRoutes = (app: express.Express) => {
     } catch (error: any) {
       console.error('OIDC callback error:', error);
       clearState();
-      res.redirect(302, `/login?oidcError=${encodeURIComponent(error?.message || 'SSO sign-in failed.')}`);
+      const safe = /^(OIDC |No account exists|Your SSO provider|This account is already|Administrator accounts)/.test(String(error?.message || ''))
+        ? String(error.message).slice(0, 180)
+        : 'SSO sign-in failed.';
+      res.redirect(302, `/login?oidcError=${encodeURIComponent(safe)}`);
     }
   });
 
@@ -157,8 +163,13 @@ export const mountAuthRoutes = (app: express.Express) => {
     const found = readAuthToken(req);
     if (found) {
       try {
-        const decoded = jwt.verify(found.token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string };
-        if (decoded?.id && !demo.isDemoUserId(decoded.id)) await mysql.revokeUserSessions(decoded.id);
+        const decoded = jwt.verify(found.token, JWT_SECRET, { algorithms: ['HS256'] }) as unknown as { id: string; tv?: number };
+        if (decoded?.id && !demo.isDemoUserId(decoded.id)) {
+          const user = await mysql.getUserById(decoded.id);
+          if (user && (decoded.tv ?? 0) === (user.tokenVersion ?? 0)) {
+            await mysql.revokeUserSessions(decoded.id);
+          }
+        }
       } catch { /* already invalid */ }
     }
     clearSessionCookie(res, req);

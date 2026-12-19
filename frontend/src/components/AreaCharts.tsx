@@ -1,6 +1,6 @@
 import React, { useId, useMemo } from 'react';
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts';
-import { ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '@/src/components/ui/chart';
+import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@/src/components/ui/chart';
 
 // The app's charts in shadcn/ui's area style (Recharts inside ChartContainer): soft gradient fills, a light
 // horizontal grid, no axis lines, a dot tooltip. The first series follows the accent colour, as shadcn's themes do.
@@ -14,34 +14,10 @@ const Fade: React.FC<{ id: string; color: string }> = ({ id, color }) => (
 );
 const useFillIds = (...names: string[]) => { const base = useId().replace(/:/g, ''); return Object.fromEntries(names.map(n => [n, `${base}-${n}`])); };
 
-const VELOCITY_MARGIN = { left: 20, right: 20, top: 8 };
 const SCORE_MARGIN = { left: 0, right: 12, top: 8 };
 const SPEND_MARGIN = { left: 16, right: 16, top: 6 };
 const SCORE_TICKS = [0, 25, 50, 75, 100];
 const PASS_LABEL = { value: 'Pass', position: 'insideTopRight' as const, fontSize: 11, fill: 'rgb(var(--muted))' };
-
-const velocityConfig = {
-  lessons: { label: 'Lessons', color: 'rgb(var(--accent))' },
-  quizzes: { label: 'Quizzes', color: 'hsl(var(--chart-2))' },
-} satisfies ChartConfig;
-
-// Lessons finished and module quizzes graded each week, stacked.
-export const VelocityChart: React.FC<{ weeks: { weekLabel: string; lessons: number; quizzes: number }[] }> = React.memo(({ weeks }) => {
-  const fill = useFillIds('lessons', 'quizzes');
-  return (
-    <ChartContainer config={velocityConfig} className="mt-6 aspect-auto h-56 w-full">
-      <AreaChart data={weeks} margin={VELOCITY_MARGIN} accessibilityLayer>
-        <defs><Fade id={fill.lessons} color="var(--color-lessons)" /><Fade id={fill.quizzes} color="var(--color-quizzes)" /></defs>
-        <CartesianGrid vertical={false} />
-        <XAxis dataKey="weekLabel" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-        <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
-        <Area dataKey="quizzes" type="monotone" isAnimationActive={false} fill={`url(#${fill.quizzes})`} fillOpacity={0.4} stroke="var(--color-quizzes)" stackId="a" />
-        <Area dataKey="lessons" type="monotone" isAnimationActive={false} fill={`url(#${fill.lessons})`} fillOpacity={0.4} stroke="var(--color-lessons)" stackId="a" />
-        <ChartLegend content={<ChartLegendContent />} />
-      </AreaChart>
-    </ChartContainer>
-  );
-});
 
 const scoreConfig = { score: { label: 'Score', color: 'rgb(var(--accent))' } } satisfies ChartConfig;
 

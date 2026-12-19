@@ -1,9 +1,10 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Dropdown } from './Dropdown';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from './Page';
-import { LearningPlan, Note } from '../types';
+import { LearningPlan } from '../types';
+import type { Notes } from '../hooks/useNotes';
 import { HighlightsPanel } from './HighlightsPanel';
 import { TrashIcon } from './icons/TrashIcon';
 import { PlusIcon } from './icons/PlusIcon';
@@ -19,10 +20,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/u
 import { Search } from 'lucide-react';
 
 interface NotesViewProps {
-  notes: Note[];
-  onAddNote: (title: string, content: string) => Promise<boolean>;
-  onUpdateNote: (noteId: string, updates: Partial<Note>) => void;
-  onDeleteNote: (noteId: string) => void;
+  notebook: Notes;
   onBack: () => void;
   plans: LearningPlan[];
 }
@@ -75,10 +73,7 @@ const stripMd = (s: string) =>
     .trim();
 
 export const NotesView: React.FC<NotesViewProps> = ({
-  notes,
-  onAddNote,
-  onUpdateNote,
-  onDeleteNote,
+  notebook: { notes, add, update, flush, status, remove },
   onBack,
   plans,
 }) => {
@@ -97,10 +92,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
   // Draft state for currently open note
   const [draftTitle, setDraftTitle] = useState('');
   const [draftContent, setDraftContent] = useState('');
-  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+  const saveState = selectedId && status[selectedId];
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const saveTimerRef = useRef<number | null>(null);
   const loadedIdRef = useRef<string | null>(null);
 
   // A link from search (?note=<id>) opens that note once per visit (not again on every save), then its entry in the
@@ -142,24 +136,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
     [notes, selectedId],
   );
 
-  // Flush any pending save before switching notes
-  const flushSave = useCallback(
-    (noteId: string | null, title: string, content: string) => {
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      if (!noteId) return;
-      const orig = notes.find(n => n.id === noteId);
-      if (!orig) return;
-      const nextTitle = title.trim() || 'Untitled note';
-      if (nextTitle !== orig.title || content !== orig.content) {
-        onUpdateNote(noteId, { title: nextTitle, content });
-      }
-      setSaveState('saved');
-    },
-    [notes, onUpdateNote],
-  );
+  // Flush when switching via the list, search or navigation away from the page.
+  useEffect(() => () => { if (selectedId) void flush(selectedId); }, [selectedId, flush]);
 
   // Load selected note into editor draft
   useEffect(() => {
@@ -167,7 +145,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
       loadedIdRef.current = activeNote.id;
       setDraftTitle(activeNote.title);
       setDraftContent(activeNote.content);
-      setSaveState('saved');
     } else if (!activeNote) {
       loadedIdRef.current = null;
       setDraftTitle('');
@@ -175,31 +152,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
     }
   }, [activeNote]);
 
-  // Debounced auto-save when editing
-  const scheduleSave = (nextTitle: string, nextContent: string) => {
-    if (!activeNote) return;
-    setSaveState('saving');
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    const id = activeNote.id;
-    saveTimerRef.current = window.setTimeout(() => {
-      const cleanTitle = nextTitle.trim() || 'Untitled note';
-      onUpdateNote(id, { title: cleanTitle, content: nextContent });
-      setSaveState('saved');
-      saveTimerRef.current = null;
-    }, 550);
+  const scheduleSave = (title: string, content: string) => {
+    if (activeNote) update(activeNote.id, title, content);
   };
 
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    };
-  }, []);
-
-  const selectNote = (id: string) => {
-    if (id === selectedId) return;
-    flushSave(selectedId, draftTitle, draftContent);
-    setSelectedId(id);
-  };
+  const selectNote = (id: string) => setSelectedId(id);
 
   const togglePin = (id: string) => {
     setPinned(prev => {
@@ -215,17 +172,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const createNoteFromTemplate = async (tpl = TEMPLATES[0]) => {
     if (creating) return;
-    flushSave(selectedId, draftTitle, draftContent);
     setCreating(true);
-    const prevIds = new Set(notes.map(n => n.id));
-    const ok = await onAddNote(tpl.title, tpl.content);
+    const id = await add(tpl.title, tpl.content);
     setCreating(false);
-    if (ok) {
+    if (id) {
       setTab('notes');
       setMode('write');
-      // Next render with updated `notes` will auto-pick newest if we clear selectedId
-      const newestOther = notes.find(n => !prevIds.has(n.id));
-      setSelectedId(newestOther ? newestOther.id : null);
+      setSelectedId(id);
     }
   };
 
@@ -288,16 +241,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
     }
   };
 
-  // The app's own dialog asks before anything is deleted (see useNotes), so one click here is enough.
-  const handleDelete = () => {
-    if (!activeNote) return;
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    onDeleteNote(activeNote.id);
-  };
-
   const q = query.trim().toLowerCase();
   const filteredNotes = useMemo(() => {
     const list = notes.filter(
@@ -313,14 +256,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
     });
   }, [notes, q, pinned, sortBy]);
 
-  const totalWords = useMemo(
-    () => notes.reduce((sum, n) => sum + wordCount(n.content), 0),
-    [notes],
-  );
-  const pinnedCount = useMemo(
-    () => notes.filter(n => pinned.has(n.id)).length,
-    [notes, pinned],
-  );
 
 
   const activeWords = wordCount(draftContent);
@@ -331,7 +266,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageHeader
           title="Notes"
-          intro="Your private Markdown notebook and lesson highlights."
+          intro="Your notes, in Markdown, and the passages you highlight in lessons."
           onBack={onBack}
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -358,24 +293,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
           )}
         </div>
       </div>
-
-      {/* 3-stat notebook KPI strip */}
-      {tab === 'notes' && (
-        <dl className="grid grid-cols-3 gap-3">
-          <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-            <dt className="text-xs text-brand-text-muted">Notes</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{notes.length}</dd>
-          </div>
-          <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-            <dt className="text-xs text-brand-text-muted">Words written</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{totalWords.toLocaleString()}</dd>
-          </div>
-          <div className="sheen rounded-xl border border-brand-border bg-brand-surface px-4 py-3">
-            <dt className="text-xs text-brand-text-muted">Pinned</dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight text-brand-text">{pinnedCount}</dd>
-          </div>
-        </dl>
-      )}
 
       <div role="tabpanel" id={`notes-panel-${tab}`} aria-labelledby={`notes-tab-${tab}`}>
         {tab === 'notes' ? (
@@ -492,7 +409,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               </aside>
 
               {/* Right Editor Workspace */}
-              <section className="card flex min-h-[540px] flex-col overflow-hidden lg:max-h-[72vh]">
+              <section inert={saveState === 'deleting'} className="card flex min-h-[540px] flex-col overflow-hidden lg:max-h-[72vh]">
                 {activeNote ? (
                   <>
                     {/* Editor Header: Title + Status + Actions */}
@@ -508,16 +425,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           onKeyDown={e => {
                             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                               e.preventDefault();
-                              flushSave(activeNote.id, draftTitle, draftContent);
+                              void flush(activeNote.id);
                             }
                           }}
+                          maxLength={300}
                           placeholder="Note title…"
                           className="min-w-0 flex-1 bg-transparent text-xl font-semibold tracking-tight text-brand-text placeholder:text-brand-text-muted focus:outline-none"
                         />
                         <div className="flex items-center gap-1.5 text-xs">
-                          <Badge variant="secondary" className={`text-[11px] ${saveState === 'saving' ? 'bg-brand-accent/15 text-brand-accent' : 'text-brand-text-muted'}`}>
-                            {saveState === 'saving' ? 'Saving…' : 'Saved'}
-                          </Badge>
+                          {saveState === 'failed' ? (
+                            <Button variant="outline" size="sm" onClick={() => flush(activeNote.id)}>Retry save</Button>
+                          ) : <Badge role="status" variant="secondary" className={`text-[11px] ${saveState === 'saving' ? 'bg-brand-accent/15 text-brand-accent' : 'text-brand-text-muted'}`}>
+                            {saveState === 'deleting' ? 'Deleting…' : saveState === 'saving' ? 'Saving…' : 'Saved'}
+                          </Badge>}
                           <Tooltip><TooltipTrigger asChild><button
                             type="button"
                             onClick={() => togglePin(activeNote.id)}
@@ -595,7 +515,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           onKeyDown={e => {
                             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                               e.preventDefault();
-                              flushSave(activeNote.id, draftTitle, draftContent);
+                              void flush(activeNote.id);
                             }
                           }}
                           placeholder="Write in Markdown… headings, checklists, code blocks, or click the mic to dictate."
@@ -633,7 +553,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={handleDelete}
+                          onClick={() => remove(activeNote.id)}
                           className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-brand-text-muted transition hover:bg-brand-bad/10 hover:text-brand-bad"
                           aria-label="Delete note"
                         >

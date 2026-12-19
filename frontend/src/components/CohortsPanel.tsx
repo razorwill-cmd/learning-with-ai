@@ -32,7 +32,8 @@ const STATUS_BADGE: Record<db.CohortMemberProgress['status'], { label: string; c
 };
 
 const csvEscape = (v: unknown): string => {
-  const s = String(v ?? '');
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

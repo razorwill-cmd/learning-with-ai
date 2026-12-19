@@ -10,7 +10,7 @@ import { LearningPlan, Lesson, Module, AppUser } from '../types';
 import { Menu } from './Menu';
 import { SettingsIcon } from './icons/SettingsIcon';
 import { CheckIcon } from './icons/CheckIcon';
-import { isUnlocked, planPercent, quizAverage, lessonsOf } from '../lib/progress';
+import { isUnlocked, planPercent, quizAverage, quizReady, lessonsOf } from '../lib/progress';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { LockClosedIcon } from './icons/LockClosedIcon';
 import { UserGroupIcon } from './icons/UserGroupIcon';
@@ -52,7 +52,7 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
         row.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // the map is gone: focus lands here, not on the page
     }, [focusAt, unlocked]);
     const lessons = module.lessons || [];
-    const allDone = lessons.length > 0 && lessons.every(l => l.completed);
+    const allDone = quizReady(module);
     const last = index === plan.modules.length - 1;
 
     return (
@@ -65,17 +65,17 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
             </div>
             <div className="min-w-0 flex-1 pb-8">
                 <button className="flex w-full items-start justify-between gap-4 pt-1.5 text-left" disabled={!unlocked} aria-expanded={open} onClick={() => setOpen(!open)}>
-                    <span><span className={`block font-display text-xl font-semibold leading-snug ${unlocked ? '' : 'text-brand-text-muted'}`}>{module.title}</span><span className="mt-1 block text-brand-text-muted">{module.description}</span>{!unlocked && <span className="mt-2 flex items-center gap-1.5 text-sm text-brand-text-muted"><LockClosedIcon className="h-3.5 w-3.5" />Opens when you pass Module {index}&apos;s quiz</span>}</span>
+                    <span><span className={`block font-display text-xl font-semibold leading-snug ${unlocked ? '' : 'text-brand-text-muted'}`}>{module.title}</span><span className="mt-1 block text-brand-text-muted">{module.description}</span>{unlocked && allDone && !module.quizPassed && <span className="mt-2 inline-flex rounded-full bg-brand-accent/12 px-2.5 py-0.5 text-xs font-medium text-brand-gold-text">Quiz ready</span>}{!unlocked && <span className="mt-2 flex items-center gap-1.5 text-sm text-brand-text-muted"><LockClosedIcon className="h-3.5 w-3.5" />Opens when you pass Module {index}&apos;s quiz</span>}</span>
                     {unlocked && <ChevronDownIcon className={`mt-1 h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
                 </button>
                 {open && unlocked && (lessons.length === 0 ? (
-                    (module.quiz?.length ?? module.quizCount ?? 0) > 0 ? (
+                    allDone ? (
                         <div className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
                             <div>
                                 <p className="font-semibold text-brand-text">
                                     {module.quizPassed
                                         ? `Assessment passed with ${module.quizScore}%`
-                                        : `Cohort Quiz · ${module.quiz?.length ?? module.quizCount} questions`}
+                                        : `Module quiz · ${module.quiz?.length ?? module.quizCount} questions`}
                                 </p>
                                 <p className="mt-0.5 text-sm text-brand-text-muted">
                                     {module.quizPassed
@@ -83,14 +83,14 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                                         : 'Pass with 70% or higher to complete this assessment.'}
                                 </p>
                             </div>
-                            <Button variant={module.quizPassed ? 'outline' : 'default'}
+                            <Button variant="outline"
                                 onClick={() => onStartModuleQuiz(module)}
                             >
                                 {module.quizPassed ? 'Retake quiz' : 'Take the quiz'}
                             </Button>
                         </div>
                     ) : (
-                        <div className="card mt-4 p-5"><p className="text-brand-text-muted">This module is open, but its lessons haven't been written yet.</p><Button className="mt-4" onClick={() => onGenerateLessons(module)}>Write the lessons</Button></div>
+                        <div className="card mt-4 p-5"><p className="text-brand-text-muted">This module is open, but its lessons haven't been written yet.</p><Button variant="outline" className="mt-4" onClick={() => onGenerateLessons(module)}>Write the lessons</Button></div>
                     )
                 ) : (
                     <div className="card mt-4 overflow-hidden !shadow-none">
@@ -101,7 +101,7 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                                     <li key={lesson.id}>
                                         <button disabled={!enabled} onClick={() => onStartLesson(lesson)} className="flex w-full items-center gap-4 p-4 text-left transition enabled:hover:bg-brand-surface-light disabled:cursor-default">
                                             <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-2 ${lesson.completed ? 'border-brand-good text-brand-good' : 'border-brand-border'}`}>{lesson.completed && <CheckIcon className="h-3.5 w-3.5" />}</span>
-                                            <span className="min-w-0 flex-1"><span className={`block font-semibold ${enabled ? '' : 'text-brand-text-muted'}`}>{lesson.title}</span><span className="block text-sm text-brand-text-muted">{lesson.description}</span>{!enabled && <span className="mt-1 block text-sm text-brand-text-muted sm:hidden">Opens after the lesson before</span>}</span>
+                                            <span className="min-w-0 flex-1"><span className={`block break-words [overflow-wrap:anywhere] font-semibold ${enabled ? '' : 'text-brand-text-muted'}`}>{lesson.title}</span><span className="block break-words [overflow-wrap:anywhere] text-sm text-brand-text-muted">{lesson.description}</span>{!enabled && <span className="mt-1 block text-sm text-brand-text-muted sm:hidden">Opens after the lesson before</span>}</span>
                                             {enabled ? <span className="text-sm font-semibold text-brand-gold-text">{lesson.completed ? 'Review' : 'Start'}</span> : <span className="hidden text-right text-sm text-brand-text-muted sm:block">Opens after the lesson before</span>}
                                         </button>
                                     </li>
@@ -113,7 +113,7 @@ const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onSta
                             <div className="flex flex-wrap gap-2">
                                 {lessons.length > 0 && <Button variant="outline" type="button" onClick={() => onOpenAudio(module)}>Podcast</Button>}
                                 {lessons.length > 0 && <Button asChild variant="outline"><Link to={paths.project(plan.id, module.id)}>Project</Link></Button>}
-                                <Button variant={module.quizPassed ? 'outline' : 'default'} disabled={!allDone} onClick={() => onStartModuleQuiz(module)}>{module.quizPassed ? 'Practice quiz' : 'Take the quiz'}</Button>
+                                <Button variant="outline" disabled={!allDone} onClick={() => onStartModuleQuiz(module)}>{module.quizPassed ? 'Practice quiz' : 'Take the quiz'}</Button>
                             </div>
                         </div>
                     </div>
@@ -140,8 +140,11 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
     const owner = user.id === plan.ownerId;
     useEffect(() => {
+        setShare(null);
         if (!owner) return;
-        db.getCourseShare(plan.id).then(r => setShare(r.share)).catch(() => undefined);
+        let alive = true;
+        db.getCourseShare(plan.id).then(r => { if (alive) setShare(r.share); }).catch(() => undefined);
+        return () => { alive = false; };
     }, [owner, plan.id]);
     const copyShareUrl = async (token: string) => {
         const url = `${window.location.origin}${paths.sharedCourse(token)}`;
@@ -167,6 +170,17 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     };
     const finished = plan.modules.length > 0 && plan.modules.every(m => m.quizPassed);
     const percent = planPercent(plan);
+    // The one next step: the current module's next lesson, its quiz once every lesson is done, or writing its lessons.
+    const current = plan.modules.findIndex((m, i) => isUnlocked(plan, i) && !m.quizPassed);
+    const next = (() => {
+        const m = plan.modules[current];
+        if (finished || !m) return null;
+        const ls = m.lessons || [];
+        const todo = ls.find(l => !l.completed);
+        if (todo) return { button: ls.some(l => l.completed) ? 'Continue' : 'Start', what: todo.title, run: () => onStartLesson(todo) };
+        if (quizReady(m)) return { button: 'Take the quiz', what: `the quiz on ${m.title}`, run: () => onStartModuleQuiz(m) };
+        return { button: 'Write the lessons', what: `writing ${m.title}`, run: () => onGenerateLessons(m) };
+    })();
     const avg = quizAverage([plan]);
     // Choosing a tab yourself drops any module the map asked to show, so switching back doesn't scroll again.
     const choose = (t: Tab) => { setTab(t); setFocus(null); };
@@ -184,7 +198,10 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             {audioModule && <Suspense fallback={null}><AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} /></Suspense>}
             <div className="page">
                 <header className="mb-6 flex flex-col gap-4 pt-2">
-                    <h1 className="text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
+                    <div>
+                        <h1 className="break-words [overflow-wrap:anywhere] text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
+                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-brand-text-muted">{finished ? 'Finished: every module passed.' : `${percent}% done${current >= 0 ? ` · Module ${current + 1} of ${plan.modules.length}` : ''}${next ? ` · Next: ${next.what}` : ''}`}</p>
+                    </div>
                     {plan.cohort && (() => {
                         const c = plan.cohort;
                         const now = Date.now();
@@ -250,23 +267,8 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                     })()}
                     <div className="flex flex-wrap gap-2">
                         {finished && <Button asChild><Link to={paths.myCertificate(plan.id)}>Your certificate</Link></Button>}
-                        {!finished && plan.modules.length > 0 && <Button variant="outline" onClick={() => setPlacementOpen(true)}>Test out</Button>}
-                        {plan.modules.length > 0 && <Button variant="outline" onClick={() => setRoleplayOpen(true)}>Roleplay simulator</Button>}
-                        {plan.modules.length > 0 && <Button variant="outline" onClick={() => setAudioModule({ title: plan.title })}>Course podcast</Button>}
-                        <Button asChild variant="outline"><Link to={paths.book(plan.id)}><BookOpenIcon className="h-4 w-4" />Course book</Link></Button>
-                        <Button variant="outline" onClick={async () => {
-                            try {
-                                const bundle = await db.exportCourse(plan.id);
-                                const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-                                const url = URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = `${plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'course'}.course.json`;
-                                a.click();
-                                URL.revokeObjectURL(url);
-                            } catch { /* ignore */ }
-                        }}>Export course</Button>
-                        <Button asChild variant="outline"><a href={db.scorm12PlanUrl(plan.id)} download>Export SCORM 1.2</a></Button>
+                        {next && <Button onClick={next.run}>{next.button}</Button>}
+                        <Button asChild variant="outline"><Link to={paths.book(plan.id)} aria-label="Course book"><BookOpenIcon className="h-4 w-4" /><span className="hidden sm:inline">Course book</span></Link></Button>
                         {owner && (
                             <Menu label={share ? 'Shared link' : 'Share link'} panelClassName="w-80">
                                 <div className="space-y-3 p-2 text-sm">
@@ -286,13 +288,31 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                                 </div>
                             </Menu>
                         )}
-                        {owner && <Button variant="outline" onClick={() => setInviteOpen(true)}><UserGroupIcon className="h-4 w-4" />Invite someone</Button>}
+                        {owner && <Button variant="outline" aria-label="Invite someone" onClick={() => setInviteOpen(true)}><UserGroupIcon className="h-4 w-4" /><span className="hidden sm:inline">Invite someone</span></Button>}
                         {owner && (
-                            <Menu label={<><SettingsIcon className="h-4 w-4" />Plan settings</>} panelClassName="w-80">
+                            <Menu ariaLabel="Plan settings" label={<><SettingsIcon className="h-4 w-4" /><span className="hidden sm:inline">Plan settings</span></>} panelClassName="w-80">
                                 {toggle(plan.useSources, v => onSettings({ useSources: v }), 'Check new lessons against the web', user.isAdmin ? 'Adds sources, costs a few cents more each' : 'Adds sources. Takes a little longer.')}
                                 {toggle(plan.autoWrite, v => onSettings({ autoWrite: v }), 'Write one step ahead', 'Prepares the next lesson, quiz or module while you study')}
                             </Menu>
                         )}
+                        <Menu label="More" panelClassName="w-56">
+                            {plan.modules.length > 0 && <button type="button" className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => setAudioModule({ title: plan.title })}>Course podcast</button>}
+                            {plan.modules.length > 0 && <button type="button" className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => setRoleplayOpen(true)}>Roleplay simulator</button>}
+                            {!finished && plan.modules.length > 0 && <button type="button" className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => setPlacementOpen(true)}>Test out of modules</button>}
+                            <button type="button" className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={async () => {
+                            try {
+                                const bundle = await db.exportCourse(plan.id);
+                                const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `${plan.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'course'}.course.json`;
+                                a.click();
+                                URL.revokeObjectURL(url);
+                            } catch { /* ignore */ }
+                        }}>Export course</button>
+                            <a className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" href={db.scorm12PlanUrl(plan.id)} download>Export SCORM 1.2</a>
+                        </Menu>
                     </div>
                 </header>
                 <Tabs value={tab} onValueChange={v => choose(v as Tab)} className="mb-4"><TabsList aria-label="Show the plan as" className="h-auto flex-wrap justify-start">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</TabsList></Tabs>
@@ -307,7 +327,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                             <Suspense fallback={null}><NextPathsPanel planId={plan.id} planTitle={plan.title} autoLoad={finished} /></Suspense>
                         )}
                     </div>
-                    <aside className="card order-first p-5 lg:sticky lg:top-0 lg:order-none" aria-label="Progress">
+                    <aside className="card hidden p-5 lg:sticky lg:top-0 lg:block" aria-label="Progress">
                         <div className="flex items-center justify-between text-sm"><span className="text-brand-text-muted">Course progress</span><span className="font-medium tabular-nums">{percent}%</span></div>
                         <Progress value={percent} className="mt-2 h-1.5" aria-label="Course progress" />
                         <dl className="mt-5 space-y-2 text-sm">

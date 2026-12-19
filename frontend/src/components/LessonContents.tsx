@@ -159,9 +159,8 @@ export const LessonContents: React.FC<Props> = ({ parts, lessonId }) => {
 // Narrower screens: a button for the lesson's bottom bar that opens the same contents in a sheet. The sheet is
 // modal like the lessons drawer: the page behind can't be reached, and Escape, a tap outside or Close shuts it and
 // gives focus back to the button. Picking an entry takes focus to that section instead, so reading goes on there.
-export const ContentsSheet: React.FC<Props> = ({ parts, lessonId }) => {
+export const ContentsSheet: React.FC<Props & { open: boolean; setOpen: (open: boolean) => void }> = ({ parts, lessonId, open, setOpen }) => {
   const c = useContents(parts, lessonId);
-  const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null), close = useRef<HTMLButtonElement>(null);
   const picked = useRef<number | null>(null);
   const few = c.sections.length < 2;
@@ -178,8 +177,8 @@ export const ContentsSheet: React.FC<Props> = ({ parts, lessonId }) => {
       picked.current = null;
       (to || (back?.getClientRects().length ? back : null))?.focus({ preventScroll: true });
     };
-  }, [open]);
-  useEffect(() => { if (few) setOpen(false); }, [few]); // the lesson changed under it (a rewrite, the other version)
+  }, [open, setOpen]);
+  useEffect(() => { if (few) setOpen(false); }, [few, setOpen]); // the lesson changed under it (a rewrite, the other version)
   if (few) return null;
   const count = `${c.at + 1} of ${c.sections.length}`;
   return (

@@ -1,733 +1,244 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Badge } from '@/src/components/ui/badge';
-import { Dropdown } from './Dropdown';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CircleAlert, X } from 'lucide-react';
 import * as db from '../services/db';
-import { LearningPlan, Lesson } from '../types';
+import { messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
-import { lessonsOf, shortTitle } from '../lib/progress';
-import { PageHeader } from './Page';
-import { LoadingSpinner } from './LoadingSpinner';
-import { notify } from './Toast';
-import { Button } from '@/src/components/ui/button';
-import { Progress } from '@/src/components/ui/progress';
-import { Slider } from '@/src/components/ui/slider';
+import { shortTitle } from '../lib/progress';
+import { entryName, entryTime, plural, planWeeks, reviewMinutes, studyCalendar } from '../lib/studyCalendar';
 import { DatePicker } from './DatePicker';
+import { Dropdown } from './Dropdown';
+import { LoadingSpinner } from './LoadingSpinner';
+import { PageHeader } from './Page';
+import { StudyToday, TodayTime } from './StudyToday';
+import { notify } from './Toast';
+import { Alert, AlertDescription } from '@/src/components/ui/alert';
+import { Button } from '@/src/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
-import { CalendarDays, CalendarClock } from 'lucide-react';
 
-interface StudyPlannerViewProps {
-  plans: LearningPlan[];
-  onBack: () => void;
-}
+const INTRO = 'Set your time once. See what to do today, and when you’ll finish.';
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const CHOICES = Array.from({ length: 17 }, (_, i) => i * 15); // Off, then up to 4 hours
+const CALENDAR_DAYS = 28;
+const WEEKS_SHOWN = 8;
 
-const PRESETS = [
-  { label: '7 days', days: 7 },
-  { label: '14 days', days: 14 },
-  { label: '30 days', days: 30 },
-  { label: '60 days', days: 60 },
-];
+const quizzes = (n: number) => `${n} ${n === 1 ? 'quiz' : 'quizzes'}`;
+const hours = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+// For sums of estimates: to the quarter hour, and to the hour once there are many.
+const roughly = (m: number) => (m < 60 ? `~${m} min` : `~${hours(m < 600 ? Math.round(m / 15) * 15 : Math.round(m / 60) * 60)}`);
+// Days arrive as 2026-12-17, already the learner's own: shown as they are, in no time zone.
+const dayName = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const dateName = (iso: string, today: string) => dayName(iso, { month: 'short', day: 'numeric', ...(iso.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 
-const addDaysIso = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const Section: React.FC<{ title: string; intro?: string; aside?: React.ReactNode; children: React.ReactNode }> = ({ title, intro, aside, children }) => (
+  <section aria-label={title} className="card p-5">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div>
+        <h2 className="text-base font-semibold">{title}</h2>
+        {intro && <p className="text-xs text-brand-text-muted">{intro}</p>}
+      </div>
+      {aside}
+    </div>
+    <div className="mt-4">{children}</div>
+  </section>
+);
 
-const daysBetween = (targetIso: string) => {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const [y, m, day] = targetIso.split('-').map(Number);
-  if (!y || !m || !day) return 0;
-  const target = new Date(y, m - 1, day).getTime();
-  return Math.max(0, Math.round((target - today) / 86_400_000));
-};
+export const StudyPlannerView: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+  const [plan, setPlan] = useState<db.StudyPlan | null>(null);
+  const [error, setError] = useState('');
+  const [view, setView] = useState<'days' | 'weeks'>('days');
+  const [allWeeks, setAllWeeks] = useState(false);
+  const [adding, setAdding] = useState('');
 
-const formatIcsDate = (d: Date) =>
-  `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-
-const escapeIcs = (text: string) =>
-  text.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
-
-export const StudyPlannerView: React.FC<StudyPlannerViewProps> = ({ plans, onBack }) => {
-  const [schedules, setSchedules] = useState<db.StudySchedule[] | null>(null);
-  const [selectedPlanId, setSelectedPlanId] = useState<string>(() => plans[0]?.id || '');
-  const [targetDate, setTargetDate] = useState<string>(() => addDaysIso(21));
-  const [minutesPerDay, setMinutesPerDay] = useState<number>(30);
-  const [saving, setSaving] = useState(false);
-  const [viewMode, setViewMode] = useState<'courses' | 'agenda'>('courses');
-
-  useEffect(() => {
-    db.getStudySchedules()
-      .then(list => {
-        setSchedules(list);
-        if (list.length > 0 && !selectedPlanId) setSelectedPlanId(list[0].planId);
-      })
-      .catch(() => setSchedules([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Only the newest answer counts: the time can be changed again before the last change has been saved.
+  const seq = useRef(0);
+  const run = useCallback(async (request: () => Promise<db.StudyPlan>, problem: string) => {
+    const mine = ++seq.current;
+    try {
+      const next = await request();
+      if (mine === seq.current) { setPlan(next); setError(''); }
+      return true;
+    } catch (e) {
+      if (mine === seq.current) setError(messageOf(e, problem));
+      return false;
+    }
   }, []);
+  useEffect(() => { run(db.getStudyPlan, 'Your study plan could not be loaded.'); }, [run]);
 
-  useEffect(() => {
-    if (!selectedPlanId && plans.length > 0) setSelectedPlanId(plans[0].id);
-  }, [plans, selectedPlanId]);
+  if (!plan) {
+    return (
+      <div className="page">
+        <PageHeader title="Study Planner" intro={INTRO} onBack={onBack} />
+        {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert> : <LoadingSpinner />}
+      </div>
+    );
+  }
 
-  const scheduleMap = useMemo(
-    () => new Map((schedules || []).map(s => [s.planId, s])),
-    [schedules],
-  );
-
-  // Sync form controls when switching selected course
-  useEffect(() => {
-    const existing = scheduleMap.get(selectedPlanId);
-    if (existing) {
-      setTargetDate(existing.targetDate);
-      setMinutesPerDay(existing.minutesPerDay);
-    } else {
-      setTargetDate(addDaysIso(21));
-      setMinutesPerDay(30);
-    }
-  }, [selectedPlanId, scheduleMap]);
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedPlanId || saving) return;
-    setSaving(true);
-    try {
-      const saved = await db.saveStudySchedule(selectedPlanId, targetDate, minutesPerDay);
-      setSchedules(prev => {
-        const next = (prev || []).filter(s => s.planId !== saved.planId);
-        return [...next, saved].sort((a, b) => a.targetDate.localeCompare(b.targetDate));
-      });
-      notify('Study schedule saved.');
-    } catch (err: any) {
-      notify(err?.message || 'Could not save study schedule.');
-    } finally {
-      setSaving(false);
-    }
+  const { today, week, courses, available, days } = plan;
+  const name = (id: string) => shortTitle(courses.find(c => c.id === id)?.title ?? '');
+  const saveWeek = (next: number[]) => {
+    const before = plan.week;
+    setPlan({ ...plan, week: next });
+    run(() => db.saveStudyTime(next), 'Your study time could not be saved.').then(ok => { if (!ok) setPlan(p => p && { ...p, week: before }); });
   };
+  const saveCourse = (id: string, target: string) => run(() => db.saveStudyCourse(id, target), 'The course could not be saved.');
+  const toAdd = available.some(a => a.id === adding) ? adding : available[0]?.id ?? '';
 
-  const handleRemove = async (planId: string) => {
-    try {
-      await db.deleteStudySchedule(planId);
-      setSchedules(prev => (prev || []).filter(s => s.planId !== planId));
-      notify('Schedule removed.');
-    } catch {
-      notify('Could not remove schedule.');
-    }
-  };
+  const weekTotal = week.reduce((a, b) => a + b, 0);
 
-  // Live preview for the course currently selected in the left Goal Builder
-  const formPreview = useMemo(() => {
-    const plan = plans.find(p => p.id === selectedPlanId);
-    if (!plan) return null;
-    const all = lessonsOf(plan);
-    const remaining = all.filter(l => !l.completed).length;
-    const lessonMins = plan.preferences?.minutes || 20;
-    const daysLeft = Math.max(1, daysBetween(targetDate));
-    const totalMins = remaining * lessonMins;
-    const avgMins = remaining ? Math.max(1, Math.round(totalMins / daysLeft)) : 0;
-    const perDay = remaining ? Math.max(1, Math.ceil(remaining / daysLeft)) : 0;
-    const perWeek = remaining ? Math.max(1, Math.round((remaining / daysLeft) * 7)) : 0;
-    const pace: 'done' | 'comfortable' | 'stretch' =
-      remaining === 0 ? 'done' : avgMins <= minutesPerDay * 1.15 ? 'comfortable' : 'stretch';
-    const recommendedDays = remaining ? Math.max(1, Math.ceil(totalMins / Math.max(10, minutesPerDay))) : 1;
-    const recommendedDate = addDaysIso(recommendedDays);
-    return { remaining, total: all.length, lessonMins, daysLeft, perDay, perWeek, avgMins, pace, recommendedDate, recommendedDays };
-  }, [plans, selectedPlanId, targetDate, minutesPerDay]);
-
-  // Compute live auto-rebalancing plan for every scheduled course
-  const computed = useMemo(() => {
-    return (schedules || [])
-      .map(s => {
-        const plan = plans.find(p => p.id === s.planId);
-        if (!plan) return null;
-        const all = lessonsOf(plan);
-        const remaining = all.filter(l => !l.completed);
-        const completedCount = all.length - remaining.length;
-        const pct = all.length ? Math.round((completedCount / all.length) * 100) : 0;
-        const rawDays = daysBetween(s.targetDate);
-        const daysLeft = Math.max(1, rawDays);
-        const perDay = remaining.length ? Math.max(1, Math.ceil(remaining.length / daysLeft)) : 0;
-        const lessonMins = plan.preferences?.minutes || 20;
-        const avgMinsPerDay = remaining.length ? Math.max(1, Math.round((remaining.length * lessonMins) / daysLeft)) : 0;
-        const estMinutesToday = remaining.slice(0, perDay).length * lessonMins;
-        const pace: 'done' | 'comfortable' | 'stretch' | 'overdue' =
-          remaining.length === 0
-            ? 'done'
-            : rawDays === 0
-              ? 'overdue'
-              : avgMinsPerDay <= s.minutesPerDay * 1.15
-                ? 'comfortable'
-                : 'stretch';
-
-        // Build next 7-day rolling buckets (evenly spaced across daysLeft, starting Today)
-        const days: { offset: number; dateIso: string; dateLabel: string; lessons: Lesson[]; mins: number }[] = [];
-        for (let d = 0; d < 7; d++) {
-          const startIdx = Math.min(remaining.length, Math.ceil((d * remaining.length) / daysLeft));
-          const endIdx = Math.min(remaining.length, Math.ceil(((d + 1) * remaining.length) / daysLeft));
-          if (startIdx >= remaining.length) break;
-          const slice = remaining.slice(startIdx, endIdx);
-          if (slice.length === 0) continue;
-          const dt = new Date();
-          dt.setDate(dt.getDate() + d);
-          const lbl =
-            d === 0
-              ? 'Today'
-              : d === 1
-                ? 'Tomorrow'
-                : dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-          days.push({
-            offset: d,
-            dateIso: addDaysIso(d),
-            dateLabel: lbl,
-            lessons: slice,
-            mins: slice.length * lessonMins,
-          });
-        }
-
-        return {
-          schedule: s,
-          plan,
-          remaining,
-          completedCount,
-          total: all.length,
-          pct,
-          rawDays,
-          daysLeft,
-          perDay,
-          lessonMins,
-          estMinutesToday,
-          pace,
-          days,
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [schedules, plans]);
-
-  // Unified 7-day agenda across all scheduled courses
-  const unifiedAgenda = useMemo(() => {
-    const buckets: {
-      offset: number;
-      dateLabel: string;
-      totalMins: number;
-      entries: { plan: LearningPlan; lesson: Lesson; mins: number }[];
-    }[] = [];
-
-    for (let d = 0; d < 7; d++) {
-      const dt = new Date();
-      dt.setDate(dt.getDate() + d);
-      const lbl =
-        d === 0
-          ? 'Today'
-          : d === 1
-            ? 'Tomorrow'
-            : dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-
-      const entries: { plan: LearningPlan; lesson: Lesson; mins: number }[] = [];
-      for (const item of computed) {
-        const day = item.days.find(x => x.offset === d);
-        if (day) {
-          for (const l of day.lessons) {
-            entries.push({ plan: item.plan, lesson: l, mins: item.lessonMins });
-          }
-        }
-      }
-      if (entries.length > 0) {
-        buckets.push({
-          offset: d,
-          dateLabel: lbl,
-          totalMins: entries.reduce((sum, e) => sum + e.mins, 0),
-          entries,
-        });
-      }
-    }
-    return buckets;
-  }, [computed]);
-
-  // KPI metrics
-  const kpis = useMemo(() => {
-    const todayBucket = unifiedAgenda.find(b => b.offset === 0);
-    const todayLessons = todayBucket?.entries.length || 0;
-    const todayMins = todayBucket?.totalMins || 0;
-    const totalRemaining = computed.reduce((s, c) => s + c.remaining.length, 0);
-    const totalLessons = computed.reduce((s, c) => s + c.total, 0);
-    const completedAll = totalLessons - totalRemaining;
-    const overallPct = totalLessons ? Math.round((completedAll / totalLessons) * 100) : 0;
-    const onTrackCount = computed.filter(c => c.pace === 'comfortable' || c.pace === 'done').length;
-    const activeUpcoming = computed
-      .filter(c => c.remaining.length > 0)
-      .sort((a, b) => a.schedule.targetDate.localeCompare(b.schedule.targetDate));
-    const nextDeadline = activeUpcoming[0] || null;
-    return {
-      todayLessons,
-      todayMins,
-      todayFirst: todayBucket?.entries[0] || null,
-      totalRemaining,
-      totalLessons,
-      overallPct,
-      onTrackCount,
-      nextDeadline,
-    };
-  }, [computed, unifiedAgenda]);
-
-  // Export next 14 days of study sessions as an .ics calendar file
-  const handleExportIcs = () => {
-    if (computed.length === 0) return;
-    const lines: string[] = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Learning With AI//Study Planner//EN',
-      'CALSCALE:GREGORIAN',
-    ];
-    const stamp = `${formatIcsDate(new Date())}T090000Z`;
-
-    for (const item of computed) {
-      let cursor = 0;
-      for (let d = 0; d < 14 && cursor < item.remaining.length; d++) {
-        const slice = item.remaining.slice(cursor, cursor + item.perDay);
-        cursor += item.perDay;
-        if (slice.length === 0) continue;
-        const dt = new Date();
-        dt.setDate(dt.getDate() + d);
-        const dtEnd = new Date(dt);
-        dtEnd.setDate(dtEnd.getDate() + 1);
-        const summary = `Study: ${shortTitle(item.plan.title)} (${slice.length} ${slice.length === 1 ? 'lesson' : 'lessons'})`;
-        const desc = slice.map((l, idx) => `${idx + 1}. ${l.title}`).join('\n');
-        lines.push(
-          'BEGIN:VEVENT',
-          `UID:lwa-${item.plan.id}-${formatIcsDate(dt)}@learning-with-ai`,
-          `DTSTAMP:${stamp}`,
-          `DTSTART;VALUE=DATE:${formatIcsDate(dt)}`,
-          `DTEND;VALUE=DATE:${formatIcsDate(dtEnd)}`,
-          `SUMMARY:${escapeIcs(summary)}`,
-          `DESCRIPTION:${escapeIcs(desc)}`,
-          'END:VEVENT',
-        );
-      }
-    }
-    lines.push('END:VCALENDAR');
-
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+  const exportCalendar = () => {
+    const until = addDays(today, CALENDAR_DAYS);
+    const url = URL.createObjectURL(new Blob([studyCalendar(days.filter(d => d.day < until), name, new Date())], { type: 'text/calendar;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'study-planner.ics';
+    a.download = 'study-plan.ics';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify('Exported 14-day study schedule (.ics).');
+    notify('Downloaded the next 4 weeks. Open the file to add them to your calendar.');
   };
 
+  const weeks = planWeeks(days);
+
   return (
-    <div className="page space-y-6">
-      <PageHeader
-        title="AI Study Planner"
-        intro="Set a target finish date for any course — your daily roadmap automatically rebalances as you complete lessons."
-        onBack={onBack}
-      >
+    <div className="page space-y-4">
+      <PageHeader title="Study Planner" intro={INTRO} onBack={onBack}>
         <div className="flex flex-wrap items-center gap-2">
-          {computed.length > 0 && (
-            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={handleExportIcs}>
-              Export .ics
-            </Button>
-          )}
-          <Button asChild variant="outline" className="px-3 py-1.5 text-xs"><Link to={paths.analytics}>
-            Analytics →
-          </Link></Button>
+          <Button asChild variant="outline" className="px-3.5 py-2 text-xs"><Link to={paths.analytics}>Analytics</Link></Button>
+          {courses.length > 0 && <Button variant="outline" className="px-3.5 py-2 text-xs" onClick={exportCalendar}>Add to calendar</Button>}
         </div>
       </PageHeader>
+      {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
 
-      {schedules === null ? (
-        <LoadingSpinner />
-      ) : plans.length === 0 ? (
-        <Empty className="card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><CalendarDays /></EmptyMedia>
-            <EmptyTitle role="heading" aria-level={2}>No courses to schedule yet</EmptyTitle>
-            <EmptyDescription>Create your first course to build an auto-rebalancing daily study plan.</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent><Button asChild className="inline-flex"><Link to={paths.start()}>
-            Set up a course
-          </Link></Button></EmptyContent>
-        </Empty>
-      ) : (
-        <>
-          {/* 4-Stat KPI Strip */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="card p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Today&apos;s queue</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {kpis.todayLessons} {kpis.todayLessons === 1 ? 'lesson' : 'lessons'}
-              </p>
-              <p className="mt-0.5 text-xs text-brand-text-muted">
-                {kpis.todayMins > 0 ? `~${kpis.todayMins} min estimated` : 'All caught up today'}
-              </p>
-            </div>
-            <div className="card p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Active schedules</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{computed.length}</p>
-              <p className="mt-0.5 text-xs text-brand-text-muted">
-                {computed.length > 0 ? `${kpis.onTrackCount} of ${computed.length} on track` : `of ${plans.length} courses`}
-              </p>
-            </div>
-            <div className="card p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Lessons remaining</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{kpis.totalRemaining}</p>
-              <p className="mt-0.5 text-xs text-brand-text-muted">
-                {kpis.totalLessons > 0 ? `${kpis.overallPct}% complete overall` : 'Add a schedule to track'}
-              </p>
-            </div>
-            <div className="card p-4">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-brand-text-muted">Next deadline</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {kpis.nextDeadline ? `${kpis.nextDeadline.rawDays}d` : '—'}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-brand-text-muted">
-                {kpis.nextDeadline ? `${shortTitle(kpis.nextDeadline.plan.title)}` : 'No active target'}
-              </p>
-            </div>
-          </div>
+      <Section title={`Today, ${dayName(today, { weekday: 'long' })}`}
+        aside={<TodayTime plan={plan} />}>
+        <StudyToday plan={plan} />
+      </Section>
 
-          {/* Today's Focus Banner */}
-          {kpis.todayFirst && (
-            <section className="card overflow-hidden border-brand-gold/35 bg-gradient-to-br from-brand-surface-light/80 via-brand-surface to-brand-surface p-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-brand-gold-text">
-                      Today&apos;s focus
-                    </Badge>
-                    <span className="text-xs text-brand-text-muted">
-                      {kpis.todayLessons} {kpis.todayLessons === 1 ? 'lesson' : 'lessons'} · ~{kpis.todayMins} min across{' '}
-                      {computed.filter(c => c.days.some(d => d.offset === 0)).length}{' '}
-                      {computed.filter(c => c.days.some(d => d.offset === 0)).length === 1 ? 'course' : 'courses'}
-                    </span>
+      <Section title="My study time" intro={`Shared by all your courses. ${weekTotal ? `${hours(weekTotal)} a week` : 'Nothing set'}${plan.weekSaved ? '' : ', until you choose your own'}.`}>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          {WEEKDAYS.map((d, i) => (
+            <div key={d}>
+              <label htmlFor={`study-${d}`} className="mb-1 block text-xs font-medium text-brand-text-muted">{d}</label>
+              <Dropdown id={`study-${d}`} className="w-full" value={week[i]} onChange={e => saveWeek(week.map((m, j) => (j === i ? Number(e.target.value) : m)))}>
+                {CHOICES.map(m => <option key={m} value={m}>{m ? hours(m) : 'Off'}</option>)}
+              </Dropdown>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="My courses" intro="Several courses take turns. One with a tight target goes first.">
+        {courses.length > 0 && (
+          <ul className="divide-y divide-brand-border">
+            {courses.map(c => {
+              const extra = c.moreTime ? c.moreTime.reduce((a, b) => a + b, 0) - weekTotal : 0;
+              const left = [c.lessonsLeft && plural(c.lessonsLeft, 'lesson'), c.quizzesLeft && quizzes(c.quizzesLeft)].filter(Boolean).join(' and ');
+              return (
+                <li key={c.id} data-course={c.id} className="py-4 first:pt-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+                    <div className="min-w-0 flex-1 basis-60">
+                      <Link to={paths.plan(c.id)} className="text-sm font-medium hover:underline">{shortTitle(c.title)}</Link>
+                      <p className="text-xs text-brand-text-muted">{left ? `${c.estimated ? 'About ' : ''}${left} left, ${roughly(c.minutesLeft)}` : 'Finished'}</p>
+                      {left && <p className="mt-1 text-sm">{c.finish ? <>Finishes around <strong className="font-semibold">{dateName(c.finish, today)}</strong></> : weekTotal ? 'More than 3 years at this pace' : 'Set some study time to see when you’ll finish'}</p>}
+                    </div>
+                    <div className="flex items-end gap-2">
+                      {left && (
+                        <div>
+                          <span id={`target-${c.id}-label`} className="mb-1 block text-xs text-brand-text-muted">Target date<span className="sr-only"> for {shortTitle(c.title)}</span></span>
+                          <div className="flex gap-1">
+                            <DatePicker id={`target-${c.id}`} small className="w-44" placeholder="None" min={addDays(today, 1)} value={c.target} onChange={v => { if (v) saveCourse(c.id, v); }} aria-labelledby={`target-${c.id}-label`} />
+                            {c.target && <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={`Clear the target for ${shortTitle(c.title)}`} onClick={() => saveCourse(c.id, '')}><X className="h-4 w-4" /></Button>}
+                          </div>
+                        </div>
+                      )}
+                      <Button variant="ghost" className="h-8 px-2 text-xs text-muted-foreground" aria-label={`Remove ${shortTitle(c.title)} from the plan`} onClick={() => run(() => db.dropStudyCourse(c.id), 'The course could not be removed.')}>Remove</Button>
+                    </div>
                   </div>
-                  <h2 className="mt-2 truncate text-lg font-semibold">{kpis.todayFirst.lesson.title}</h2>
-                  <p className="mt-0.5 text-xs text-brand-text-muted">
-                    Up next in <strong>{shortTitle(kpis.todayFirst.plan.title)}</strong> · ~{kpis.todayFirst.mins} min
-                  </p>
-                </div>
-                <Button asChild className="flex-shrink-0 px-5 py-2.5 text-sm"><Link
-                  to={paths.lesson(kpis.todayFirst.plan.id, kpis.todayFirst.lesson.id)}
-                >
-                  Start today&apos;s lesson →
-                </Link></Button>
-              </div>
-            </section>
-          )}
-
-          <div className="grid items-start gap-5 lg:grid-cols-[350px_minmax(0,1fr)]">
-            {/* Left: Goal Builder with Live Pace Preview */}
-            <form onSubmit={handleSave} className="card space-y-4 p-5 lg:sticky lg:top-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-gold-text">
-                  Goal builder
-                </p>
-                <h2 className="mt-0.5 text-base font-semibold">Set a target finish date</h2>
-                <p className="mt-0.5 text-xs text-brand-text-muted">
-                  Pick a course and deadline — pace updates live before you save.
-                </p>
-              </div>
-
-              <div>
-                <label htmlFor="planner-course" className="mb-1 block text-xs font-medium text-brand-text-muted">
-                  Course
-                </label>
-                <Dropdown
-                  id="planner-course"
-                  value={selectedPlanId}
-                  onChange={e => setSelectedPlanId(e.target.value)}
-                  className="field-sm w-full"
-                >
-                  {plans.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {shortTitle(p.title)} {scheduleMap.has(p.id) ? '✓' : ''}
-                    </option>
-                  ))}
-                </Dropdown>
-              </div>
-
-              <div>
-                <label id="planner-date-label" htmlFor="planner-date" className="mb-1 block text-xs font-medium text-brand-text-muted">
-                  Target finish date
-                </label>
-                <DatePicker id="planner-date" small required min={addDaysIso(1)} value={targetDate} onChange={setTargetDate} aria-labelledby="planner-date-label" />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {PRESETS.map(pr => {
-                    const presetIso = addDaysIso(pr.days);
-                    const isSelected = targetDate === presetIso;
-                    return (
-                      <button
-                        key={pr.days}
-                        type="button"
-                        onClick={() => setTargetDate(presetIso)}
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
-                          isSelected
-                            ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text'
-                            : 'border-brand-border bg-brand-text/[.03] text-brand-text-muted hover:border-brand-accent/60 hover:text-brand-text'
-                        }`}
-                      >
-                        {pr.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1 flex items-center justify-between text-xs">
-                  <label id="planner-mins-label" htmlFor="planner-mins" className="font-medium text-brand-text-muted">
-                    Daily time budget
-                  </label>
-                  <span className="font-semibold tabular-nums text-brand-text">{minutesPerDay} min/day</span>
-                </div>
-                <Slider min={15} max={120} step={15} value={[minutesPerDay]} onValueChange={([v]) => setMinutesPerDay(v)} id="planner-mins" aria-labelledby="planner-mins-label" className="w-full" />
-                <div className="mt-1 flex justify-between text-[10px] tabular-nums text-brand-text-muted">
-                  <span>15m</span>
-                  <span>45m</span>
-                  <span>75m</span>
-                  <span>120m</span>
-                </div>
-              </div>
-
-              {/* Live Pace Feasibility Preview */}
-              {formPreview && (
-                <div className="rounded-xl border border-brand-border bg-brand-text/[.03] p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-brand-text-muted">Live pace preview</span>
-                    <Badge variant="secondary"
-                      className={`text-[10px] font-semibold ${ formPreview.pace === 'done' ? 'bg-emerald-500/15 text-emerald-400' : formPreview.pace === 'comfortable' ? 'bg-sky-500/15 text-sky-400' : 'bg-amber-500/15 text-amber-400' }`}
-                    >
-                      {formPreview.pace === 'done'
-                        ? 'Completed'
-                        : formPreview.pace === 'comfortable'
-                          ? 'Comfortable pace'
-                          : 'Tight for budget'}
-                    </Badge>
-                  </div>
-                  <p className="mt-1.5 text-brand-text">
-                    <strong>{formPreview.remaining}</strong> of {formPreview.total} lessons left →{' '}
-                    <strong>
-                      {formPreview.remaining >= formPreview.daysLeft
-                        ? `~${formPreview.perDay} ${formPreview.perDay === 1 ? 'lesson' : 'lessons'}/day`
-                        : `~${formPreview.perWeek} ${formPreview.perWeek === 1 ? 'lesson' : 'lessons'}/wk`}
-                    </strong>{' '}
-                    (~{formPreview.avgMins} min/day)
-                  </p>
-                  {formPreview.pace === 'stretch' && formPreview.recommendedDays > formPreview.daysLeft && (
-                    <button
-                      type="button"
-                      onClick={() => setTargetDate(formPreview.recommendedDate)}
-                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-gold-text hover:underline"
-                    >
-                      Match my {minutesPerDay}m budget → {formPreview.recommendedDate} ({formPreview.recommendedDays}d)
-                    </button>
+                  {c.late > 0 && weekTotal > 0 && (
+                    <div data-late className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-amber-500/10 px-3 py-2.5 text-sm">
+                      <CircleAlert className="h-4 w-4 flex-shrink-0 text-brand-amber" aria-hidden="true" />
+                      <p className="min-w-0 flex-1 basis-48">{c.finish ? `That’s ${plural(c.late, 'day')} after your target.` : 'That’s after your target.'}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {c.moreTime && <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={() => saveWeek(c.moreTime!)}>Study {hours(extra)} more a week</Button>}
+                        {c.finish && <Button variant="outline" className="px-3 py-1.5 text-xs" onClick={() => saveCourse(c.id, c.finish!)}>Move target to {dateName(c.finish, today)}</Button>}
+                      </div>
+                    </div>
                   )}
-                </div>
-              )}
-
-              <Button className="w-full py-2.5 text-sm" type="submit" disabled={saving}>
-                {saving
-                  ? 'Saving…'
-                  : scheduleMap.has(selectedPlanId)
-                    ? 'Update schedule'
-                    : 'Create daily schedule'}
-              </Button>
-            </form>
-
-            {/* Right: Active Auto-Rebalancing Schedules */}
-            <div className="space-y-4">
-              {computed.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <ToggleGroup type="single" value={viewMode} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
-                    <ToggleGroupItem value="courses"
-                     
-                     
-                      onClick={() => setViewMode('courses')}
-                      className="rounded-full px-3.5 py-1 font-medium"
-                    >
-                      By course ({computed.length})
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="agenda"
-                     
-                     
-                      onClick={() => setViewMode('agenda')}
-                      className="rounded-full px-3.5 py-1 font-medium"
-                    >
-                      7-day agenda ({unifiedAgenda.length})
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                  <span className="text-xs text-brand-text-muted">
-                    Auto-rebalances whenever you finish a lesson
-                  </span>
-                </div>
-              )}
-
-              {computed.length === 0 ? (
-                <Empty className="card">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon"><CalendarClock /></EmptyMedia>
-                    <EmptyTitle>No study schedules yet</EmptyTitle>
-                    <EmptyDescription>Pick a course on the left, set a finish date and daily time budget, and your 7-day rolling roadmap will appear here.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : viewMode === 'agenda' ? (
-                unifiedAgenda.length === 0 ? (
-                  <div className="card p-8 text-center">
-                    <p className="font-semibold">All scheduled courses are complete!</p>
-                    <p className="mt-1 text-sm text-brand-text-muted">
-                      Great work — add another course on the left to keep your streak going.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {unifiedAgenda.map(day => (
-                      <section
-                        key={day.dateLabel}
-                        className={`card p-4 ${day.offset === 0 ? 'border-brand-gold/45' : ''}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <h3
-                              className={`text-sm font-semibold ${
-                                day.offset === 0 ? 'text-brand-gold-text' : 'text-brand-text'
-                              }`}
-                            >
-                              {day.dateLabel}
-                            </h3>
-                            <Badge variant="secondary" className="bg-brand-text/[.06] text-[11px] tabular-nums text-brand-text-muted">
-                              {day.entries.length} {day.entries.length === 1 ? 'lesson' : 'lessons'}
-                            </Badge>
-                          </div>
-                          <span className="text-xs font-medium tabular-nums text-brand-text-muted">
-                            ~{day.totalMins} min total
-                          </span>
-                        </div>
-                        <ul className="mt-3 space-y-1.5">
-                          {day.entries.map(({ plan, lesson, mins }) => (
-                            <li key={`${plan.id}-${lesson.id}`}>
-                              <Link
-                                to={paths.lesson(plan.id, lesson.id)}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-brand-border/60 bg-brand-text/[.02] px-3 py-2 text-sm transition hover:border-brand-gold/50 hover:bg-brand-surface-light"
-                              >
-                                <div className="min-w-0">
-                                  <p className="truncate font-medium text-brand-text">{lesson.title}</p>
-                                  <p className="truncate text-[11px] text-brand-text-muted">
-                                    {shortTitle(plan.title)}
-                                  </p>
-                                </div>
-                                <span className="flex-shrink-0 text-xs font-medium tabular-nums text-brand-gold-text">
-                                  ~{mins} min →
-                                </span>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ))}
-                  </div>
-                )
-              ) : (
-                computed.map(item => (
-                  <section key={item.plan.id} className="card p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base font-semibold">{shortTitle(item.plan.title)}</h2>
-                          <Badge variant="secondary"
-                            className={`text-[11px] font-semibold ${ item.pace === 'done' ? 'bg-emerald-500/15 text-emerald-400' : item.pace === 'comfortable' ? 'bg-sky-500/15 text-sky-400' : item.pace === 'stretch' ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400' }`}
-                          >
-                            {item.pace === 'done'
-                              ? 'Completed'
-                              : item.pace === 'comfortable'
-                                ? 'On track'
-                                : item.pace === 'stretch'
-                                  ? 'Tight pace'
-                                  : 'Target date reached'}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-xs text-brand-text-muted">
-                          Target: <strong>{item.schedule.targetDate}</strong> ({item.rawDays}d left) ·{' '}
-                          {item.remaining.length} of {item.total} lessons left · ~{item.perDay}{' '}
-                          {item.perDay === 1 ? 'lesson' : 'lessons'}/day ({item.schedule.minutesPerDay}m budget)
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedPlanId(item.plan.id)}
-                          className="text-xs font-medium text-brand-gold-text hover:underline"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemove(item.plan.id)}
-                          className="text-xs text-brand-text-muted hover:text-brand-bad"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Course completion progress bar */}
-                    <div className="mt-3 flex items-center gap-2.5 text-[11px] text-brand-text-muted">
-                      <Progress value={item.pct} className="h-1.5 flex-1" />
-                      <span className="tabular-nums font-medium">
-                        {item.completedCount}/{item.total} ({item.pct}%)
-                      </span>
-                    </div>
-
-                    {item.days.length > 0 && (
-                      <div className="mt-4 space-y-2.5">
-                        {item.days.map(day => (
-                          <div
-                            key={day.dateLabel}
-                            className={`rounded-xl border p-3 ${
-                              day.offset === 0
-                                ? 'border-brand-gold/40 bg-brand-gold/[.04]'
-                                : 'border-brand-border bg-brand-text/[.03]'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <p
-                                className={`text-xs font-semibold ${
-                                  day.offset === 0 ? 'text-brand-gold-text' : 'text-brand-text-muted'
-                                }`}
-                              >
-                                {day.dateLabel}
-                              </p>
-                              <span className="text-[11px] tabular-nums text-brand-text-muted">
-                                ~{day.mins} min
-                              </span>
-                            </div>
-                            <ul className="mt-1.5 space-y-1">
-                              {day.lessons.map(l => (
-                                <li key={l.id}>
-                                  <Link
-                                    to={paths.lesson(item.plan.id, l.id)}
-                                    className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-sm text-brand-text transition hover:bg-brand-surface-light hover:text-brand-gold-text"
-                                  >
-                                    <span className="truncate">{l.title}</span>
-                                    <span className="flex-shrink-0 text-xs tabular-nums text-brand-text-muted">
-                                      {item.lessonMins} min →
-                                    </span>
-                                  </Link>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                ))
-              )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {available.length > 0 && (
+          <div className={`flex flex-wrap items-end gap-2 ${courses.length ? 'border-t border-brand-border pt-4' : ''}`}>
+            <div className="min-w-0 flex-1 basis-60 sm:max-w-md">
+              <label htmlFor="planner-add" className="mb-1 block text-xs font-medium text-brand-text-muted">Add a course</label>
+              <Dropdown id="planner-add" className="w-full" value={toAdd} onChange={e => setAdding(e.target.value)}>
+                {available.map(a => <option key={a.id} value={a.id}>{shortTitle(a.title)}</option>)}
+              </Dropdown>
             </div>
+            <Button variant={courses.length ? 'outline' : 'default'} className="px-4 text-sm" onClick={() => saveCourse(toAdd, '')}>Add to plan</Button>
           </div>
-        </>
+        )}
+        {!courses.length && !available.length && <p className="text-sm text-brand-text-muted">You have no unfinished courses.</p>}
+      </Section>
+
+      {courses.length > 0 && weekTotal > 0 && (
+        <Section title="The plan" intro="It moves by itself when you finish early or miss a day." aside={
+          <ToggleGroup type="single" value={view} onValueChange={v => { if (v) setView(v as 'days' | 'weeks'); }} variant="segmented" size="auto" aria-label="Show" className="inline-flex gap-0 rounded-full bg-brand-text/[.06] p-0.5 text-xs">
+            <ToggleGroupItem value="days" className="rounded-full px-3.5 py-1 font-medium">Next 7 days</ToggleGroupItem>
+            <ToggleGroupItem value="weeks" className="rounded-full px-3.5 py-1 font-medium">Whole plan</ToggleGroupItem>
+          </ToggleGroup>}>
+          {view === 'days' ? (
+            <ol className="divide-y divide-brand-border">
+              {Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)).map((iso, i) => {
+                const d = days.find(x => x.day === iso);
+                const off = !week[(new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7];
+                return (
+                  <li key={iso} data-day={iso} className="grid gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                    <p className="text-sm font-medium">{i ? dayName(iso, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Tomorrow'}</p>
+                    {d && (d.entries.length > 0 || d.reviews > 0) ? (
+                      <ul className="space-y-1 text-sm">
+                        {d.reviews > 0 && <li className="flex justify-between gap-3"><span>Review {plural(d.reviews, 'question')}</span><span className="flex-shrink-0 text-xs tabular-nums text-brand-text-muted">~{reviewMinutes(d.reviews)} min</span></li>}
+                        {d.entries.map((e, j) => (
+                          <li key={j} className="flex justify-between gap-3">
+                            <span className="min-w-0">{e.before > 0 && 'Carry on: '}{entryName(e)} <span className="text-xs text-brand-text-muted">· {name(e.planId)}</span></span>
+                            <span className="flex-shrink-0 text-xs tabular-nums text-brand-text-muted">{entryTime(e)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="text-sm text-brand-text-muted">{off ? 'Off' : 'Free'}</p>}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <>
+              <ol className="divide-y divide-brand-border">
+                {(allWeeks ? weeks : weeks.slice(0, WEEKS_SHOWN)).map(w => (
+                  <li key={w.from} data-week={w.from} className="grid gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                    <div>
+                      <p className="text-sm font-medium">{w.from <= today ? 'This week' : `Week of ${dateName(w.from, today)}`}</p>
+                      <p className="text-xs tabular-nums text-brand-text-muted">{roughly(w.minutes)}</p>
+                    </div>
+                    <ul className="space-y-1 text-sm">
+                      {w.courses.map(c => (
+                        <li key={c.planId}>
+                          {name(c.planId)}: {[c.lessons && plural(c.lessons, 'lesson'), c.quizzes && quizzes(c.quizzes)].filter(Boolean).join(' and ') || 'part of a lesson'}
+                          <span className="block text-xs text-brand-text-muted">{c.modules.join(' · ')}</span>
+                        </li>
+                      ))}
+                      {!w.courses.length && <li>Reviews</li>}
+                    </ul>
+                  </li>
+                ))}
+              </ol>
+              {weeks.length > WEEKS_SHOWN && <Button variant="outline" className="mt-3 px-3 py-1.5 text-xs" aria-expanded={allWeeks} onClick={() => setAllWeeks(v => !v)}>{allWeeks ? 'Show fewer' : `Show all ${weeks.length} weeks`}</Button>}
+              {courses.some(c => c.estimated) && <p className="mt-3 text-xs text-brand-text-muted">Modules that aren’t written yet are counted from the length of the ones that are, so later weeks may move.</p>}
+            </>
+          )}
+        </Section>
       )}
     </div>
   );

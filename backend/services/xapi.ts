@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { pool } from './database';
-import { getSecret, setSecret } from './settings';
+import { getSecret, getSetting, setSecret, setSetting } from './settings';
 
 export interface XapiConfig {
   enabled: boolean;
@@ -31,20 +31,17 @@ const VERB_URIS: Record<'completed' | 'passed' | 'failed', { id: string; display
   failed: { id: 'http://adlnet.gov/expapi/verbs/failed', display: 'failed' },
 };
 
-const getSetting = async (k: string): Promise<string> => {
-  const [[row]]: any[] = await pool.query('SELECT v FROM settings WHERE k = ? LIMIT 1', [k]).catch(() => [[]]);
-  return row?.v ? String(row.v) : '';
-};
-
-const setSetting = async (k: string, v: string) => {
-  await pool.query('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [k, v]);
-};
-
 export const getXapiConfig = async (): Promise<XapiConfig> => {
-  const enabled = (await getSetting('xapi_enabled')) === 'on';
-  const endpoint = (await getSetting('xapi_endpoint')) || String(process.env.XAPI_LRS_ENDPOINT || '').trim();
-  const key = (await getSetting('xapi_key')) || String(process.env.XAPI_LRS_KEY || '').trim();
-  const secret = (await getSecret('xapi_secret')) || String(process.env.XAPI_LRS_SECRET || '').trim();
+  const [en, ep, k, sec] = await Promise.all([
+    getSetting('xapi_enabled').catch(() => null),
+    getSetting('xapi_endpoint').catch(() => null),
+    getSetting('xapi_key').catch(() => null),
+    getSecret('xapi_secret').catch(() => null),
+  ]);
+  const enabled = en === 'on';
+  const endpoint = (ep || '').trim() || String(process.env.XAPI_LRS_ENDPOINT || '').trim();
+  const key = (k || '').trim() || String(process.env.XAPI_LRS_KEY || '').trim();
+  const secret = (sec || '').trim() || String(process.env.XAPI_LRS_SECRET || '').trim();
   return { enabled, endpoint, key, hasSecret: Boolean(secret) };
 };
 
@@ -138,8 +135,12 @@ export const recordXapiEvent = async (input: {
     const now = Date.now();
     const baseUrl = (process.env.APP_URL || 'http://localhost:8095').replace(/\/+$/, '');
     const verbDef = VERB_URIS[input.verb];
-    const scoreRaw = typeof input.scoreRaw === 'number' && Number.isFinite(input.scoreRaw) ? Math.round(input.scoreRaw) : null;
+    const scoreRaw =
+      typeof input.scoreRaw === 'number' && Number.isFinite(input.scoreRaw)
+        ? Math.min(100, Math.max(0, Math.round(input.scoreRaw)))
+        : null;
     const scoreScaled = scoreRaw !== null ? Math.round((scoreRaw / 100) * 1000) / 1000 : null;
+    const encodedObjectId = `${baseUrl}/xapi/${input.objectType}/${encodeURIComponent(input.objectId)}`.slice(0, 512);
 
     const activityType =
       input.objectType === 'quiz'
@@ -161,7 +162,7 @@ export const recordXapiEvent = async (input: {
       },
       object: {
         objectType: 'Activity',
-        id: `${baseUrl}/xapi/${input.objectType}/${encodeURIComponent(input.objectId)}`,
+        id: encodedObjectId,
         definition: {
           name: { 'en-US': input.objectName },
           type: activityType,
@@ -176,7 +177,6 @@ export const recordXapiEvent = async (input: {
       timestamp: new Date(now).toISOString(),
     };
 
-    const forwarded = await forwardToLrs(statement);
     await pool.query(
       `INSERT INTO xapi_statements
        (id, userId, verb, objectId, objectName, scoreRaw, scoreScaled, success, completion, statementJson, forwarded, createdAt)
@@ -185,17 +185,21 @@ export const recordXapiEvent = async (input: {
         id,
         input.userId,
         input.verb,
-        `${baseUrl}/xapi/${input.objectType}/${input.objectId}`,
+        encodedObjectId,
         input.objectName.slice(0, 290),
         scoreRaw,
         scoreScaled,
         typeof input.success === 'boolean' ? (input.success ? 1 : 0) : null,
         typeof input.completion === 'boolean' ? (input.completion ? 1 : 0) : null,
         JSON.stringify(statement),
-        forwarded ? 1 : 0,
+        0,
         now,
       ],
     );
+    const forwarded = await forwardToLrs(statement);
+    if (forwarded) {
+      await pool.query('UPDATE xapi_statements SET forwarded = 1 WHERE id = ?', [id]);
+    }
   } catch {
     /* never block learning actions on xAPI logging */
   }

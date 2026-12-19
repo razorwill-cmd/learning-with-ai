@@ -84,7 +84,8 @@ def main():
                     loaded.append(1)
         loaded = []
         call('Page.enable')
-        # A page opened over DevTools has no focus, so it would fire no focus events; --dump-dom's page has it.
+        # Headless Chromium can update activeElement without delivering focus events.
+        # Menus and roving tab stops depend on those events in the embedded app.
         call('Emulation.setFocusEmulationEnabled', enabled=True)
         call('Page.navigate', url=url)
         while not loaded:

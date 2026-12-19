@@ -1,6 +1,6 @@
 import React from 'react';
 import { LearningPlan, Lesson, Module } from '../types';
-import { isUnlocked, lessonsOf, nextLesson, planPercent, shortTitle } from '../lib/progress';
+import { isUnlocked, lessonsOf, nextLesson, planPercent, quizReady, shortTitle } from '../lib/progress';
 import { ArrowRightIcon } from './icons/ArrowRightIcon';
 import { Button } from '@/src/components/ui/button';
 import { Progress } from '@/src/components/ui/progress';
@@ -23,12 +23,12 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({ plan, savedLessonId,
   const next = saved ?? nextLesson(plan);
   const here = plan.modules.find(m => !m.quizPassed);
   const hereLessons = here?.lessons || [];
-  const ready = Boolean(!saved && here && hereLessons.length && hereLessons.every(l => l.completed));
+  const ready = Boolean(!saved && here && quizReady(here));
   const started = Boolean(saved) || lessonsOf(plan).some(l => l.completed);
   const percent = planPercent(plan);
   // Ready for the quiz: the next module may already have lessons written ahead, but the step is this module's quiz.
   // The current module's lessons aren't written yet: everything on the card is about that module.
-  const writing = Boolean(!saved && here && hereLessons.length === 0);
+  const writing = Boolean(!saved && here && !ready && hereLessons.length === 0);
   const module = ready || writing ? here : (next && plan.modules.find(m => m.lessons?.some(l => l.id === next.id))) || here;
   const where = [shortTitle(plan.title), module && `Module ${plan.modules.indexOf(module) + 1}`,
     ready ? 'Quiz' : !writing && next && module && `Lesson ${module.lessons.findIndex(l => l.id === next.id) + 1} of ${module.lessons.length}`].filter(Boolean).join(' · ');

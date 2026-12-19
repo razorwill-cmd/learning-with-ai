@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useCallback } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AppUser, LearningPlan } from '../types';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -88,6 +88,10 @@ interface Props {
 // Matches addresses to pages. No logic of its own.
 export const MainView: React.FC<Props> = React.memo(({ user, auth, learning, notes, forum, invitations, review, setup, plan, goBack }) => {
   const navigate = useNavigate();
+  // Back goes to a fixed place, not to the page opened before (which could be anything, Inbox say). The tutor, opened
+  // from a lesson, still goes back to it.
+  const toHome = useCallback(() => navigate(paths.home), [navigate]);
+  const toInbox = useCallback(() => navigate(paths.inbox), [navigate]);
   const { pathname } = useLocation();
   const job = learning.jobs.at(pathname);
   if (job) {
@@ -120,7 +124,7 @@ export const MainView: React.FC<Props> = React.memo(({ user, auth, learning, not
     <Suspense fallback={RouteFallback}>
       <Routes>
         <Route path={paths.home} element={home} />
-        <Route path="/start" element={<StartPlan onCreate={learning.createPlan} onBack={goBack} showCosts={Boolean(user.isAdmin)} />} />
+        <Route path="/start" element={<StartPlan onCreate={learning.createPlan} onBack={toHome} showCosts={Boolean(user.isAdmin)} />} />
         <Route path="/new/:id" element={<NewPlan learning={learning} />} />
         <Route path={paths.login} element={<Navigate to={paths.home} replace />} />
         <Route path={paths.register} element={<Navigate to={paths.home} replace />} />
@@ -133,30 +137,32 @@ export const MainView: React.FC<Props> = React.memo(({ user, auth, learning, not
           <Route path="book" element={<BookPage />} />
           <Route path="certificate" element={<MyCertificatePage />} />
         </Route>
-        <Route path={paths.review} element={<ReviewView onChange={review.refresh} onBack={goBack} />} />
-        <Route path={paths.projects} element={<ProjectsLibraryView onBack={goBack} />} />
-        <Route path={paths.podcasts} element={<PodcastsLibraryView plans={learning.plans} onBack={goBack} />} />
-        <Route path={paths.scormCourses} element={<ScormCoursesView user={user} onBack={goBack} />} />
+        <Route path={paths.review} element={<ReviewView onChange={review.refresh} />} />
+        <Route path={paths.projects} element={<ProjectsLibraryView onBack={toHome} />} />
+        <Route path={paths.podcasts} element={<PodcastsLibraryView plans={learning.plans} onBack={toHome} />} />
+        <Route path={paths.scormCourses} element={<ScormCoursesView user={user} onBack={toHome} />} />
         <Route path={paths.marketplace} element={<Navigate to={paths.home} replace />} />
-        <Route path={paths.inbox} element={<InboxView user={user} learningPlans={learning.plans} onBack={goBack} />} />
-        <Route path="/inbox/:id" element={<InboxView user={user} learningPlans={learning.plans} onBack={goBack} />} />
-        <Route path={paths.weakSpots} element={<WeakSpotsView onBack={goBack} />} />
-        <Route path={paths.knowledgeMap} element={<KnowledgeGraphView onBack={goBack} />} />
-        <Route path={paths.analytics} element={<AnalyticsView onBack={goBack} />} />
-        <Route path={paths.planner} element={<StudyPlannerView plans={learning.plans} onBack={goBack} />} />
-        <Route path={paths.notes} element={<NotesView notes={notes.notes} onAddNote={notes.add} onUpdateNote={notes.update} onDeleteNote={notes.remove} onBack={goBack} plans={learning.plans} />} />
+        <Route path={paths.inbox} element={<InboxView user={user} learningPlans={learning.plans} onBack={toHome} />} />
+        <Route path="/inbox/:id" element={<InboxView user={user} learningPlans={learning.plans} onBack={toInbox} />} />
+        <Route path={paths.weakSpots} element={<WeakSpotsView />} />
+        <Route path={paths.knowledgeMap} element={<KnowledgeGraphView onBack={toHome} />} />
+        <Route path={paths.analytics} element={<AnalyticsView onBack={toHome} />} />
+        <Route path={paths.planner} element={<StudyPlannerView onBack={toHome} />} />
+        <Route path={paths.notes} element={notes.loadError
+          ? <Notice title="Your notes could not be loaded" text={notes.loadError} action="Try again" onAction={notes.ensureLoaded} />
+          : notes.loaded ? <NotesView notebook={notes} onBack={toHome} plans={learning.plans} /> : RouteFallback} />
         <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
         <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />
-        <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={goBack} />} />
+        <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={toHome} />} />
         <Route path={paths.tutor} element={<TutorRoute onBack={goBack} activePlan={plan} />} />
-        <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={goBack} />} />
-        <Route path={paths.helpDesk} element={<HelpDeskView onBack={goBack} />} />
+        <Route path={paths.invitations} element={<InvitationsView invitations={invitations.invitations} onRespond={invitations.respond} onBack={toHome} />} />
+        <Route path={paths.helpDesk} element={<HelpDeskView onBack={toHome} />} />
         <Route path="/help-desk/:reportId" element={<HelpReportView />} />
-        <Route path={paths.profile} element={<ProfileView user={user} learningPlans={learning.plans} onSave={auth.updateUser} onBack={goBack} />} />
-        <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={goBack} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} onUpdateUser={auth.updateUser} />} />
+        <Route path={paths.profile} element={<ProfileView user={user} learningPlans={learning.plans} onSave={auth.updateUser} onBack={toHome} />} />
+        <Route path={paths.settings} element={<SettingsView user={user} learningPlans={learning.plans} onBack={toHome} onDeleteAllPlans={learning.deleteAllPlans} onDeletePlan={learning.deletePlan} onExportData={() => exportBackup(user.id)} onImportData={file => importBackup(user.id, file)} onClearDatabase={() => navigate(paths.reset)} onUpdateUser={auth.updateUser} />} />
         <Route path={paths.issueTranscript} element={<IssueTranscript onBack={() => navigate(paths.settings)} />} />
-        <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={goBack} onKeyChange={setup.saved} /> : <Navigate to={paths.home} replace />} />
-        <Route path={paths.sample} element={<SampleCourseView userId={user.id} plans={learning.plans} isLoaded={learning.isLoaded} onAdd={learning.addSample} onRefresh={learning.refreshPlans} onOpen={learning.openPlan} onBack={goBack} />} />
+        <Route path={paths.admin} element={user.isAdmin ? <AdminView user={user} onBack={toHome} onKeyChange={setup.saved} /> : <Navigate to={paths.home} replace />} />
+        <Route path={paths.sample} element={<SampleCourseView userId={user.id} plans={learning.plans} isLoaded={learning.isLoaded} onAdd={learning.addSample} onRefresh={learning.refreshPlans} onOpen={learning.openPlan} onBack={toHome} />} />
         <Route path={paths.setup} element={user.isAdmin ? <SetupView setup={setup} onLater={() => { setup.setLater(); navigate(paths.home); }} onStart={() => navigate(paths.home)} onInvite={() => navigate(paths.admin)} /> : <Navigate to={paths.home} replace />} />
         <Route path="*" element={<Notice title="Page not found" text="Nothing lives at this address." />} />
       </Routes>

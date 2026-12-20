@@ -1,15 +1,12 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
-import { Link } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { ForumPost, ForumComment, AppUser, LearningPlan } from '../types';
 import { Avatar } from './Avatar';
-import { FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
+import { SHARE_PLAN_POST_ID } from '../constants';
 import { renderMarkdown } from '../lib/markdown';
-import { paths } from '../lib/paths';
 import { planPercent } from '../lib/progress';
-import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ArrowDownIcon } from './icons/ArrowDownIcon';
 import { ShareIcon } from './icons/ShareIcon';
@@ -25,8 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Toggle } from '@/src/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/src/components/ui/empty';
-import { MessagesSquare, Search } from 'lucide-react';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
+import { MessagesSquare } from 'lucide-react';
 
 interface ForumPostViewProps {
   user: AppUser;
@@ -193,9 +189,6 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
 }) => {
   const [newComment, setNewComment] = useState('');
   const [selectedPlanId, setSelectedPlanId] = useState('');
-  const [openFaqKeys, setOpenFaqKeys] = useState<Set<string>>(() => new Set(['0']));
-  const [faqQuery, setFaqQuery] = useState('');
-  const [faqCategory, setFaqCategory] = useState<string>('All');
   const [commentSort, setCommentSort] = useState<CommentSort>('top');
   const [replyPreview, setReplyPreview] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
@@ -226,41 +219,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
     });
   }, [comments, commentSort]);
 
-  const isFaqPost = post.id === FAQ_POST_ID;
   const isSharePlanPost = post.id === SHARE_PLAN_POST_ID;
-
-  const faqItems = useMemo(() => {
-    if (isFaqPost) {
-      try {
-        const parsed = JSON.parse(post.content);
-        if (parsed.faqs && Array.isArray(parsed.faqs)) {
-          return parsed.faqs as { category?: string; question: string; answer: string }[];
-        }
-      } catch (e) {
-        console.error('Failed to parse FAQ content JSON', e);
-      }
-    }
-    return [];
-  }, [isFaqPost, post.content]);
-
-  const faqCategories = useMemo(() => {
-    const cats: string[] = [];
-    for (const item of faqItems) {
-      if (item.category && !cats.includes(item.category)) cats.push(item.category);
-    }
-    return cats;
-  }, [faqItems]);
-
-  const filteredFaqs = useMemo(() => {
-    const q = faqQuery.trim().toLowerCase();
-    return faqItems
-      .map((item, idx) => ({ ...item, key: String(idx) }))
-      .filter(item => {
-        if (faqCategory !== 'All' && item.category !== faqCategory) return false;
-        if (q && !`${item.question} ${item.answer} ${item.category || ''}`.toLowerCase().includes(q)) return false;
-        return true;
-      });
-  }, [faqItems, faqCategory, faqQuery]);
 
   const handleQuote = (c: ForumComment) => {
     const snippet = c.content.trim().split('\n')[0].slice(0, 140);
@@ -300,154 +259,6 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
       }
     }
     setIsPosting(false);
-  };
-
-  const renderPostContent = () => {
-    if (isFaqPost) {
-      const allOpen = filteredFaqs.length > 0 && filteredFaqs.every(f => openFaqKeys.has(f.key));
-      const toggleFaq = (k: string) => {
-        setOpenFaqKeys(prev => {
-          const next = new Set(prev);
-          if (next.has(k)) next.delete(k);
-          else next.add(k);
-          return next;
-        });
-      };
-      const toggleAll = () => {
-        if (allOpen) setOpenFaqKeys(new Set());
-        else setOpenFaqKeys(new Set(filteredFaqs.map(f => f.key)));
-      };
-
-      const catCounts = new Map<string, number>();
-      faqItems.forEach(f => {
-        if (f.category) catCounts.set(f.category, (catCounts.get(f.category) || 0) + 1);
-      });
-
-      return (
-        <div className="space-y-5">
-          {/* FAQ Hero Search & Stats Bar */}
-          <div className="rounded-xl border border-brand-border/80 bg-brand-well p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative min-w-0 flex-1 sm:max-w-md">
-                <InputGroup className="h-8 w-full"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
-                  value={faqQuery}
-                  onChange={e => setFaqQuery(e.target.value)}
-                  placeholder="Search frequently asked questions…"
-                /></InputGroup>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full border border-brand-border bg-brand-surface px-3 py-1 tabular-nums text-brand-text-muted">
-                  Showing <strong className="text-brand-text">{filteredFaqs.length}</strong> of {faqItems.length}
-                </span>
-                <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={toggleAll}>
-                  {allOpen ? 'Collapse all' : 'Expand all'}
-                </Button>
-              </div>
-            </div>
-
-            {faqCategories.length > 0 && (
-              <div className="mt-3.5 flex flex-wrap gap-1.5">
-                {['All', ...faqCategories].map(cat => {
-                  const count = cat === 'All' ? faqItems.length : catCounts.get(cat) || 0;
-                  const active = faqCategory === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setFaqCategory(cat)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                        active
-                          ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text shadow-sm'
-                          : 'border-brand-border bg-brand-surface text-brand-text-muted hover:text-brand-text'
-                      }`}
-                    >
-                      <span>{cat}</span>
-                      <span className="text-[10px] tabular-nums opacity-75">{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {filteredFaqs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-brand-border bg-brand-well/60 p-8 text-center">
-              <p className="text-sm font-semibold">No questions match “{faqQuery}”</p>
-              <p className="mt-1 text-xs text-brand-text-muted">Try a different keyword or switch back to All categories.</p>
-              <Button variant="outline" className="mt-3 px-3 py-1.5 text-xs"
-                type="button"
-                onClick={() => { setFaqQuery(''); setFaqCategory('All'); }}
-              >
-                Reset filters
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {filteredFaqs.map(item => {
-                const isOpen = openFaqKeys.has(item.key);
-                return (
-                  <div
-                    key={item.key}
-                    className={`rounded-xl border transition ${
-                      isOpen
-                        ? 'border-brand-gold/60 bg-brand-surface shadow-sm'
-                        : 'border-brand-border/80 bg-brand-well/60 hover:border-brand-text/25'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleFaq(item.key)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
-                      aria-expanded={isOpen}
-                    >
-                      <div className="min-w-0">
-                        {item.category && faqCategory === 'All' && (
-                          <Badge variant="secondary" className="mb-1 border border-brand-gold/30 bg-brand-gold/10 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
-                            {item.category}
-                          </Badge>
-                        )}
-                        <h3 className="text-[15px] font-semibold leading-snug text-brand-text">{item.question}</h3>
-                      </div>
-                      <ChevronDownIcon
-                        className={`h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform duration-150 ${
-                          isOpen ? 'rotate-180 text-brand-gold-text' : ''
-                        }`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="border-t border-brand-border/60 px-4 pb-4 pt-3">
-                        <div
-                          className="prose max-w-none text-sm leading-relaxed"
-                          dangerouslySetInnerHTML={{ __html: renderMarkdown(item.answer) }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Still need help footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-well p-4 text-xs">
-            <div>
-              <p className="font-semibold text-brand-text">Didn&apos;t find what you were looking for?</p>
-              <p className="mt-0.5 text-brand-text-muted">Ask the AI tutor anytime, or send a question directly to the Help desk.</p>
-            </div>
-            <Button asChild variant="outline" className="px-3.5 py-1.5 text-xs"><Link to={paths.helpDesk}>
-              Open Help desk →
-            </Link></Button>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div
-        className="prose max-w-none text-[15px] leading-relaxed"
-        dangerouslySetInnerHTML={{ __html: renderMarkdown(post.content || '') }}
-      />
-    );
   };
 
   const renderCommentForm = () => {
@@ -539,16 +350,16 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
           <div className="flex items-center justify-between gap-2 border-b border-brand-border bg-brand-surface-light/40 px-2.5 py-1.5 text-xs">
             <div className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-[11px]">
               <Toggle variant="segmented" pressed={!replyPreview} size="auto"
-               
-               
+
+
                 onClick={() => setReplyPreview(false)}
                 className="rounded-full px-2.5 py-0.5 text-brand-text-muted"
               >
                 Write
               </Toggle>
               <Toggle variant="segmented" pressed={replyPreview} size="auto"
-               
-               
+
+
                 onClick={() => setReplyPreview(true)}
                 className="rounded-full px-2.5 py-0.5 text-brand-text-muted"
               >
@@ -612,116 +423,103 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
         </div>
       </div>
 
-      <div className={`grid items-start gap-5 ${isFaqPost ? '' : 'lg:grid-cols-[minmax(0,1fr)_360px]'}`}>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-4">
           {/* Original post card */}
           <article className="card relative overflow-hidden p-6">
-            {!isFaqPost && (
-              <>
-                <div
-                  className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-gold via-brand-gold/50 to-transparent"
-                  aria-hidden="true"
-                />
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-brand-border pb-3.5">
-                  <div className="flex items-center gap-3">
-                    <Avatar avatar={post.userAvatar} className="h-10 w-10 rounded-full" />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
-                        {post.userId === 'system' && (
-                          <Badge variant="secondary" className="border border-brand-gold/35 bg-brand-gold/15 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
-                            Official Thread
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-brand-text-muted">{new Date(post.createdAt).toLocaleString()}</p>
-                    </div>
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-gold via-brand-gold/50 to-transparent"
+              aria-hidden="true"
+            />
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-brand-border pb-3.5">
+              <div className="flex items-center gap-3">
+                <Avatar avatar={post.userAvatar} className="h-10 w-10 rounded-full" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold text-brand-text">{post.userName}</p>
+                    {post.userId === 'system' && (
+                      <Badge variant="secondary" className="border border-brand-gold/35 bg-brand-gold/15 text-[10px] font-semibold uppercase tracking-wider text-brand-gold-text">
+                        Official Thread
+                      </Badge>
+                    )}
                   </div>
-                  <Badge variant="outline" className="bg-brand-well px-2.5 text-[11px] font-medium text-brand-text-muted">
-                    {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
-                  </Badge>
+                  <p className="text-xs text-brand-text-muted">{new Date(post.createdAt).toLocaleString()}</p>
                 </div>
-              </>
-            )}
-
-            {renderPostContent()}
-
-            {!isFaqPost && (
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
-                <VoteControls
-                  score={postVoteScore}
-                  userVote={postUserVote}
-                  onVote={v => onVoteOnPost(post.id, v)}
-                />
-                <span className="text-xs text-brand-text-muted">
-                  {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
-                </span>
               </div>
-            )}
+              <Badge variant="outline" className="bg-brand-well px-2.5 text-[11px] font-medium text-brand-text-muted">
+                {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
+              </Badge>
+            </div>
+
+            <div className="prose max-w-none text-[15px] leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(post.content || '') }} />
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-4">
+              <VoteControls
+                score={postVoteScore}
+                userVote={postUserVote}
+                onVote={v => onVoteOnPost(post.id, v)}
+              />
+              <span className="text-xs text-brand-text-muted">
+                {comments.length} {comments.length === 1 ? 'reply' : 'replies'}
+              </span>
+            </div>
           </article>
 
           {/* Replies section */}
-          {!isFaqPost && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
-                <h2 className="text-sm font-semibold text-brand-text">
-                  {sortedComments.length === 1 ? '1 reply' : `${sortedComments.length} replies`}
-                </h2>
-                {sortedComments.length > 1 && (
-                  <ToggleGroup type="single" value={String(commentSort)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
-                    {([['top', 'Top'], ['newest', 'Newest'], ['oldest', 'Oldest']] as const).map(([k, lbl]) => (
-                      <ToggleGroupItem value={String(k)}
-                       
-                        key={k}
-                       
-                        onClick={() => setCommentSort(k)}
-                        className="rounded-full px-2.5 py-0.5"
-                      >
-                        {lbl}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
-                )}
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+            <h2 className="text-sm font-semibold text-brand-text">
+              {sortedComments.length === 1 ? '1 reply' : `${sortedComments.length} replies`}
+            </h2>
+            {sortedComments.length > 1 && (
+              <ToggleGroup type="single" value={String(commentSort)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 text-xs gap-0">
+                {([['top', 'Top'], ['newest', 'Newest'], ['oldest', 'Oldest']] as const).map(([k, lbl]) => (
+                  <ToggleGroupItem value={String(k)}
 
-              {sortedComments.length === 0 ? (
-                <Empty className="card border-dashed">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-                    <EmptyTitle>{isSharePlanPost ? 'No shared courses yet' : 'No replies yet'}</EmptyTitle>
-                    <EmptyDescription>{isSharePlanPost
-                      ? 'Pick one of your favorite courses on the right to share its curriculum with other learners.'
-                      : 'Be the first to share a suggestion, vote on ideas, or kick off the discussion on the right.'}</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <div className="space-y-3">
-                  {sortedComments.map(c => (
-                    <CommentCard
-                      key={c.id}
-                      comment={c}
-                      user={user}
-                      isOp={c.userId === post.userId}
-                      isTopReply={c.id === topCommentId}
-                      onVote={onVoteOnComment}
-                      onQuote={handleQuote}
-                      onCreatePlan={onCreatePlan}
-                      onCopyCourse={onCopyCourse}
-                      isSharePlanPost={isSharePlanPost}
-                      onSetPlanOfTheWeek={onSetPlanOfTheWeek}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
+                    key={k}
+
+                    onClick={() => setCommentSort(k)}
+                    className="rounded-full px-2.5 py-0.5"
+                  >
+                    {lbl}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            )}
+          </div>
+          {sortedComments.length === 0 ? (
+            <Empty className="card border-dashed">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
+                <EmptyTitle>{isSharePlanPost ? 'No shared courses yet' : 'No replies yet'}</EmptyTitle>
+                <EmptyDescription>{isSharePlanPost
+                  ? 'Pick one of your favorite courses on the right to share its curriculum with other learners.'
+                  : 'Be the first to share a suggestion, vote on ideas, or kick off the discussion on the right.'}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="space-y-3">
+              {sortedComments.map(c => (
+                <CommentCard
+                  key={c.id}
+                  comment={c}
+                  user={user}
+                  isOp={c.userId === post.userId}
+                  isTopReply={c.id === topCommentId}
+                  onVote={onVoteOnComment}
+                  onQuote={handleQuote}
+                  onCreatePlan={onCreatePlan}
+                  onCopyCourse={onCopyCourse}
+                  isSharePlanPost={isSharePlanPost}
+                  onSetPlanOfTheWeek={onSetPlanOfTheWeek}
+                />
+              ))}
+            </div>
           )}
         </div>
 
-        {!isFaqPost && (
-          <Panel title={isSharePlanPost ? 'Share a plan' : 'Add a reply'} className="order-first lg:sticky lg:top-4 lg:order-none">
-            {renderCommentForm()}
-          </Panel>
-        )}
+        <Panel title={isSharePlanPost ? 'Share a plan' : 'Add a reply'} className="order-first lg:sticky lg:top-4 lg:order-none">
+          {renderCommentForm()}
+        </Panel>
       </div>
     </div>
   );

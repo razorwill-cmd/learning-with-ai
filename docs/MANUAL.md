@@ -422,7 +422,10 @@ Before entering a live call, participants check their setup in a dedicated Green
 - Delivered in real time over SSE (`lwa:dm-received`) with instant toast alerts.
 
 ### 7.4 Forum, FAQ & Plan of the Week (`/forum`)
-- **3 Pinned Resources**: *Request a feature*, *Questions and answers* (searchable, categorized FAQ accordion), and *Share a plan*.
+- Find **Request a feature**, **Questions and answers** and **Share a plan** pinned in the Forum.
+- Open **Help & resources** → **Questions and answers** to browse the FAQ at `/forum/static-faq-post`. Choose a topic from the left column or the topic menu on a phone. Search across questions and answers using words in any order, such as `PDF scan` or `SCORM save`. Counts show how many answers match in each topic.
+- **Expand all** and **Collapse all** apply to the current results. **Clear filters** returns to the full list. An answer can also take you directly to a relevant screen, such as **Open Settings**.
+- **Copy answer link** opens a specific question for another signed-in user on the same site. **Copy FAQ link** shares the whole list. If clipboard access is blocked, select and copy the displayed address. For a private support request, use **Open Help desk**.
 - **Discussions**: Filter by category (*Discussion*, *Question*, *Showcase*, *Study Tip*, *Feature Idea*), sort (*Newest*, *Top voted*, *Most discussed*, *Unanswered*), search, upvote/downvote, quote replies, and write in Markdown with live preview & voice dictation.
 - **Share a Plan & Plan of the Week**: Share any of your courses with a recommendation note. A course you own is shared as a copy: its **Share link** turns on, and others click **Copy this course** to get the lessons already written at **no AI cost**. The copy starts fresh, so its lessons and modules open one by one as usual. While you have the Share link off (or after you delete the course), the reply says *This course is no longer shared.* and offers **Build with AI from its topic**. Courses you don't own, and shares from before copies, offer **Build this plan** (the AI writes a new course from the topic). Admins can click **Feature** on any shared plan to pin it as **★ Plan of the week** on every learner's Dashboard.
 

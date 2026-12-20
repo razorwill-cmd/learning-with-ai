@@ -110,7 +110,7 @@ Keep the resources for learning together instead of scattering them across diffe
 
 Bring discussion and collaboration into the learning experience.
 
-- Community forum with discussions and course sharing.
+- Community forum with discussions, course sharing and a [searchable FAQ](docs/MANUAL.md#74-forum-faq--plan-of-the-week-forum). Share a link to one answer or jump straight to the relevant app screen.
 - Learner Inbox for teacher messages and course notices.
 - Integrated help desk, invitations, and real-time notifications.
 - Self-hosted WebRTC Live Meet with pre-join Green Room, screen sharing, active-speaker highlighting, spotlight pinning, host controls, reactions, local recording, and side chat.

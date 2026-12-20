@@ -110,7 +110,8 @@ Keep the resources for learning together instead of scattering them across diffe
 
 Bring discussion and collaboration into the learning experience.
 
-- Community forum with discussions, course sharing and a [searchable FAQ](docs/MANUAL.md#74-forum-faq--plan-of-the-week-forum). Share a link to one answer or jump straight to the relevant app screen.
+- [Community hub](docs/MANUAL.md#74-forum-faq--plan-of-the-week-forum) with trending discussions, unanswered questions, a personal feed, saved posts, Plan of the week and searchable FAQs.
+- Follow discussions and open the bell’s **Community** tab for replies, @mentions and feature request updates. Each alert links to the relevant discussion or request.
 - Open **Help & resources** → **Share a plan** to browse the Plan gallery. Preview and copy courses, recommend a topic without publishing lessons, or vote on community favorites.
 - Open **Help & resources** → **Request a feature** to suggest AI modules and app improvements, vote on ideas, join a discussion and follow admin updates.
 - Learner Inbox for teacher messages and course notices.

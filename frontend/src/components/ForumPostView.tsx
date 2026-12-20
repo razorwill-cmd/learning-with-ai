@@ -1,3 +1,6 @@
+import { useLocation } from 'react-router-dom';
+import type { Forum } from '../hooks/useForum';
+import { CommunityActions } from './CommunityActions';
 import React, { useState, useMemo, useRef } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import { PageHeader, Panel } from './Page';
@@ -19,6 +22,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { MessagesSquare } from 'lucide-react';
 
 interface ForumPostViewProps {
+  forum: Forum;
   user: AppUser;
   post: ForumPost;
   comments: ForumComment[];
@@ -80,11 +84,19 @@ const CommentCard: React.FC<{
   onCreatePlan: (topic: string) => void;
   onCopyCourse: (token: string) => Promise<void>;
 }> = ({ comment, user, isOp, isTopReply, onVote, onQuote, onCreatePlan, onCopyCourse }) => {
+  const { hash, key } = useLocation();
+  const linked = hash.slice(1) === comment.id;
+  const box = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!linked) return;
+    box.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView({ block: 'center' });
+  }, [linked, key]);
   const voteScore = (comment.upvotes || 0) - (comment.downvotes || 0);
   const userVote = comment.userVotes?.[user.id];
 
   return (
-    <div className="flex items-start gap-3">
+    <div ref={box} tabIndex={-1} className={`flex items-start gap-3 rounded-xl ${linked ? 'ring-2 ring-primary' : ''}`}>
       <Avatar avatar={comment.userAvatar} className="mt-1 h-9 w-9 flex-shrink-0 rounded-full" />
       <div
         className={`card min-w-0 flex-1 p-4 ${
@@ -156,6 +168,7 @@ const CommentCard: React.FC<{
 };
 
 export const ForumPostView: React.FC<ForumPostViewProps> = ({
+  forum,
   user,
   post,
   comments,
@@ -297,7 +310,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
               id="new-comment"
               value={newComment}
               onChange={e => setNewComment(e.target.value)}
-              placeholder="Write a reply in Markdown…"
+              placeholder="Write a reply or mention @username…"
               className="w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-brand-text placeholder:text-brand-text-muted/60 focus:outline-none"
               rows={4}
               required
@@ -322,7 +335,8 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
           intro={`Posted by ${post.userName} · ${relativeTime(post.createdAt)}`}
           onBack={onBack}
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CommunityActions forum={forum} id={post.id} />
           {parsedTitle.category && (
             <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${categoryBadgeClass(parsedTitle.category)}`}>
               {categoryLabel(parsedTitle.category)}

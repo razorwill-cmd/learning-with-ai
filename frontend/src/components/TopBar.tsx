@@ -134,7 +134,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           </Button></TooltipTrigger><TooltipContent>Private Admin ↔ Learner messages</TooltipContent></Tooltip>
         )}
         <Tooltip><TooltipTrigger asChild><Button type="button" variant="outline" size="sm" onClick={onToggleChat} aria-label="Ask the tutor"><MessageSquare /><span className="hidden lg:inline">Ask the tutor</span></Button></TooltipTrigger><TooltipContent>Ask the tutor</TooltipContent></Tooltip>
-        <NotificationCenter
+        <NotificationCenter key={user.id} userId={user.id}
           pendingInvitationCount={pendingInvitationCount}
           onViewInvitations={onViewInvitations}
           onViewSettings={onViewSettings}

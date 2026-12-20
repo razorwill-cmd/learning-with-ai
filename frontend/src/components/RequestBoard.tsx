@@ -140,6 +140,7 @@ function RequestCard({ item, replies, user, forum, linked }: Pick<BoardProps, 'f
   item: ForumComment; replies: ForumComment[]; linked: boolean;
 }) {
   const [discuss, setDiscuss] = useState(false);
+  const { key } = useLocation();
   const [editing, setEditing] = useState(false);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
@@ -149,10 +150,11 @@ function RequestCard({ item, replies, user, forum, linked }: Pick<BoardProps, 'f
   const status = data?.status || 'open';
   useEffect(() => {
     if (linked) {
+      if (replies.length) setDiscuss(true);
       card.current?.focus({ preventScroll: true });
       card.current?.scrollIntoView({ block: 'center' });
     }
-  }, [linked]);
+  }, [linked, key, replies.length]);
   const copy = async () => {
     const url = new URL(paths.post(item.postId), window.location.origin);
     url.hash = item.id;
@@ -213,7 +215,7 @@ function RequestCard({ item, replies, user, forum, linked }: Pick<BoardProps, 'f
 }
 
 export function RequestBoard({ user, forum, post }: BoardProps) {
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
   const [composer, setComposer] = useState<RequestKind | null>(null);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('');
@@ -227,6 +229,9 @@ export function RequestBoard({ user, forum, post }: BoardProps) {
   const clear = () => {
     setQuery(''); setKind(''); setStatus(''); setMine(false);
   };
+  useEffect(() => {
+    if (hash) { setQuery(''); setKind(''); setStatus(''); setMine(false); setChosen(''); }
+  }, [key, hash]);
   const selected = chosen || hash.slice(1);
   const ready = forum.commentState === 'ready';
   const creating = () => setComposer('module');

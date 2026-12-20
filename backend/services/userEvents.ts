@@ -1,5 +1,23 @@
 import express from 'express';
 
+// These subscriptions have no natural end. Finish them on shutdown so server.close()
+// can still wait for ordinary requests and AI jobs without hitting the hard timeout.
+const eventStreams = new Set<express.Response>();
+let stopping = false;
+export const trackEventStream = (res: express.Response) => {
+  if (stopping) { res.status(503).end(); return false; }
+  eventStreams.add(res);
+  res.once('close', () => eventStreams.delete(res));
+  return true;
+};
+
+export const endEventStreams = () => {
+  stopping = true;
+  for (const res of eventStreams) {
+    if (!res.writableEnded) res.end();
+  }
+};
+
 const MAX_USER_STREAMS = 10;
 interface ClientStream {
   res: express.Response;
@@ -16,6 +34,7 @@ const writeEvent = (res: express.Response, event: string, data: unknown) => {
 };
 
 export const subscribeUserEvents = (userId: string, req: express.Request, res: express.Response) => {
+  if (!trackEventStream(res)) return;
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');

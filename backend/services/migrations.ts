@@ -728,6 +728,31 @@ const migrations: Migration[] = [
       if (!cols.length) await c.query('ALTER TABLE forum_comments ADD COLUMN requestInfo JSON NULL');
     },
   },
+  {
+    id: '049-community-hub',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS forum_marks (
+        userId VARCHAR(255) NOT NULL, postId VARCHAR(255) NOT NULL,
+        saved BOOLEAN NOT NULL DEFAULT FALSE, following BOOLEAN NOT NULL DEFAULT FALSE,
+        PRIMARY KEY (userId, postId), INDEX (postId, following),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (postId) REFERENCES forum_posts(id) ON DELETE CASCADE
+      )`);
+      await c.query(`CREATE TABLE IF NOT EXISTS forum_alerts (
+        userId VARCHAR(255) NOT NULL, sourceId VARCHAR(270) NOT NULL,
+        postId VARCHAR(255) NOT NULL, commentId VARCHAR(255), kind VARCHAR(30) NOT NULL, createdAt BIGINT NOT NULL,
+        PRIMARY KEY (userId, sourceId), INDEX (userId, createdAt),
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (postId) REFERENCES forum_posts(id) ON DELETE CASCADE,
+        FOREIGN KEY (commentId) REFERENCES forum_comments(id) ON DELETE CASCADE
+      )`);
+      // Preserve existing alerts during the switch to recipient-specific delivery.
+      await c.query(`INSERT IGNORE INTO forum_alerts (userId, sourceId, postId, commentId, kind, createdAt)
+        SELECT u.id, c.id, p.id, c.id, 'forum_reply', c.createdAt FROM forum_comments c
+        JOIN forum_posts p ON p.id=c.postId JOIN users u ON u.id=p.userId
+        WHERE c.userId <> u.id AND c.createdAt >= ?`, [Date.now() - 14 * 86400000]);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

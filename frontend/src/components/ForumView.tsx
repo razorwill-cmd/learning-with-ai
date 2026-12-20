@@ -6,7 +6,11 @@ import { PageHeader } from './Page';
 import { ForumPost } from '../types';
 import { PlusIcon } from './icons/PlusIcon';
 import { Avatar } from './Avatar';
-import { PinIcon } from './icons/PinIcon';
+import { Link } from 'react-router-dom';
+import { paths } from '../lib/paths';
+import { CommunityActions } from './CommunityActions';
+import type { Forum } from '../hooks/useForum';
+import { discussionFeed, type Feed } from '../lib/communityHub';
 import { REQUEST_MODULE_POST_ID, FAQ_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ChatBubbleOvalLeftEllipsisIcon } from './icons/ChatBubbleOvalLeftEllipsisIcon';
@@ -16,11 +20,11 @@ import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { Toggle } from '@/src/components/ui/toggle';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/src/components/ui/input-group';
-import { Search } from 'lucide-react';
+import { Bell, Bookmark, BookOpen, CircleHelp, Flame, Lightbulb, MessagesSquare, RefreshCw, Search, Sparkles, Star } from 'lucide-react';
 
 interface ForumViewProps {
-  posts: ForumPost[];
-  onAddPost: (title: string, content: string) => Promise<boolean>;
+  userId: string;
+  forum: Forum;
   onViewPost: (post: ForumPost) => void;
   onBack: () => void;
 }
@@ -72,7 +76,23 @@ const stripExcerpt = (raw: string): string => {
 
 type SortMode = 'newest' | 'top' | 'discussed' | 'unanswered';
 
-export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPost, onBack }) => {
+const feeds = [
+  ['all', 'All discussions', MessagesSquare], ['personal', 'For you', Sparkles], ['trending', 'Trending', Flame],
+  ['questions', 'Unanswered questions', CircleHelp], ['saved', 'Saved', Bookmark], ['following', 'Following', Bell],
+] as const;
+const feedHints: Record<Feed, string> = {
+  all: '', personal: 'Discussions you started, joined, saved or followed, ordered by latest activity.',
+  trending: 'Active in the last 7 days, ranked by recent replies, votes and freshness.',
+  questions: 'Questions waiting for their first reply.', saved: 'Discussions you bookmarked for later.',
+  following: 'Discussions you follow. New replies appear under Community in your notifications.',
+};
+
+export const ForumView: React.FC<ForumViewProps> = ({ userId, forum, onViewPost, onBack }) => {
+  const { posts, addPost: onAddPost, hub } = forum;
+  const [feed, setFeed] = useState<Feed>('all');
+  const featured = hub.featured;
+  const [refreshing, setRefreshing] = useState(false);
+  const reload = async () => { setRefreshing(true); await forum.refresh(); setRefreshing(false); };
   const [composerOpen, setComposerOpen] = useState(false);
   const [category, setCategory] = useState<ForumCategory>('Discussion');
   const [title, setTitle] = useState('');
@@ -101,9 +121,10 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posts]);
 
+  const feedPosts = useMemo(() => discussionFeed(regularPosts, hub, userId, feed, Date.now()), [regularPosts, hub, userId, feed]);
   const q = query.trim().toLowerCase();
   const filteredRegular = useMemo(() => {
-    return regularPosts
+    return feedPosts
       .filter(p => {
         const parsed = parseForumTitle(p.title);
         if (filterCat !== 'all' && (parsed.category || 'Discussion') !== filterCat) return false;
@@ -115,6 +136,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
         return true;
       })
       .sort((a, b) => {
+        if (feed === 'trending' || feed === 'personal') return 0;
         if (sortBy === 'top') {
           return ((b.upvotes || 0) - (b.downvotes || 0)) - ((a.upvotes || 0) - (a.downvotes || 0));
         }
@@ -123,7 +145,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
         }
         return b.createdAt - a.createdAt;
       });
-  }, [regularPosts, filterCat, sortBy, q]);
+  }, [feedPosts, feed, filterCat, sortBy, q]);
 
   const insertMd = (before: string, after = '', placeholder = 'text') => {
     const el = bodyRef.current;
@@ -147,6 +169,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
     const ok = await onAddPost(taggedTitle, content.trim());
     setSubmitting(false);
     if (!ok) return;
+    setFeed('all'); setFilterCat('all'); setQuery(''); setSortBy('newest');
     setTitle('');
     setContent('');
     setPreviewMode(false);
@@ -154,14 +177,19 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
   };
 
   return (
-    <div className="page space-y-6">
+    <div className="page">
+      <div className="mx-auto max-w-6xl space-y-5">
       {/* Header + Primary CTA */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <PageHeader
           title="Forum"
-          intro="Ask other learners, share a course, or pass on a study tip."
+          intro="Find a course, get help or share what you’ve learned."
           onBack={onBack}
         />
+        <div className="flex flex-wrap items-center gap-2">
+        <Button size="icon" variant="outline" aria-label="Refresh discussions" disabled={refreshing} onClick={() => void reload()}>
+          <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+        </Button>
         <Button className="px-4 py-2.5 text-sm"
           type="button"
           onClick={() => setComposerOpen(true)}
@@ -169,61 +197,55 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
           <PlusIcon className="h-4 w-4" />
           New discussion
         </Button>
+        </div>
       </div>
 
-
-      {/* Pinned Spotlight Cards */}
-      {pinnedPosts.length > 0 && (
-        <section aria-label="Pinned discussions">
-          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
-            <PinIcon className="h-3.5 w-3.5 text-brand-accent" />
-            <span>Pinned resources</span>
+      {(forum.listState === 'error' || forum.hubError) && <div role="alert" className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+        {forum.listState === 'error' ? 'Couldn’t load the latest discussions.' : 'Bookmarks and activity couldn’t refresh.'}
+        <Button size="sm" variant="outline" onClick={() => void reload()}>Try again</Button>
+      </div>}
+      {pinnedPosts.length > 0 && <section aria-label="Pinned discussions" className="space-y-3">
+        <h2 className="text-lg font-semibold tracking-tight">Community hub</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          {pinnedPosts.map(post => {
+            const faq = post.id === FAQ_POST_ID;
+            const plans = post.id === SHARE_PLAN_POST_ID;
+            const Icon = faq ? CircleHelp : plans ? BookOpen : Lightbulb;
+            return <button key={post.id} type="button" onClick={() => onViewPost(post)}
+              className="card group flex min-w-0 flex-row items-start gap-3 bg-gradient-to-br from-primary/10 to-transparent p-4 text-left transition hover:border-primary md:flex-col">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/30 bg-gradient-to-br from-white/25 via-primary/15 to-primary/25 text-brand-gold-text shadow-[inset_0_1px_1px_rgba(255,255,255,.4)] backdrop-blur">
+                <Icon className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span role="heading" aria-level={3} className="block font-semibold leading-snug group-hover:text-brand-gold-text">{post.title}</span>
+                <span className="mt-1 block text-sm text-brand-text-muted">{faq ? 'Find answers and step-by-step guides.' :
+                  plans ? 'Preview courses or recommend a topic.' : 'Pitch ideas, vote and check decisions.'}</span>
+              </span>
+            </button>;
+          })}
+        </div>
+        {featured?.sharedPlanTitle && <Link to={paths.post(SHARE_PLAN_POST_ID) + '#' + featured.id}
+          className="card flex flex-wrap items-center gap-3 border-primary/30 bg-primary/5 p-4 hover:border-primary">
+          <Star className="size-5 shrink-0 fill-current text-brand-gold-text" />
+          <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
+            <p className="text-xs font-medium text-brand-gold-text">Plan of the week · {featured.userName}</p>
+            <p className="font-semibold">{featured.sharedPlanTitle}</p>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
-            {pinnedPosts.map(post => {
-              const score = (post.upvotes || 0) - (post.downvotes || 0);
-              return (
-                <button
-                  key={post.id}
-                  type="button"
-                  onClick={() => onViewPost(post)}
-                  className="card flex flex-col justify-between gap-3 p-4 text-left transition hover:border-brand-accent/60 hover:bg-brand-surface-light"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="secondary" className="gap-1 border border-brand-accent/35 bg-brand-accent/10 text-[10px] font-semibold uppercase tracking-wide text-brand-gold-text">
-                        Pinned
-                      </Badge>
-                      <span className="text-xs text-brand-text-muted">{post.commentCount || 0} replies</span>
-                    </div>
-                    <h3 className="mt-2 line-clamp-2 text-sm font-semibold leading-snug text-brand-text">
-                      {post.title}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-brand-text-muted">
-                      {stripExcerpt(post.content)}
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-brand-border pt-2.5 text-xs text-brand-text-muted">
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Avatar avatar={post.userAvatar} className="h-5 w-5" />
-                      <span className="truncate">{post.userName}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-medium text-brand-text">
-                      <ArrowUpIcon className="h-3 w-3 text-brand-accent" />
-                      {score}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+          <span className="text-sm font-medium">View in gallery →</span>
+        </Link>}
+      </section>}
 
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Discussion feeds">
+        {feeds.map(([key, label, Icon]) => <Button key={key} size="sm" variant={feed === key ? 'default' : 'outline'}
+          aria-pressed={feed === key} onClick={() => { setFeed(key); setSortBy('newest'); setFilterCat('all'); setQuery(''); }}>
+          <Icon />{label}
+        </Button>)}
+      </div>
+      {feedHints[feed] && <p className="text-sm text-brand-text-muted">{feedHints[feed]}</p>}
       {/* Filter, Sort & Search Toolbar */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+          {feed !== 'questions' && <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setFilterCat('all')}
@@ -249,10 +271,10 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                 {c.label}
               </button>
             ))}
-          </div>
+          </div>}
 
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <Dropdown
+            {feed !== 'trending' && feed !== 'personal' && <Dropdown
               aria-label="Sort discussions"
               value={sortBy}
               onChange={e => setSortBy(e.target.value as SortMode)}
@@ -261,8 +283,8 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
               <option value="newest">Newest</option>
               <option value="top">Top voted</option>
               <option value="discussed">Most discussed</option>
-              <option value="unanswered">Unanswered</option>
-            </Dropdown>
+              {feed !== 'questions' && <option value="unanswered">Unanswered</option>}
+            </Dropdown>}
             <InputGroup className="h-8 flex-1 sm:w-56"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
@@ -273,21 +295,24 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
 
         {/* Main Discussion Feed */}
         <div className="space-y-2.5">
-          {filteredRegular.length === 0 ? (
+          {forum.listState === 'loading' ? <p role="status">Loading discussions…</p> :
+            forum.listState === 'error' && !posts.length ? null : filteredRegular.length === 0 ? (
             <div className="card p-10 text-center">
               <p className="text-lg font-semibold">
-                {regularPosts.length === 0 ? 'Start the first discussion' : 'No matching discussions'}
+                {feed === 'saved' && !feedPosts.length ? 'No saved discussions yet' :
+                  feed === 'following' && !feedPosts.length ? 'You’re not following any discussions yet' :
+                  regularPosts.length === 0 ? 'Start the first discussion' : 'No matching discussions'}
               </p>
               <p className="mt-1 text-sm text-brand-text-muted">
                 {regularPosts.length === 0
                   ? 'Ask a question, share a course you built, or post a study tip.'
-                  : 'Try clearing your search or category filter.'}
+                  : 'Try another feed or clear your filters.'}
               </p>
-              <div className="mt-5 flex justify-center gap-2">
-                {regularPosts.length > 0 && (filterCat !== 'all' || query || sortBy === 'unanswered') && (
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {regularPosts.length > 0 && (feed !== 'all' || filterCat !== 'all' || query || sortBy === 'unanswered') && (
                   <Button variant="outline" className="px-4 py-2 text-sm"
                     type="button"
-                    onClick={() => { setFilterCat('all'); setQuery(''); setSortBy('newest'); }}
+                    onClick={() => { setFeed('all'); setFilterCat('all'); setQuery(''); setSortBy('newest'); }}
                   >
                     Reset filters
                   </Button>
@@ -304,11 +329,11 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
               const score = (post.upvotes || 0) - (post.downvotes || 0);
               const excerpt = stripExcerpt(post.content);
               return (
+                <article key={post.id} className="card group min-w-0 transition hover:border-primary/60">
                 <button
-                  key={post.id}
                   type="button"
                   onClick={() => onViewPost(post)}
-                  className="card group flex w-full items-start gap-4 p-4 text-left transition hover:border-brand-accent/60 hover:bg-brand-surface-light/60"
+                  className="flex w-full items-start gap-2 p-4 text-left sm:gap-4"
                 >
                   {/* Vote column */}
                   <div
@@ -323,7 +348,7 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                   </div>
 
                   {/* Body column */}
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline" className={`text-[10px] font-semibold uppercase tracking-wide ${categoryBadgeClass(parsed.category)}`}>
                         {categoryLabel(parsed.category)}
@@ -356,12 +381,18 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                     <span className="tabular-nums">{post.commentCount || 0}</span>
                   </div>
                 </button>
+                <div className="mx-4 flex flex-wrap items-center justify-between gap-1 border-t border-brand-border py-2">
+                  <span className="text-xs text-brand-text-muted">{hub.activity[post.id]?.latest ? 'Last reply ' + relativeTime(hub.activity[post.id].latest) : 'No replies yet'}</span>
+                  <CommunityActions forum={forum} id={post.id} />
+                </div>
+                </article>
               );
             })
           )}
         </div>
       </div>
 
+      </div>
       {/* Premium New Discussion Modal */}
       {composerOpen && (
         <Modal label="New discussion" onClose={() => setComposerOpen(false)} className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" outside={false} escape={false}>
@@ -456,11 +487,12 @@ export const ForumView: React.FC<ForumViewProps> = ({ posts, onAddPost, onViewPo
                   </div>
                 ) : (
                   <textarea
+                    aria-label="Discussion body"
                     ref={bodyRef}
                     rows={7}
                     value={content}
                     onChange={e => setContent(e.target.value)}
-                    placeholder="Share context, examples, or questions…"
+                    placeholder="Share context, ask a question or mention @username…"
                     className="w-full resize-none bg-transparent p-3.5 text-sm leading-relaxed text-brand-text placeholder:text-brand-text-muted/60 focus:outline-none"
                     required
                   />

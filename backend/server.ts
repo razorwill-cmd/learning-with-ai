@@ -5,6 +5,7 @@ import * as mysql from './services/mysqlService';
 import { connectToDatabase } from './services/database';
 import { recoverImports } from './services/imports';
 import { drainJobs, recoverJobs } from './services/jobs';
+import { endEventStreams } from './services/userEvents';
 import { cleanUploads } from './services/uploads';
 import { runMigrations } from './services/migrations';
 import { announceSetup } from './services/setup';
@@ -152,6 +153,7 @@ connectToDatabase().then(async () => {
     stopping = true;
     console.log('Stopping: waiting for requests in progress.');
     const closed = new Promise<void>(resolve => server.close(() => resolve()));
+    endEventStreams();
     Promise.all([closed, drainJobs()]).then(() => process.exit(0));
     server.closeIdleConnections();
     setInterval(() => server.closeIdleConnections(), 500);

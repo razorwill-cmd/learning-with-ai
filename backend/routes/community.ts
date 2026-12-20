@@ -1,3 +1,4 @@
+import * as hub from '../services/communityHub';
 import express from 'express';
 import crypto from 'crypto';
 import * as requests from '../services/featureRequests';
@@ -157,6 +158,19 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
 
   // --- Forum & Live Chat ---
+  app.get('/api/forum/hub', authMiddleware, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await hub.getHub(req.user!.id));
+  });
+  app.put('/api/forum/posts/:postId/mark', authMiddleware, async (req, res) => {
+    const { key, value } = req.body || {};
+    if ((key !== 'saved' && key !== 'following') || typeof value !== 'boolean') {
+      return res.status(400).json({ message: 'Choose a bookmark or follow setting.' });
+    }
+    if (!await hub.setMark(req.user!.id, req.params.postId, key, value)) {
+      return res.status(404).json({ message: 'Discussion not found.' });
+    }
+    res.status(204).send();
+  });
   app.get('/api/forum/posts', async (_req, res) => res.json(await mysql.getForumPosts()));
   app.get('/api/forum/posts/:postId', async (req, res) => {
     const post = await mysql.getForumPost(req.params.postId);
@@ -168,7 +182,9 @@ export const mountCommunityRoutes = (app: express.Express) => {
     const title = text(req.body.title, 200), content = text(req.body.content, 20000);
     if (!title || !content) return res.status(400).json({ message: 'A title and some text are required.' });
     const u = req.user!;
-    return res.status(201).json(await mysql.addForumPost({ title, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar }));
+    const post = await mysql.addForumPost({ title, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar });
+    await hub.published(post).catch(error => console.error('Post alert failed', error));
+    return res.status(201).json(post);
   });
   app.post('/api/forum/posts/:postId/comments', authMiddleware, async (req, res) => {
     if (limited(`forum-comment:${req.user!.id}`, 60, MIN15)) return res.status(429).json({ message: 'Too many comments. Please wait a few minutes.' });
@@ -176,7 +192,8 @@ export const mountCommunityRoutes = (app: express.Express) => {
     const isBoard = req.params.postId === REQUEST_MODULE_POST_ID;
     const sharedPlanTitle = isBoard ? undefined : text(req.body.sharedPlanTitle, 300) || undefined;
     if (!content && !sharedPlanTitle) return res.status(400).json({ message: 'A comment cannot be empty.' });
-    if (!(await mysql.getForumPost(req.params.postId))) return res.status(404).json({ message: 'Post not found.' });
+    const post = await mysql.getForumPost(req.params.postId);
+    if (!post) return res.status(404).json({ message: 'Post not found.' });
     const u = req.user!;
     const requestInfo = isBoard ? await requests.parseSubmission(req.body) : undefined;
     // A course the sharer owns is shared as a copy: its Share link goes on, and learners copy it through that link.
@@ -185,11 +202,13 @@ export const mountCommunityRoutes = (app: express.Express) => {
     const sharedPlan = planId && req.params.postId === SHARE_PLAN_POST_ID && (await plans.getPlanMeta(planId))?.ownerId === u.id
       ? { planId, token: (await courseShares.createShare(planId, u.id)).token }
       : undefined;
-    return res.status(201).json(await mysql.addCommentToPost({
+    const comment = await mysql.addCommentToPost({
       postId: req.params.postId, content, requestInfo, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar, sharedPlanTitle, sharedPlan,
       sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined,
       sharedPlanTopic: (text(req.body.sharedPlanTopic, 300) === SAMPLE_TOPIC ? sharedPlanTitle || SAMPLE_COURSE.title : text(req.body.sharedPlanTopic, 300)) || undefined,
-    }));
+    });
+    await hub.published(post, comment).catch(error => console.error('Reply alert failed', error));
+    return res.status(201).json(comment);
   });
   app.post('/api/vote/:collectionName/:docId', authMiddleware, async (req, res) => {
     if (!['forumPosts', 'forumComments'].includes(req.params.collectionName)) return res.status(400).json({ message: 'Invalid vote.' });

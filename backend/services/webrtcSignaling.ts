@@ -1,3 +1,4 @@
+import { trackEventStream } from './userEvents';
 import crypto from 'crypto';
 import express from 'express';
 import { UserAvatar } from '../types';
@@ -63,6 +64,7 @@ export const joinRoomSse = (
   req: express.Request,
   res: express.Response,
 ) => {
+  if (!trackEventStream(res)) return;
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');

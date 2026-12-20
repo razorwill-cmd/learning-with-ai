@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
 import { useNavigate } from 'react-router-dom';
@@ -11,27 +11,28 @@ import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 interface NotificationCenterProps {
+  userId: string;
   pendingInvitationCount: number;
   onViewInvitations: () => void;
   onViewSettings: () => void;
 }
 
-type FilterTab = 'all' | 'unread' | 'messages' | 'study';
+type FilterTab = 'all' | 'unread' | 'messages' | 'community' | 'study';
 
 const READ_KEY = 'lwa:read-notifications';
 
-const loadRead = (): Set<string> => {
+const loadRead = (userId: string): Set<string> => {
   try {
-    const raw = JSON.parse(localStorage.getItem(READ_KEY) || '[]');
+    const raw = JSON.parse(localStorage.getItem(READ_KEY + ':' + userId) || '[]');
     return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(-200) : []);
   } catch {
     return new Set();
   }
 };
 
-const saveRead = (set: Set<string>) => {
+const saveRead = (userId: string, set: Set<string>) => {
   try {
-    localStorage.setItem(READ_KEY, JSON.stringify([...set].slice(-200)));
+    localStorage.setItem(READ_KEY + ':' + userId, JSON.stringify([...set].slice(-200)));
   } catch { /* ignore */ }
 };
 
@@ -39,6 +40,9 @@ const KIND_META: Record<db.NotificationKind, { label: string; dot: string; pill:
   dm: { label: 'Private DM', dot: 'bg-brand-accent', pill: 'bg-brand-accent/15 text-brand-gold-text' },
   invitation: { label: 'Invitation', dot: 'bg-purple-400', pill: 'bg-purple-500/15 text-purple-400' },
   forum_reply: { label: 'Forum', dot: 'bg-sky-400', pill: 'bg-sky-500/15 text-sky-400' },
+  forum_follow: { label: 'Following', dot: 'bg-primary', pill: 'bg-primary/10 text-brand-gold-text' },
+  forum_mention: { label: 'Mention', dot: 'bg-primary', pill: 'bg-primary/10 text-brand-gold-text' },
+  forum_request: { label: 'Request update', dot: 'bg-primary', pill: 'bg-primary/10 text-brand-gold-text' },
   review: { label: 'Review', dot: 'bg-emerald-400', pill: 'bg-emerald-500/15 text-emerald-400' },
   weak_spots: { label: 'Weak spots', dot: 'bg-red-400', pill: 'bg-red-500/15 text-red-400' },
   planner: { label: 'Planner', dot: 'bg-amber-400', pill: 'bg-amber-500/15 text-amber-400' },
@@ -55,14 +59,14 @@ const relativeTime = (ts: number) => {
 };
 
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
-  pendingInvitationCount,
+  userId, pendingInvitationCount,
   onViewInvitations,
   onViewSettings,
 }) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<db.AppNotification[]>([]);
-  const [readIds, setReadIds] = useState<Set<string>>(() => loadRead());
+  const [readIds, setReadIds] = useState<Set<string>>(() => loadRead(userId));
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => loadNotificationPrefs());
   const [tab, setTab] = useState<FilterTab>('all');
 
@@ -72,17 +76,16 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     return () => window.removeEventListener(NOTIF_PREFS_EVENT, onPrefs);
   }, []);
 
+  const [failed, setFailed] = useState(false);
+  const version = useRef(0);
   const refresh = () => {
+    const current = ++version.current;
     db.getNotifications()
       .then(next => {
-        setItems(prev => {
-          if (prev.length === next.length && prev.every((p, i) => p.id === next[i].id && p.createdAt === next[i].createdAt && p.title === next[i].title)) {
-            return prev;
-          }
-          return next;
-        });
-      })
-      .catch(() => undefined);
+        if (current !== version.current) return;
+        setItems(next);
+        setFailed(false);
+      }).catch(() => { if (current === version.current) setFailed(true); });
   };
 
   useEffect(() => {
@@ -103,6 +106,11 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           /* ignore */
         }
       };
+      es.addEventListener('forum-alert', refresh);
+      es.addEventListener('forum-change', (event: MessageEvent) => {
+        const { postId } = JSON.parse(event.data);
+        window.dispatchEvent(new CustomEvent('lwa:forum-change', { detail: postId }));
+      });
       es.addEventListener('meeting', handlePush);
       es.addEventListener('features', handlePush);
       es.addEventListener('dm', (ev: MessageEvent) => {
@@ -133,7 +141,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       if (prev.has(id)) return prev;
       const next = new Set(prev);
       next.add(id);
-      saveRead(next);
+      saveRead(userId, next);
       return next;
     });
   };
@@ -142,7 +150,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     setReadIds(prev => {
       const next = new Set(prev);
       items.forEach(i => next.add(i.id));
-      saveRead(next);
+      saveRead(userId, next);
       return next;
     });
   };
@@ -160,7 +168,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const filtered = useMemo(() => {
     return enabledItems.filter(i => {
       if (tab === 'unread') return !readIds.has(i.id);
-      if (tab === 'messages') return i.kind === 'dm' || i.kind === 'forum_reply' || i.kind === 'invitation';
+      if (tab === 'messages') return i.kind === 'dm' || i.kind === 'invitation';
+      if (tab === 'community') return i.kind.startsWith('forum_');
       if (tab === 'study') return i.kind === 'review' || i.kind === 'weak_spots' || i.kind === 'planner';
       return true;
     });
@@ -173,6 +182,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       window.dispatchEvent(new CustomEvent('lwa:open-dm', { detail: { peerId: n.to.slice(4) } }));
       return;
     }
+    if (n.kind.startsWith('forum_')) window.dispatchEvent(new CustomEvent('lwa:forum-change'));
     navigate(n.to);
   };
 
@@ -198,7 +208,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           align="end"
           sideOffset={8}
           aria-label="Notification center"
-          className="flex w-[340px] max-w-[92vw] flex-col overflow-hidden p-0 sm:w-[390px]"
+          className="flex max-h-[min(82dvh,var(--radix-popover-content-available-height))] w-[420px] max-w-[94vw] flex-col gap-0 overflow-hidden p-0"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-3">
@@ -222,10 +232,11 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           </div>
 
           {/* Filter pills */}
-          <ToggleGroup type="single" value={String(tab)} variant="chip" size="auto" className="flex items-center gap-1 border-b border-brand-border bg-brand-surface-light/35 px-3 py-2 text-xs">
+          <ToggleGroup type="single" value={String(tab)} variant="chip" size="auto" className="flex w-full shrink-0 flex-wrap items-center justify-start gap-1 border-b border-brand-border bg-brand-surface-light/35 px-2 py-2 text-xs">
             {([
               ['all', 'All'],
               ['unread', 'Unread'],
+              ['community', 'Community'],
               ['messages', 'Messages'],
               ['study', 'Study'],
             ] as const).map(([k, lbl]) => (
@@ -234,20 +245,24 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 key={k}
                
                 onClick={() => setTab(k)}
-                className="rounded-full px-2.5 py-0.5 font-medium"
+                className="rounded-full px-2 py-1 font-medium"
               >
                 {lbl}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
 
+          {failed && <div role="alert" className="flex items-center justify-between gap-2 p-3 text-xs">
+            Couldn’t refresh notifications.<Button size="sm" variant="outline" onClick={refresh}>Retry</Button>
+          </div>}
           {/* Notification list */}
           <div className="max-h-[380px] overflow-y-auto divide-y divide-brand-border">
-            {filtered.length === 0 ? (
+            {failed && !filtered.length ? null : filtered.length === 0 ? (
               <div className="px-5 py-10 text-center">
                 <p className="text-sm font-medium text-brand-text">All caught up</p>
                 <p className="mt-1 text-xs text-brand-text-muted">
-                  Direct messages, forum replies, invitations, and study reminders will show up here.
+                  {tab === 'community' ? 'Mentions, replies, followed discussions and request updates will appear here.' :
+                    'Direct messages, community activity, invitations and study reminders will appear here.'}
                 </p>
               </div>
             ) : (
@@ -264,7 +279,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     }`}
                   >
                     <span className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${unread ? meta.dot : 'bg-brand-text/20'}`} />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       <div className="flex items-center justify-between gap-2">
                         <Badge variant="secondary" className={`text-[10px] font-semibold uppercase tracking-wide ${meta.pill}`}>
                           {meta.label}
@@ -283,7 +298,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           </div>
 
           {/* Footer links */}
-          <div className="flex items-center justify-between border-t border-brand-border bg-brand-surface-light/30 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border bg-brand-surface-light/30 px-3 py-2.5 text-xs">
             <button
               type="button"
               onClick={() => { setOpen(false); onViewInvitations(); }}
@@ -291,6 +306,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             >
               Invitations{pendingInvitationCount > 0 ? ` (${pendingInvitationCount})` : ''}
             </button>
+            <button type="button" className="text-brand-gold-text" onClick={() => { setOpen(false); navigate('/forum'); }}>Forum</button>
             <div className="flex items-center gap-3">
               <button
                 type="button"

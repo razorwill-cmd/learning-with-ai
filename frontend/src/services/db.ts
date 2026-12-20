@@ -1,3 +1,4 @@
+import type { Activity, Hub, Mark } from '../lib/communityHub';
 
 // This service is the main API layer for the application.
 // It uses the browser's fetch API to communicate with a backend server.
@@ -266,6 +267,21 @@ export const deleteNote = (noteId: string): Promise<void> => {
 };
 
 // --- Forum Management ---
+
+export const getForumHub = async (): Promise<Hub> => {
+    const [data, featured] = await Promise.all([
+        apiFetch('/forum/hub') as Promise<{ marks: (Mark & { postId: string })[]; activity: (Activity & { postId: string })[] }>,
+        getPlanOfTheWeek(),
+    ]);
+    return {
+        marks: Object.fromEntries(data.marks.map(m => [m.postId, m])),
+        activity: Object.fromEntries(data.activity.map(a => [a.postId, a])),
+        featured,
+    };
+};
+
+export const setForumMark = (postId: string, key: keyof Mark, value: boolean): Promise<void> =>
+    apiFetch(`/forum/posts/${encodeURIComponent(postId)}/mark`, { method: 'PUT', body: JSON.stringify({ key, value }) });
 
 export const getForumPosts = (): Promise<ForumPost[]> => {
     return apiFetch('/forum/posts');
@@ -1438,7 +1454,7 @@ export const saveStudyCourse = (planId: string, targetDate: string): Promise<Stu
     apiFetch(`/planner/courses/${encodeURIComponent(planId)}`, { method: 'PUT', body: JSON.stringify({ targetDate }) });
 export const dropStudyCourse = (planId: string): Promise<StudyPlan> => apiFetch(`/planner/courses/${encodeURIComponent(planId)}`, { method: 'DELETE' });
 
-export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
+export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'forum_mention' | 'forum_follow' | 'forum_request' | 'review' | 'weak_spots' | 'planner';
 export interface AppNotification {
     id: string;
     kind: NotificationKind;

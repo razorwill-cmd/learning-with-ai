@@ -1,8 +1,9 @@
+import { communityAlerts } from './communityHub';
 import { pool } from './database';
 import { unreadCount } from './inbox';
 import { localDay } from './activity';
 
-export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'review' | 'weak_spots' | 'planner';
+export type NotificationKind = 'dm' | 'invitation' | 'forum_reply' | 'forum_mention' | 'forum_follow' | 'forum_request' | 'review' | 'weak_spots' | 'planner';
 
 export interface AppNotification {
   id: string;
@@ -125,32 +126,9 @@ export const getNotificationsForUser = async (userId: string, tz = 0): Promise<A
     }
   } catch { /* ignore */ }
 
-  // 3. Recent forum replies on posts authored by this user
   try {
-    const [replyRows]: any[] = await pool.query(
-      `SELECT c.id, c.postId, c.content, c.createdAt,
-              COALESCE(NULLIF(u.username, ''), c.userName, 'Someone') AS authorName,
-              p.title AS postTitle
-       FROM forum_comments c
-       JOIN forum_posts p ON p.id = c.postId
-       LEFT JOIN users u ON u.id = c.userId
-       WHERE p.userId = ? AND c.userId != ? AND c.createdAt >= ?
-       ORDER BY c.createdAt DESC
-       LIMIT 8`,
-      [userId, userId, fourteenDaysAgo],
-    );
-    for (const r of replyRows) {
-      const cleanPostTitle = String(r.postTitle || 'your discussion').replace(/^\[[^\]]+\]\s*/, '');
-      items.push({
-        id: `reply:${r.id}`,
-        kind: 'forum_reply',
-        title: `${r.authorName} replied to "${cleanPostTitle.slice(0, 50)}"`,
-        body: String(r.content || '').slice(0, 110),
-        to: `/forum/${r.postId}`,
-        createdAt: Number(r.createdAt) || now,
-      });
-    }
-  } catch { /* ignore */ }
+    items.push(...await communityAlerts(userId, fourteenDaysAgo));
+  } catch (error) { console.error('Loading community alerts failed', error); }
 
   // 4. Spaced repetition review cards & flashcards due now (scoped to accessible courses)
   const userJson = JSON.stringify(userId);

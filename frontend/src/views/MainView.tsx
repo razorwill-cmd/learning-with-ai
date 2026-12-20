@@ -151,7 +151,7 @@ export const MainView: React.FC<Props> = React.memo(({ user, auth, learning, not
         <Route path={paths.notes} element={notes.loadError
           ? <Notice title="Your notes could not be loaded" text={notes.loadError} action="Try again" onAction={notes.ensureLoaded} />
           : notes.loaded ? <NotesView notebook={notes} onBack={toHome} plans={learning.plans} /> : RouteFallback} />
-        <Route path={paths.forum} element={<ForumView posts={forum.posts} onAddPost={forum.addPost} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
+        <Route path={paths.forum} element={<ForumView userId={user.id} forum={forum} onViewPost={p => navigate(paths.post(p.id))} onBack={() => navigate(paths.home)} />} />
         <Route path="/forum/:postId" element={<ForumPostPage user={user} forum={forum} learning={learning} />} />
         <Route path={paths.liveChat} element={<LiveChatView user={user} onBack={toHome} />} />
         <Route path={paths.tutor} element={<TutorRoute onBack={goBack} activePlan={plan} />} />

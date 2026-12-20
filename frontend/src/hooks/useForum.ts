@@ -1,3 +1,4 @@
+import { emptyHub, emptyMark, type Mark } from '../lib/communityHub';
 import { useEffect, useRef, useState } from 'react';
 import { AppUser, ForumComment, ForumPost, LearningPlan, RequestInfo, RequestStatus } from '../types';
 import * as db from '../services/db';
@@ -18,17 +19,39 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
   const latestUser = useRef(user?.id);
   latestUser.current = user?.id;
 
-  const refresh = () => {
+  const [hub, setHub] = useState(emptyHub);
+  const [hubError, setHubError] = useState(false);
+  const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const listVersion = useRef(0);
+  const marksVersion = useRef(0);
+  const refresh = async () => {
     const owner = latestUser.current;
-    if (!owner) return Promise.resolve();
+    if (!owner) return;
     loadedFor.current = owner;
-    return db.getForumPosts()
-      .then(list => { if (latestUser.current === owner) setPosts(list); })
-      .catch(error => {
-        if (loadedFor.current === owner) loadedFor.current = null;
-        console.error('Loading the forum failed', error);
-      });
+    const version = ++listVersion.current;
+    const marks = marksVersion.current;
+    const current = () => latestUser.current === owner && listVersion.current === version;
+    await Promise.all([
+      db.getForumPosts().then(list => {
+        if (current()) { setPosts(list); setListState('ready'); }
+      }).catch(() => {
+        if (current()) { loadedFor.current = null; setListState('error'); }
+      }),
+      db.getForumHub().then(data => {
+        if (!current()) return;
+        setHub(prev => marks === marksVersion.current ? data : { ...data, marks: prev.marks });
+        setHubError(false);
+      }).catch(() => { if (current()) setHubError(true); }),
+    ]);
   };
+
+  const setMark = (id: string, key: keyof Mark, value: boolean) => attempt('Updating discussion', async () => {
+    const owner = latestUser.current;
+    await db.setForumMark(id, key, value);
+    if (latestUser.current !== owner) return;
+    marksVersion.current++;
+    setHub(prev => ({ ...prev, marks: { ...prev.marks, [id]: { ...(prev.marks[id] || emptyMark), [key]: value } } }));
+  });
   const loadComments = async (postId: string) => {
     const version = ++commentVersion.current;
     try {
@@ -43,6 +66,11 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
   };
 
   useEffect(() => {
+    if (!user || loadedFor.current !== user.id) {
+      setHub(emptyHub);
+      setListState('loading');
+      setHubError(false);
+    }
     if (!user) {
       loadedFor.current = null;
       openId.current = null;
@@ -60,7 +88,26 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
       setComments([]);
       setMissing(null);
     }
-    if (active && loadedFor.current !== user.id) refresh();
+    if (!active) return;
+    void refresh();
+    let timer: number | undefined;
+    let dirty = false;
+    const changed = (event: Event) => {
+      const target = (event as CustomEvent<string>).detail;
+      if (target === openId.current || !target) dirty = true;
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void refresh();
+        if (dirty && openId.current) void loadComments(openId.current).catch(() => undefined);
+        dirty = false;
+      }, 350);
+    };
+    window.addEventListener('lwa:forum-change', changed);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('lwa:forum-change', changed);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, active]);
 
@@ -173,10 +220,11 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
     if (!user?.isAdmin || post?.id !== SHARE_PLAN_POST_ID) return false;
     return attempt('Updating the featured plan', async () => {
       await db.setPlanOfTheWeek(commentId, featured);
+      void refresh();
       await refreshGallery();
     });
   };
 
-  return { posts, post, comments, commentState, submitRequest, updateRequest, refreshRequests, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan, refreshGallery };
+  return { posts, post, comments, hub, hubError, listState, refresh, setMark, commentState, submitRequest, updateRequest, refreshRequests, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan, refreshGallery };
 };
 export type Forum = ReturnType<typeof useForum>;

@@ -23,5 +23,5 @@ export const ForumPostPage: React.FC<{ user: AppUser; forum: Forum; learning: Le
   if (postId === SHARE_PLAN_POST_ID) return <PlanGallery key={user.id} user={user} post={forum.post} forum={forum} learning={learning} />;
   if (postId === REQUEST_MODULE_POST_ID) return <RequestBoard key={user.id} user={user} post={forum.post} forum={forum} />;
   if (postId === FAQ_POST_ID) return <FaqView content={forum.post.content} isAdmin={!!user.isAdmin} onBack={() => navigate(paths.forum)} />;
-  return <ForumPostView key={postId} user={user} post={forum.post} comments={forum.comments} onAddComment={forum.addComment} onVoteOnPost={forum.votePost} onVoteOnComment={forum.voteComment} onCreatePlan={learning.setUpPlan} onCopyCourse={learning.copySharedCourse} onBack={() => navigate(paths.forum)} />;
+  return <ForumPostView forum={forum} key={postId} user={user} post={forum.post} comments={forum.comments} onAddComment={forum.addComment} onVoteOnPost={forum.votePost} onVoteOnComment={forum.voteComment} onCreatePlan={learning.setUpPlan} onCopyCourse={learning.copySharedCourse} onBack={() => navigate(paths.forum)} />;
 };

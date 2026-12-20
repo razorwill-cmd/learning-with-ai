@@ -11,7 +11,9 @@ import { buildScorm12Package } from '../services/scormExport';
 import * as scormPlayer from '../services/scormPlayer';
 import { isDemoMode } from '../services/demo';
 import { isDevModeEnabled, isLiveChatEnabled, learnerConversationsAllowed, setDevModeEnabled, setLearnerConversationsAllowed, setLiveChatEnabled } from '../services/settings';
-import { pushUserEvent } from '../services/userEvents';
+import { requestUpdated } from '../services/communityHub';
+import { SHARE_PLAN_POST_ID } from '../constants';
+import { pushUserEvent, trackEventStream } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
 import { pool } from '../services/database';
@@ -34,6 +36,7 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.put('/api/admin/feature-requests/:id', authMiddleware, adminMiddleware, async (req, res) => {
     const saved = await requests.updateStatus(req.params.id, req.body);
     if (!saved) return res.status(404).json({ message: 'Request not found.' });
+    await requestUpdated(req.params.id, req.user!.id).catch(error => console.error('Request alert failed', error));
     res.status(204).send();
   });
 
@@ -372,6 +375,7 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       if (!await mysql.setPlanOfTheWeek(commentId, featured)) {
         return res.status(404).json({ message: 'This shared plan is no longer available.' });
       }
+      pushUserEvent('all', 'forum-change', { postId: SHARE_PLAN_POST_ID });
       res.status(204).send();
     } catch (error) {
       console.error('Set Plan of Week Error:', error);
@@ -558,6 +562,7 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
 
   app.get('/api/admin/debug/stream', authMiddleware, adminMiddleware, (req, res) => {
+    if (!trackEventStream(res)) return;
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');

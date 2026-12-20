@@ -422,7 +422,10 @@ Before entering a live call, participants check their setup in a dedicated Green
 - Delivered in real time over SSE (`lwa:dm-received`) with instant toast alerts.
 
 ### 7.4 Forum, FAQ & Plan of the Week (`/forum`)
-- Find **Request a feature**, **Questions and answers** and **Share a plan** pinned in the Forum.
+- The **Community hub** in **Forum** links to **Request a feature**, **Questions and answers**, **Share a plan** and the current Plan of the week when one is featured.
+- Use **Save** to bookmark a discussion and **Follow** for new reply alerts. Each control works independently. Select **Saved** or **Following** on the discussion to undo it. These lists are private to your account and available across devices.
+- **For you** brings together discussions you started, joined, saved or followed, with recent activity first. **Trending** ranks discussions active in the last seven days by recent replies, net votes and freshness. **Unanswered questions** shows questions still waiting for their first reply.
+- Mention another learner by typing their public **@username** in a discussion or reply. Use their profile handle. The forum recognizes up to 12 distinct handles in each post.
 - **Request a feature** opens the public request board at `/forum/static-request-post`. Search for an idea first. Vote on an existing request, add details in **Reply**, or use **Copy link** to share it. Vote the same way again to remove your vote.
 - For a new idea, choose **New request** and select **AI module**, **App feature** or **Improvement**. Add a title and describe what you want to accomplish. Check the suggested matches before posting. Use **Help desk** for private support.
 - **My requests** shows your submissions. Filter by type or status, sort by vote score or date, and use **Refresh requests** to see the latest replies. Admins can select **Update status** to mark a request **Open**, **Planned**, **In progress**, **Released** or **Not planned** and publish an optional note. Earlier suggestions remain open until an admin updates them.
@@ -442,8 +445,9 @@ Before entering a live call, participants check their setup in a dedicated Green
 
 
 ### 7.5 Real-Time Notifications & Course Invitations
-- Connected via live Server-Sent Events (`/api/notifications/stream`) for instant push notifications on **Meetings**, **Feature changes**, **Direct Messages**, and **Cohort updates/nudges**.
-- **Notification Center Bell**: Filter by `All`, `Unread`, `Messages`, or `Study`; **Mark all read**; quick footer links to **Invitations** (`/invitations`, Accept/Decline course invites), **Messages** (opens DM drawer), and **Preferences** (`/settings`).
+- Open the bell and select **Community** for mentions, replies to your discussions and requests, followed discussions, and the latest admin update on each of your requests. Select an alert to open its source. Following starts with new replies. People who follow their own posts receive only one alert for each reply.
+- The bell shows up to 25 recent alerts across categories, including up to 20 community alerts from the past 14 days. It refreshes on new activity and when opened. **Mark all read** records your read state for this account in this browser.
+- Choose **Preferences** to control alert categories under **Settings**. **Messages** includes private messages, meetings and invitations. **Study** includes review, practice and planner reminders.
 
 ---
 

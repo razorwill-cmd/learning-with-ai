@@ -1193,6 +1193,7 @@ export interface ScormPackageSummary {
     createdAt: number;
     myStatus: string;
     myScore: number | null;
+    myLastSavedAt: number | null;
     cohort?: { id: string; name: string; dueAt: number | null } | null;
     completedLearners?: number;
     startedLearners?: number;
@@ -1226,8 +1227,13 @@ export const getScormCmi = (id: string): Promise<{ status: string; scoreRaw: num
 export const saveScormCmi = (id: string, cmi: Record<string, string>): Promise<{ status: string; scoreRaw: number | null }> =>
     apiFetch(`/scorm/${encodeURIComponent(id)}/cmi`, { method: 'PUT', body: JSON.stringify({ cmi }) });
 
-export const scormContentUrl = (id: string, launchFile: string) =>
-    `${API_BASE_URL}/scorm/${encodeURIComponent(id)}/content/${launchFile.split('/').map(encodeURIComponent).join('/')}`;
+export const scormContentUrl = (id: string, launchFile: string, launchTime: number) => {
+    const path = launchFile.split(/[?#]/, 1)[0];
+    const encoded = path.split('/').map(encodeURIComponent).join('/');
+    const url = new URL(`${API_BASE_URL}/scorm/${encodeURIComponent(id)}/content/${encoded}${launchFile.slice(path.length)}`, window.location.origin);
+    url.searchParams.set('_lwa', String(launchTime));
+    return url.href;
+};
 
 export interface ScormLearnerResult {
     userId: string;

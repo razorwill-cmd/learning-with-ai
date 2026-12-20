@@ -17,6 +17,7 @@ export interface ScormPackageSummary {
   createdAt: number;
   myStatus: string;
   myScore: number | null;
+  myLastSavedAt: number | null;
   cohort?: { id: string; name: string; dueAt: number | null } | null;
   completedLearners?: number;
   startedLearners?: number;
@@ -79,7 +80,7 @@ const parseManifest = (xml: string): { title: string; version: '1.2' | '2004'; l
   const scoMatch = xml.match(/<resource\b[^>]*scormtype=["']sco["'][^>]*\bhref=["']([^"']+)["']/i)
     || xml.match(/<resource\b[^>]*\bhref=["']([^"']+)["'][^>]*scormtype=["']sco["']/i)
     || xml.match(/<resource\b[^>]*\bhref=["']([^"']+)["']/i);
-  const launchFile = scoMatch ? decodeXmlEntities(scoMatch[1]).split('?')[0].replace(/^\/+/, '').trim() : null;
+  const launchFile = scoMatch ? decodeXmlEntities(scoMatch[1]).trim().replace(/^\/+/, '').replace(/^(?:\.\/)+/, '') : null;
   return { title, version, launchFile };
 };
 
@@ -129,7 +130,20 @@ export const uploadScormPackage = async (
   }
 
   const fileSet = new Set(normalizedFiles.map(f => f.filePath));
-  if (!launchFile || !fileSet.has(launchFile)) {
+  // Only the path names the ZIP entry. Some packages also use a query or
+  // fragment to pick a lesson, language or mode at launch.
+  if (launchFile) {
+    const entry = launchFile.split(/[?#]/, 1)[0];
+    let file = entry;
+    if (!fileSet.has(file)) {
+      try { file = decodeURIComponent(entry); } catch { /* fall back to an HTML entry */ }
+    }
+    launchFile = fileSet.has(file) && !/[?#]/.test(file) ? file + launchFile.slice(entry.length) : null;
+    if (launchFile && launchFile.length > 512) {
+      throw Object.assign(new Error('SCORM launch URL exceeds 512 characters.'), { status: 400 });
+    }
+  }
+  if (!launchFile) {
     const htmlCandidate =
       normalizedFiles.find(f => /^index\.html?$/i.test(f.filePath)) ||
       normalizedFiles.find(f => /\.html?$/i.test(f.filePath));
@@ -175,11 +189,15 @@ export const listScormPackages = async (userId: string, isAdmin: boolean): Promi
   const [rows]: any[] = await pool.query('SELECT * FROM scorm_packages ORDER BY createdAt DESC');
   if (!rows.length) return [];
 
-  const [myProg]: any[] = await pool.query('SELECT packageId, status, scoreRaw FROM scorm_progress WHERE userId = ?', [userId]);
-  const myMap = new Map<string, { status: string; score: number | null }>(
+  const [myProg]: any[] = await pool.query('SELECT packageId, status, scoreRaw, updatedAt FROM scorm_progress WHERE userId = ?', [userId]);
+  const myMap = new Map<string, { status: string; score: number | null; lastSavedAt: number }>(
     myProg.map((r: any) => [
       String(r.packageId),
-      { status: String(r.status || 'not attempted'), score: r.scoreRaw !== null && r.scoreRaw !== undefined ? Number(r.scoreRaw) : null },
+      {
+        status: String(r.status || 'not attempted'),
+        score: r.scoreRaw != null ? Number(r.scoreRaw) : null,
+        lastSavedAt: Number(r.updatedAt),
+      },
     ]),
   );
 
@@ -228,6 +246,7 @@ export const listScormPackages = async (userId: string, isAdmin: boolean): Promi
       createdAt: Number(r.createdAt),
       myStatus: mine?.status || 'not attempted',
       myScore: mine?.score ?? null,
+      myLastSavedAt: mine?.lastSavedAt ?? null,
       cohort: cohortMap.get(id) || null,
       ...(isAdmin ? { completedLearners: st?.completed || 0, startedLearners: st?.started || 0 } : {}),
     };
@@ -276,7 +295,9 @@ export const saveScormCmi = async (
   }
   for (const [k, v] of Object.entries(cmiInput || {})) {
     if (typeof k !== 'string' || k.length > 120 || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-    cmi[k] = String(v ?? '').slice(0, 8000);
+    // Suspend data can be a serialized course state. Truncation corrupts it on resume.
+    // Keep the aggregate UTF-8 limit below and reject oversized saves atomically.
+    cmi[k] = k === 'cmi.suspend_data' ? String(v ?? '') : String(v ?? '').slice(0, 8000);
     if (Object.keys(cmi).length > 200) {
       throw Object.assign(new Error('Too many SCORM data fields.'), { status: 400 });
     }
@@ -287,10 +308,12 @@ export const saveScormCmi = async (
   }
 
   // Extract normalized status & score across both SCORM 1.2 and SCORM 2004 keys
+  const hasBookmark = cmi['cmi.core.lesson_location'] || cmi['cmi.location'] || cmi['cmi.suspend_data'];
+  const fallback = prev.status === 'not attempted' && hasBookmark ? 'incomplete' : prev.status;
   const rawStatus = (
     cmi['cmi.success_status'] === 'passed' || cmi['cmi.success_status'] === 'failed'
       ? cmi['cmi.success_status']
-      : cmi['cmi.core.lesson_status'] || cmi['cmi.completion_status'] || prev.status || 'incomplete'
+      : cmi['cmi.core.lesson_status'] || cmi['cmi.completion_status'] || fallback || 'incomplete'
   ).toLowerCase();
   const status = ['passed', 'failed', 'completed', 'incomplete', 'browsed', 'not attempted'].includes(rawStatus)
     ? rawStatus

@@ -3,7 +3,6 @@ import { Badge } from '@/src/components/ui/badge';
 import { Modal } from './Modal';
 import * as db from '../services/db';
 import { XIcon } from './icons/XIcon';
-import { notify } from './Toast';
 import { Button } from '@/src/components/ui/button';
 
 interface ScormPlayerModalProps {
@@ -20,26 +19,45 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
   const [launchBust] = useState(() => Date.now());
   const cmiRef = useRef<Record<string, string>>({});
   const dirtyRef = useRef(false);
-  const closeFailedOnceRef = useRef(false);
+  const savingRef = useRef<Promise<boolean> | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
+  const [exiting, setExiting] = useState(false);
+  const [exitFailed, setExitFailed] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const onProgressUpdatedRef = useRef(onProgressUpdated);
   onProgressUpdatedRef.current = onProgressUpdated;
 
-  const flushCmi = React.useCallback(async (silent = true): Promise<boolean> => {
-    if (!dirtyRef.current) return true;
-    dirtyRef.current = false;
-    try {
-      const res = await db.saveScormCmi(pkg.id, cmiRef.current);
-      setStatus(res.status);
-      setScore(res.scoreRaw);
-      closeFailedOnceRef.current = false;
+  // A SCORM commit is synchronous to the course, but persistence is async. Share one
+  // writer across commits and Exit, draining changes made during each request in order.
+  const flushCmi = React.useCallback((): Promise<boolean> => {
+    if (savingRef.current) return savingRef.current;
+    if (!dirtyRef.current) return Promise.resolve(true);
+    const save = async () => {
+      setSaveState('saving');
+      try {
+        while (dirtyRef.current) {
+          dirtyRef.current = false;
+          const res = await db.saveScormCmi(pkg.id, { ...cmiRef.current });
+          if (!dirtyRef.current) {
+            setStatus(res.status);
+            setScore(res.scoreRaw);
+          }
+        }
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : '');
+        dirtyRef.current = true;
+        setSaveState('error');
+        return false;
+      } finally {
+        savingRef.current = null;
+      }
+      setSaveState('saved');
+      setExitFailed(false);
       onProgressUpdatedRef.current?.();
-      if (!silent) notify('SCORM progress saved.');
       return true;
-    } catch {
-      dirtyRef.current = true;
-      notify('Could not save SCORM progress. Please try saving again.', 'error');
-      return false;
-    }
+    };
+    savingRef.current = save();
+    return savingRef.current;
   }, [pkg.id]);
 
   useEffect(() => {
@@ -60,59 +78,49 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
         return;
       }
 
-      // SCORM 1.2 Runtime API (window.API)
+      const commit = () => {
+        void flushCmi();
+        return 'true';
+      };
+      const getValue = (key: string) => cmiRef.current[String(key)] ?? '';
+      const setValue = (key: string, value: string) => {
+        const k = String(key);
+        const v = String(value ?? '');
+        if (cmiRef.current[k] === v) return 'true';
+        cmiRef.current[k] = v;
+        dirtyRef.current = true;
+        if (!savingRef.current) setSaveState(previous => previous === 'error' ? previous : 'dirty');
+        if (k === 'cmi.core.score.raw' || k === 'cmi.score.raw' || k === 'cmi.score.scaled') {
+          const n = Number(v);
+          if (v.trim() && Number.isFinite(n)) {
+            const factor = k === 'cmi.score.scaled' ? 100 : 1;
+            setScore(Math.min(100, Math.max(0, Math.round(n * factor))));
+          }
+        }
+        if (k === 'cmi.core.lesson_status') setStatus(v);
+        if (k === 'cmi.completion_status' || k === 'cmi.success_status') {
+          const success = cmiRef.current['cmi.success_status'];
+          setStatus(success === 'passed' || success === 'failed' ? success : cmiRef.current['cmi.completion_status'] || 'incomplete');
+        }
+        return 'true';
+      };
+
       win.API = {
         LMSInitialize: () => 'true',
-        LMSFinish: () => {
-          void flushCmi(true);
-          return 'true';
-        },
-        LMSGetValue: (key: string) => cmiRef.current[String(key)] ?? '',
-        LMSSetValue: (key: string, value: string) => {
-          const k = String(key);
-          const v = String(value ?? '');
-          cmiRef.current[k] = v;
-          dirtyRef.current = true;
-          if (k === 'cmi.core.lesson_status') setStatus(v);
-          if (k === 'cmi.core.score.raw' && v !== '') {
-            const n = Math.round(Number(v));
-            if (Number.isFinite(n)) setScore(n);
-          }
-          return 'true';
-        },
-        LMSCommit: () => {
-          void flushCmi(true);
-          return 'true';
-        },
+        LMSFinish: commit,
+        LMSGetValue: getValue,
+        LMSSetValue: setValue,
+        LMSCommit: commit,
         LMSGetLastError: () => '0',
         LMSGetErrorString: () => 'No error',
         LMSGetDiagnostic: () => '',
       };
-
-      // SCORM 2004 Runtime API (window.API_1484_11)
       win.API_1484_11 = {
         Initialize: () => 'true',
-        Terminate: () => {
-          void flushCmi(true);
-          return 'true';
-        },
-        GetValue: (key: string) => cmiRef.current[String(key)] ?? '',
-        SetValue: (key: string, value: string) => {
-          const k = String(key);
-          const v = String(value ?? '');
-          cmiRef.current[k] = v;
-          dirtyRef.current = true;
-          if (k === 'cmi.completion_status' || k === 'cmi.success_status') setStatus(v);
-          if (k === 'cmi.score.raw' && v !== '') {
-            const n = Math.round(Number(v));
-            if (Number.isFinite(n)) setScore(n);
-          }
-          return 'true';
-        },
-        Commit: () => {
-          void flushCmi(true);
-          return 'true';
-        },
+        Terminate: commit,
+        GetValue: getValue,
+        SetValue: setValue,
+        Commit: commit,
         GetLastError: () => '0',
         GetErrorString: () => 'No error',
         GetDiagnostic: () => '',
@@ -122,35 +130,43 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
     };
 
     void setupRuntime();
+    const timer = window.setInterval(() => void flushCmi(), 15_000);
+    const onHidden = () => { if (document.hidden) void flushCmi(); };
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (dirtyRef.current || savingRef.current) event.preventDefault();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('beforeunload', onUnload);
 
     return () => {
       alive = false;
-      void flushCmi(true);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('beforeunload', onUnload);
+      void flushCmi();
       delete win.API;
       delete win.API_1484_11;
     };
   }, [pkg.id, flushCmi]);
 
   const handleClose = async () => {
-    const saved = await flushCmi(true);
-    if (!saved && !closeFailedOnceRef.current) {
-      closeFailedOnceRef.current = true;
-      notify('Progress could not be saved. Click Exit & Save again to close anyway.', 'error');
+    setExiting(true);
+    if (!await flushCmi()) {
+      setExiting(false);
+      setExitFailed(true);
       return;
     }
-    // Avoid firing a duplicate failing save during unmount cleanup after an explicit force-close.
-    if (!saved) dirtyRef.current = false;
     onClose();
   };
 
   return (
-    <Modal label={pkg.title} onClose={onClose} className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col overflow-hidden sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)]" outside={false} escape={false}>
+    <Modal label={pkg.title} onClose={handleClose} className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none flex-col overflow-hidden sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)]" outside={false} escape={false}>
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border bg-brand-surface px-4 py-3 text-xs">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <Badge variant="secondary" className="bg-brand-gold/15 px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold-text">
               SCORM {pkg.version}
             </Badge>
-            <h2 className="truncate text-sm font-semibold text-brand-text">{pkg.title}</h2>
+            <h2 className="min-w-0 max-w-full truncate text-sm font-semibold text-brand-text">{pkg.title}</h2>
             <Badge variant="secondary"
               className={`text-[11px] font-semibold capitalize ${ status === 'passed' || status === 'completed' ? 'bg-brand-good/15 text-brand-good' : status === 'failed' ? 'bg-brand-bad/15 text-brand-bad' : 'bg-brand-well text-brand-text-muted' }`}
             >
@@ -162,18 +178,32 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" className="px-3 py-1.5 text-xs" type="button" onClick={() => void flushCmi(false)}>
-              Save progress
+          <div className="flex flex-wrap items-center gap-2">
+            <span role="status" className="text-brand-text-muted">
+              {{ idle: '', dirty: 'Unsaved changes', saving: 'Saving…', saved: 'Saved', error: '' }[saveState]}
+            </span>
+            <Button variant="outline" size="sm" type="button" disabled={!ready || exiting || saveState === 'saving' || saveState === 'saved' || saveState === 'idle'} onClick={() => void flushCmi()}>
+              {saveState === 'error' ? 'Retry save' : 'Save progress'}
             </Button>
-            <Button className="px-3.5 py-1.5 text-xs" type="button" onClick={() => void handleClose()}>
+            <Button size="sm" type="button" disabled={exiting} onClick={() => void handleClose()}>
               Exit &amp; Save
             </Button>
-            <Button variant="ghost" size="icon" className="text-muted-foreground" type="button" onClick={() => void handleClose()} aria-label="Close SCORM player">
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" type="button" disabled={exiting} onClick={() => void handleClose()} aria-label="Close SCORM player">
               <XIcon className="h-5 w-5" />
             </Button>
           </div>
         </header>
+        {saveState === 'error' && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 bg-brand-bad/10 px-4 py-2 text-sm text-brand-bad">
+            <span>Progress could not be saved. {saveError} Keep this window open and retry.</span>
+            {exitFailed && (
+              <Button variant="destructive" size="sm" type="button" onClick={() => {
+                dirtyRef.current = false;
+                onClose();
+              }}>Exit without saving</Button>
+            )}
+          </div>
+        )}
 
         <div className="relative min-h-0 flex-1 bg-white">
           {loadError ? (
@@ -188,7 +218,7 @@ export const ScormPlayerModal: React.FC<ScormPlayerModalProps> = ({ pkg, onClose
           ) : (
             <iframe
               title={pkg.title}
-              src={`${db.scormContentUrl(pkg.id, pkg.launchFile)}${pkg.launchFile.includes('?') ? '&' : '?'}_lwa=${launchBust}`}
+              src={db.scormContentUrl(pkg.id, pkg.launchFile, launchBust)}
               className="h-full w-full border-0"
               allow="fullscreen; autoplay"
             />

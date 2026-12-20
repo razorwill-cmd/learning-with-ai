@@ -164,8 +164,11 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 - **SCORM courses due soon** *(shown only when a class has assigned you a SCORM course that is due within 7 days or overdue, and isn't done)*:
   - One line, e.g. *2 SCORM courses due soon · 1 overdue*, with **Open SCORM Courses**.
 - **SCORM Courses page** (`/scorm-courses`, sidebar **SCORM Courses**): every SCORM 1.2 / 2004 package your admin uploaded, apart from the courses the AI builds.
-  - Order: not done with a due date first (soonest first, so overdue lead), then not done without one, then done.
-  - Each card shows the SCORM version (`1.2` or `2004`), your live status (`not attempted`, `incomplete`, `completed`, `passed`, `failed`), your percentage score, the class and its due date, and **▶ Launch / ▶ Resume / ▶ Review**.
+  - The library includes unassigned courses. Cohorts add class names, assignments and deadlines. The completion ring counts all passed or completed courses in the library.
+  - Select **Completed**, **Open assignments**, **Due soon** or **Overdue** in the summary to filter the list. Select the same total again to show all statuses. **Due soon** includes overdue work and unfinished courses due within seven days.
+  - Search by title or cohort and combine the search with a status filter such as **In progress** or **Failed**. **Clear filters** resets both and keeps your sort order.
+  - **Priority** puts unfinished courses with deadlines first, followed by unfinished courses without deadlines, then completed courses. Use **Last saved** to find recent work, **Newest** for recent uploads or **Title A–Z** for alphabetical order.
+  - Cards show the SCORM version, status, reported score, cohort, deadline and last save when available. Select a card to **Launch**, **Resume** or **Review** the course.
   - With none yet, the page says *No SCORM courses yet.* (admins get **Upload one in Admin**).
 - **Discover** *(shown only when the Forum has a Plan of the Week)*:
   - **Plan of the Week**: Community-featured course from the Forum with 1-click **Copy this course** (a free copy of its lessons; older shares offer **Build this plan**).
@@ -368,7 +371,9 @@ Every number is measured; with nothing to measure yet, the page says so.
 
 ### 6.8 SCORM 1.2 / 2004 Course Player
 - Launches uploaded SCORM 1.2 (`window.API`) and SCORM 2004 (`window.API_1484_11`) packages in a full-viewport player modal.
-- Top bar displays SCORM version badge, course title, live status pill (`incomplete`, `completed`, `passed`, `failed`), live score %, **Save progress**, and **Exit & Save**.
+- The top bar shows the course title, version, status, score and save state. **Save progress** writes pending changes immediately. The player also saves when the course requests it, every 15 seconds while there are changes and when you switch tabs.
+- Use **Exit & Save** before closing the browser. It waits for pending changes. If saving fails, keep the player open and select **Retry save**. **Exit without saving** discards unsaved changes.
+- The course controls which bookmarks it reports and where it resumes. Saved data for one course is limited to 64 KiB per learner. If a save exceeds that limit, the last successful save remains available.
 - Automatically persists CMI state (`cmi.core.lesson_status`, `cmi.core.score.raw`, `cmi.suspend_data`, `cmi.core.lesson_location`, `cmi.core.total_time`, and SCORM 2004 equivalents) to MySQL and emits **xAPI 1.0.3** statements upon completion/pass/fail.
 
 ---

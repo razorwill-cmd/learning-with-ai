@@ -57,10 +57,7 @@ export const checkExerciseAnswer = async (exercisePart: FormattedCodePart, userA
 };
 
 export const summarizeLearningPlan = async (plan: LearningPlan, _model: string): Promise<string> => {
-    try {
-        return (await db.aiTask<{ description: string }>('summary', { title: plan.title, modules: plan.modules.map(m => m.title) })).description;
-    } catch (error) {
-        console.error('Error summarizing learning plan:', error);
-        return 'This is a comprehensive plan covering several key modules to build expertise on the topic.';
-    }
+    const { description } = await db.aiTask<{ description: string }>('summary', { title: plan.title, modules: plan.modules.map(m => m.title) });
+    if (!description?.trim()) throw new Error('No summary returned. You can write your own.');
+    return description.trim().slice(0, 2000);
 };

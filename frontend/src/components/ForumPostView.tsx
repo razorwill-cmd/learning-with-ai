@@ -1,23 +1,17 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { Badge } from '@/src/components/ui/badge';
-import { Dropdown } from './Dropdown';
 import { PageHeader, Panel } from './Page';
-import { ForumPost, ForumComment, AppUser, LearningPlan } from '../types';
+import { ForumPost, ForumComment, AppUser } from '../types';
 import { Avatar } from './Avatar';
-import { SHARE_PLAN_POST_ID } from '../constants';
 import { renderMarkdown } from '../lib/markdown';
-import { planPercent } from '../lib/progress';
 import { ArrowUpIcon } from './icons/ArrowUpIcon';
 import { ArrowDownIcon } from './icons/ArrowDownIcon';
-import { ShareIcon } from './icons/ShareIcon';
 import { StarIcon } from './icons/StarIcon';
 import { VoiceInputButton } from './VoiceInputButton';
 import { notify } from './Toast';
 import { SharedCourseAction } from './SharedCourseAction';
 import { parseForumTitle, categoryBadgeClass, categoryLabel, relativeTime } from './ForumView';
 import { Button } from '@/src/components/ui/button';
-import { Textarea } from '@/src/components/ui/textarea';
-import { Progress } from '@/src/components/ui/progress';
 import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Toggle } from '@/src/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
@@ -28,14 +22,12 @@ interface ForumPostViewProps {
   user: AppUser;
   post: ForumPost;
   comments: ForumComment[];
-  learningPlans: LearningPlan[];
-  onAddComment: (content: string, sharedPlanId?: string) => Promise<boolean>;
+  onAddComment: (content: string) => Promise<boolean>;
   onVoteOnPost: (postId: string, voteType: 'up' | 'down') => void;
   onVoteOnComment: (commentId: string, voteType: 'up' | 'down') => void;
   onBack: () => void;
   onCreatePlan: (topic: string) => void;
   onCopyCourse: (token: string) => Promise<void>;
-  onSetPlanOfTheWeek: (commentId: string) => void;
 }
 
 type CommentSort = 'top' | 'newest' | 'oldest';
@@ -87,9 +79,7 @@ const CommentCard: React.FC<{
   onQuote: (comment: ForumComment) => void;
   onCreatePlan: (topic: string) => void;
   onCopyCourse: (token: string) => Promise<void>;
-  isSharePlanPost: boolean;
-  onSetPlanOfTheWeek: (commentId: string) => void;
-}> = ({ comment, user, isOp, isTopReply, onVote, onQuote, onCreatePlan, onCopyCourse, isSharePlanPost, onSetPlanOfTheWeek }) => {
+}> = ({ comment, user, isOp, isTopReply, onVote, onQuote, onCreatePlan, onCopyCourse }) => {
   const voteScore = (comment.upvotes || 0) - (comment.downvotes || 0);
   const userVote = comment.userVotes?.[user.id];
 
@@ -148,7 +138,7 @@ const CommentCard: React.FC<{
               userVote={userVote}
               onVote={voteType => onVote(comment.id, voteType)}
             />
-            {!isSharePlanPost && comment.content && (
+            {comment.content && (
               <button
                 type="button"
                 onClick={() => onQuote(comment)}
@@ -159,17 +149,6 @@ const CommentCard: React.FC<{
             )}
           </div>
 
-          {isSharePlanPost && user.isAdmin && comment.sharedPlanTitle && (
-            <button
-              type="button"
-              onClick={() => onSetPlanOfTheWeek(comment.id)}
-              disabled={comment.isPlanOfTheWeek}
-              className="flex items-center gap-1.5 rounded-full bg-brand-gold/10 px-3 py-1 text-xs font-semibold text-brand-gold-text transition hover:bg-brand-gold/20 disabled:cursor-not-allowed disabled:bg-brand-good/20 disabled:text-brand-good"
-            >
-              <StarIcon className="h-3.5 w-3.5" />
-              {comment.isPlanOfTheWeek ? 'Featured' : 'Feature'}
-            </button>
-          )}
         </div>
       </div>
     </div>
@@ -180,17 +159,14 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
   user,
   post,
   comments,
-  learningPlans,
   onAddComment,
   onVoteOnPost,
   onVoteOnComment,
   onBack,
   onCreatePlan,
   onCopyCourse,
-  onSetPlanOfTheWeek,
 }) => {
   const [newComment, setNewComment] = useState('');
-  const [selectedPlanId, setSelectedPlanId] = useState('');
   const [commentSort, setCommentSort] = useState<CommentSort>('top');
   const [replyPreview, setReplyPreview] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
@@ -221,7 +197,6 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
     });
   }, [comments, commentSort]);
 
-  const isSharePlanPost = post.id === SHARE_PLAN_POST_ID;
 
   const handleQuote = (c: ForumComment) => {
     const snippet = c.content.trim().split('\n')[0].slice(0, 140);
@@ -247,14 +222,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
     e.preventDefault();
     if (isPosting) return;
     setIsPosting(true);
-    if (isSharePlanPost) {
-      if (selectedPlanId) {
-        if (await onAddComment(newComment.trim(), selectedPlanId)) {
-          setNewComment('');
-          setSelectedPlanId('');
-        }
-      }
-    } else if (newComment.trim()) {
+    if (newComment.trim()) {
       if (await onAddComment(newComment.trim())) {
         setNewComment('');
         setReplyPreview(false);
@@ -264,65 +232,6 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
   };
 
   const renderCommentForm = () => {
-    if (isSharePlanPost) {
-      const pickedPlan = learningPlans.find(p => p.id === selectedPlanId);
-      const pickedLessons = pickedPlan ? pickedPlan.modules.reduce((s, m) => s + m.lessons.length, 0) : 0;
-      const pickedPct = pickedPlan ? planPercent(pickedPlan) : 0;
-      return (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="plan-select" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
-              Select a course to share
-            </label>
-            <Dropdown
-              id="plan-select"
-              value={selectedPlanId}
-              onChange={e => setSelectedPlanId(e.target.value)}
-              className="field-sm"
-              required
-            >
-              <option value="" disabled>Choose a course…</option>
-              {learningPlans.map(plan => (
-                <option key={plan.id} value={plan.id}>{plan.title}</option>
-              ))}
-            </Dropdown>
-          </div>
-
-          {pickedPlan && (
-            <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/5 p-3.5 text-xs">
-              <p className="font-semibold text-brand-text">{pickedPlan.title}</p>
-              <p className="mt-1 text-brand-text-muted">
-                {pickedPlan.modules.length} modules · {pickedLessons} lessons · {pickedPct}% complete
-              </p>
-              <Progress value={pickedPct} className="mt-2 h-1.5" />
-              {pickedPlan.ownerId === user.id && (
-                <p className="mt-2 text-brand-text-muted">
-                  Others can copy this course as it's written. Sharing turns on its Share link; turn that off from the course's Share link menu to stop copies.
-                </p>
-              )}
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="new-comment" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-brand-text-muted">
-              Why recommend it? <span className="font-normal normal-case opacity-75">(optional)</span>
-            </label>
-            <Textarea
-              id="new-comment"
-              value={newComment}
-              onChange={e => setNewComment(e.target.value)}
-              placeholder="Share what made this course helpful or who should try it…"
-              rows={3}
-            />
-          </div>
-          <Button className="w-full text-xs" type="submit" disabled={!selectedPlanId || isPosting}>
-            <ShareIcon className="h-4 w-4" />
-            {isPosting ? 'Sharing…' : 'Share course with community'}
-          </Button>
-        </form>
-      );
-    }
-
     const insertStarter = (prefix: string) => {
       setReplyPreview(false);
       setNewComment(prev => (prev.trim() ? `${prev.trimEnd()}\n\n${prefix}` : prefix));
@@ -492,10 +401,8 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             <Empty className="card border-dashed">
               <EmptyHeader>
                 <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-                <EmptyTitle>{isSharePlanPost ? 'No shared courses yet' : 'No replies yet'}</EmptyTitle>
-                <EmptyDescription>{isSharePlanPost
-                  ? 'Pick one of your favorite courses on the right to share its curriculum with other learners.'
-                  : 'Be the first to share a suggestion, vote on ideas, or kick off the discussion on the right.'}</EmptyDescription>
+                <EmptyTitle>No replies yet</EmptyTitle>
+                <EmptyDescription>Be the first to kick off the discussion.</EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -511,15 +418,13 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
                   onQuote={handleQuote}
                   onCreatePlan={onCreatePlan}
                   onCopyCourse={onCopyCourse}
-                  isSharePlanPost={isSharePlanPost}
-                  onSetPlanOfTheWeek={onSetPlanOfTheWeek}
                 />
               ))}
             </div>
           )}
         </div>
 
-        <Panel title={isSharePlanPost ? 'Share a plan' : 'Add a reply'} className="order-first lg:sticky lg:top-4 lg:order-none">
+        <Panel title="Add a reply" className="order-first lg:sticky lg:top-4 lg:order-none">
           {renderCommentForm()}
         </Panel>
       </div>

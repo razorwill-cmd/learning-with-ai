@@ -430,7 +430,16 @@ Before entering a live call, participants check their setup in a dedicated Green
 - **Expand all** and **Collapse all** apply to the current results. **Clear filters** returns to the full list. An answer can also take you directly to a relevant screen, such as **Open Settings**.
 - **Copy answer link** opens a specific question for another signed-in user on the same site. **Copy FAQ link** shares the whole list. If clipboard access is blocked, select and copy the displayed address. For a private support request, use **Open Help desk**.
 - **Discussions**: Filter by category (*Discussion*, *Question*, *Showcase*, *Study Tip*, *Feature Idea*), sort (*Newest*, *Top voted*, *Most discussed*, *Unanswered*), search, upvote/downvote, quote replies, and write in Markdown with live preview & voice dictation.
-- **Share a Plan & Plan of the Week**: Share any of your courses with a recommendation note. A course you own is shared as a copy: its **Share link** turns on, and others click **Copy this course** to get the lessons already written at **no AI cost**. The copy starts fresh, so its lessons and modules open one by one as usual. While you have the Share link off (or after you delete the course), the reply says *This course is no longer shared.* and offers **Build with AI from its topic**. Courses you don't own, and shares from before copies, offer **Build this plan** (the AI writes a new course from the topic). Admins can click **Feature** on any shared plan to pin it as **★ Plan of the week** on every learner's Dashboard.
+
+#### Share a plan and Plan of the week
+
+- **Help & resources** → **Share a plan** opens the Plan gallery. Search by title, topic, author or recommendation. Filter by availability, select **My shares**, or sort by votes or date. **Copy post link** links to the forum entry.
+- Choose a course you own and select **Course and lessons** to publish a copyable course. Review the outline, edit the summary or use **Draft with AI**, then add an optional recommendation. Sharing turns on a public **Share link**. Anyone with the link can preview the course.
+- Choose **Topic only** to post your name, the course title, topic and recommendation. This leaves any existing Share link unchanged. Courses you don’t own can only be shared as topics.
+- **Ready to copy** offers **Preview course** and **Copy this course**. A copy includes written lessons at no AI cost. Progress starts fresh and lessons unlock in order. Topic suggestions offer **Build this plan** to start a new AI course.
+- To stop new copies, open the original course’s **Share link** menu and select **Revoke**. The gallery post stays visible with **Link off**, and learners can still build from its topic. Existing copies remain in their libraries.
+- Admins can select **Feature** to pin the Plan of the week in the gallery and on learner dashboards. Choose a different plan to replace it, or select **Remove feature** to unpin it.
+
 
 ### 7.5 Real-Time Notifications & Course Invitations
 - Connected via live Server-Sent Events (`/api/notifications/stream`) for instant push notifications on **Meetings**, **Feature changes**, **Direct Messages**, and **Cohort updates/nudges**.

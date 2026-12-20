@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppUser, ForumComment, ForumPost, LearningPlan, RequestInfo, RequestStatus } from '../types';
 import * as db from '../services/db';
-import { summarizeLearningPlan } from '../services/aiService';
 import { REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { attempt } from '../lib/attempt';
 import { notify } from '../components/Toast';
@@ -91,15 +90,27 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
     await refresh();
   });
 
-  const addComment = async (content: string, sharedPlanId?: string): Promise<boolean> => {
+  const addComment = async (content: string, share?: { planId: string; copy: boolean; description: string }): Promise<boolean> => {
     if (!user || !post) return false;
     const target = post;
     return attempt('Posting the comment', async () => {
-      const shared = target.id === SHARE_PLAN_POST_ID ? plans.find(p => p.id === sharedPlanId) : undefined;
+      const shared = target.id === SHARE_PLAN_POST_ID ? plans.find(p => p.id === share?.planId) : undefined;
+      if (target.id === SHARE_PLAN_POST_ID && (!shared || (share?.copy && shared.ownerId !== user.id))) {
+        throw new Error('This course is no longer available to share. Please choose another.');
+      }
       await db.addCommentToPost({
         postId: target.id, userId: user.id, userName: user.name, userAvatar: user.avatar, content,
-        ...(shared ? { sharedPlanTitle: shared.title, sharedPlanTopic: shared.topic, sharedPlanDescription: await summarizeLearningPlan(shared, user.model), sharedPlanId: shared.id } : {}),
+        ...(shared && share ? {
+          sharedPlanTitle: shared.title, sharedPlanTopic: shared.topic || shared.title,
+          sharedPlanDescription: share.description, sharedPlanId: share.copy ? shared.id : undefined,
+        } : {}),
       });
+      if (shared) {
+        // A failed refresh after a successful share must not invite a duplicate post.
+        await refreshGallery();
+        void refresh();
+        return;
+      }
       await loadComments(target.id);
       const fresh = await db.getForumPost(target.id);
       if (fresh && openId.current === target.id) setPost(fresh);
@@ -154,11 +165,18 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
       await refreshRequests();
     });
 
-  const featurePlan = async (commentId: string) => {
-    if (!user?.isAdmin || !post) return;
-    await attempt('Featuring the plan', async () => { await db.setPlanOfTheWeek(commentId); await loadComments(post.id); });
+  const refreshGallery = async () => {
+    if (openId.current === SHARE_PLAN_POST_ID) await loadComments(SHARE_PLAN_POST_ID).catch(() => undefined);
   };
 
-  return { posts, post, comments, commentState, submitRequest, updateRequest, refreshRequests, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan };
+  const featurePlan = async (commentId: string, featured: boolean) => {
+    if (!user?.isAdmin || post?.id !== SHARE_PLAN_POST_ID) return false;
+    return attempt('Updating the featured plan', async () => {
+      await db.setPlanOfTheWeek(commentId, featured);
+      await refreshGallery();
+    });
+  };
+
+  return { posts, post, comments, commentState, submitRequest, updateRequest, refreshRequests, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan, refreshGallery };
 };
 export type Forum = ReturnType<typeof useForum>;

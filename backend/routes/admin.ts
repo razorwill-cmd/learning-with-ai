@@ -365,9 +365,13 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.delete('/api/admin/database', authMiddleware, adminMiddleware, async (_req, res) => { await mysql.clearEntireDatabase(); await clearSignupMode(); await mysql.seedStaticPosts(); res.status(204).send(); });
   app.post('/api/admin/plan-of-the-week', authMiddleware, adminMiddleware, async (req, res) => {
     try {
-      const { commentId } = req.body;
-      if (!commentId) return res.status(400).json({ message: 'commentId is required.' });
-      await mysql.setPlanOfTheWeek(commentId);
+      const { commentId, featured = true } = req.body;
+      if (typeof commentId !== 'string' || !commentId || typeof featured !== 'boolean') {
+        return res.status(400).json({ message: 'Choose a shared plan and a valid featured state.' });
+      }
+      if (!await mysql.setPlanOfTheWeek(commentId, featured)) {
+        return res.status(404).json({ message: 'This shared plan is no longer available.' });
+      }
       res.status(204).send();
     } catch (error) {
       console.error('Set Plan of Week Error:', error);

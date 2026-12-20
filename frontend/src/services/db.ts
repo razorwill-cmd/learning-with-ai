@@ -606,10 +606,10 @@ export const deletePostAndComments = (postId: string): Promise<void> => {
     return apiFetch(`/admin/posts/${postId}`, { method: 'DELETE' });
 };
 
-export const setPlanOfTheWeek = (commentId: string): Promise<void> => {
+export const setPlanOfTheWeek = (commentId: string, featured = true): Promise<void> => {
     return apiFetch('/admin/plan-of-the-week', {
         method: 'POST',
-        body: JSON.stringify({ commentId }),
+        body: JSON.stringify({ commentId, featured }),
     });
 };
 

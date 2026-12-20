@@ -97,8 +97,8 @@ export const faqs = [
   ]),
   ...topic('Sharing & records', [
     {
-      id: 'share-course', question: 'How do I share a course or stop new copies?', target: 'home', keywords: 'revoke link forum share plan',
-      answer: 'On a course you own, open **Share link** → **Create & copy share link**. Anyone with the link can preview the course and make their own copy. Sharing through **Share a plan** also turns on the link.\n\nTo stop new copies, open **Shared link** → **Revoke**. Existing copies remain with their owners.',
+      id: 'share-course', question: 'How do I share a course or stop new copies?', target: 'home', keywords: 'revoke link forum share plan gallery',
+      answer: 'On a course you own, open **Share link** → **Create & copy share link**. Anyone with the link can preview the course and make their own copy. In **Share a plan**, choosing **Course and lessons** also turns on the link. Choose **Topic only** to recommend a topic without changing the link.\n\nTo stop new copies, open **Shared link** → **Revoke**. Existing copies remain with their owners.',
     },
     {
       id: 'invitations', question: 'Where can I accept a course invitation?', target: 'invitations', keywords: 'invite collaborate decline',

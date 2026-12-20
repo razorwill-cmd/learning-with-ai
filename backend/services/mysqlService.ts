@@ -457,15 +457,24 @@ export const getPlanOfTheWeek = async (): Promise<ForumComment | null> => {
     return rows.length > 0 ? rowToComment(rows[0]) : null;
 };
 
-export const setPlanOfTheWeek = async (commentId: string): Promise<void> => {
+export const setPlanOfTheWeek = async (commentId: string, featured = true): Promise<boolean> => {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
-        // Unset any previous plan of the week
-        await connection.query('UPDATE forum_comments SET isPlanOfTheWeek = FALSE WHERE isPlanOfTheWeek = TRUE');
-        // Set the new one
-        await connection.query('UPDATE forum_comments SET isPlanOfTheWeek = TRUE WHERE id = ?', [commentId]);
+        // Serialize selections even when no course has been featured yet.
+        await connection.query('SELECT id FROM forum_posts WHERE id = ? FOR UPDATE', [SHARE_PLAN_POST_ID]);
+        const [rows]: any[] = await connection.query(
+            "SELECT id FROM forum_comments WHERE id = ? AND postId = ? AND TRIM(sharedPlanTitle) <> '' FOR UPDATE",
+            [commentId, SHARE_PLAN_POST_ID],
+        );
+        if (!rows.length) {
+            await connection.rollback();
+            return false;
+        }
+        if (featured) await connection.query('UPDATE forum_comments SET isPlanOfTheWeek = FALSE WHERE isPlanOfTheWeek = TRUE');
+        await connection.query('UPDATE forum_comments SET isPlanOfTheWeek = ? WHERE id = ?', [featured, commentId]);
         await connection.commit();
+        return true;
     } catch (error) {
         await connection.rollback();
         console.error("Transaction failed for setPlanOfTheWeek:", error);
@@ -649,7 +658,7 @@ export const seedStaticPosts = async () => {
     const postsToSeed = [
         { id: REQUEST_MODULE_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Request Additional AI Modules & Features", content: "Suggest an AI module, feature or improvement. Vote on ideas and follow updates from the team.", createdAt: Date.now() + 1000, userVotes: '{}' },
         { id: FAQ_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Frequently Asked Questions (FAQ)", content: faqContent, createdAt: Date.now(), userVotes: '{}' },
-        { id: SHARE_PLAN_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Share Your Learning Plan!", content: "Have a learning plan you're proud of? Share it here to inspire others!", createdAt: Date.now() + 2000, userVotes: '{}' }
+        { id: SHARE_PLAN_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Share Your Learning Plan!", content: "Explore courses from other learners. Share a course people can copy or recommend a topic for them to build with AI.", createdAt: Date.now() + 2000, userVotes: '{}' }
     ];
 
     for (const post of postsToSeed) {

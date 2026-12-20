@@ -125,7 +125,9 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
 
 ## 2. Dashboard & Daily Learning Hub
 
-The Dashboard (`/`) adapts automatically: brand-new users see a welcoming course-builder hero, 3 randomized topic chips, and a line for any **SCORM courses due soon**. Once you have at least one course, it becomes your daily command center.
+New learners see the course builder, three suggested topics and any SCORM deadlines. Dashboard 2.0 opens on Home (`/`) once you have a course.
+
+Choose **Customize** beside your greeting. Use the arrows to move a section, the width button to give it a full row, or the eye to hide it. Keep at least one section visible and select **Save layout**. **Reset layout** followed by **Save layout** restores the original arrangement. The layout is saved for this account in this browser. Sections stack on narrow screens. Course creation and SCORM deadlines stay available outside the layout.
 
 ### 2.1 Streaks & Streak Freezes
 - Click the **Streak pill** (`N days in a row` or `Start a streak today`) next to your greeting to open the Streak popover:
@@ -146,17 +148,23 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 - **Today** (once a course is in the [Study Planner](#65-study-planner-planner)): The planner's list for today, first on the page: what is done, what is left with **Start**, and the minutes done of today's time. It takes the place of the Review Card, and of the Continue Card unless the course you opened last isn't in the plan.
 - **Plan this course** (until then): Adds the current course to the Study Planner in one click.
 - **Continue Card**: Automatically tracks your most recently opened unfinished course (`lwa:last-activity`), displays a progress bar and module/lesson breadcrumb, and offers a 1-click primary CTA (*Write the lessons*, *Start first lesson*, *Continue learning*, or *Go to the quiz*) plus **View full plan**.
-- **Best Quiz Score for Each Module**: Bar chart under the Continue Card (appears once you pass ≥3 modules), with **Show as a table**.
+- **Best Quiz Score for Each Module**: Bar chart under Module mastery (appears once you pass ≥3 modules), with **Show as a table**.
 - **Review Card**: Shows due item count, estimated minutes, and **Start review** (`/review`).
 - **Weak Spots Card**: Shows missed questions awaiting mastery and links to `/weak-spots`.
 
+- **Study coach** suggests a next step using reviews, missed questions, the planner and your current course. **Ask AI coach** sends one tutor request to the configured provider with course context, progress and any enabled tutor memory. The initial suggestion runs locally.
+- **Module mastery** lets you choose a course and inspect individual modules for completed lessons, quiz scores and prerequisites. Open **Knowledge map** for connections across courses.
+- **Achievements** shows progress toward four badges. Your XP total counts 10 per completed lesson and 25 per passed module across current plans. Repeating a quiz adds no extra XP. Removing a course removes its contribution.
+
 ### 2.4 52-Week Study Heatmap & Daily Goal Ring
 - **Circular Daily Goal Ring**: Tracks today's completed activities against your daily target.
-- **Quick Goal Switcher**: Toggle `1/day`, `3/day`, or `5/day` right on the card (or set any custom goal `1–10/day` in **Settings → General & Reading**).
+- **Daily goal** lets you choose 1–10 activities per day. It shares the browser's daily goal with Settings and the study calendar.
+- **Last 7 days** compares the most recent seven calendar days, including today, with the previous seven. Select a bar for its date and activity count.
 - **52-Week Grid**: GitHub-style Sunday–Saturday calendar with hover tooltips per day, weekly total, active days, and all-time total.
 
 ### 2.5 Your Plans, SCORM Courses Due Soon & Discover
 - **Your Plans**:
+  - Search by course title, topic or cohort. Select the card to open its overview, **Resume** for its next lesson, or **Quiz** when ready.
   - **Status Filter** (`All`, `In progress`, `New`, `Finished`) + **Import course** (`.json` course file upload).
   - **4-KPI Strip**: *Plans*, *Lessons finished*, *Modules passed*, and *Quiz average*.
   - **Course Cards**: Progress ring, `Current` badge, lesson/module counts, `Sample` badge, and **Cohort badge + Due/Overdue countdown** when assigned by an admin.
@@ -170,7 +178,7 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
   - **Priority** puts unfinished courses with deadlines first, followed by unfinished courses without deadlines, then completed courses. Use **Last saved** to find recent work, **Newest** for recent uploads or **Title A–Z** for alphabetical order.
   - Cards show the SCORM version, status, reported score, cohort, deadline and last save when available. Select a card to **Launch**, **Resume** or **Review** the course.
   - With none yet, the page says *No SCORM courses yet.* (admins get **Upload one in Admin**).
-- **Discover** *(shown only when the Forum has a Plan of the Week)*:
+- **Discover** shows up to three trending discussions from the past seven days and the featured plan when available.
   - **Plan of the Week**: Community-featured course from the Forum with 1-click **Copy this course** (a free copy of its lessons; older shares offer **Build this plan**).
 
 ---

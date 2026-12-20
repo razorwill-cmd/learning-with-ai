@@ -8,6 +8,22 @@ const pinned = [FAQ_POST_ID, REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID];
 const day = 86400000;
 type Kind = 'forum_reply' | 'forum_mention' | 'forum_follow' | 'forum_request';
 
+// Home only needs three titles and counts. Keep post bodies and individual votes out of the response.
+export async function trendingDiscussions(now = Date.now()) {
+  const [rows]: any[] = await pool.query(
+    `SELECT p.id, p.title, p.commentCount
+     FROM forum_posts p LEFT JOIN (
+       SELECT postId, MAX(createdAt) latest, COUNT(*) recent
+       FROM forum_comments WHERE createdAt >= ? GROUP BY postId
+     ) a ON a.postId = p.id
+     WHERE p.id NOT IN (?) AND p.userId <> 'system'
+       AND (a.latest IS NOT NULL OR (p.createdAt >= ? AND p.upvotes > p.downvotes))
+     ORDER BY (2 * COALESCE(a.recent, 0) + GREATEST(0, p.upvotes - p.downvotes)) /
+       (1 + GREATEST(0, ? - COALESCE(a.latest, p.createdAt)) / 86400000) DESC, p.id LIMIT 3`,
+    [now - 7 * day, pinned, now - 7 * day, now]);
+  return rows;
+}
+
 export async function getHub(userId: string) {
   const [marks]: any[] = await pool.query('SELECT postId, saved, following FROM forum_marks WHERE userId=?', [userId]);
   const [activity]: any[] = await pool.query(

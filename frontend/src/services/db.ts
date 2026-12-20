@@ -283,6 +283,7 @@ export const getForumHub = async (): Promise<Hub> => {
 export const setForumMark = (postId: string, key: keyof Mark, value: boolean): Promise<void> =>
     apiFetch(`/forum/posts/${encodeURIComponent(postId)}/mark`, { method: 'PUT', body: JSON.stringify({ key, value }) });
 
+export const getTrendingDiscussions = (): Promise<Pick<ForumPost, 'id' | 'title' | 'commentCount'>[]> => apiFetch('/forum/trending');
 export const getForumPosts = (): Promise<ForumPost[]> => {
     return apiFetch('/forum/posts');
 };
@@ -1330,15 +1331,16 @@ export const nudgeScormLearners = (id: string, userId?: string, message?: string
         body: JSON.stringify({ userId, message }),
     });
 
-export const aiChat = async (body: unknown): Promise<ReadableStream<Uint8Array>> => {
+export const aiChat = async (body: unknown, options?: { tutor?: boolean; signal?: AbortSignal }): Promise<ReadableStream<Uint8Array>> => {
     const session = sessionVersion;
     const token = legacyToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const payload = body && typeof body === 'object' ? { ...(body as Record<string, unknown>), mode: currentTutorMode, language: currentTutorLanguage } : body;
+    const payload = body && typeof body === 'object' ? { ...(body as Record<string, unknown>), mode: options?.tutor ? 'tutor' : currentTutorMode, language: currentTutorLanguage } : body;
     let response: Response;
     try {
         response = await fetch(`${API_BASE_URL}/ai/chat`, {
+            signal: options?.signal,
             credentials: 'same-origin',
             method: 'POST',
             headers,

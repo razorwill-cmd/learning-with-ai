@@ -1,10 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/src/components/ui/badge';
 import * as db from '../services/db';
-import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 
-const GOAL_KEY = 'lwa-daily-goal';
-const GOALS = [1, 3, 5] as const;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 interface GridCell {
@@ -20,27 +17,20 @@ const formatDay = (iso: string) => {
 };
 
 // With `days`, only the most recent of them, and without the daily goal: the small calendar in Learning Analytics.
-export const StudyHeatmap: React.FC<{ days?: number }> = React.memo(({ days }) => {
-  const [full, setFull] = useState<db.HeatmapData | null>(null);
+export const StudyHeatmap: React.FC<{ days?: number; source?: db.HeatmapData | null; goal?: number }> = React.memo(({ days, source, goal = 3 }) => {
+  const [local, setLocal] = useState<db.HeatmapData | null>(null);
+  const full = source === undefined ? local : source;
   const data = useMemo(() => {
     if (!full || !days) return full;
     const cells = full.cells.slice(-days);
     return { ...full, cells, activeDays: cells.filter(c => c.count > 0).length };
   }, [full, days]);
-  const [goal, setGoal] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem(GOAL_KEY));
-      return Number.isFinite(saved) && saved >= 1 && saved <= 10 ? Math.round(saved) : 3;
-    } catch {
-      return 3;
-    }
-  });
-
   useEffect(() => {
+    if (source !== undefined) return;
     let alive = true;
-    db.getActivityHeatmap().then(d => { if (alive) setFull(d); }).catch(() => undefined);
+    db.getActivityHeatmap().then(d => { if (alive) setLocal(d); }).catch(() => undefined);
     return () => { alive = false; };
-  }, []);
+  }, [source]);
 
   // Align cells to Sunday..Saturday columns so rows match real weekdays and month headers line up cleanly.
   const { weeks, monthLabels, weekTotal, totalActivities } = useMemo(() => {
@@ -89,11 +79,6 @@ export const StudyHeatmap: React.FC<{ days?: number }> = React.memo(({ days }) =
   }, [data]);
 
   if (!data) return null;
-
-  const chooseGoal = (g: number) => {
-    setGoal(g);
-    try { localStorage.setItem(GOAL_KEY, String(g)); } catch { /* ignore */ }
-  };
 
   const pct = Math.min(100, Math.round((data.todayCount / goal) * 100));
   const r = 20;
@@ -146,22 +131,6 @@ export const StudyHeatmap: React.FC<{ days?: number }> = React.memo(({ days }) =
           </div>
         </div>
 
-        {!days && <div className="flex items-center gap-1.5 text-xs">
-          <span className="mr-1 text-brand-text-muted">Daily goal</span>
-          <ToggleGroup type="single" value={String(goal)} variant="segmented" size="auto" className="inline-flex rounded-full bg-brand-text/[.06] p-0.5 gap-0">
-            {GOALS.map(g => (
-              <ToggleGroupItem value={String(g)}
-               
-                key={g}
-               
-                onClick={() => chooseGoal(g)}
-                className="rounded-full px-2.5 py-1 text-xs font-medium"
-              >
-                {g}/day
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>}
       </div>
 
       {/* Full-width responsive calendar grid */}

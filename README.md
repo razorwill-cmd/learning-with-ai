@@ -143,7 +143,7 @@ SCORM runtime support is not a claim of formal standards certification. See the 
 
 ### A focused learning experience
 
-The dashboard shows which reviews are due, where to resume a course, and how much time you’ve spent studying today.
+**Dashboard 2.0** brings your study plan, resumable courses, daily goal and weekly comparison together. Explore each module, see earned badges, check trending discussions and ask the AI study coach for a suggested exercise. Customize the layout for your account in this browser. [Dashboard guide](docs/MANUAL.md#2-dashboard--daily-learning-hub)
 
 <img src="docs/screenshots/dashboard.webp" alt="Learning dashboard with today’s reviews, quizzes, lessons, and study time" width="100%">
 

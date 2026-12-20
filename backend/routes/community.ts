@@ -158,6 +158,9 @@ export const mountCommunityRoutes = (app: express.Express) => {
   });
 
   // --- Forum & Live Chat ---
+  app.get('/api/forum/trending', authMiddleware, async (_req, res) => {
+    res.json(await hub.trendingDiscussions());
+  });
   app.get('/api/forum/hub', authMiddleware, async (req, res) => {
     res.set('Cache-Control', 'private, no-store').json(await hub.getHub(req.user!.id));
   });

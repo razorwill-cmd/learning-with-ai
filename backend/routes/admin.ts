@@ -1,4 +1,5 @@
 import express from 'express';
+import * as requests from '../services/featureRequests';
 import * as mysql from '../services/mysqlService';
 import * as plans from '../services/planService';
 import * as help from '../services/helpdesk';
@@ -28,6 +29,12 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       return res.status(403).json({ message: 'Admin changes are disabled in this public demo.' });
     }
     next();
+  });
+
+  app.put('/api/admin/feature-requests/:id', authMiddleware, adminMiddleware, async (req, res) => {
+    const saved = await requests.updateStatus(req.params.id, req.body);
+    if (!saved) return res.status(404).json({ message: 'Request not found.' });
+    res.status(204).send();
   });
 
   // --- Admin ---

@@ -63,6 +63,7 @@ const rowToComment = (row: any): ForumComment => ({
   upvotes: row.upvotes,
   downvotes: row.downvotes,
   userVotes: typeof row.userVotes === 'string' ? JSON.parse(row.userVotes || '{}') : (row.userVotes || {}),
+  ...(row.requestInfo ? { requestInfo: typeof row.requestInfo === 'string' ? JSON.parse(row.requestInfo) : row.requestInfo } : {}),
   sharedPlanTitle: row.sharedPlanTitle,
   sharedPlanDescription: row.sharedPlanDescription,
   sharedPlanTopic: row.sharedPlanTopic,
@@ -411,7 +412,7 @@ export const addForumPost = async (postData: any) => {
     return rowToPost(newPost);
 };
 export const addCommentToPost = async (commentData: any) => {
-    const newComment = { id: `comment-${uuidv4()}`, postId: commentData.postId, userId: commentData.userId, userName: commentData.userName, userAvatar: commentData.userAvatar, content: commentData.content, createdAt: Date.now(), upvotes: 0, downvotes: 0, userVotes: '{}', sharedPlanTitle: commentData.sharedPlanTitle, sharedPlanDescription: commentData.sharedPlanDescription, sharedPlanTopic: commentData.sharedPlanTopic, sharedPlanId: commentData.sharedPlan?.planId ?? null };
+    const newComment = { requestInfo: commentData.requestInfo ? JSON.stringify(commentData.requestInfo) : null, id: `comment-${uuidv4()}`, postId: commentData.postId, userId: commentData.userId, userName: commentData.userName, userAvatar: commentData.userAvatar, content: commentData.content, createdAt: Date.now(), upvotes: 0, downvotes: 0, userVotes: '{}', sharedPlanTitle: commentData.sharedPlanTitle, sharedPlanDescription: commentData.sharedPlanDescription, sharedPlanTopic: commentData.sharedPlanTopic, sharedPlanId: commentData.sharedPlan?.planId ?? null };
     await pool.query('INSERT INTO forum_comments SET ?', [newComment]);
     await pool.query('UPDATE forum_posts SET commentCount = commentCount + 1 WHERE id = ?', [commentData.postId]);
     return rowToComment({ ...newComment, sharedPlanToken: commentData.sharedPlan?.token ?? null });
@@ -646,7 +647,7 @@ export const seedStaticPosts = async () => {
     const faqContent = JSON.stringify({ faqs });
 
     const postsToSeed = [
-        { id: REQUEST_MODULE_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Request Additional AI Modules & Features", content: "Have an idea for a new feature or a topic? Share your suggestions below!", createdAt: Date.now() + 1000, userVotes: '{}' },
+        { id: REQUEST_MODULE_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Request Additional AI Modules & Features", content: "Suggest an AI module, feature or improvement. Vote on ideas and follow updates from the team.", createdAt: Date.now() + 1000, userVotes: '{}' },
         { id: FAQ_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Frequently Asked Questions (FAQ)", content: faqContent, createdAt: Date.now(), userVotes: '{}' },
         { id: SHARE_PLAN_POST_ID, userId: 'system', userName: 'Admin', userAvatar: 'avatar01', title: "Share Your Learning Plan!", content: "Have a learning plan you're proud of? Share it here to inspire others!", createdAt: Date.now() + 2000, userVotes: '{}' }
     ];

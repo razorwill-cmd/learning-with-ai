@@ -1,9 +1,10 @@
 import express from 'express';
 import crypto from 'crypto';
+import * as requests from '../services/featureRequests';
 import * as mysql from '../services/mysqlService';
 import * as plans from '../services/planService';
 import * as courseShares from '../services/courseShares';
-import { SHARE_PLAN_POST_ID } from '../constants';
+import { REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { pool } from '../services/database';
 import { isDevModeEnabled, isLiveChatEnabled } from '../services/settings';
 import { getNotificationsForUser } from '../services/notifications';
@@ -172,10 +173,12 @@ export const mountCommunityRoutes = (app: express.Express) => {
   app.post('/api/forum/posts/:postId/comments', authMiddleware, async (req, res) => {
     if (limited(`forum-comment:${req.user!.id}`, 60, MIN15)) return res.status(429).json({ message: 'Too many comments. Please wait a few minutes.' });
     const content = text(req.body.content, 10000);
-    const sharedPlanTitle = text(req.body.sharedPlanTitle, 300) || undefined;
+    const isBoard = req.params.postId === REQUEST_MODULE_POST_ID;
+    const sharedPlanTitle = isBoard ? undefined : text(req.body.sharedPlanTitle, 300) || undefined;
     if (!content && !sharedPlanTitle) return res.status(400).json({ message: 'A comment cannot be empty.' });
     if (!(await mysql.getForumPost(req.params.postId))) return res.status(404).json({ message: 'Post not found.' });
     const u = req.user!;
+    const requestInfo = isBoard ? await requests.parseSubmission(req.body) : undefined;
     // A course the sharer owns is shared as a copy: its Share link goes on, and learners copy it through that link.
     // Any other course (a class course, one shared with them) is shared as before: title, topic and summary.
     const planId = text(req.body.sharedPlanId, 255);
@@ -183,7 +186,7 @@ export const mountCommunityRoutes = (app: express.Express) => {
       ? { planId, token: (await courseShares.createShare(planId, u.id)).token }
       : undefined;
     return res.status(201).json(await mysql.addCommentToPost({
-      postId: req.params.postId, content, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar, sharedPlanTitle, sharedPlan,
+      postId: req.params.postId, content, requestInfo, userId: u.id, userName: u.username || u.name, userAvatar: u.avatar, sharedPlanTitle, sharedPlan,
       sharedPlanDescription: text(req.body.sharedPlanDescription, 2000) || undefined,
       sharedPlanTopic: (text(req.body.sharedPlanTopic, 300) === SAMPLE_TOPIC ? sharedPlanTitle || SAMPLE_COURSE.title : text(req.body.sharedPlanTopic, 300)) || undefined,
     }));

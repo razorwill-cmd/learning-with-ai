@@ -423,6 +423,9 @@ Before entering a live call, participants check their setup in a dedicated Green
 
 ### 7.4 Forum, FAQ & Plan of the Week (`/forum`)
 - Find **Request a feature**, **Questions and answers** and **Share a plan** pinned in the Forum.
+- **Request a feature** opens the public request board at `/forum/static-request-post`. Search for an idea first. Vote on an existing request, add details in **Reply**, or use **Copy link** to share it. Vote the same way again to remove your vote.
+- For a new idea, choose **New request** and select **AI module**, **App feature** or **Improvement**. Add a title and describe what you want to accomplish. Check the suggested matches before posting. Use **Help desk** for private support.
+- **My requests** shows your submissions. Filter by type or status, sort by vote score or date, and use **Refresh requests** to see the latest replies. Admins can select **Update status** to mark a request **Open**, **Planned**, **In progress**, **Released** or **Not planned** and publish an optional note. Earlier suggestions remain open until an admin updates them.
 - Open **Help & resources** → **Questions and answers** to browse the FAQ at `/forum/static-faq-post`. Choose a topic from the left column or the topic menu on a phone. Search across questions and answers using words in any order, such as `PDF scan` or `SCORM save`. Counts show how many answers match in each topic.
 - **Expand all** and **Collapse all** apply to the current results. **Clear filters** returns to the full list. An answer can also take you directly to a relevant screen, such as **Open Settings**.
 - **Copy answer link** opens a specific question for another signed-in user on the same site. **Copy FAQ link** shares the whole list. If clipboard access is blocked, select and copy the displayed address. For a private support request, use **Open Help desk**.

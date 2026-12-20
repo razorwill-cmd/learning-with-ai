@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppUser } from '../types';
-import { FAQ_POST_ID } from '../constants';
+import { FAQ_POST_ID, REQUEST_MODULE_POST_ID } from '../constants';
+import { RequestBoard } from '../components/RequestBoard';
 import { FaqView } from '../components/FaqView';
 import { ForumPostView } from '../components/ForumPostView';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -18,6 +19,7 @@ export const ForumPostPage: React.FC<{ user: AppUser; forum: Forum; learning: Le
   useEffect(() => { open(postId); return close; }, [postId]);
   if (forum.missing === postId) return <Notice title="Post not found" text="It may have been deleted." />;
   if (forum.post?.id !== postId) return <div className="page"><LoadingSpinner /></div>;
+  if (postId === REQUEST_MODULE_POST_ID) return <RequestBoard key={user.id} user={user} post={forum.post} forum={forum} />;
   if (postId === FAQ_POST_ID) return <FaqView content={forum.post.content} isAdmin={!!user.isAdmin} onBack={() => navigate(paths.forum)} />;
   return <ForumPostView key={postId} user={user} post={forum.post} comments={forum.comments} learningPlans={learning.plans} onAddComment={forum.addComment} onVoteOnPost={forum.votePost} onVoteOnComment={forum.voteComment} onCreatePlan={learning.setUpPlan} onCopyCourse={learning.copySharedCourse} onBack={() => navigate(paths.forum)} onSetPlanOfTheWeek={forum.featurePlan} />;
 };

@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppUser, ForumComment, ForumPost, LearningPlan } from '../types';
+import { AppUser, ForumComment, ForumPost, LearningPlan, RequestInfo, RequestStatus } from '../types';
 import * as db from '../services/db';
 import { summarizeLearningPlan } from '../services/aiService';
-import { SHARE_PLAN_POST_ID } from '../constants';
+import { REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { attempt } from '../lib/attempt';
+import { notify } from '../components/Toast';
 import { applyVote } from '../lib/votes';
 
 export const useForum = (user: AppUser | null, plans: LearningPlan[], active = true) => {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [post, setPost] = useState<ForumPost | null>(null);
   const [comments, setComments] = useState<ForumComment[]>([]);
+  const [commentState, setCommentState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const commentVersion = useRef(0);
   const [missing, setMissing] = useState<string | null>(null);
   const openId = useRef<string | null>(null);
   const loadedFor = useRef<string | null>(null);
@@ -28,8 +31,16 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
       });
   };
   const loadComments = async (postId: string) => {
-    const fresh = await db.getCommentsForPost(postId);
-    if (openId.current === postId) setComments(fresh); // ignore answers for a post that was closed
+    const version = ++commentVersion.current;
+    try {
+      const fresh = await db.getCommentsForPost(postId);
+      if (openId.current !== postId || version !== commentVersion.current) return;
+      setComments(fresh);
+      setCommentState('ready');
+    } catch (error) {
+      if (openId.current === postId && version === commentVersion.current) setCommentState('error');
+      throw error;
+    }
   };
 
   useEffect(() => {
@@ -56,6 +67,8 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
 
   const open = async (postId: string) => {
     openId.current = postId;
+    commentVersion.current++;
+    setCommentState('loading');
     setMissing(null);
     setComments([]);
     setPost(prev => (prev?.id === postId ? prev : posts.find(p => p.id === postId) || null));
@@ -64,8 +77,9 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
       if (openId.current !== postId) return;
       if (!fresh) { setMissing(postId); return; }
       setPost(fresh);
-      await loadComments(postId);
+      await loadComments(postId).catch(error => console.error('Loading replies failed', error));
     } catch (error) {
+      if (openId.current === postId) setCommentState('error');
       console.error('Loading the post failed', error);
       if (openId.current === postId && !posts.some(p => p.id === postId)) setMissing(postId);
     }
@@ -114,15 +128,37 @@ export const useForum = (user: AppUser | null, plans: LearningPlan[], active = t
       await db.handleVote('forumComments', id, user.id, vote);
     } catch (error) {
       console.error('Vote failed', error);
+      notify('Your vote could not be saved. Please try again.', 'error');
       loadComments(post.id).catch(() => undefined);
     }
   };
+
+  const refreshRequests = async () => {
+    if (openId.current !== REQUEST_MODULE_POST_ID) return;
+    // A successful write followed by a failed refresh must not invite a duplicate submission.
+    await loadComments(REQUEST_MODULE_POST_ID).catch(() => undefined);
+  };
+
+  const submitRequest = async (content: string, requestInfo: RequestInfo) => {
+    if (!user || post?.id !== REQUEST_MODULE_POST_ID) return false;
+    return attempt('Posting your suggestion', async () => {
+      await db.addCommentToPost({ postId: REQUEST_MODULE_POST_ID, userId: user.id, userName: user.name, userAvatar: user.avatar, content, requestInfo });
+      await refreshRequests();
+      void refresh();
+    });
+  };
+
+  const updateRequest = (id: string, status: RequestStatus, response: string) =>
+    attempt('Updating this request', async () => {
+      await db.updateFeatureRequest(id, status, response);
+      await refreshRequests();
+    });
 
   const featurePlan = async (commentId: string) => {
     if (!user?.isAdmin || !post) return;
     await attempt('Featuring the plan', async () => { await db.setPlanOfTheWeek(commentId); await loadComments(post.id); });
   };
 
-  return { posts, post, comments, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan };
+  return { posts, post, comments, commentState, submitRequest, updateRequest, refreshRequests, missing, open, close, addPost, addComment, votePost, voteComment, featurePlan };
 };
 export type Forum = ReturnType<typeof useForum>;

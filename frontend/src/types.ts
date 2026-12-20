@@ -134,7 +134,19 @@ export interface ForumPost {
   userVotes: { [userId: string]: 'up' | 'down' };
 }
 
+export type RequestKind = 'module' | 'feature' | 'improvement';
+export type RequestStatus = 'open' | 'planned' | 'in-progress' | 'released' | 'not-planned';
+export interface RequestInfo {
+  kind?: RequestKind;
+  title?: string;
+  parentId?: string;
+  status?: RequestStatus;
+  response?: string;
+  updatedAt?: number;
+}
+
 export interface ForumComment {
+  requestInfo?: RequestInfo;
   id: string;
   postId: string;
   userId: string;

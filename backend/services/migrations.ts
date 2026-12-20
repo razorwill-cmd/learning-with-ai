@@ -721,6 +721,13 @@ const migrations: Migration[] = [
         FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE)`);
     },
   },
+  {
+    id: '048-feature-requests',
+    up: async c => {
+      const [cols]: any[] = await c.query("SHOW COLUMNS FROM forum_comments LIKE 'requestInfo'");
+      if (!cols.length) await c.query('ALTER TABLE forum_comments ADD COLUMN requestInfo JSON NULL');
+    },
+  },
 ];
 
 export const runMigrations = async () => {

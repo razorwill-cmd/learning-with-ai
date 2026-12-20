@@ -40,7 +40,7 @@ interface ForumPostViewProps {
 
 type CommentSort = 'top' | 'newest' | 'oldest';
 
-const VoteControls: React.FC<{
+export const VoteControls: React.FC<{
   score: number;
   userVote?: 'up' | 'down';
   onVote: (voteType: 'up' | 'down') => void;
@@ -54,6 +54,7 @@ const VoteControls: React.FC<{
           ? 'bg-brand-accent/20 text-brand-gold-text'
           : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
       }`}
+      aria-pressed={userVote === 'up'}
       aria-label="Upvote"
     >
       <ArrowUpIcon className="h-3.5 w-3.5" />
@@ -69,6 +70,7 @@ const VoteControls: React.FC<{
           ? 'bg-brand-bad/20 text-brand-bad'
           : 'text-brand-text-muted hover:bg-brand-surface-light hover:text-brand-text'
       }`}
+      aria-pressed={userVote === 'down'}
       aria-label="Downvote"
     >
       <ArrowDownIcon className="h-3.5 w-3.5" />

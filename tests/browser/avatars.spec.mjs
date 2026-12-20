@@ -17,7 +17,7 @@ const signIn = async (playwright, baseURL, email, password) => {
 
 // The avatar drawn beside a piece of text: the first one in the smallest box that holds both.
 const avatarBeside = (page, text) =>
-  page.locator('div', { has: page.getByText(text) }).filter({ has: page.locator('svg[data-avatar]') }).last().locator('svg[data-avatar]').first();
+  page.locator('div, article', { has: page.getByText(text) }).filter({ has: page.locator('svg[data-avatar]') }).last().locator('svg[data-avatar]').first();
 
 test("posts show their author's current avatar, and the pinned threads the first admin's", async ({ page, playwright, baseURL }) => {
   const env = process.env;

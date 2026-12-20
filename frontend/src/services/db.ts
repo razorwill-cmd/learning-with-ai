@@ -3,7 +3,7 @@
 // It uses the browser's fetch API to communicate with a backend server.
 // The rest of the app should only interact with this file.
 
-import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, ForumComment, UserAvatar, Invitation, LiveChatMessage, ChatMember, DirectMessage } from '../types';
+import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, ForumComment, RequestInfo, RequestStatus, UserAvatar, Invitation, LiveChatMessage, ChatMember, DirectMessage } from '../types';
 
 // --- Configuration ---
 import type { IconBackground } from '../lib/logoGeometry';
@@ -286,12 +286,15 @@ export const addForumPost = (postData: { userId: string, userName: string, userA
     });
 };
 
-export const addCommentToPost = (commentData: { postId: string, userId: string, userName: string, userAvatar: UserAvatar, content: string, sharedPlanTitle?: string, sharedPlanDescription?: string, sharedPlanTopic?: string, sharedPlanId?: string }): Promise<ForumComment> => {
+export const addCommentToPost = (commentData: { requestInfo?: RequestInfo, postId: string, userId: string, userName: string, userAvatar: UserAvatar, content: string, sharedPlanTitle?: string, sharedPlanDescription?: string, sharedPlanTopic?: string, sharedPlanId?: string }): Promise<ForumComment> => {
     return apiFetch(`/forum/posts/${commentData.postId}/comments`, {
         method: 'POST',
         body: JSON.stringify(commentData),
     });
 };
+
+export const updateFeatureRequest = (id: string, status: RequestStatus, response: string): Promise<void> =>
+    apiFetch(`/admin/feature-requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status, response }) });
 
 export const handleVote = (collectionName: 'forumPosts' | 'forumComments', docId: string, userId: string, voteType: 'up' | 'down'): Promise<void> => {
     return apiFetch(`/vote/${collectionName}/${docId}`, {

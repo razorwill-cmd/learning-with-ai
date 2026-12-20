@@ -556,7 +556,16 @@ Service checks refresh every minute while the tab is visible. Use **Refresh insi
   - **Delete user** (permanently removes user & data; protected against deleting your own admin account)
 
 ### 9.4 Tab 3: Team & Classroom Cohorts + AI Quizzes
-- **4-Stat Overview**: *Active cohorts*, *Enrolled seats*, *Avg completion %*, *Overdue*.
+Open **Admin → Cohorts** (`/admin?tab=cohorts`) or follow **Cohort analytics** from **Analytics & health**. The report appears above the cohort management controls. Choose **Refresh report** after learners submit work.
+
+- **All cohorts** lists each learner once, including unassigned accounts. Admins appear only if enrolled. Pick one cohort to limit the roster and assignment metrics to that group. Expand **Compare cohorts** to compare completion and overdue work, then choose a bar to inspect the group.
+- Select **Overdue** for learners with an unfinished assignment past its deadline or **Needs retry** for a quiz or SCORM assessment that has yet to pass after an unsuccessful attempt. A learner can meet both conditions. **All complete** requires at least one assignment and every assignment complete. Counts cover the selected cohort before search and status filters.
+- Search by name or email. Select a learner for deadlines, progress, quiz results, the next unfinished module and the most recent recorded lesson completion, quiz attempt or SCORM save. Course progress gives equal weight to modules, with the final 10% of each module earned by passing its quiz. A SCORM package can report a status without a percentage.
+- **All learning** covers each account's last 30 calendar days, including activity outside cohorts. Study days use recorded study dates. Lesson and review totals start at midnight UTC on the first reporting day. A dash means no score or review answers were recorded. The roster averages graded courses, counting a shared course once even if multiple cohorts assign it.
+- **Export learners** downloads all matching rows across pages. Each assignment has its own row so separate deadlines are preserved. An unassigned learner gets one row. Account totals repeat across a learner's rows. Count those totals once per learner.
+
+The controls below the report manage cohorts.
+
 - **Header Actions**: **`? How it works`** (4-step visual guide), **`+ Create course`**, **`✨ AI Quiz Cohort`**, and **`+ New cohort`**.
 - **Creating a Cohort**: Name the cohort, assign any installed course, set an optional **Due date**, select learners (`Select all / Clear all`), and click **Create cohort**.
 - **✨ AI Quiz Cohort & Admin Cheat Sheet**:

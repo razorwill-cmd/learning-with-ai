@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { CohortAnalytics } from './CohortAnalytics';
 import { Badge } from '@/src/components/ui/badge';
 import { Dropdown } from './Dropdown';
 import { Modal } from './Modal';
@@ -148,33 +149,33 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
   const [startingMeetId, setStartingMeetId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<Record<string, string>>({});
 
+  const [activity, setActivity] = useState<db.LearnerActivity[] | null>(null);
+  const [updated, setUpdated] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true);
     try {
-      const [list, pkgs] = await Promise.all([db.getCohorts(), db.getScormPackages().catch(() => [])]);
+      const [list, pkgs, learners] = await Promise.all([
+        db.getCohorts(), db.getScormPackages().catch(() => []), db.getLearnerActivity().catch(() => null),
+      ]);
+      if (id !== request.current) return;
+      setActivity(learners);
+      setLoadError(false);
+      setUpdated(Date.now());
       setCohorts(list);
       setScormPkgs(pkgs);
     } catch {
-      /* read-only or unavailable */
+      if (id === request.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
-
-  const stats = useMemo(() => {
-    const allMembers = cohorts.flatMap(c => c.members);
-    const totalEnrollments = allMembers.length;
-    const completed = allMembers.filter(m => m.status === 'completed').length;
-    const overdue = allMembers.filter(m => m.status === 'overdue').length;
-    const avgPct = totalEnrollments
-      ? Math.round(allMembers.reduce((sum, m) => sum + m.percent, 0) / totalEnrollments)
-      : 0;
-    return { totalEnrollments, completed, overdue, avgPct };
-  }, [cohorts]);
 
   const toggleMember = (id: string) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -454,7 +455,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
       m.email,
       m.lessonsDone,
       m.lessonsTotal,
-      `${m.percent}%`,
+      m.percent == null ? '' : `${m.percent}%`,
       m.quizzesPassed,
       m.modulesTotal,
       m.avgScore !== null ? `${m.avgScore}%` : '',
@@ -474,29 +475,11 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
   return (
     <div className="space-y-4">
-      {/* 4-Stat Cohort Overview Strip */}
-      {cohorts.length > 0 && (
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="card p-4">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Active cohorts</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums text-brand-text">{cohorts.length}</dd>
-          </div>
-          <div className="card p-4">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Enrolled seats</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums text-brand-text">{stats.totalEnrollments}</dd>
-          </div>
-          <div className="card p-4">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Avg completion</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums text-brand-gold-text">{stats.avgPct}%</dd>
-          </div>
-          <div className="card p-4">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-brand-text-muted">Overdue</dt>
-            <dd className={`mt-1 text-2xl font-semibold tabular-nums ${stats.overdue > 0 ? 'text-brand-bad' : 'text-brand-good'}`}>
-              {stats.overdue}
-            </dd>
-          </div>
-        </dl>
-      )}
+      {loadError && <div role="alert" className="card flex flex-wrap items-center gap-2 p-4 text-sm">
+        Could not load cohort progress. Any previously shown results may be out of date.
+        <Button variant="outline" disabled={loading} onClick={() => void load()}>Try again</Button>
+      </div>}
+      {updated > 0 && <CohortAnalytics cohorts={cohorts} users={activity ?? users} activity={activity} refresh={() => void load()} updated={updated} loading={loading} />}
 
       <Panel title={`Team & classroom cohorts (${cohorts.length})`}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -803,13 +786,13 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
         {loading ? (
           <p className="text-sm text-brand-text-muted">Loading cohorts…</p>
-        ) : cohorts.length === 0 ? (
+        ) : !updated ? null : cohorts.length === 0 ? (
           <p className="text-sm text-brand-text-muted">No cohorts yet. Create one to track a classroom or team against a shared course.</p>
         ) : (
           <div className="space-y-4">
             {cohorts.map(c => {
-              const avgPct = c.members.length ? Math.round(c.members.reduce((a, m) => a + m.percent, 0) / c.members.length) : 0;
               const completedCount = c.members.filter(m => m.status === 'completed').length;
+              const completion = c.members.length ? Math.round(completedCount * 100 / c.members.length) : 0;
               const overdueCount = c.members.filter(m => m.status === 'overdue').length;
               const existingIds = new Set(c.members.map(m => m.userId));
               const availableToAdd = users.filter(u => !existingIds.has(u.id));
@@ -854,7 +837,7 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                         <p className="mt-1 text-xs text-brand-text-muted">
                           Course: <span className="font-medium text-brand-text">{c.planTitle}</span>
                           {' · '}
-                          {completedCount}/{c.members.length} completed ({avgPct}% avg)
+                          {completedCount}/{c.members.length} completed
                         </p>
                       </div>
 
@@ -912,8 +895,8 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
 
                     {/* Visual Cohort Progress Bar */}
                     <div className="mt-3 flex items-center gap-3">
-                      <Progress value={avgPct} className="h-2 flex-1" />
-                      <span className="text-[11px] font-semibold tabular-nums text-brand-text-muted">{avgPct}%</span>
+                      <Progress aria-label="Assignments completed" value={completion} className="h-2 flex-1" />
+                      <span className="text-[11px] font-semibold tabular-nums text-brand-text-muted">{completion}% complete</span>
                     </div>
                   </div>
 
@@ -1065,14 +1048,14 @@ export const CohortsPanel: React.FC<CohortsPanelProps> = ({ users, plans }) => {
                               </TableCell>
                               <TableCell className="tabular-nums">
                                 <div className="flex items-center gap-2">
-                                  <Progress value={m.percent} className="h-1.5 w-16" />
-                                  <span>
-                                    {m.percent}% <span className="text-brand-text-muted">({m.lessonsDone}/{m.lessonsTotal})</span>
-                                  </span>
+                                  {m.percent == null ? <span>{m.scormStatus || '—'}</span> : <>
+                                    <Progress aria-label={m.name + ' progress'} value={m.percent} className="h-1.5 w-16" />
+                                    <span>{m.percent}% {c.kind !== 'scorm' && m.lessonsTotal > 0 && <span className="text-brand-text-muted">({m.lessonsDone}/{m.lessonsTotal})</span>}</span>
+                                  </>}
                                 </div>
                               </TableCell>
                               <TableCell className="tabular-nums">
-                                {m.quizzesPassed}/{m.modulesTotal}
+                                {c.kind === 'scorm' ? '—' : m.quizzesPassed + '/' + m.modulesTotal}
                               </TableCell>
                               <TableCell className="tabular-nums">
                                 {(() => {

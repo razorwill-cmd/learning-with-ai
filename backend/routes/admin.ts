@@ -82,7 +82,8 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
     }
   });
 
-  app.get('/api/admin/cohorts', authMiddleware, adminMiddleware, async (_req, res) => res.json(await cohorts.listCohorts()));
+  app.get('/api/admin/cohorts/activity', authMiddleware, adminMiddleware, async (_req, res) => res.set('Cache-Control', 'private, no-store').json(await cohorts.learnerActivity()));
+  app.get('/api/admin/cohorts', authMiddleware, adminMiddleware, async (_req, res) => res.set('Cache-Control', 'private, no-store').json(await cohorts.listCohorts()));
   app.post('/api/admin/cohorts', authMiddleware, adminMiddleware, async (req, res) => {
     try { res.status(201).json(await cohorts.createCohort(req.user!.id, req.body || {})); } catch (e: any) {
       if (e?.status) return res.status(e.status).json({ message: e.message });

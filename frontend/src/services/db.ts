@@ -1032,13 +1032,22 @@ export const saveBrandLogo = (input: BrandLogoUpload): Promise<BrandingConfig> =
     apiFetch('/admin/branding/logo', { method: 'PUT', body: JSON.stringify(input) });
 export const deleteBrandLogo = (): Promise<BrandingConfig> => apiFetch('/admin/branding/logo', { method: 'DELETE' });
 
+export interface LearnerActivity {
+    id: string; name: string; email: string; isAdmin: boolean;
+    activeDays: number; lessons: number; answers: number; correct: number;
+}
+export const getLearnerActivity = (): Promise<LearnerActivity[]> => apiFetch('/admin/cohorts/activity');
 export interface CohortMemberProgress {
     userId: string;
     name: string;
     email: string;
     lessonsDone: number;
     lessonsTotal: number;
-    percent: number;
+    percent: number | null;
+    lastActivityAt: number | null;
+    needsRetry: boolean;
+    scormStatus: string | null;
+    nextModule: { title: string; position: number; done: number; total: number; hasQuiz: boolean } | null;
     quizzesPassed: number;
     modulesTotal: number;
     avgScore: number | null;

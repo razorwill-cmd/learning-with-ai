@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Activity, Download, RefreshCw } from 'lucide-react';
 import * as db from '../services/db';
@@ -123,6 +124,7 @@ export function AdminInsights() {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <span className="text-sm text-brand-text-muted" role="status">{busy ? 'Checking activity and services…' : 'Refreshes every minute while visible'}</span>
       <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm"><Link to="/admin?tab=cohorts">Cohort analytics</Link></Button>
         <Dropdown aria-label="Reporting period" value={String(days)} onChange={e => { setData(undefined); setDays(Number(e.target.value)); }}>
           <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
         </Dropdown>

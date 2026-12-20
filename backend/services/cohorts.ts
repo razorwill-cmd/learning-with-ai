@@ -11,7 +11,11 @@ export interface CohortMemberProgress {
   email: string;
   lessonsDone: number;
   lessonsTotal: number;
-  percent: number;
+  percent: number | null;
+  lastActivityAt: number | null;
+  needsRetry: boolean;
+  scormStatus: string | null;
+  nextModule: { title: string; position: number; done: number; total: number; hasQuiz: boolean } | null;
   quizzesPassed: number;
   modulesTotal: number;
   avgScore: number | null;
@@ -62,139 +66,108 @@ const noticeAdded = async (cohortId: string, userIds: string[]) => {
   }
 };
 
-export const listCohorts = async (): Promise<CohortSummary[]> => {
+// Keep account-wide activity separate from completion of assigned courses.
+// Pre-aggregate each table so that reviews never multiply lesson counts.
+export async function learnerActivity() {
+  const today = new Date().toISOString().slice(0, 10);
+  const start = Date.parse(today) - 29 * 86400000;
+  const [rows]: any[] = await pool.query(
+    `SELECT u.id, u.name, u.email, u.isAdmin, d.activeDays, l.lessons, r.answers, r.correct
+     FROM users u
+     LEFT JOIN (SELECT userId, COUNT(*) AS activeDays FROM activity_days WHERE day BETWEEN ? AND ? GROUP BY userId) d ON d.userId=u.id
+     LEFT JOIN (SELECT userId, COUNT(*) AS lessons FROM lesson_progress WHERE completedAt>=? GROUP BY userId) l ON l.userId=u.id
+     LEFT JOIN (SELECT userId, COUNT(*) AS answers, SUM(correct) AS correct FROM review_log WHERE reviewedAt>=? GROUP BY userId) r ON r.userId=u.id`,
+    [new Date(start).toISOString().slice(0, 10), today, start, start],
+  );
+  return rows.map((row: any) => ({
+    id: String(row.id), name: String(row.name), email: String(row.email), isAdmin: Boolean(row.isAdmin),
+    activeDays: Number(row.activeDays || 0), lessons: Number(row.lessons || 0),
+    answers: Number(row.answers || 0), correct: Number(row.correct || 0),
+  }));
+}
+
+// Collect the roster and per-module facts in two queries, even for large classes.
+// Each course shares its progress across cohorts, but each assignment has its own deadline.
+export const listCohorts = async (onlyId?: string): Promise<CohortSummary[]> => {
+  const args = onlyId ? [onlyId] : [];
+  const where = onlyId ? 'AND c.id = ?' : '';
   const [rows]: any[] = await pool.query(
     `SELECT c.id, c.name, c.planId, c.scormPackageId, c.dueAt, c.createdAt,
-            COALESCE(lp.title, sp.title) AS planTitle
+            COALESCE(lp.title, sp.title) AS planTitle, u.id AS userId, u.name AS learner, u.email,
+            sc.status AS scormStatus, sc.scoreRaw, sc.updatedAt,
+            IF(JSON_VALID(sc.cmiData), JSON_UNQUOTE(JSON_EXTRACT(sc.cmiData, '$."cmi.progress_measure"')), NULL) AS measure
      FROM cohorts c
      LEFT JOIN learning_plans lp ON lp.id = c.planId
      LEFT JOIN scorm_packages sp ON sp.id = c.scormPackageId
-     WHERE lp.id IS NOT NULL OR sp.id IS NOT NULL
-     ORDER BY c.createdAt DESC`,
+     LEFT JOIN cohort_members cm ON cm.cohortId = c.id
+     LEFT JOIN users u ON u.id = cm.userId
+     LEFT JOIN scorm_progress sc ON sc.packageId = c.scormPackageId AND sc.userId = cm.userId
+     WHERE (lp.id IS NOT NULL OR sp.id IS NOT NULL) ${where}
+     ORDER BY c.createdAt DESC, c.id, u.name, u.id`, args,
   );
   if (!rows.length) return [];
+  const [modules]: any[] = await pool.query(
+    `SELECT a.planId, a.userId, m.title, m.position, (m.quiz IS NOT NULL) AS hasQuiz, q.passed, q.attempts, q.bestScore,
+            COUNT(l.id) AS total, COUNT(p.completedAt) AS done,
+            GREATEST(COALESCE(MAX(p.completedAt), 0), COALESCE(q.updatedAt, 0)) AS latest
+     FROM (SELECT DISTINCT c.planId, cm.userId FROM cohorts c JOIN cohort_members cm ON cm.cohortId=c.id
+           WHERE c.planId IS NOT NULL ${where}) a
+     JOIN plan_modules m ON m.planId = a.planId
+     LEFT JOIN plan_lessons l ON l.moduleId = m.id
+     LEFT JOIN lesson_progress p ON p.lessonId = l.id AND p.userId = a.userId
+     LEFT JOIN quiz_progress q ON q.moduleId = m.id AND q.userId = a.userId
+     GROUP BY a.planId, a.userId, m.id, m.title, m.position, q.passed, q.attempts, q.bestScore, q.updatedAt
+     ORDER BY m.position`, args,
+  );
+  type ModuleRow = { title: string; position: number; hasQuiz: number; passed: number; attempts: number; bestScore: number; total: number; done: number; latest: number };
+  const byCourse = new Map<string, ModuleRow[]>();
+  for (const row of modules) {
+    const key = JSON.stringify([row.planId, row.userId]);
+    const list = byCourse.get(key) || [];
+    list.push(row);
+    byCourse.set(key, list);
+  }
 
   const now = Date.now();
-  const out: CohortSummary[] = [];
-
-  for (const c of rows) {
-    const isScorm = Boolean(c.scormPackageId);
-    let modIds: string[] = [];
-    let lesIds: string[] = [];
-    if (!isScorm && c.planId) {
-      const [modRows]: any[] = await pool.query('SELECT id FROM plan_modules WHERE planId = ?', [c.planId]);
-      modIds = modRows.map((m: any) => m.id);
-      const [lesRows]: any[] = modIds.length
-        ? await pool.query('SELECT id FROM plan_lessons WHERE moduleId IN (?)', [modIds])
-        : [[]];
-      lesIds = lesRows.map((l: any) => l.id);
-    }
-
-    const [members]: any[] = await pool.query(
-      `SELECT u.id AS userId, u.name, u.email
-       FROM cohort_members cm
-       JOIN users u ON u.id = cm.userId
-       WHERE cm.cohortId = ?
-       ORDER BY u.name ASC`,
-      [c.id],
-    );
-
-    const progress: CohortMemberProgress[] = [];
-    const dueAt = c.dueAt ? Number(c.dueAt) : null;
-
-    for (const m of members) {
-      if (isScorm) {
-        const [[sp]]: any[] = await pool.query(
-          'SELECT status, scoreRaw FROM scorm_progress WHERE packageId = ? AND userId = ? LIMIT 1',
-          [c.scormPackageId, m.userId],
-        );
-        const rawSt = sp?.status ? String(sp.status).toLowerCase() : 'not attempted';
-        const scoreRaw = sp?.scoreRaw !== null && sp?.scoreRaw !== undefined ? Number(sp.scoreRaw) : null;
-        const completed = rawSt === 'passed' || rawSt === 'completed';
-        const started = rawSt !== 'not attempted';
-        let status: CohortMemberProgress['status'] = 'not_started';
-        if (completed) status = 'completed';
-        else if (dueAt && now > dueAt) status = 'overdue';
-        else if (started) status = 'in_progress';
-
-        progress.push({
-          userId: m.userId,
-          name: m.name,
-          email: m.email,
-          lessonsDone: completed ? 1 : 0,
-          lessonsTotal: 1,
-          percent: completed ? 100 : started ? 50 : 0,
-          quizzesPassed: rawSt === 'passed' ? 1 : 0,
-          modulesTotal: 1,
-          avgScore: scoreRaw,
-          grade: scoreToGrade(scoreRaw),
-          status,
-        });
-        continue;
-      }
-
-      let lessonsDone = 0;
-      if (lesIds.length) {
-        const [[lp]]: any[] = await pool.query(
-          'SELECT COUNT(*) AS n FROM lesson_progress WHERE userId = ? AND lessonId IN (?)',
-          [m.userId, lesIds],
-        );
-        lessonsDone = Number(lp?.n) || 0;
-      }
-      let quizzesPassed = 0;
-      let avgScore: number | null = null;
-      if (modIds.length) {
-        const [[qp]]: any[] = await pool.query(
-          `SELECT SUM(CASE WHEN passed = 1 THEN 1 ELSE 0 END) AS passedCount,
-                  ROUND(AVG(CASE WHEN attempts > 0 THEN bestScore ELSE NULL END)) AS avgScore
-           FROM quiz_progress WHERE userId = ? AND moduleId IN (?)`,
-          [m.userId, modIds],
-        );
-        quizzesPassed = Number(qp?.passedCount) || 0;
-        avgScore = qp?.avgScore !== null && qp?.avgScore !== undefined ? Number(qp.avgScore) : null;
-      }
-
-      const lessonsTotal = lesIds.length;
-      const modulesTotal = modIds.length;
-      const percent = lessonsTotal
-        ? Math.round((lessonsDone / lessonsTotal) * 100)
-        : modulesTotal
-          ? Math.round((quizzesPassed / modulesTotal) * 100)
-          : 0;
-      const completed = modulesTotal > 0 ? quizzesPassed >= modulesTotal : lessonsTotal > 0 && lessonsDone >= lessonsTotal;
-      let status: CohortMemberProgress['status'] = 'not_started';
-      if (completed) status = 'completed';
-      else if (dueAt && now > dueAt) status = 'overdue';
-      else if (lessonsDone > 0 || quizzesPassed > 0 || avgScore !== null) status = 'in_progress';
-
-      progress.push({
-        userId: m.userId,
-        name: m.name,
-        email: m.email,
-        lessonsDone,
-        lessonsTotal,
-        percent,
-        quizzesPassed,
-        modulesTotal,
-        avgScore,
-        grade: scoreToGrade(avgScore),
-        status,
-      });
-    }
-
-    out.push({
-      id: c.id,
-      name: c.name,
-      kind: isScorm ? 'scorm' : 'plan',
-      planId: c.planId ? String(c.planId) : null,
-      scormPackageId: c.scormPackageId ? String(c.scormPackageId) : null,
-      planTitle: c.planTitle,
-      dueAt,
-      createdAt: Number(c.createdAt),
-      members: progress,
+  const groups = new Map<string, CohortSummary>();
+  for (const row of rows) {
+    const dueAt = row.dueAt ? Number(row.dueAt) : null;
+    const scorm = Boolean(row.scormPackageId);
+    if (!groups.has(row.id)) groups.set(row.id, {
+      id: row.id, name: row.name, kind: scorm ? 'scorm' : 'plan', planId: row.planId,
+      scormPackageId: row.scormPackageId, planTitle: row.planTitle, dueAt, createdAt: Number(row.createdAt), members: [],
+    });
+    if (!row.userId) continue;
+    const items = byCourse.get(JSON.stringify([row.planId, row.userId])) || [];
+    const scormStatus = scorm ? String(row.scormStatus || 'not attempted').toLowerCase() : null;
+    const passed = items.filter(m => m.passed).length;
+    const completed = scorm ? scormStatus === 'passed' || scormStatus === 'completed' : items.length > 0 && passed === items.length;
+    const attempts = items.filter(m => m.attempts > 0);
+    const avgScore = scorm ? (row.scoreRaw == null ? null : Number(row.scoreRaw))
+      : attempts.length ? Math.round(attempts.reduce((n, m) => n + Number(m.bestScore), 0) / attempts.length) : null;
+    const lessonsDone = scorm ? Number(completed) : items.reduce((n, m) => n + Number(m.done), 0);
+    const lessonsTotal = scorm ? 1 : items.reduce((n, m) => n + Number(m.total), 0);
+    const next = items.find(m => !m.passed);
+    const measure = row.measure?.trim() ? Number(row.measure) : NaN;
+    const measured = measure >= 0 && measure <= 1;
+    const started = scorm ? scormStatus !== 'not attempted' || (measured && measure > 0) || avgScore !== null
+      : lessonsDone > 0 || passed > 0 || attempts.length > 0;
+    // Match planPercent in the learner view. A module reserves its last 10% for its quiz.
+    const earned = items.reduce((n, m) => n + (m.passed ? 1 : m.total ? 0.9 * m.done / m.total : 0), 0);
+    const percent = completed ? 100 : !started ? 0
+      : scorm ? (measured ? Math.round(measure * 100) : null)
+      : Math.min(99, Math.round(earned * 100 / items.length));
+    const lastActivityAt = scorm ? Number(row.updatedAt) || null : Math.max(0, ...items.map(m => Number(m.latest))) || null;
+    groups.get(row.id)!.members.push({
+      userId: row.userId, name: row.learner, email: row.email, lessonsDone, lessonsTotal, percent, lastActivityAt,
+      quizzesPassed: scorm ? Number(scormStatus === 'passed') : passed, modulesTotal: scorm ? 1 : items.length,
+      avgScore, grade: scoreToGrade(avgScore), scormStatus,
+      needsRetry: scorm ? scormStatus === 'failed' : attempts.some(m => !m.passed),
+      nextModule: next ? { title: next.title, position: Number(next.position) + 1, done: Number(next.done), total: Number(next.total), hasQuiz: Boolean(next.hasQuiz) } : null,
+      status: completed ? 'completed' : dueAt && now > dueAt ? 'overdue' : started ? 'in_progress' : 'not_started',
     });
   }
-  return out;
+  return [...groups.values()];
 };
 
 export const createCohort = async (
@@ -501,7 +474,7 @@ export const nudgeCohortMembers = async (
   actor: { id: string; name: string; avatar: UserAvatar },
   input: { userId?: unknown; message?: unknown },
 ): Promise<{ sent: number }> => {
-  const all = await listCohorts();
+  const all = await listCohorts(id);
   const cohort = all.find(c => c.id === id);
   if (!cohort) throw Object.assign(new Error('Cohort not found.'), { status: 404 });
 

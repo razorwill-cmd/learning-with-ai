@@ -126,7 +126,8 @@ Bring discussion and collaboration into the learning experience.
 
 Tools for licensed classroom, team, and organizational deployments.
 
-- Cohorts, assigned courses, due dates, AI-generated cohort quizzes, gradebooks, nudges, and CSV export.
+- **Cohort analytics** groups assignments by learner. Compare completion across cohorts, find overdue work and failed assessments, and open a learner to see course progress and 30 days of study activity. Export filtered results as CSV.
+- Assign courses and deadlines, generate cohort quizzes, manage gradebooks and send reminders.
 - Import and play SCORM 1.2 and 2004 courses. Search by course or cohort, filter by deadline or progress, and resume from the most recent save. [SCORM player guide](docs/MANUAL.md#68-scorm-12--2004-course-player)
 - Export generated courses as **SCORM 1.2** packages; xAPI Learning Record Store functionality.
 - Verifiable transcripts, certificates, and learner portfolios.

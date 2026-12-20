@@ -59,7 +59,8 @@ Once you start a course, you can ask the tutor about a lesson, work through exer
 
 Build a guided course around your goals, starting knowledge, and preferred pace.
 
-- Four-step course builder with multilingual course generation, module outlines, structured lessons, and progress tracking.
+- **Course Creator 2.0** lets you preview an AI outline or write your own. Edit, add, remove and reorder up to 40 modules before generating lessons.
+- **Tutor memory** keeps goals, teaching preferences and notes across chats and devices. Turn it on in the tutor, optionally include course progress, or delete the memory at any time.
 - **Test Out** placement assessment: a five-question diagnostic to help skip material you already know.
 - Material-based course creation from PDF textbooks, scanned books, Word documents (`.docx`), Markdown, plain text, web articles, and YouTube captions.
 - Page references for extracted PDF material and contextual research citations when supported by the selected provider.
@@ -88,6 +89,8 @@ Turn completed lessons into an ongoing study routine.
 
 - **Quick review**: two or three skippable questions after each lesson; what you miss comes back in Review and Weak spots.
 - **Review**: due questions and flashcards in short rounds, weak spots first, all from the keyboard.
+- **Admin → Analytics & health** shows 7-day and 30-day activity charts, CSV export, AI costs, job results and live service checks.
+- **Adaptive practice** ranks eligible questions and flashcards by past misses, review stage and time overdue. See why the next item was selected and get a suggested next step after the round.
 - Spaced repetition, 3D flashcard flips, Anki CSV import/export, and short practice sprints.
 - **Weak spots**: the questions you keep missing, by course and module, with practice and explanations for each.
 - Cross-course Knowledge Map, concept memory-strength estimates, and learning analytics.
@@ -608,6 +611,7 @@ Preserve existing enabled profiles when adding `turn`. Open the required TCP/UDP
 | Function | Data and connectivity |
 | :--- | :--- |
 | Accounts, course records, notes, progress | Stored in the self-hosted application |
+| Tutor memory | Off by default. Saved on your server. When enabled, the configured AI provider receives saved preferences and notes with tutor and mock interview messages. Course progress is a separate opt-in. |
 | Cached PWA reading | Previously cached supported content can be read offline |
 | Local speech, depth, file extraction and rendering | Processed by local services when enabled and available |
 | Cloud AI generation | Relevant prompts and learning content are sent to the configured provider |

@@ -1,3 +1,4 @@
+import { AdminInsights } from './AdminInsights';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -40,19 +41,19 @@ interface AdminViewProps {
   onKeyChange?: (status: db.AiStatus) => void;
 }
 
-type AdminTab = 'ai' | 'users' | 'cohorts' | 'gradebook' | 'branding' | 'content' | 'debug';
+type AdminTab = 'ai' | 'insights' | 'users' | 'cohorts' | 'gradebook' | 'branding' | 'content' | 'debug';
 
 export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange }) => {
   const confirm = useConfirm();
   const [searchParams] = useSearchParams();
   const initialTab = ((): AdminTab => {
     const t = searchParams.get('tab');
-    return t === 'ai' || t === 'users' || t === 'cohorts' || t === 'gradebook' || t === 'branding' || t === 'content' || t === 'debug' ? t : 'ai';
+    return t === 'ai' || t === 'insights' || t === 'users' || t === 'cohorts' || t === 'gradebook' || t === 'branding' || t === 'content' || t === 'debug' ? t : 'ai';
   })();
   const [tab, setTab] = useState<AdminTab>(initialTab);
   useEffect(() => {
     const t = searchParams.get('tab');
-    if (t === 'ai' || t === 'users' || t === 'cohorts' || t === 'gradebook' || t === 'branding' || t === 'content' || t === 'debug') {
+    if (t === 'ai' || t === 'insights' || t === 'users' || t === 'cohorts' || t === 'gradebook' || t === 'branding' || t === 'content' || t === 'debug') {
       setTab(t);
     }
   }, [searchParams]);
@@ -396,6 +397,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       <Tabs value={tab} activationMode="manual"><TabsList aria-label="Admin sections" className="h-auto max-w-full flex-nowrap justify-start overflow-x-auto">
         {([
           ['ai', `AI & System${kpis.runningJobs > 0 ? ` (${kpis.runningJobs})` : ''}`],
+          ['insights', 'Analytics & health'],
           ['users', `Users & Invites (${users.length})`],
           ['cohorts', 'Cohorts'],
           ['gradebook', 'Gradebook & LMS'],
@@ -412,6 +414,8 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           </TabsTrigger>
         ))}
       </TabsList></Tabs>
+
+      {tab === 'insights' && <AdminInsights />}
 
       {/* Tab 1: AI, System Health & Updates */}
       {tab === 'ai' && (

@@ -114,8 +114,8 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   // Every way of starting a course goes through the setup questions first.
   const setUpPlan = (topic: string) => navigate(paths.start(topic));
 
-  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) =>
-    jobs.start({ kind: 'plan', topic, preferences, useSources, ...(materialId ? { materialId } : {}) });
+  const createPlan = (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string, outline?: db.Curriculum) =>
+    jobs.start({ kind: 'plan', topic, preferences, useSources, outline, ...(materialId ? { materialId } : {}) });
 
   const deletePlan = async (planId: string) => {
     const doomed = plans.find(p => p.id === planId);

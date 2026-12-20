@@ -1,3 +1,5 @@
+import { readMemory, saveMemory, forgetMemory, tutorMemory } from '../services/learningTools';
+import { adminInsights } from '../services/adminInsights';
 import express from 'express';
 import * as requests from '../services/featureRequests';
 import * as mysql from '../services/mysqlService';
@@ -41,6 +43,20 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   });
 
   // --- Admin ---
+  app.get('/api/admin/insights', authMiddleware, adminMiddleware, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await adminInsights(req.query.days === '30' ? 30 : 7));
+  });
+  app.get('/api/tutor/memory', authMiddleware, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await readMemory(req.user!.id));
+  });
+  app.put('/api/tutor/memory', authMiddleware, async (req, res) => {
+    res.json(await saveMemory(req.user!.id, req.body));
+  });
+  app.delete('/api/tutor/memory', authMiddleware, async (req, res) => {
+    await forgetMemory(req.user!.id);
+    res.status(204).send();
+  });
+
   // In public DEMO_MODE, report AI as configured so visitors land straight on the Dashboard instead of the API key setup screen.
   app.get('/api/admin/ai', authMiddleware, adminMiddleware, (_req, res) =>
     res.json(isDemoMode() ? { ...aiStatus(), configured: true } : aiStatus()),
@@ -398,7 +414,8 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
       const context = allowed ? await plans.getTutorContext(planId, lessonId || undefined) : null;
       const mode = req.body?.mode === 'interview' ? 'interview' : 'tutor';
       const language = text(req.body?.language, 40);
-      const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages, mode, language));
+      const memory = await tutorMemory(req.user!.id, allowed ? planId : undefined);
+      const stream = runAs(req.user!.id, () => streamChat(context, req.body.messages, mode, language, memory));
       res.on('close', () => { if (!res.writableEnded) stream.abort(); });
       for await (const event of stream) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {

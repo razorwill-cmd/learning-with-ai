@@ -240,7 +240,10 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
                 <p className="mt-2 text-lg font-medium leading-snug">{review.due ? `${review.due} ${review.due === 1 ? 'question' : 'questions'} ready to review` : 'You are up to date on review'}</p>
                 <p className={`mt-1 ${label}`}>{[review.due ? `About ${minutes} min` : `${review.total} in your review`, review.streak > 1 && `${review.streak} days in a row`].filter(Boolean).join(' · ')}</p>
               </div>
-              {review.due > 0 && <Button asChild variant="outline" className="self-start"><Link to={paths.review}>Start review</Link></Button>}
+              {review.due > 0 && <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline"><Link to={paths.review}>Start review</Link></Button>
+                <Button asChild variant="outline"><Link to={paths.review + '?adaptive=1'}>Adaptive practice</Link></Button>
+              </div>}
             </section>
             <WeakSpotsCard labelClass={label} />
             </div>

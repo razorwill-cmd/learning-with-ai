@@ -1,3 +1,4 @@
+import { curriculum, type Curriculum } from './learningTools';
 import { v4 as uuid } from 'uuid';
 import { weakSpots } from './reviewService';
 import { checkReferences } from './citations';
@@ -38,6 +39,19 @@ const canUse = async (planId: string, userId: string): Promise<boolean> => {
   return Boolean(meta && (meta.ownerId === userId || meta.collaborators.includes(userId)));
 };
 
+export const previewCourse = async (userId: string, body: any) => {
+  const topic = typeof body?.topic === 'string' ? body.topic.trim().slice(0, 300) : '';
+  if (!topic) throw fail(400, 'Please enter a topic.');
+  await assertBudget(userId);
+  const material = await ownMaterial(body.materialId, userId).catch(e => { throw fail(e.status ?? 400, e.message); });
+  const draft = await runAs(userId, () => GENERATE.plan({
+    topic, preferences: cleanPreferences(body.preferences),
+    material: material && { name: material.name, text: overview(material.text) },
+  }));
+  try { return curriculum(draft); }
+  catch { throw fail(502, 'The AI returned an incomplete outline. Try again or start with your own modules.'); }
+};
+
 // `ahead` marks a lesson the server started by itself. Those never start another one.
 export const startJob = async (userId: string, body: any, ahead = false): Promise<Job> => {
   if (isStopping) throw fail(503, 'The app is restarting. Please try again in a moment.');
@@ -46,7 +60,12 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
   const targetId = typeof body?.targetId === 'string' ? body.targetId : '';
   let title = '';
   let material: Awaited<ReturnType<typeof ownMaterial>> = null;
+  let draft: Curriculum | undefined;
   if (kind === 'plan') {
+    if (body.outline !== undefined) {
+      try { draft = curriculum(body.outline); }
+      catch (error: any) { throw fail(400, error.message); }
+    }
     material = await ownMaterial(body.materialId, userId).catch(e => { throw fail(e.status ?? 400, e.message); });
     title = typeof body.topic === 'string' ? body.topic.trim().slice(0, 300) : '';
     if (!title && material) title = material.name.replace(/\.[a-z0-9]{1,5}$/i, '');
@@ -99,7 +118,7 @@ export const startJob = async (userId: string, body: any, ahead = false): Promis
     c.release();
   }
   if (started) {
-    const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead, material)).finally(() => running.delete(id));
+    const work = runAs(userId, () => execute(id, userId, kind, planId, targetId, title, cleanPreferences(body.preferences), body.useSources !== false, ahead, material, draft)).finally(() => running.delete(id));
     running.set(id, work);
     return { id, kind, status: 'running', step: 0, title, error: null, planId: planId || null, targetId: targetId || null };
   }
@@ -146,11 +165,11 @@ const referencesAgainst = (own: { text: string } | null, given: { text: string }
   }
 };
 
-const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean, material: { id: string; name: string; text: string } | null = null): Promise<void> => {
+const execute = async (id: string, userId: string, kind: JobKind, planId: string, targetId: string, topic: string, preferences: ReturnType<typeof cleanPreferences>, useSources: boolean, ahead: boolean, material: { id: string; name: string; text: string } | null = null, draft?: Curriculum): Promise<void> => {
   let wrote = false;
   try {
     if (kind === 'plan') {
-      const outline = await GENERATE.plan({ topic, preferences, material: material && { name: material.name, text: overview(material.text) } });
+      const outline = draft ?? await GENERATE.plan({ topic, preferences, material: material && { name: material.name, text: overview(material.text) } });
       await set(id, { step: 1 });
       const plan = await plans.createPlan(userId, { ...outline, topic, preferences, useSources });
       if (material) {

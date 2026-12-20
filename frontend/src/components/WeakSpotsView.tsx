@@ -126,6 +126,7 @@ export const WeakSpotsView: React.FC = () => {
   return (
     <div className="page">
       <PageHeader title="Weak spots" onBack={() => navigate(paths.home)}>
+        {n > 0 && <Button asChild variant="outline"><Link to={practice() + '&adaptive=1'}>Adaptive practice</Link></Button>}
         {n > 0 && <Button onClick={() => navigate(practice())}>Practice all {n}</Button>}
       </PageHeader>
       {error ? (

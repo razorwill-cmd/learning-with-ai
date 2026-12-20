@@ -187,6 +187,10 @@ Open via **Set up course** or **Or start from a PDF, notes, or URL →** on the 
 | **3. Course Length** | Pick **Quick overview** (3–4 modules), **Full course** (6–8 modules), or **In depth** (9–12 modules), and lesson length (**10**, **20**, or **40 minutes**). |
 | **4. Review & Create** | Toggle **Check lessons against the web** (verifies facts & adds citations), review your summary (with inline **Edit** jump links), and click **Create my course**. |
 
+In step 4, open the **Curriculum editor**. Choose **Preview with AI** to spend one outline request, **Write my own outline** to start with a blank module, or skip the editor for automatic generation. Give the course and each module a title. Add descriptions, move modules up or down, or remove them. A course can have 1–40 modules. If you change earlier settings, confirm **Keep outline** or discard it and start again.
+
+The preview stays in this wizard until you leave or reload it. **Create my course** saves the outline in your chosen order and generates lessons for the first module. Lesson generation still uses your AI provider.
+
 After submitting, `/new/:id` shows live background generation progress — you can safely navigate away and watch the **Job pill** in the Top Bar.
 
 ### 3.2 Course Overview, Outline & Interactive Route Map
@@ -267,6 +271,10 @@ Every lesson (`/plans/:planId/lessons/:lessonId`) includes a top toolbar:
 - **Quick review**: Finishing a lesson opens two or three short questions about it. Each answer is checked at once, with the reason; **Skip** or `Esc` goes straight on. There's no score. Every question you answer comes back in **Review**: in 3 days if you were right, tomorrow if you weren't (it's then also a **Weak spot**). The questions are written while you read, so a lesson you finish very quickly may have none.
 
 ### 4.5 Ask the Tutor & Socratic Mock Interview ("Grill me")
+**Tutor memory** is off by default. Select the brain icon beside the message box, enter a goal, teaching preferences or notes, then enable **Use my memory** and choose **Save memory**. You can add your message draft to the notes. Saved settings follow your account across devices and new chats.
+
+When enabled, tutor and mock interview messages include these details in the request to your AI provider. **Use current course progress** can also include up to six module titles with quiz pass status and weak spot counts from the current course. Leave sensitive information out. Turn memory off and save to pause it. Choose **Forget → Delete memory** to erase the saved profile. Your courses and study history stay intact.
+
 Click **Ask the tutor** in the Top Bar (or expand to full-page `/tutor`):
 - **Two Modes**:
   - **Tutor**: Patient, context-aware Q&A grounded in your current lesson/course.
@@ -306,6 +314,8 @@ Click **Project** on any module (or browse all projects in **Study tools → Pro
 ## 6. Study Tools & Learning Insights
 
 ### 6.1 Review & Flashcards (`/review`)
+Choose **Adaptive practice** on the dashboard, in Review or in Weak Spots. The app prioritizes missed and overdue items and adjusts the order after each answer. After a miss it looks for another question from the same module before retrying. After a correct answer it favors a change of topic. Each selection has a short explanation. This runs locally and keeps the usual review intervals. Choose **Standard order** before answering to switch back.
+
 Every question you have answered (in a module quiz or the quick review after a lesson) and every flashcard comes back here just before you would forget it: after 1, 3, 7, 14, 30, 60 and then 120 days while you keep getting it right, and after a day when you miss it.
 - **Start**: With more than 10 ready, the page says how many, about how long they take, which courses they come from and how many are weak spots. Choose **Quick round** (10) or **Review all**. Weak spots and the longest-waiting come first. With 10 or fewer, the round starts at once.
 - **A round**: Questions and flashcards take turns. One line shows how far you are (`3 of 10 · 1 missed`). Answer with the mouse or keys `1`–`4`; **Read aloud** and **Skip** are there too. A missed question shows the right answer, **Teach me differently before moving on**, and comes back at the end of the round marked **Retry**. Turn a flashcard with **Show the answer** (`Space`), then **Not yet** (`1`) or **I knew it** (`2`).
@@ -484,6 +494,10 @@ Open via **Account Menu → Settings** (`/settings`):
 ## 9. Admin Console & Enterprise LMS Guide
 
 Open via **Account Menu → Admin** (`/admin`).
+
+Open **Analytics & health** (`/admin?tab=insights`) to compare the past 7 or 30 days. Choose a metric and select a bar for the daily value. **Export CSV** downloads daily totals for all chart metrics. Active accounts are counted once across the selected period and once per recorded study day in the chart. Lesson completions and review answers use UTC dates. AI costs are estimates.
+
+Service checks refresh every minute while the tab is visible. Use **Refresh insights** for an immediate check. The page shows current jobs, successes and failures over the last 24 hours, unresolved weak spots, service availability, uptime, memory, event loop delay and request latency. Check **Debug & Logs** for more information about a degraded service.
 
 ### 9.1 Executive Summary Strip & User CSV Export
 - **Header Controls**: `Back`, `Refresh` (reloads all live telemetry), and **`Export users CSV`** (`Name, Username, Email, Role, Courses`).

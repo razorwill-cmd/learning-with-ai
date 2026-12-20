@@ -753,6 +753,16 @@ const migrations: Migration[] = [
         WHERE c.userId <> u.id AND c.createdAt >= ?`, [Date.now() - 14 * 86400000]);
     },
   },
+  {
+    id: '050-tutor-memory',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS tutor_memory (
+        userId VARCHAR(255) PRIMARY KEY, enabled BOOLEAN NOT NULL, useProgress BOOLEAN NOT NULL,
+        goal VARCHAR(300) NOT NULL, preferences VARCHAR(500) NOT NULL, notes TEXT NOT NULL,
+        FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

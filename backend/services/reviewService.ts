@@ -78,8 +78,8 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   const only = weakOnly && moduleId ? 'AND c.moduleId = ?' : '';
   const args = only ? [...mine(userId), moduleId] : mine(userId);
   const [rows]: any[] = weakOnly
-    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${only} ${WEAK} ${WEAK_ORDER} LIMIT ?`, [...args, SESSION])
-    : await pool.query(`SELECT c.moduleId, c.position, c.stage, (c.lapses > 0 AND c.stage <= 1) AS weak, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} AND c.dueAt <= ? ORDER BY (c.lapses > 0 AND c.stage <= 1) DESC, c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
+    ? await pool.query(`SELECT c.moduleId, c.position, c.stage, c.lapses, c.dueAt, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} ${only} ${WEAK} ${WEAK_ORDER} LIMIT ?`, [...args, SESSION])
+    : await pool.query(`SELECT c.moduleId, c.position, c.stage, c.lapses, c.dueAt, (c.lapses > 0 AND c.stage <= 1) AS weak, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} AND c.dueAt <= ? ORDER BY (c.lapses > 0 AND c.stage <= 1) DESC, c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
   // How many are due in each course, most first.
   const [courses]: any[] = weakOnly ? [[]] : await pool.query(`SELECT p.id AS planId, p.title, COUNT(*) AS due ${MINE} AND c.dueAt <= ? GROUP BY p.id, p.title ORDER BY due DESC, p.title`, [...mine(userId), now]);
   const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE} ${only}`, [now, now, ...args]);
@@ -96,7 +96,7 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
     // The right answer stays on the server until the question is answered.
     cards: rows.map((r: any) => {
       const q = parse(r.question);
-      return { ...(weakOnly ? {} : { weak: Boolean(Number(r.weak)) }), moduleId: r.moduleId, position: r.position, planId: r.planId, planTitle: r.planTitle, moduleTitle: r.moduleTitle, question: q.question, options: keepOrder(q) ? q.options : shuffle(q.options) };
+      return { stage: Number(r.stage), lapses: Number(r.lapses), dueAt: Number(r.dueAt), ...(weakOnly ? {} : { weak: Boolean(Number(r.weak)) }), moduleId: r.moduleId, position: r.position, planId: r.planId, planTitle: r.planTitle, moduleTitle: r.moduleTitle, question: q.question, options: keepOrder(q) ? q.options : shuffle(q.options) };
     }),
   };
 };

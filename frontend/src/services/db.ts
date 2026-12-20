@@ -637,7 +637,21 @@ export const restoreLesson = (planId: string, lessonId: string): Promise<void> =
 // --- AI jobs ---
 export type JobKind = 'plan' | 'lessons' | 'content' | 'exercises' | 'quiz' | 'refresh';
 export interface Job { id: string; kind: JobKind; status: 'running' | 'done' | 'failed'; step: number; title: string; error: string | null; planId: string | null; targetId: string | null }
-export type JobRequest = { kind: 'plan'; topic: string; preferences: PlanPreferences; useSources: boolean; materialId?: string } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
+export interface Curriculum { title: string; modules: { title: string; description: string }[] }
+export const previewCourse = (topic: string, preferences: PlanPreferences, materialId?: string): Promise<Curriculum> =>
+    apiFetch('/courses/preview', { method: 'POST', body: JSON.stringify({ topic, preferences, materialId }) });
+
+export interface TutorProfile { enabled: boolean; useProgress: boolean; goal: string; preferences: string; notes: string }
+export const getTutorMemory = (): Promise<TutorProfile> => apiFetch('/tutor/memory');
+export const saveTutorMemory = (profile: TutorProfile): Promise<TutorProfile> =>
+    apiFetch('/tutor/memory', { method: 'PUT', body: JSON.stringify(profile) });
+export const deleteTutorMemory = (): Promise<void> => apiFetch('/tutor/memory', { method: 'DELETE' });
+
+export interface InsightDay { day: string; active: number; lessons: number; reviews: number; correct: number; calls: number; cost: number }
+export interface AdminInsights { daily: InsightDay[]; active: number; weak: number; running: number; failed: number; done: number; at: number }
+export const getAdminInsights = (days: number): Promise<AdminInsights> => apiFetch('/admin/insights?days=' + days);
+
+export type JobRequest = { kind: 'plan'; topic: string; outline?: Curriculum; preferences: PlanPreferences; useSources: boolean; materialId?: string } | { kind: Exclude<JobKind, 'plan'>; planId: string; targetId: string };
 
 export const startJob = (request: JobRequest): Promise<Job> => apiFetch('/jobs', { method: 'POST', body: JSON.stringify(request) });
 export const prepareAhead = (planId: string, at: { lessonId?: string; moduleId?: string }): Promise<Job | null> => apiFetch(`/plans/${planId}/ahead`, { method: 'POST', body: JSON.stringify(at) });
@@ -646,7 +660,7 @@ export const getJob = (id: string): Promise<Job> => apiFetch(`/jobs/${id}`);
 export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`, { method: 'DELETE' });
 
 // --- Review ---
-export interface ReviewCard { weak?: boolean; moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
+export interface ReviewCard { stage?: number; lapses?: number; dueAt?: number; weak?: boolean; moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
 export interface ReviewCourse { planId: string; title: string; due: number }
 export interface Review { courses?: ReviewCourse[]; due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
 export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }

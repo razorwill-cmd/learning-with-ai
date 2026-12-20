@@ -20,7 +20,7 @@ import * as transcripts from '../services/transcripts';
 import { indexedPage, MaterialError, planMaterial, saveMaterial } from '../services/materials';
 import { currentImport, getImport, readAgain, removeImport, startImport } from '../services/imports';
 import { addPiece, finishUpload, PIECE_BYTES, startUpload, UploadError } from '../services/uploads';
-import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob } from '../services/jobs';
+import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob, previewCourse } from '../services/jobs';
 import { assertBudget, explainQuestion, generateAudioOverview, generateExplainerScene, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
 import { pool } from '../services/database';
@@ -447,6 +447,11 @@ export const mountLearningRoutes = (app: express.Express) => {
     (await flashcards.removeFlashcard(req.user!.id, req.params.id)) ? res.status(204).send() : res.status(404).json({ message: 'Flashcard not found.' }));
 
   // --- Jobs, Materials, Projects ---
+  app.post('/api/courses/preview', authMiddleware, async (req, res) => {
+    if (limited(`outline:${req.user!.id}`, 20, MIN15)) return res.status(429).json({ message: 'Too many previews. Try again later.' });
+    try { res.json(await previewCourse(req.user!.id, req.body)); }
+    catch (error) { const e = toAiError(error); res.status(e.status).json({ message: e.message }); }
+  });
   app.post('/api/jobs', authMiddleware, async (req, res) => {
     try { res.status(202).json(await startJob(req.user!.id, req.body)); } catch (error) {
       const e = toAiError(error); res.status(e.status).json({ message: e.message });

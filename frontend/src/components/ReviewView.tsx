@@ -1,3 +1,4 @@
+import { chooseNext } from '../lib/adaptive';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CircleAlert } from 'lucide-react';
@@ -52,6 +53,8 @@ interface Round { size: number; quick: boolean; queue: Item[]; missed: Set<strin
 export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => {
   const query = new URLSearchParams(useLocation().search);
   // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule); &module=ID, one module's.
+  const adaptive = query.get('adaptive') === '1';
+  const [reason, setReason] = useState('');
   const weak = query.get('weak') === '1';
   const moduleId = weak ? query.get('module') ?? '' : '';
   const navigate = useNavigate();
@@ -69,8 +72,11 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
   const [busy, setBusy] = useState(false);
   const nextRef = useRef<HTMLButtonElement>(null);
 
-  const start = (items: Item[], quick: boolean) => {
-    const queue = quick ? items.slice(0, QUICK) : items;
+  const start = useCallback((items: Item[], quick: boolean) => {
+    const picked = adaptive ? chooseNext(items, Date.now()) : null;
+    const ordered = picked?.ordered || items;
+    const queue = quick ? ordered.slice(0, QUICK) : ordered;
+    setReason(picked?.reason || '');
     setRound({ size: queue.length, quick, queue, missed: new Set(), back: new Map() });
     setFinished(null);
     setChosen(null);
@@ -78,7 +84,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     setGuessed(false);
     setFlipped(false);
     setError('');
-  };
+  }, [adaptive]);
 
   const loadSeq = useRef(0);
   // Refresh after a round or a deck edit without automatically starting another round.
@@ -111,7 +117,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     } finally {
       if (loadSeq.current === seq) setRefreshing(false);
     }
-  }, [weak, moduleId]);
+  }, [weak, moduleId, start]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => () => stopSpeaking(), []);
 
@@ -127,7 +133,14 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     const back = new Map(round.back);
     if (nextAt !== undefined) back.set(item.key, nextAt);
     if (!right) missed.add(item.key);
-    const queue = right ? round.queue.slice(1) : [...round.queue.slice(1), item];
+    let queue = right ? round.queue.slice(1) : [...round.queue.slice(1), item];
+    if (adaptive) {
+      const picked = chooseNext(queue, Date.now(), {
+        moduleId: card?.moduleId, missed, right: right && !guessed, retryKey: right ? undefined : item.key,
+      });
+      queue = picked.ordered;
+      setReason(picked.reason);
+    }
     setChosen(null);
     setResult(null);
     setGuessed(false);
@@ -187,7 +200,12 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
   const skip = () => {
     if (!round || !item || busy) return;
     setError('');
-    const queue = round.queue.slice(1);
+    let queue = round.queue.slice(1);
+    if (adaptive) {
+      const picked = chooseNext(queue, Date.now(), { right: true, missed: round.missed });
+      queue = picked.ordered;
+      setReason(picked.reason);
+    }
     const size = round.size - (round.missed.has(item.key) ? 0 : 1);
     setChosen(null);
     setResult(null);
@@ -220,9 +238,20 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const title = weak ? 'Practice weak spots' : 'Review';
+  const title = adaptive ? 'Adaptive practice' : weak ? 'Practice weak spots' : 'Review';
+  const switchMode = () => {
+    const params = new URLSearchParams(query);
+    if (adaptive) params.delete('adaptive');
+    else params.set('adaptive', '1');
+    navigate({ pathname: paths.review, search: params.toString() });
+  };
   const header = (intro?: string) => (
-    <PageHeader title={title} intro={intro} onBack={() => navigate(weak ? paths.weakSpots : paths.home)}>{!weak && <StreakTag />}</PageHeader>
+    <PageHeader title={title} intro={intro} onBack={() => navigate(weak ? paths.weakSpots : paths.home)}>
+      {!weak && <StreakTag />}
+      {ready.length > 0 && !busy && !refreshing && !finished && !result && !flipped &&
+        (!round || (!round.missed.size && round.size === round.queue.length)) &&
+        <Button variant="outline" size="sm" onClick={switchMode}>{adaptive ? 'Standard order' : 'Adaptive practice'}</Button>}
+    </PageHeader>
   );
   const flashcards = !weak && <div className="mt-10"><FlashcardsPanel onChange={() => load(true)} /></div>;
 
@@ -250,13 +279,14 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     const left = new Set(round.queue.map(x => x.key)).size;
     const done = round.size - left;
     const retry = round.missed.has(item.key) && !result;
-    const progress = (
+    const progress = (<>
+      {adaptive && <p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{reason}</p>}
       <div className="flex items-center gap-3 text-xs text-brand-text-muted">
         <span className="font-medium tabular-nums text-brand-text">{done} of {round.size}{round.missed.size ? ` · ${round.missed.size} missed` : ''}</span>
         <Progress value={(done / Math.max(1, round.size)) * 100} className="h-1.5 flex-1" aria-label="Round progress" />
         {retry && <Badge variant="secondary" className="bg-amber-500/15 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Retry</Badge>}
       </div>
-    );
+    </>);
 
     if (item.kind === 'flashcard') {
       const fc = item.card;
@@ -395,6 +425,14 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
         <section aria-label="Round done" className="card mx-auto max-w-2xl p-6 text-center sm:p-8">
           <h2 className="text-2xl font-semibold tracking-tight">{finished.size ? 'Round done' : 'Nothing answered'}</h2>
           {finished.size > 0 && <p className="mt-2 text-brand-text-muted">{first} of {finished.size} right first time.{weak ? ' Practising early doesn’t change when Review brings these back.' : ''}</p>}
+          {adaptive && finished.size > 0 && <div className="mt-4 rounded-xl border border-primary/25 bg-primary/5 p-4 text-sm">
+            <h3 className="font-semibold">Recommended next step</h3>
+            <p className="mt-1">{finished.missed.size ? 'Revisit the ideas that needed a retry before starting new material.' :
+              'You answered every item on the first try. Continue your course and return when the next review is due.'}</p>
+            <Button asChild size="sm" variant="link"><Link to={finished.missed.size ? paths.weakSpots : paths.home}>
+              {finished.missed.size ? 'Check weak spots' : 'Continue learning'}
+            </Link></Button>
+          </div>}
           {groups.size > 0 && !weak && (
             <ul className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2 text-sm" aria-label="Coming back">
               {[...groups].map(([w, n]) => <li key={w} className="rounded-full border border-brand-border px-3 py-1">{plural(n, 'item')} {w}</li>)}
@@ -428,6 +466,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
       <div className="page">
         {header()}
         <section aria-label="Ready to review" className="card mx-auto max-w-3xl p-5 sm:p-7">
+          {adaptive && <p className="mb-3 text-sm text-brand-text-muted">Practice adjusts after each answer. Missed items come back during the round.</p>}
           <h2 className="text-2xl font-semibold tracking-tight">{plural(ready.length, 'item')} ready</h2>
           <p className="mt-1 text-brand-text-muted">
             About {reviewMinutes(ready.length)} min in all.{weakReady ? ` ${weakReady === 1 ? '1 is a weak spot' : `${weakReady} are weak spots`}, so they come first.` : ''}

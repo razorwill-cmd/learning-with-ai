@@ -1,3 +1,6 @@
+import { OutlineEditor } from './OutlineEditor';
+import { previewCourse, type Curriculum } from '../services/db';
+import { messageOf } from '../lib/attempt';
 import { LESSON_MINUTES } from '../lib/progress';
 import { Dropdown } from './Dropdown';
 import React, { useState } from 'react';
@@ -81,7 +84,7 @@ const CourseText = v.object({
 });
 
 // showCosts: only the person who pays for the AI (an admin) is told about costs.
-export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string) => Promise<boolean> | void; onBack: () => void; showCosts: boolean }> = ({ onCreate, onBack, showCosts }) => {
+export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPreferences, useSources: boolean, materialId?: string, outline?: Curriculum) => Promise<boolean> | void; onBack: () => void; showCosts: boolean }> = ({ onCreate, onBack, showCosts }) => {
   const [params] = useSearchParams();
   const asked = (params.get('topic') || '').trim().slice(0, 300);
   const form = useForm({ schema: CourseText, initialInput: { topic: asked, goal: '' } });
@@ -106,7 +109,11 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
 
   const set = <K extends keyof PlanPreferences>(k: K) => (v: PlanPreferences[K]) => setPrefs(p => ({ ...p, [k]: v }));
 
+  const [draft, setDraft] = useState<{ value: Curriculum; settings: string }>();
+  const [drafting, setDrafting] = useState(false);
+  const [draftError, setDraftError] = useState('');
   const goTo = (next: number) => {
+    if (drafting || submitting) return;
     const clamped = Math.max(0, Math.min(STEPS.length - 1, next));
     if (clamped > 0 && !topic.trim()) return;
     setStep(clamped);
@@ -122,17 +129,32 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
   const { material } = source;
   const unusable = material?.status === 'failed';
 
-  const submit = async (out: v.InferOutput<typeof CourseText>) => {
-    if (step < STEPS.length - 1) { goTo(step + 1); return; }
-    if (submitting || source.reading || unusable) return;
-    setSubmitting(true);
-    try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '', language })); } catch { /* private window */ }
+  const settings = JSON.stringify([topic.trim(), goal.trim(), prefs, language, material?.id]);
+  const stale = !!draft && draft.settings !== settings;
+  const invalidDraft = stale || !!draft && (!draft.value.title.trim() || draft.value.modules.some(m => !m.title.trim()));
+  const coursePreferences = (text: string) => {
     const langNote = language !== 'English' ? `Write the entire course (modules, lessons, quizzes, flashcards, and projects) in ${language}.` : '';
     const maxGoal = langNote ? Math.max(0, 300 - langNote.length - 1) : 300;
-    const trimmedGoal = out.goal.slice(0, maxGoal).trim();
+    const trimmedGoal = text.slice(0, maxGoal).trim();
     const combinedGoal = [trimmedGoal, langNote].filter(Boolean).join(' ');
+    return { ...prefs, goal: combinedGoal };
+  };
+  const preview = async () => {
+    if (drafting || submitting) return;
+    setDrafting(true);
+    setDraftError('');
+    try { setDraft({ value: await previewCourse(topic.trim(), coursePreferences(goal.trim()), material?.id), settings }); }
+    catch (error) { setDraftError(messageOf(error, 'Could not preview this outline. Please try again.')); }
+    finally { setDrafting(false); }
+  };
+
+  const submit = async (out: v.InferOutput<typeof CourseText>) => {
+    if (step < STEPS.length - 1) { goTo(step + 1); return; }
+    if (submitting || drafting || invalidDraft || source.reading || unusable) return;
+    setSubmitting(true);
+    try { localStorage.setItem(KEY, JSON.stringify({ ...prefs, goal: '', language })); } catch { /* private window */ }
     try {
-      const ok = await onCreate(out.topic, { ...prefs, goal: combinedGoal }, sources, material?.id);
+      const ok = await onCreate(out.topic, coursePreferences(out.goal), sources, material?.id, draft?.value);
       if (ok === false) setSubmitting(false);
     } catch {
       setSubmitting(false);
@@ -164,7 +186,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
                 )}
                 <button
                   type="button"
-                  disabled={!reachable}
+                  disabled={!reachable || drafting || submitting}
                   onClick={() => reachable && goTo(i)}
                   aria-current={current ? 'step' : undefined}
                   className={`relative z-10 flex flex-col items-center gap-1.5 rounded-lg px-2 py-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold-text ${reachable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
@@ -238,6 +260,9 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
               </Field>
             </FieldLabel>
 
+            <OutlineEditor draft={draft?.value} stale={stale} topic={topic} busy={drafting} error={draftError}
+              disabled={submitting || source.reading || unusable} preview={() => void preview()}
+              change={value => { setDraftError(''); setDraft(value ? { value, settings } : undefined); }} />
             <div className="rounded-xl border border-brand-border bg-brand-surface-light/40 p-5">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-text-muted">Course summary</h2>
               <dl className="mt-4 divide-y divide-brand-border text-sm">
@@ -277,7 +302,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border pt-6">
           <div className="flex items-center gap-3">
             {step > 0 ? (
-              <Button variant="outline" type="button" onClick={() => goTo(step - 1)}>← Back</Button>
+              <Button variant="outline" type="button" disabled={drafting || submitting} onClick={() => goTo(step - 1)}>← Back</Button>
             ) : (
               <Button variant="outline" type="button" onClick={onBack}>Cancel</Button>
             )}
@@ -286,7 +311,7 @@ export const StartPlan: React.FC<{ onCreate: (topic: string, preferences: PlanPr
           {step < STEPS.length - 1 ? (
             <Button className="px-6 py-2.5" type="submit">Next →</Button>
           ) : (
-            <Button className="px-8 py-3 text-base" type="submit" disabled={submitting || source.reading || unusable}>{submitting ? 'Creating…' : source.reading ? 'Waiting for your file to be read' : unusable ? 'Your file could not be read' : 'Create my course'}</Button>
+            <Button className="px-8 py-3 text-base" type="submit" disabled={submitting || drafting || invalidDraft || source.reading || unusable}>{submitting ? 'Creating…' : source.reading ? 'Waiting for your file to be read' : unusable ? 'Your file could not be read' : 'Create my course'}</Button>
           )}
         </div>
       </Form>

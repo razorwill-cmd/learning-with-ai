@@ -1,3 +1,4 @@
+import { TutorMemory } from './TutorMemory';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Lightbulb, ListChecks, Paperclip, Plus, Sparkles, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { ChatMessage } from '../types';
@@ -187,6 +188,7 @@ export const TutorComposer: React.FC<TutorComposerProps> = ({ mode, isSending, o
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          <TutorMemory draft={input} />
           <VoiceInputButton
             label="Speak to the tutor"
             disabled={isSending}

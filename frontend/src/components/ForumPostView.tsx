@@ -329,12 +329,11 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
 
   return (
     <div className="page space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          title={parsedTitle.title}
-          intro={`Posted by ${post.userName} · ${relativeTime(post.createdAt)}`}
-          onBack={onBack}
-        />
+      <PageHeader
+        title={parsedTitle.title}
+        intro={`Posted by ${post.userName} · ${relativeTime(post.createdAt)}`}
+        onBack={onBack}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <CommunityActions forum={forum} id={post.id} />
           {parsedTitle.category && (
@@ -346,7 +345,7 @@ export const ForumPostView: React.FC<ForumPostViewProps> = ({
             Copy link
           </Button>
         </div>
-      </div>
+      </PageHeader>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-4">

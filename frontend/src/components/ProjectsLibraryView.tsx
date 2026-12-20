@@ -75,16 +75,15 @@ export const ProjectsLibraryView: React.FC<{ onBack: () => void }> = ({ onBack }
   const ordered = [...filtered].sort((a, b) => rank(a) - rank(b));
   return (
     <div className="page space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader
-          title="Projects"
-          intro="A hands-on project for each module, with feedback on what you hand in."
-          onBack={onBack}
-        />
+      <PageHeader
+        title="Projects"
+        intro="A hands-on project for each module, with feedback on what you hand in."
+        onBack={onBack}
+      >
         <Button asChild variant="outline" className="px-3.5 py-2 text-xs"><Link to={paths.profile}>
           Your portfolio
         </Link></Button>
-      </div>
+      </PageHeader>
 
 
       {/* Filters only once there are enough projects to need them. */}

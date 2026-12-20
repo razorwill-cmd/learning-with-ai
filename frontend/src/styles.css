@@ -15,7 +15,7 @@
   --text: 15 23 42; --muted: 71 85 105;
   --accent: 37 99 235; --accent-2: 29 78 216; --ink: 255 255 255; --accent-text: 29 78 216;
   --good: 17 104 49; --bad: 170 25 25; --amber: 146 67 7;
-  --shadow: 15 23 42; --radius: 0.5rem;
+  --shadow: 15 23 42; --radius: 0.75rem;
   --chart-1: 12 76% 61%; --chart-2: 173 58% 39%; --chart-3: 197 37% 24%; --chart-4: 43 74% 66%; --chart-5: 27 87% 67%;
 }
 :root[data-theme='dark'], :root[data-theme='mixed'] [data-shell], [data-dark-preview] {
@@ -60,10 +60,7 @@
 }
 
 @layer components {
-  /* Corners (Mac): 10px cards and panels, 6px buttons and inputs; fully round only for tags, badges, avatars and swatches. */
-  /* Soft diagonal sheen: a see-through fade from the top-left corner, so cards with their own tint keep it.
-     A bg-gradient-* utility on a card still replaces it. .sheen gives hand-built panels the same look. */
-  .card { @apply min-w-0 rounded-xl border border-border bg-card text-card-foreground; } /* unified 1px border across cards, items, and controls */
+  .card { @apply min-w-0 rounded-2xl border border-border bg-card text-card-foreground; }
   /* An uploaded logo's dark version shows on dark surfaces (the whole page in Dark, the sidebar and headers in Mixed). */
   .brand-logo-dark { display: none; }
   :root[data-theme='dark'] .brand-logo-dark, :root[data-theme='mixed'] [data-shell] .brand-logo-dark { display: inline-block; }
@@ -83,12 +80,78 @@
   .striped { background-image: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); }
 }
 
-/* Light & Mixed pages: zero-specificity (:where = 0,0,0) card shadow defaults outside @layer so utilities win cleanly. */
-:where(:root:not([data-theme='dark'])) :where(.card, [data-slot='card']) {
-  --tw-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.04);
-}
-:where(:root[data-theme='mixed'] [data-shell]) :where(.card, [data-slot='card']) {
-  --tw-shadow: 0 0 #0000;
+/* Keep the printed page, the course book's paper themes and embedded course content independent. */
+@media screen {
+  :where(.page, .page-fixed, .page-canvas, .book:not(.paper)) {
+    background-image: radial-gradient(ellipse 90% 26rem at 80% 0%, rgb(var(--accent) / .065), transparent 88%);
+  }
+  :where(.card, [data-slot="card"], [data-slot="empty"]) {
+    background-image: linear-gradient(135deg, rgb(var(--accent) / .026), transparent 17rem);
+    box-shadow: inset 0 1px rgb(255 255 255 / .04), 0 4px 16px rgb(var(--shadow) / .045);
+  }
+  :where([data-slot="empty"]) { background-color: rgb(var(--surface) / .72); }
+  :where(.inset-card, [data-slot="card-footer"]) {
+    background-image: linear-gradient(110deg, rgb(var(--accent) / .04), transparent 65%);
+  }
+  .glass-bar, .book-toolbar.sticky {
+    background-image: linear-gradient(110deg, rgb(var(--accent) / .065), transparent 48%);
+    box-shadow: 0 3px 18px rgb(var(--shadow) / .05);
+  }
+  [data-shell="public"].glass-bar {
+    background-color: rgb(var(--bar) / .94);
+    backdrop-filter: blur(18px);
+  }
+  .page-banner {
+    position: relative;
+    isolation: isolate;
+    background-color: rgb(var(--surface) / .94);
+    background-image: radial-gradient(ellipse 24rem 12rem at 92% 0%, rgb(var(--accent) / .1), transparent),
+      linear-gradient(110deg, rgb(var(--accent) / .055), transparent 50%);
+    box-shadow: inset 0 1px rgb(255 255 255 / .08), 0 5px 18px rgb(var(--shadow) / .05);
+  }
+  .page-banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background-color: rgb(var(--accent-text) / .17);
+    mask: url('./assets/page-steps.svg') right -2rem top -1rem / min(70%, 22rem) auto no-repeat;
+  }
+  .page-back {
+    border: 1px solid rgb(var(--accent) / .25);
+    background: rgb(var(--surface) / .75);
+    color: rgb(var(--accent-text));
+    box-shadow: 0 2px 6px rgb(var(--shadow) / .05);
+  }
+  .page-back:hover { background-color: rgb(var(--accent) / .12); }
+  .page-heading > * { min-width: 0; max-width: 100%; }
+  .page-fixed .page-heading { padding-block: .75rem; margin-bottom: 1rem; }
+  .auth-canvas {
+    background-image: radial-gradient(ellipse 48rem 33rem at 50% 27%, rgb(var(--accent) / .105), transparent 85%),
+      radial-gradient(rgb(var(--muted) / .09) .8px, transparent 1px);
+    background-size: auto, 21px 21px;
+  }
+  .auth-canvas .page-banner { box-shadow: 0 18px 55px rgb(var(--shadow) / .12); }
+  .lesson-sheet { background-image: linear-gradient(155deg, rgb(var(--accent) / .065), transparent 20rem); }
+  :where([role="dialog"]:not([data-sidebar]), [role="alertdialog"], [role="menu"], [role="listbox"]) {
+    background-image: linear-gradient(120deg, rgb(var(--accent) / .045), transparent 15rem);
+  }
+  @media (max-width: 639px) {
+    .page-banner::before { background-color: rgb(var(--accent-text) / .1); mask-position: right -3rem top -.375rem; }
+    .page-heading { gap: .75rem; }
+    .page-fixed .page-heading { margin-bottom: .75rem; }
+  }
+  @media (max-height: 560px) {
+    .page-fixed { overflow-y: auto; }
+    .page-fixed .page-heading { padding-block: .5rem; margin-bottom: .5rem; }
+    .page-fixed > .flex-1 { min-height: 24rem; }
+  }
+  :is(html.lwa-high-contrast, html.lwa-high-contrast [data-shell]) :is(.page-banner, .page, .page-fixed, .card, [data-slot="card"], .auth-canvas) {
+    background-image: none;
+  }
+  html.lwa-high-contrast .page-banner::before { display: none; }
 }
 :root:not([data-theme='dark']) .inset-card {
   background-color: rgb(var(--well));

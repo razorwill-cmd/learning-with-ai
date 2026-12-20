@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 160" fill="none" stroke="black" stroke-linejoin="round">
+  <defs>
+    <g id="step">
+      <path d="M0 23 55 0l55 23-55 23z" fill="black" fill-opacity=".12"/>
+      <path d="M0 23v12l55 23 55-23V23M55 46v12"/>
+      <path d="m8 23 47-19 47 19-47 19z" opacity=".5"/>
+      <path d="M55 46v12l55-23V23z" fill="black" fill-opacity=".23"/>
+    </g>
+  </defs>
+  <use href="#step" x="10" y="113" opacity=".32"/>
+  <use href="#step" x="65" y="71" opacity=".55"/>
+  <use href="#step" x="120" y="29" opacity=".85"/>
+  <use href="#step" x="175" y="-13"/>
+  <g opacity=".6">
+    <path d="m40 70 75-32M146 137l116-49m-71 52 158-67M259 14l68-29" stroke-dasharray="3 5"/>
+    <circle cx="115" cy="38" r="3"/><circle cx="262" cy="88" r="4"/><circle cx="191" cy="140" r="3"/>
+  </g>
+</svg>

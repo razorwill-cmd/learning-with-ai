@@ -194,7 +194,7 @@ export function PlanGallery({ user, post, forum, learning }: Props) {
   return (
     <div className="page">
       <div className="mx-auto max-w-6xl space-y-5">
-        <header className="card bg-gradient-to-br from-primary/10 to-transparent p-4 sm:p-6">
+        <header className="card page-banner p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button asChild size="sm" variant="ghost" className="-ml-3"><Link to={paths.forum}><ArrowLeft />Forum</Link></Button>
             <div className="flex items-center gap-2">

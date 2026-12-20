@@ -11,7 +11,7 @@ interface Props { title: string; steps: ProgressStep[]; error?: string; onBack?:
 
 export const LiveProgressView: React.FC<Props> = ({ title, steps, error, onBack }) => (
   <div className="page grid place-items-center">
-    <div className="w-full max-w-md" aria-live="polite">
+    <div className="card page-banner w-full max-w-lg p-6 sm:p-8" aria-live="polite">
       <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
       <p className="mt-2 text-brand-text-muted">{error ? 'It stopped before finishing.' : 'This usually takes 10 to 40 seconds. You can leave this page; it keeps going.'}</p>
       {!error && <div className="mt-6 h-1 overflow-hidden rounded-full bg-brand-border"><div className="sweep h-full w-1/3 rounded-full bg-brand-gold" /></div>}

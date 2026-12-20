@@ -180,25 +180,24 @@ export const ForumView: React.FC<ForumViewProps> = ({ userId, forum, onViewPost,
     <div className="page">
       <div className="mx-auto max-w-6xl space-y-5">
       {/* Header + Primary CTA */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader
-          title="Forum"
-          intro="Find a course, get help or share what you’ve learned."
-          onBack={onBack}
-        />
+      <PageHeader
+        title="Forum"
+        intro="Find a course, get help or share what you’ve learned."
+        onBack={onBack}
+      >
         <div className="flex flex-wrap items-center gap-2">
-        <Button size="icon" variant="outline" aria-label="Refresh discussions" disabled={refreshing} onClick={() => void reload()}>
-          <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-        </Button>
-        <Button className="px-4 py-2.5 text-sm"
-          type="button"
-          onClick={() => setComposerOpen(true)}
-        >
-          <PlusIcon className="h-4 w-4" />
-          New discussion
-        </Button>
+          <Button size="icon" variant="outline" aria-label="Refresh discussions" disabled={refreshing} onClick={() => void reload()}>
+            <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+          </Button>
+          <Button className="px-4 py-2.5 text-sm"
+            type="button"
+            onClick={() => setComposerOpen(true)}
+          >
+            <PlusIcon className="h-4 w-4" />
+            New discussion
+          </Button>
         </div>
-      </div>
+      </PageHeader>
 
       {(forum.listState === 'error' || forum.hubError) && <div role="alert" className="card flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
         {forum.listState === 'error' ? 'Couldn’t load the latest discussions.' : 'Bookmarks and activity couldn’t refresh.'}

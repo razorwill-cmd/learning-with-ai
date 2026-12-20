@@ -6,7 +6,7 @@ import { UserAvatar } from '../types';
 import { paths } from '../lib/paths';
 import { Avatar } from './Avatar';
 import { LoadingSpinner } from './LoadingSpinner';
-import { SiteLogoIcon } from './icons/SiteLogoIcon';
+import { PublicBrand } from './PublicHeader';
 import { AppearanceButton } from './Appearance';
 import { PrinterIcon } from './icons/PrinterIcon';
 import { notify } from './Toast';
@@ -50,12 +50,11 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
   };
 
   return (
-    <div className="min-h-dvh bg-brand-bg text-brand-text">
-      <header className="sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur print:hidden">
+    <div className="page-canvas min-h-dvh bg-brand-bg text-brand-text">
+      <header data-shell="public" className="glass-bar sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur print:hidden">
         <div className="mx-auto flex min-h-16 max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-8">
-          <Link to={paths.home} className="flex items-center gap-3">
-            <SiteLogoIcon className="h-8 w-8 text-brand-gold" />
-            <span className="font-display text-lg font-semibold">Learning with AI</span>
+          <Link to={paths.home} className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <PublicBrand />
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             {data && (
@@ -87,7 +86,7 @@ export const PortfolioView: React.FC<{ code: string }> = ({ code }) => {
         ) : (
           <div className="space-y-8">
             {/* Verified Learner Hero */}
-            <section className="card overflow-hidden border-brand-gold/35 bg-gradient-to-br from-brand-surface-light/70 via-brand-surface to-brand-surface p-6 sm:p-8">
+            <section className="card page-banner overflow-hidden border-brand-gold/35 p-6 sm:p-8">
               <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
                 <Avatar avatar={data.avatar as UserAvatar} className="h-20 w-20 flex-shrink-0 rounded-full ring-2 ring-brand-gold/40" />
                 <div className="min-w-0 flex-1">

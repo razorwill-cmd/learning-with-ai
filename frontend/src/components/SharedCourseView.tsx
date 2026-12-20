@@ -4,7 +4,7 @@ import * as db from '../services/db';
 import { AppUser } from '../types';
 import { paths } from '../lib/paths';
 import { LoadingSpinner } from './LoadingSpinner';
-import { SiteLogoIcon } from './icons/SiteLogoIcon';
+import { PublicBrand } from './PublicHeader';
 import { AppearanceButton } from './Appearance';
 import { notify } from './Toast';
 import { Button } from '@/src/components/ui/button';
@@ -45,14 +45,13 @@ export const SharedCourseView: React.FC<{ token: string; user: AppUser | null; o
   const activeLesson = openLesson ? modules[openLesson.mi]?.lessons?.[openLesson.li] : null;
 
   return (
-    <div className="min-h-dvh bg-brand-bg text-brand-text">
-      <header className="sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur">
+    <div className="page-canvas min-h-dvh bg-brand-bg text-brand-text">
+      <header data-shell="public" className="glass-bar sticky top-0 z-20 border-b border-brand-border bg-brand-bg/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-8">
-          <Link to={paths.home} className="flex items-center gap-3">
-            <SiteLogoIcon className="h-8 w-8 text-brand-gold" />
-            <span className="font-display text-lg font-semibold">Learning with AI</span>
+          <Link to={paths.home} className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <PublicBrand />
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <AppearanceButton variant="icon" />
             {user
               ? <Button asChild variant="outline"><Link to={paths.home}>Dashboard</Link></Button>
@@ -75,7 +74,7 @@ export const SharedCourseView: React.FC<{ token: string; user: AppUser | null; o
           <LoadingSpinner />
         ) : (
           <div className="space-y-6">
-            <section className="card p-6 sm:p-8">
+            <section className="card page-banner p-6 sm:p-8">
               <p className="text-xs uppercase tracking-wide text-brand-text-muted">Shared course · by {data.author}</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight">{data.course.title}</h1>
               {data.course.topic && data.course.topic !== data.course.title && (

@@ -263,12 +263,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   return (
     <div className="page space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <PageHeader
-          title="Notes"
-          intro="Your notes, in Markdown, and the passages you highlight in lessons."
-          onBack={onBack}
-        />
+      <PageHeader
+        title="Notes"
+        intro="Your notes, in Markdown, and the passages you highlight in lessons."
+        onBack={onBack}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)}><TabsList aria-label="Notes and highlights" className="h-auto flex-wrap justify-start">
             {TABS.map(([k, label]) => (
@@ -292,7 +291,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
             </Button>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       <div role="tabpanel" id={`notes-panel-${tab}`} aria-labelledby={`notes-tab-${tab}`}>
         {tab === 'notes' ? (

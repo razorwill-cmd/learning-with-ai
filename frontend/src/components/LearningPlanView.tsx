@@ -197,7 +197,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             {roleplayOpen && <Suspense fallback={null}><RoleplayModal planId={plan.id} planTitle={plan.title} onClose={() => setRoleplayOpen(false)} /></Suspense>}
             {audioModule && <Suspense fallback={null}><AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} /></Suspense>}
             <div className="page">
-                <header className="mb-6 flex flex-col gap-4 pt-2">
+                <header className="card page-banner mb-6 flex flex-col gap-4 p-4 sm:p-6">
                     <div>
                         <h1 className="break-words [overflow-wrap:anywhere] text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
                         <p className="mt-1 break-words [overflow-wrap:anywhere] text-brand-text-muted">{finished ? 'Finished: every module passed.' : `${percent}% done${current >= 0 ? ` · Module ${current + 1} of ${plan.modules.length}` : ''}${next ? ` · Next: ${next.what}` : ''}`}</p>

@@ -115,7 +115,7 @@ function FaqBrowser({ content, isAdmin, onBack, linkedId }: FaqProps & { linkedI
   return (
     <div ref={page} className="page">
       <div className="mx-auto max-w-6xl space-y-5">
-        <header className="card bg-gradient-to-br from-primary/10 via-transparent to-transparent p-4 sm:px-7 sm:py-5">
+        <header className="card page-banner p-4 sm:px-7 sm:py-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button variant="ghost" className="-ml-3 text-brand-text-muted" size="sm" onClick={onBack}><ArrowLeft />Forum</Button>
             <CopyLink />

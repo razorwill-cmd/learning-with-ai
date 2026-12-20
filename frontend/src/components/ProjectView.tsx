@@ -188,10 +188,9 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
 
   return (
     <div className="page space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageHeader title={p?.title || 'Module project'} intro={moduleTitle} onBack={onBack} />
+      <PageHeader title={p?.title || 'Module project'} intro={moduleTitle} onBack={onBack}>
         {p && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {latest && (
               <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${VERDICT[latest.feedback.verdict]?.tone ?? ''}`}>
                 {VERDICT[latest.feedback.verdict]?.label ?? latest.feedback.verdict}
@@ -202,7 +201,7 @@ export const ProjectView: React.FC<{ planId: string; moduleId: string; moduleTit
             </Button>
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
 

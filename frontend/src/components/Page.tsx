@@ -6,10 +6,10 @@ import { Button } from '@/src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
 export const PageHeader: React.FC<{ title: string; intro?: string; onBack?: () => void; children?: React.ReactNode }> = ({ title, intro, onBack, children }) => (
-  <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
-    <div className="flex items-center gap-4">
-      {onBack && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0" onClick={onBack} aria-label="Back"><ArrowLeftIcon className="h-5 w-5" /></Button></TooltipTrigger><TooltipContent>Back</TooltipContent></Tooltip>}
-      <div><h1 className="text-3xl font-semibold tracking-tight">{title}</h1>{intro && <p className="mt-0.5 text-brand-text-muted">{intro}</p>}</div>
+  <header className="card page-banner page-heading mb-5 flex shrink-0 flex-wrap items-center justify-between gap-4 p-4 sm:px-6 sm:py-5">
+    <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-3 sm:gap-4">
+      {onBack && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="page-back shrink-0 rounded-xl" onClick={onBack} aria-label="Back"><ArrowLeftIcon className="h-5 w-5" /></Button></TooltipTrigger><TooltipContent>Back</TooltipContent></Tooltip>}
+      <div className="min-w-0 [overflow-wrap:anywhere]"><h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{title}</h1>{intro && <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-brand-text-muted">{intro}</p>}</div>
     </div>
     {children}
   </header>

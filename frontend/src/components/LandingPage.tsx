@@ -237,7 +237,7 @@ export const LandingPage: React.FC<Props> = ({ onNavigate }) => {
   const branding = useBranding();
 
   return (
-    <div className="h-full overflow-y-auto scroll-smooth pt-16">
+    <div className="page-canvas h-full overflow-y-auto scroll-smooth pt-16">
       <section aria-labelledby="course-headline" className="course-hero isolate overflow-hidden border-b border-brand-border bg-brand-bg">
         <div className="mx-auto grid max-w-[42rem] items-center gap-4 px-5 py-9 sm:px-10 sm:py-14 lg:max-w-[1264px] lg:grid-cols-[49%_51%] lg:gap-0 lg:py-16">
           <div className="rise min-w-0">

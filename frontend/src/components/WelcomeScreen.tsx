@@ -348,7 +348,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
       {notice}
       {sprintOpen && <Suspense fallback={null}><MicroSprintModal plans={learningPlans} onClose={() => setSprintOpen(false)} /></Suspense>}
       <DashboardLayout key={user.id} userId={user.id} header={customize => <>
-      <header className="flex flex-wrap items-center justify-between gap-4 pt-2">
+      <header className="card page-banner flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
         <div className="flex min-w-0 flex-[1_1_28rem] flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="min-w-0 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{greeting(user.username || user.name)}</h1>
           <StreakTag />

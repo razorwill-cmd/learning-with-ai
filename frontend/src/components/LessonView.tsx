@@ -278,7 +278,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
         <button onClick={onBackToPlan} className="mb-3 flex max-w-full items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4 flex-shrink-0" /><span className="truncate">{shortTitle(plan.title)}</span></button>
         <div className="mx-auto grid max-w-[1180px] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div className="min-w-0">
-            <article ref={pdfExportRef} className="card p-6 sm:p-10">
+            <article ref={pdfExportRef} className="card lesson-sheet p-4 sm:p-10">
               <div>
                 <div className="mb-5 flex flex-wrap items-center gap-2" data-html2canvas-ignore>
                   <Button variant="outline" className="px-3 py-1.5" ref={lessonsButton} onClick={() => setDrawer(true)}><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</Button>
@@ -316,7 +316,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       {labOpen && <Suspense fallback={null}><InteractiveLabModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setLabOpen(false)} /></Suspense>}
       {explainerOpen && <Suspense fallback={null}><ExplainerVideoModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setExplainerOpen(false)} /></Suspense>}
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
-      <nav aria-label="Lesson navigation" className="gutter flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
+      <nav aria-label="Lesson navigation" className="gutter glass-bar flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">
           {/* On phones the contents button stands alone on the left and never shrinks under the main button. */}
           <div className={`flex items-center gap-3 ${hasContents ? 'flex-shrink-0 sm:min-w-0 sm:flex-shrink' : 'min-w-0'}`}>

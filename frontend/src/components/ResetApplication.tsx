@@ -21,9 +21,9 @@ export const ResetApplication: React.FC<ResetApplicationProps> = ({ onConfirmRes
   };
 
   return (
-    <div className="h-dvh w-full flex flex-col items-center justify-center p-6 relative">
-      <div className="relative z-10 w-full max-w-md">
-        <div className="card p-8">
+    <div className="auth-canvas relative flex h-dvh w-full flex-col items-center overflow-y-auto p-6">
+      <div className="relative z-10 my-auto w-full max-w-md shrink-0">
+        <div className="card page-banner p-6 sm:p-8">
           <div className="flex flex-col items-center mb-6">
             <SiteLogoIcon className="w-16 h-16 text-brand-gold mb-4" />
             <h1 className="text-3xl font-semibold text-brand-text tracking-tight">

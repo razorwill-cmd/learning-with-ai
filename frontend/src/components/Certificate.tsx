@@ -81,7 +81,7 @@ export const PublicCertificate: React.FC<{ code: string }> = ({ code }) => {
   const [cert, setCert] = useState<db.CertificateInfo | null | undefined>(undefined);
   useEffect(() => { db.lookupCertificate(code).then(setCert).catch(() => setCert(null)); }, [code]);
   return (
-    <div className="h-dvh overflow-auto bg-brand-bg px-4 py-8 sm:px-8">
+    <div className="page-canvas h-dvh overflow-auto bg-brand-bg px-4 py-8 sm:px-8">
       {cert === undefined ? <LoadingSpinner /> : cert ? (
         <>
           <p className="book-toolbar mx-auto mb-4 flex max-w-[960px] items-center gap-2 text-sm text-brand-good"><span aria-hidden="true">✓</span>A real certificate, issued by Learning with AI.</p>

@@ -11,6 +11,7 @@ export const notify = (text: string, kind: Kind = 'error') => {
   else toast(text, { id: text, duration: 5000 });
 };
 
-// Notices stay audible while a dialog hides the rest of the page from screen readers (Radix skips this marker).
+// Notices stay audible while a dialog hides the rest of the page from screen readers (Radix skips this marker), and
+// can still be closed while it keeps the rest from being clicked.
 export const ToastHost: React.FC = () =>
-  createPortal(<div data-radix-aria-hidden-exclude=""><Toaster position="bottom-center" visibleToasts={3} closeButton /></div>, document.body);
+  createPortal(<div data-radix-aria-hidden-exclude="" data-toasts className="pointer-events-auto"><Toaster position="bottom-center" visibleToasts={3} closeButton /></div>, document.body);

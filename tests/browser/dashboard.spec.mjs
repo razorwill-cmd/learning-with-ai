@@ -1,3 +1,4 @@
+/* global document, getComputedStyle, localStorage */
 import { test, expect } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
@@ -31,7 +32,7 @@ test('dashboard personalizes the next step and keeps goal, layout and AI control
   expect(imported.ok()).toBeTruthy();
   const saved = await (await request.get('/api/users/' + user.id + '/plans', { headers })).json();
   const sky = saved.find(p => p.title === plans[0].title);
-  const topic = 'Which telescope should a beginner use? ' + info.project.name;
+  const topic = 'Which telescope should a beginner use? ' + info.project.name + ' ' + user.id;
   const thread = await post('/api/forum/posts', { title: topic, content: 'I would like to see the Moon.' });
   await post('/api/forum/posts/' + thread.id + '/comments', { content: 'Start with binoculars.' });
   await page.addInitScript(t => localStorage.setItem('authToken', t), token);
@@ -40,8 +41,17 @@ test('dashboard personalizes the next step and keeps goal, layout and AI control
   const goal = page.getByRole('combobox', { name: 'Daily activity goal' });
   await page.goto('/');
   await expect(region('Current plan')).toContainText('Finding the North Star');
-  await expect(region('Discover').getByRole('link', { name: new RegExp(info.project.name) })).toHaveAttribute('href', '/forum/' + thread.id);
+  await expect(region('Discover').getByRole('link', { name: topic })).toHaveAttribute('href', '/forum/' + thread.id);
   await expect(region('Achievements')).toContainText('45 XP');
+  // A taller neighboring widget stretches the card. Keep the header at its top padding.
+  const achievements = region('Achievements');
+  const topGap = await achievements.evaluate(card => {
+    card.style.minHeight = '700px';
+    const start = card.getBoundingClientRect().top + card.clientTop + parseFloat(getComputedStyle(card).paddingTop);
+    return card.firstElementChild.getBoundingClientRect().top - start;
+  });
+  expect(Math.abs(topGap)).toBeLessThan(1);
+  await achievements.evaluate(card => card.style.removeProperty('min-height'));
   await expect(page.getByRole('group', { name: 'Daily activities' }).getByRole('button')).toHaveCount(7);
   await expect(region('Study activity')).toBeVisible();
   expect(calls).toHaveLength(0);

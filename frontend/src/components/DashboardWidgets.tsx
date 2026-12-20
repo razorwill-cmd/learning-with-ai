@@ -63,7 +63,7 @@ export function Week({ data, goal, choose, retry }: {
 export function Achievements({ plans }: { plans: LearningPlan[] }) {
   const { xp, badges } = milestones(plans);
   const icons = [BookOpen, Target, Award, Trophy];
-  return <section aria-label="Achievements" className="card flex flex-col justify-center gap-4 p-5">
+  return <section aria-label="Achievements" className="card flex flex-col gap-4 p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className={heading}><Trophy className={accent} />Achievements</h2>
       <span className="rounded-full bg-primary/10 px-3 py-1 font-semibold tabular-nums text-brand-gold-text">{xp.toLocaleString()} XP</span>

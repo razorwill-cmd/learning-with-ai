@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, BookText, CalendarCheck, ChartArea, ChevronRight, ChevronsUpDown, CirclePlay, CircleQuestionMark, ExternalLink, FolderKanban, GraduationCap, Headphones, House, Inbox, LifeBuoy, Lightbulb, MessageCircleQuestionMark, MessagesSquare, Network, NotebookPen, Repeat, Share2, Target, Video } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { BookText, CalendarCheck, ChartArea, ChevronRight, ChevronsUpDown, CirclePlay, CircleQuestionMark, ExternalLink, FolderKanban, GraduationCap, Headphones, House, Inbox, LifeBuoy, Lightbulb, MessageCircleQuestionMark, MessagesSquare, Network, NotebookPen, Plus, Repeat, Share2, ShieldCheck, Target, Video, X } from 'lucide-react';
 import { LearningPlan, AppUser } from '../types';
 import { FAQ_POST_ID, REQUEST_MODULE_POST_ID, SHARE_PLAN_POST_ID } from '../constants';
 import { paths } from '../lib/paths';
-import { planStatus } from '../lib/progress';
+import { currentPlan } from '../lib/lastActivity';
+import './navigation.css';
 import { MyPlansModule } from './MyPlansModule';
 import { HELP_READ } from './HelpDesk';
 import * as db from '../services/db';
@@ -34,7 +35,7 @@ const GROUPS_KEY = 'lwa:sidebar-groups';
 
 type GroupId = 'study' | 'insights' | 'community';
 type Icon = React.FC<{ className?: string }>;
-type Item = [label: string, icon: Icon, to: string | undefined, active: boolean, count?: number];
+type Item = [label: string, icon: Icon, to: string, active: boolean, count?: number];
 const SCORM = 'SCORM Courses';
 
 const loadOpenGroups = (): Record<GroupId, boolean> => {
@@ -58,7 +59,6 @@ const shown = (n: number) => (n > 99 ? '99+' : String(n));
 // along its edge, or Ctrl/Cmd+B); a slide-in sheet on phones and tablets.
 export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUnread = 0, weakSpots = 0, user, learningPlans, activePlan, onSelectPlan }) => {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const { isMobile, setOpenMobile, state } = useSidebar();
   const iconsOnly = state === 'collapsed' && !isMobile;
   const close = () => { if (isMobile) setOpenMobile(false); };
@@ -100,14 +100,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
     return () => { live = false; window.removeEventListener('lwa:features-changed', load); };
   }, [user?.isAdmin]);
 
-  const current = activePlan || learningPlans.find(p => planStatus(p) === 'active') || learningPlans[0];
+  const current = activePlan || currentPlan(learningPlans, user.id);
   const scorm = useScormCourses(user.id);
   const posts = [SHARE_PLAN_POST_ID, REQUEST_MODULE_POST_ID, FAQ_POST_ID].map(paths.post);
 
   // Core always-visible items at the top
   const primaryItems: Item[] = [
-    ['Home', House, paths.home, pathname === paths.home || pathname.startsWith('/new/') || pathname === '/start'],
-    ['Current plan', BookOpen, current && paths.plan(current.id), pathname.startsWith('/plans/')],
+    ['Home', House, paths.home, pathname === paths.home || pathname.startsWith('/new/')],
+    ['New plan', Plus, paths.start(), pathname === paths.start()],
     // Only when the site has any: SCORM courses an admin uploaded, counting what a class assigned you and isn't done.
     ...(scorm.courses.length ? [[SCORM, CirclePlay, paths.scormCourses, pathname === paths.scormCourses, scormToDo(scorm.courses)] as Item] : []),
     ['Review', Repeat, paths.review, pathname === paths.review, reviewsDue],
@@ -146,18 +146,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
   ];
 
   // Auto-expand any category containing the currently active route
-  const activeGroup: GroupId | null =
-    pathname === paths.planner || pathname === paths.notes || pathname === paths.podcasts || pathname === paths.projects
-      ? 'study'
-      : pathname === paths.analytics || pathname === paths.knowledgeMap || pathname === paths.weakSpots
-        ? 'insights'
-        : pathname.startsWith(paths.forum) || pathname === paths.liveChat
-          ? 'community'
-          : null;
+  const activeGroup = sections.find(section => section.items.some(([, , , active]) => active))?.id;
   useEffect(() => {
     if (!activeGroup) return;
     setOpenGroups(prev => (prev[activeGroup] ? prev : { ...prev, [activeGroup]: true }));
-  }, [activeGroup]);
+  }, [activeGroup, pathname]);
 
   const help: [label: string, icon: Icon, to: string][] = [
     ['Sample course', GraduationCap, paths.sample],
@@ -176,21 +169,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
 
   const item = ([label, Icon, to, active, count = 0]: Item) => (
     <SidebarMenuItem key={label}>
-      {to ? (
-        <SidebarMenuButton asChild isActive={active} tooltip={label}>
-          <Link to={to} onClick={close} aria-label={named(label, count)} aria-current={active ? 'page' : undefined}>
-            <Icon />
-            <span>{label}</span>
-          </Link>
-        </SidebarMenuButton>
-      ) : (
-        <SidebarMenuButton asChild tooltip="Start a plan first" className="cursor-default opacity-50 hover:bg-transparent">
-          <span role="link" aria-disabled="true" aria-label={`${label} (start a plan first)`}>
-            <Icon />
-            <span>{label}</span>
-          </span>
-        </SidebarMenuButton>
-      )}
+      <SidebarMenuButton asChild isActive={active} tooltip={named(label, count)}>
+        <Link to={to} onClick={close} aria-label={named(label, count)} aria-current={active ? 'page' : undefined}>
+          <Icon />
+          <span>{label}</span>
+        </Link>
+      </SidebarMenuButton>
       {count > 0 && <SidebarMenuBadge className="rounded-full bg-sidebar-primary/10 text-sidebar-foreground">{shown(count)}</SidebarMenuBadge>}
       {count > 0 && iconsOnly && <span className="pointer-events-none absolute right-1 top-1 h-2 w-2 rounded-full bg-sidebar-primary" aria-hidden="true" />}
     </SidebarMenuItem>
@@ -198,8 +182,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
 
   return (
     <Frame collapsible="icon" data-shell="sidebar">
-      <SidebarHeader>
-        <SidebarMenu>
+      <SidebarHeader className="nav-brand">
+        <SidebarMenu className="min-w-0 flex-1">
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip={branding.appName || 'Learning with AI'}>
               <Link to={paths.home} onClick={close} aria-label={`${branding.appName || 'Learning with AI'}, home`}>
@@ -214,9 +198,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        {isMobile && <button className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-sidebar-accent" aria-label="Close menu" onClick={close}><X className="size-5" /></button>}
       </SidebarHeader>
 
-      <SidebarContent role="navigation" aria-label="Main">
+      <SidebarContent role="navigation" aria-label="Main" className="nav-pages group-data-[collapsible=icon]:overflow-auto">
+        {current && <MyPlansModule user={user} learningPlans={learningPlans} current={current} iconsOnly={iconsOnly}
+          selected={pathname.startsWith('/plans/')} onSelectPlan={onSelectPlan} onCloseSidebar={close} />}
         <SidebarGroup>
           <SidebarGroupLabel>Learn</SidebarGroupLabel>
           <SidebarMenu>{primaryItems.map(item)}</SidebarMenu>
@@ -246,27 +233,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({ reviewsDue, inboxUn
             </Collapsible>
           );
         })}
-
-        {isMobile && (
-          <SidebarGroup>
-            <MyPlansModule
-              user={user}
-              learningPlans={learningPlans}
-              activePlan={activePlan}
-              onSelectPlan={onSelectPlan}
-              onStartNewPlan={() => navigate(paths.home)}
-              onCloseSidebar={close}
-            />
-          </SidebarGroup>
-        )}
       </SidebarContent>
 
-      <SidebarFooter>
+      <SidebarFooter className="nav-footer">
         <SidebarMenu>
+          {user.isAdmin && item(['Admin', ShieldCheck, paths.admin, pathname === paths.admin])}
           <SidebarMenuItem>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton isActive={helpActive} aria-label={helpUnread > 0 ? 'Help, a new reply on the help desk' : 'Help'}>
+                <SidebarMenuButton tooltip="Help & resources" isActive={helpActive} aria-label={helpUnread > 0 ? 'Help, a new reply on the help desk' : 'Help'}>
                   <CircleQuestionMark />
                   <span>Help &amp; resources</span>
                   {helpActive && <span className="sr-only"> (you are on a Help page)</span>}

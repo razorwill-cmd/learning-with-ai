@@ -83,9 +83,10 @@
 The sidebar remembers your collapse state and expanded groups in `localStorage`, and automatically expands whichever section contains your current page.
 
 - **Brand Header**: Displays your custom white-label logo & app name; clicks back to **Home** (`/`).
+- **Current plan** shows the course title and percentage complete. Select the title to open the course. Use the arrows beside it to switch plans and check cohort due dates. In the collapsed sidebar, use the library icon to switch plans. The card appears once you have a plan.
 - **Learn** *(always pinned)*:
   - **Home** (`/`) — Daily learning dashboard.
-  - **Current plan** (`/plans/:planId`) — Jumps straight to your active course.
+  - **New plan** opens the course creator from any page.
   - **SCORM Courses** (`/scorm-courses`) — Interactive SCORM 1.2 & 2004 modules your admin uploaded, kept apart from the courses the AI builds. Shown once there is at least one; its badge counts the ones a class assigned you that aren't done yet.
   - **Review** (`/review`) — Unified spaced-repetition queue with a live due-count badge.
   - **Inbox** (`/inbox`) — Conversations and notices from the app, with a badge counting the threads you haven't read.
@@ -103,13 +104,13 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
   - **Live Meet** (`/live-chat`) — WebRTC video rooms & live chat *(always visible to Admins; visible to Learners whenever a Live Meet or Live Chat session is open)*.
 - **Footer**:
   - **Help & resources** menu: *Sample course*, *Share a plan*, *Request a feature*, *Questions and answers*, and *Help desk* (with unread ticket badge).
-  - **Collapse / Expand** sidebar button.
+  - **Admin** opens the administration area for administrators.
 
 #### Persistent Top Bar
-- **Left**: Mobile menu toggle, current lesson dropdown (on small screens), live Breadcrumb trail, and an active **Background AI Job** progress pill whenever a course/lesson is generating.
+- **Menu** opens the phone drawer or collapses the desktop sidebar. On desktop, use **Ctrl+B** or **⌘B** outside a text field to toggle it. Use the home icon in the page trail to return to the dashboard. Lesson navigation and background tasks adapt to the available width.
 - **Right**:
   - **Offline mode** badge *(appears automatically when disconnected from the network)*.
-  - **Install app** button *(appears when your browser supports PWA installation)*.
+  - **Install app** is the download icon beside the tutor. It opens the browser prompt when available and shows installation instructions otherwise. It is hidden in an installed app window.
   - **Search (`Ctrl+K` / `⌘K`)** — Instant global search across Courses, Lessons, and Notes.
   - **Messages** — Opens the slide-over **Direct Message Drawer** (Admin ↔ Learner private 1-on-1 chat with unread badge; works even when Live Meet/Chat are turned off).
   - **Ask the tutor** — Toggles the draggable AI Tutor widget anywhere in the app.
@@ -489,7 +490,7 @@ Open via **Account Menu → Settings** (`/settings`):
 | **4. Courses & Data** | • **Your Courses**: Individual delete or **Delete all courses**.<br>• **Backup & Restore**: **Export backup** (downloads full `.json` of courses & progress) and **Import backup**.<br>• **Local Browser Caches**: **Clear local drafts & read markers**.<br>• **Danger Zone (Admin only)**: **Reset server** (`/admin/reset`) — wipes database and re-seeds defaults. |
 
 ### 8.3 Installable PWA & Offline Study Mode
-- Click **Install app** in the Top Bar (or your mobile browser's *Add to Home Screen*) to run Learning with AI like a native app.
+- Select the **Install app** download icon in the top bar (or your mobile browser’s *Add to Home Screen*) to run Learning with AI like a native app.
 - The Service Worker (`/sw.js`) automatically caches opened courses, lessons, flashcards, notes, and podcasts so you can continue studying offline (indicated by the **Offline mode** pill in the Top Bar).
 
 ### 8.4 Help Desk & Support Tickets (`/help-desk`)

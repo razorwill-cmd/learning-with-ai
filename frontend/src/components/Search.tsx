@@ -137,9 +137,9 @@ export const Search: React.FC<SearchProps> = React.memo(({ plans, notes, onOpen,
   return (
     <>
       <Tooltip><TooltipTrigger asChild><button ref={opener} type="button" onClick={() => show(null)} aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
-        className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-md border border-input bg-muted/50 text-sm font-normal text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground lg:w-40 lg:justify-start lg:px-3 xl:w-52">
-        <SearchIcon className="h-4 w-4 shrink-0" /><span className="hidden lg:inline">Search…</span>
-        <Kbd className="ml-auto hidden xl:inline-flex">{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
+        className="nav-search inline-flex h-9 items-center gap-2 rounded-xl border text-sm text-muted-foreground transition-colors hover:text-foreground">
+        <SearchIcon className="size-4 shrink-0" /><span className="truncate">Search courses and notes</span>
+        <Kbd className="ml-auto">{isMac ? '⌘K' : 'Ctrl K'}</Kbd>
       </button></TooltipTrigger><TooltipContent>{`Search (${isMac ? '⌘K' : 'Ctrl+K'})`}</TooltipContent></Tooltip>
       {open && <Finder plans={plans} notes={notes} onClose={onClose} onPick={pick} />}
     </>

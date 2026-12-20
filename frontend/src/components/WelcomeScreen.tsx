@@ -19,7 +19,7 @@ import { planPercent, planStatus, lessonsOf, quizAverage, shortTitle, STATUS, Pl
 import { AppUser, LearningPlan, Lesson, Module, ForumComment } from '../types';
 import { SharedCourseAction } from './SharedCourseAction';
 import { paths } from '../lib/paths';
-import { lastActivity } from '../lib/lastActivity';
+import { currentPlan, lastActivity } from '../lib/lastActivity';
 import { isSample } from '../lib/sample';
 import * as db from '../services/db';
 import { StarIcon } from './icons/StarIcon';
@@ -131,12 +131,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
   // The course to continue: most recently opened course first, else one under way, else any with a lesson left, else newest.
   const recentActivity = useMemo(() => lastActivity(user.id), [user.id]);
 
-  const focus = useMemo(() => {
-    const unfinished = (p: LearningPlan) => p.modules.some(m => !m.quizPassed);
-    const recent = learningPlans.find(p => p.id === recentActivity.planId && (!recentActivity.legacy || p.ownerId === user.id));
-    if (recent && unfinished(recent)) return recent;
-    return learningPlans.find(p => planStatus(p) === 'active' && unfinished(p)) || learningPlans.find(unfinished) || recent || learningPlans[learningPlans.length - 1];
-  }, [learningPlans, recentActivity, user.id]);
+  const focus = useMemo(() => currentPlan(learningPlans, user.id, recentActivity), [learningPlans, recentActivity, user.id]);
 
   const handleSuggestionClick = (suggestion: string) => {
     onCreatePlan(suggestion);

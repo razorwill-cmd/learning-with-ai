@@ -120,7 +120,7 @@ export const faqs = [
   ...topic('App & account', [
     {
       id: 'install-app', question: 'Where is the Install app button?', keywords: 'missing disappeared pwa add home screen mobile desktop install',
-      answer: 'The signed-in top bar shows **Install app** when your browser offers an installation prompt. If the button is missing, check whether the app is already installed. You can also look for **Install** or **Add to Home Screen** in your browser menu or share sheet.',
+      answer: 'After signing in, select the download icon (**Install app**) beside the tutor in the top bar. It opens the install prompt when available or shows instructions for your browser. In an installed app window the button is hidden.',
     },
     {
       id: 'offline', question: 'What can I study offline?', keywords: 'internet connection cache pwa',

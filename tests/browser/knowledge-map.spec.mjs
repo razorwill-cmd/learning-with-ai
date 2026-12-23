@@ -1,3 +1,4 @@
+/* global document, innerWidth, localStorage, getComputedStyle */
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
@@ -40,7 +41,11 @@ test('the map shows everything learned, in order, and what is next', async ({ pa
   // Not "data". Courses come in no fixed order, so the words are either concept's own.
   expect(graph.connections.map(c => c.sharedTerm.replace(/s$/, '')).sort()).toEqual(['Neural network', 'Recursion']);
 
-  await page.addInitScript(t => localStorage.setItem('authToken', t), token);
+  await page.addInitScript(t => {
+    localStorage.setItem('authToken', t);
+    localStorage.setItem('theme', 'dark');
+    localStorage.setItem('accent', 'teal');
+  }, token);
   await page.goto('/knowledge-map');
   const cards = page.locator('svg [data-item]');
   await expect(cards).toHaveCount(4);
@@ -61,10 +66,40 @@ test('the map shows everything learned, in order, and what is next', async ({ pa
     return bad;
   });
   expect(await covered()).toEqual([]);
+  const area = page.locator('.knowledge-page');
+  const inspector = page.getByLabel('Details');
+  await expect(inspector.getByRole('link', { name: 'Open lesson' })).toHaveAttribute('href', '/plans/' + ai.id + '/lessons/' + ai.next.id);
+  for (const theme of ['light', 'mixed', 'dark']) {
+    for (const accent of ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'graphite', 'teal']) {
+      const sizes = await area.evaluate((el, [theme, accent]) => {
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.accent = accent;
+        const style = getComputedStyle(el.querySelector('.km-art'));
+        const tint = 'rgb(' + style.getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
+        return [el.scrollWidth <= el.clientWidth + 1, style.color === tint];
+      }, [theme, accent]);
+      expect(sizes, theme + ' ' + accent).toEqual([true, true]);
+    }
+    if (theme === 'light') await page.screenshot({ path: info.outputPath('light.png') });
+  }
   await page.screenshot({ path: info.outputPath('all.png') });
 
   await page.getByRole('button', { name: /Show links/ }).click();
   await expect(page.locator('[data-links] path')).toHaveCount(2);
+  expect(await page.locator('svg[role=group]').evaluate(svg => {
+    const bounds = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll('text')].filter(el => !el.closest('[data-module-dot]'))
+      .map(el => el.getBoundingClientRect());
+    for (const line of svg.querySelectorAll('[data-links] path')) {
+      const length = line.getTotalLength();
+      for (let n = 0; n < length; n += 2) {
+        const point = line.getPointAtLength(n);
+        const x = bounds.left + point.x, y = bounds.top + point.y;
+        if (labels.some(r => r.left < x && r.right > x && r.top < y && r.bottom > y)) return false;
+      }
+    }
+    return true;
+  }), 'connections avoid titles and next steps').toBe(true);
   await page.screenshot({ path: info.outputPath('links.png') });
   await page.getByRole('button', { name: /Hide links/ }).click();
 
@@ -98,6 +133,8 @@ test('the map shows everything learned, in order, and what is next', async ({ pa
   expect(await row.evaluate(e => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), 'nothing covers the chosen concept').toBe(true);
   await expect(page.getByLabel('Details').getByRole('heading', { name: 'Recursion' })).toBeInViewport();
   await expect(page.getByLabel('Details').getByText(/both about “Recursion”/)).toBeVisible();
+  await expect(inspector.getByRole('link', { name: 'View requirements' })).toBeVisible();
+  await expect(inspector.getByRole('link', { name: 'Open lesson' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('concept.png') });
   await page.getByPlaceholder(/Search concepts/).fill('');
 
@@ -108,12 +145,76 @@ test('the map shows everything learned, in order, and what is next', async ({ pa
   expect(svg).toMatch(/--accent:\s*\d+ \d+ \d+/);
   await download.saveAs(info.outputPath('export.svg'));
 
+  const canFocusExport = () => page.locator('.km-actions button').evaluate(el => {
+    el.focus({ preventScroll: true });
+    return document.activeElement === el;
+  });
   await page.getByRole('button', { name: 'Fullscreen map' }).click();
+  await expect.poll(canFocusExport).toBe(false);
   await page.screenshot({ path: info.outputPath('fullscreen.png') });
   await page.getByRole('button', { name: 'Exit fullscreen' }).click();
+  await expect.poll(canFocusExport).toBe(true);
 
   // The next step opens its lesson.
   await next.click();
   await expect(page).toHaveURL(new RegExp(`/plans/${ai.id}/lessons/${ai.next.id}`));
+  await page.goBack();
+  await expect(inspector.getByRole('heading', { name: 'Recursion' })).toBeVisible();
+  await inspector.getByRole('link', { name: 'Show module on course map' }).click();
+  await expect(page.getByRole('button', { name: /^Module 2: Just Enough/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: 'Outline' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.course-module-heading').nth(1)).toBeFocused();
+  await expect(page.locator('.course-module-heading').nth(1)).toBeDisabled();
+  await page.goBack();
+  await expect(inspector.getByRole('heading', { name: 'Recursion' })).toBeVisible();
+  await inspector.getByRole('link', { name: 'View requirements' }).click();
+  await expect(page.locator('.course-module-heading').nth(1)).toBeFocused();
+  await page.goto('/knowledge-map');
+  await page.getByText('By course', { exact: true }).click();
+  const search = page.getByPlaceholder(/Search concepts/);
+  await search.fill('How machines learn');
+  await expect(page.getByRole('button', { name: 'Gradient descent' })).toBeVisible();
+  await search.fill('no matches anywhere');
+  await expect(page.getByText('No matching concepts')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByText('Bridges (2)', { exact: true }).click();
+  await page.getByRole('group', { name: 'Filter by memory strength' }).getByRole('button', { name: /Weak concepts/ }).click();
+  await expect(page.getByText('No cross-course bridges found')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByText('Bridges (2)', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a passed module with unread lessons leads to the standalone assessment', async ({ page, request }, info) => {
+  const reg = await request.post('/api/auth/register', { data: {
+    name: 'Morgan', email: `map-next-${info.project.name}-${Date.now()}@example.invalid`, password: 'Long-pass-123!x',
+  } });
+  expect(reg.ok()).toBeTruthy();
+  const { token, user } = await reg.json();
+  const headers = { Authorization: 'Bearer ' + token };
+  const imported = await request.post(`/api/users/${user.id}/import`, { headers, data: { plans: [
+    { title: 'Placement course', topic: 'Placement', autoWrite: false, modules: [
+      { title: 'Already known', quizPassed: true, quizScore: 90, quiz, lessons: [lesson('Prior knowledge', 'A concept')] },
+      { title: 'Final assessment', quiz, lessons: [] },
+    ] },
+  ] } });
+  expect(imported.ok()).toBeTruthy();
+  const graph = await (await request.get('/api/knowledge-graph', { headers })).json();
+  const c = graph.courses[0];
+  expect(c.next).toMatchObject({ kind: 'quiz', moduleId: c.modules[1].id });
+  await page.addInitScript(t => localStorage.setItem('authToken', t), token);
+  if (info.project.name === 'phone') await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/knowledge-map?course=' + c.id);
+  const next = page.locator('svg [data-item="next"]');
+  await expect(next).toHaveText('Next: take the quiz');
+  const area = page.locator('.knowledge-page');
+  expect(await area.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'Q?' })).toBeVisible();
+  await page.goto('/plans/' + c.id + '?view=map');
+  const map = page.getByRole('region', { name: 'Course map' });
+  await expect(map.locator('[aria-current=step]')).toContainText('Quiz ready');
+  await map.locator('[aria-current=step]').click();
+  await expect(page.locator('[data-current=true]').getByRole('button', { name: 'Take the quiz' })).toBeEnabled();
 });

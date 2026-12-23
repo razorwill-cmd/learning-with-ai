@@ -99,14 +99,15 @@ export const layoutModules = (course: GraphCourse, width: number, measure: Measu
           y += 6;
         }
         const lines = wrapText(concept.label, inner - 50, 2, 12.5, 500, measure); // 50: the dot, and how many links
-        const h = lines.length * 16 + 10;
+        const h = lines.length * 16 + 15;
         rows.push({ concept, lines, x: x + PAD - 6, y, w: inner + 12, h });
         y += h;
       }
-      const note = rows.length ? [] : wrapText(module.open ? (module.lessonsTotal ? 'Its ideas are listed in earlier modules.' : 'Its lessons are written when you open it.') : `Opens when you pass Module ${n - 1}'s quiz.`, inner, 3, 12, 400, measure);
+      const assessment = next && course.next?.kind === 'quiz' && !module.lessonsTotal;
+      const note = rows.length || assessment || module.passed ? [] : wrapText(module.open ? (module.lessonsTotal ? 'Its ideas are listed in earlier modules.' : 'Its lessons are written when you open it.') : `Opens when you pass Module ${n - 1}'s quiz.`, inner, 3, 12, 400, measure);
       const noteY = y + 16;
       if (note.length) y = noteY + (note.length - 1) * 16;
-      const sub = module.lessonsTotal ? `${module.lessonsDone} of ${module.lessonsTotal} ${module.lessonsTotal === 1 ? 'lesson' : 'lessons'}${module.passed ? ' · quiz passed' : ''}` : module.open ? 'Ready to open' : 'Not open yet';
+      const sub = module.lessonsTotal ? `${module.lessonsDone} of ${module.lessonsTotal} ${module.lessonsTotal === 1 ? 'lesson' : 'lessons'}${module.passed ? ' · quiz passed' : ''}` : module.passed ? 'Quiz passed' : !module.open ? 'Not open yet' : assessment ? 'Assessment' : 'Ready to open';
       return { module, n, x, y: top, w, h: y - top + PAD, title, sub, subY, next, captions, rows, note, noteY };
     });
     top += Math.max(...row.map(b => b.h)) + gapY;

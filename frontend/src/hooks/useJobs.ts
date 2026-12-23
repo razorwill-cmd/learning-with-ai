@@ -126,6 +126,16 @@ export const useJobs = (userId: string | undefined, onSaved: (planId: string) =>
     await finish(job);
   };
 
-  return { jobs, isLoaded, start, ahead, doing, dismiss, at: (path: string) => jobs.find(j => j.kind !== 'exercises' && jobPath(j) === path) }; // a knowledge check is written in place, on the lesson
+  return {
+    jobs,
+    isLoaded,
+    start,
+    ahead,
+    doing,
+    dismiss,
+    // Lesson content, rewrites and knowledge checks stream or run in place inside LessonView.
+    at: (path: string) =>
+      jobs.find(j => j.kind !== 'exercises' && j.kind !== 'content' && j.kind !== 'refresh' && jobPath(j) === path),
+  };
 };
 export type Jobs = ReturnType<typeof useJobs>;

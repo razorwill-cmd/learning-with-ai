@@ -5,6 +5,7 @@ import * as db from '../services/db';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { QuickReview } from '../components/QuickReview';
 import { Learning } from '../hooks/useLearning';
+import { useLessonStream } from '../hooks/useLessonStream';
 import { isUnlocked, lessonsOf, quizReady } from '../lib/progress';
 import { rememberActivity } from '../lib/lastActivity';
 import { paths } from '../lib/paths';
@@ -77,7 +78,7 @@ export const ProjectPage: React.FC = () => {
 
 export const PlanPage: React.FC = () => {
   const { plan, user, learning } = useOutletContext<Context>();
-  return <Suspense fallback={PlanFallback}><LearningPlanView plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onSettings={s => learning.saveSettings(plan, s)} onRefresh={() => learning.refreshPlans()} /></Suspense>;
+  return <Suspense fallback={PlanFallback}><LearningPlanView key={plan.id} plan={plan} user={user} onStartLesson={l => learning.startLesson(l, plan)} onStartModuleQuiz={m => learning.startQuiz(m, plan)} onGenerateLessons={m => learning.writeLessons(m, plan)} onSettings={s => learning.saveSettings(plan, s)} onRefresh={() => learning.refreshPlans()} /></Suspense>;
 };
 
 export const LessonPage: React.FC = () => {
@@ -87,7 +88,24 @@ export const LessonPage: React.FC = () => {
   const lesson = lessonsOf(plan).find(l => l.id === lessonId);
   const i = plan.modules.findIndex(m => m.lessons?.some(l => l.id === lessonId));
   const toPlan = () => navigate(paths.plan(plan.id));
-  const readingId = lesson?.contentParts?.length && isUnlocked(plan, i) ? lesson.id : undefined;
+  const unlocked = Boolean(lesson) && isUnlocked(plan, i);
+  const hasContent = Boolean(lesson?.contentParts?.length);
+  const readingId = hasContent && unlocked && lesson ? lesson.id : undefined;
+
+  const stream = useLessonStream({
+    planId: plan.id,
+    lessonId: lesson?.id || '',
+    onComplete: () => learning.reloadPlan(plan.id),
+  });
+
+  // Automatically start streaming when opening an unlocked, unwritten lesson.
+  const needsGeneration = unlocked && !plan.summary && !hasContent;
+  useEffect(() => {
+    if (needsGeneration && stream.state === 'idle') {
+      stream.start({ refresh: false });
+    }
+  }, [needsGeneration, stream.state, stream.start]);
+
   useEffect(() => {
     if (readingId) rememberActivity(user.id, plan.id, readingId);
   }, [user.id, plan.id, readingId]);
@@ -103,15 +121,54 @@ export const LessonPage: React.FC = () => {
     quickRef.current?.onDone();
   }, [lessonId]); // left with Back: gone, and nothing more happens
   if (!lesson) return <Notice title="Lesson not found" text="It may have been removed from this plan." action="Open the plan" onAction={toPlan} />;
-  if (!isUnlocked(plan, i)) return <Notice title="This lesson is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
-  if (plan.summary && lesson.hasContent) return PlanFallback;
-  if (!lesson.contentParts?.length) return <Notice title={lesson.title} text="This lesson hasn't been written yet." action="Write the lesson" onAction={() => learning.startLesson(lesson, plan)} />;
+  if (!unlocked) return <Notice title="This lesson is locked" text="Pass the earlier module's quiz to open it." action="Open the plan" onAction={toPlan} />;
+  if (plan.summary) return PlanFallback;
   const siblings = plan.modules[i].lessons;
   const next = siblings[siblings.findIndex(l => l.id === lesson.id) + 1];
   const { jobs } = learning;
   const waitingFor = next ? jobs.doing('content', next.id) : jobs.doing('quiz', plan.modules[i].id);
   const checkJob = jobs.jobs.find(j => j.kind === 'exercises' && j.targetId === lesson.id);
-  return <><PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} /><Suspense fallback={PlanFallback}><LessonView key={lesson.id} plan={plan} lesson={lesson} model={user.model} onBackToPlan={toPlan} onCompleteLesson={async l => { await learning.completeLesson(l, plan, questions => new Promise<void>(done => { let settled = false; const finish = () => { if (settled) return; settled = true; quickRef.current = null; setQuick(null); done(); }; const entry = { lessonId: l.id, questions, onDone: finish }; quickRef.current = entry; setQuick(entry); })); }} onSelectLesson={l => learning.startLesson(l, plan)} onGenerateExercises={learning.writeExercises} checkJob={checkJob && { step: jobs.doing('exercises', lesson.id), error: checkJob.error }} onRetryCheck={() => { learning.writeExercises(lesson, plan); }} isOwner={plan.ownerId === user.id} waitingFor={waitingFor} onUpdate={() => learning.updateLesson(lesson, plan)} onRestore={() => learning.restoreLesson(lesson, plan)} onTakeQuiz={() => { const m = plan.modules.find(x => x.lessons?.some(l => l.id === lesson.id)); if (m) learning.startQuiz(m, plan); }} /></Suspense>{quick?.lessonId === lesson.id && <QuickReview planId={plan.id} {...quick} />}</>;
+  return (
+    <>
+      {hasContent && !stream.isActive && <PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} />}
+      <Suspense fallback={PlanFallback}>
+        <LessonView
+          key={lesson.id}
+          plan={plan}
+          lesson={lesson}
+          model={user.model}
+          stream={stream}
+          onBackToPlan={toPlan}
+          onCompleteLesson={async l => {
+            await learning.completeLesson(l, plan, questions => new Promise<void>(done => {
+              let settled = false;
+              const finish = () => { if (settled) return; settled = true; quickRef.current = null; setQuick(null); done(); };
+              const entry = { lessonId: l.id, questions, onDone: finish };
+              quickRef.current = entry;
+              setQuick(entry);
+            }));
+          }}
+          onSelectLesson={l => learning.startLesson(l, plan)}
+          onGenerateExercises={learning.writeExercises}
+          checkJob={checkJob && { step: jobs.doing('exercises', lesson.id), error: checkJob.error }}
+          onRetryCheck={() => { learning.writeExercises(lesson, plan); }}
+          isOwner={plan.ownerId === user.id}
+          waitingFor={waitingFor}
+          onUpdate={async () => {
+            if (await learning.confirmRewriteLesson()) {
+              stream.start({ refresh: true });
+            }
+          }}
+          onRestore={() => learning.restoreLesson(lesson, plan)}
+          onTakeQuiz={() => {
+            const m = plan.modules.find(x => x.lessons?.some(l => l.id === lesson.id));
+            if (m) learning.startQuiz(m, plan);
+          }}
+        />
+      </Suspense>
+      {quick?.lessonId === lesson.id && <QuickReview planId={plan.id} {...quick} />}
+    </>
+  );
 };
 
 export const QuizPage: React.FC = () => {

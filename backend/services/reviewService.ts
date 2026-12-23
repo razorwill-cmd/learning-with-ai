@@ -82,7 +82,9 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
     : await pool.query(`SELECT c.moduleId, c.position, c.stage, c.lapses, c.dueAt, (c.lapses > 0 AND c.stage <= 1) AS weak, m.title AS moduleTitle, p.id AS planId, p.title AS planTitle, ${QUESTION} AS question ${MINE} AND c.dueAt <= ? ORDER BY (c.lapses > 0 AND c.stage <= 1) DESC, c.dueAt LIMIT ?`, [...mine(userId), now, SESSION]);
   // How many are due in each course, most first.
   const [courses]: any[] = weakOnly ? [[]] : await pool.query(`SELECT p.id AS planId, p.title, COUNT(*) AS due ${MINE} AND c.dueAt <= ? GROUP BY p.id, p.title ORDER BY due DESC, p.title`, [...mine(userId), now]);
-  const [[sum]]: any[] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE} ${only}`, [now, now, ...args]);
+  const [[sum]]: any[] = await pool.query(`SELECT
+    (SELECT COUNT(*) FROM flashcards WHERE userId = ? AND dueAt <= ?) AS flashcardsDue,
+    COUNT(*) AS total, COALESCE(SUM(c.dueAt <= ?), 0) AS due, COALESCE(SUM(c.lapses > 0 AND c.stage <= 1), 0) AS weak, MIN(IF(c.dueAt > ?, c.dueAt, NULL)) AS nextAt ${MINE} ${only}`, [userId, now, now, now, ...args]);
   const tz = Number.isFinite(tzMinutes) ? Math.max(-900, Math.min(900, tzMinutes)) : 0;
   const dayOf = (at: number) => Math.floor((at - tz * 60000) / 86400000); // the person's own calendar day
   const [log]: any[] = await pool.query('SELECT DISTINCT FLOOR((reviewedAt - ?) / 86400000) AS day FROM review_log WHERE userId = ? AND reviewedAt > ? ORDER BY day DESC', [tz * 60000, userId, now - 400 * 86400000]);
@@ -91,6 +93,7 @@ export const getReview = async (userId: string, tzMinutes: number, weakOnly = fa
   let streak = 0;
   for (let d = days[0] === today ? today : today - 1; days.includes(d); d--) streak++;
   return {
+    flashcardsDue: weakOnly ? 0 : Number(sum.flashcardsDue),
     due: weakOnly ? Number(sum.weak) : Number(sum.due), total: Number(sum.total), weak: Number(sum.weak), weakOnly, nextAt: sum.nextAt === null ? null : Number(sum.nextAt), streak, reviewedToday: days[0] === today,
     courses: courses.map((r: any) => ({ planId: r.planId as string, title: r.title as string, due: Number(r.due) })),
     // The right answer stays on the server until the question is answered.

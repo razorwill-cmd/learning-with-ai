@@ -134,18 +134,22 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   // --- Lessons ---
   const startLesson = (lesson: Lesson, plan: LearningPlan) => {
     if (userId) rememberActivity(userId, plan.id, lesson.id);
-    if (lesson.contentParts?.length || lesson.hasContent) {
-      if (plan.summary) void ensurePlan(plan.id);
-      navigate(paths.lesson(plan.id, lesson.id));
-    } else {
-      jobs.start({ kind: 'content', planId: plan.id, targetId: lesson.id });
-    }
+    if (plan.summary) void ensurePlan(plan.id);
+    // Always open the lesson page directly: unwritten lessons stream live with a translucent overlay.
+    navigate(paths.lesson(plan.id, lesson.id));
   };
   const writeLessons = (module: Module, plan: LearningPlan) => { jobs.start({ kind: 'lessons', planId: plan.id, targetId: module.id }); };
   const writeExercises = (lesson: Lesson, plan: LearningPlan) => { jobs.start({ kind: 'exercises', planId: plan.id, targetId: lesson.id }); };
 
+  const confirmRewriteLesson = () =>
+    confirm({
+      title: 'Rewrite this lesson?',
+      body: 'It’s rewritten using current web sources. The version you have now is kept, so you can switch back.',
+      action: 'Rewrite lesson',
+    });
+
   const updateLesson = async (lesson: Lesson, plan: LearningPlan) => {
-    if (await confirm({ title: 'Rewrite this lesson?', body: 'It’s rewritten using current web sources. The version you have now is kept, so you can switch back.', action: 'Rewrite lesson' })) jobs.start({ kind: 'refresh', planId: plan.id, targetId: lesson.id });
+    if (await confirmRewriteLesson()) jobs.start({ kind: 'refresh', planId: plan.id, targetId: lesson.id });
   };
   const restoreLesson = (lesson: Lesson, plan: LearningPlan) => attempt('Switching versions', async () => { await db.restoreLesson(plan.id, lesson.id); await reload(plan.id); });
   const saveSettings = (plan: LearningPlan, settings: { useSources?: boolean; autoWrite?: boolean }) => attempt('Saving the setting', async () => { await db.setPlanSettings(plan.id, settings); await reload(plan.id); });
@@ -226,9 +230,9 @@ export const useLearning = (user: AppUser | null, onQuizTaken: () => void) => {
   };
 
   return {
-    plans, jobs, isLoaded, loadError, planError, answers, refreshPlans, ensurePlan, ensureAllFull, addSample, copySharedCourse,
+    plans, jobs, isLoaded, loadError, planError, answers, refreshPlans, reloadPlan: reload, ensurePlan, ensureAllFull, addSample, copySharedCourse,
     openPlan, setUpPlan, createPlan, deletePlan, deleteAllPlans,
-    startLesson, writeLessons, writeExercises, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
+    startLesson, writeLessons, writeExercises, confirmRewriteLesson, updateLesson, restoreLesson, saveSettings, completeLesson, startQuiz, finishQuiz, continueAfterQuiz,
   };
 };
 export type Learning = ReturnType<typeof useLearning>;

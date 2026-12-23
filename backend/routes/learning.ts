@@ -21,6 +21,7 @@ import { indexedPage, MaterialError, planMaterial, saveMaterial } from '../servi
 import { currentImport, getImport, readAgain, removeImport, startImport } from '../services/imports';
 import { addPiece, finishUpload, PIECE_BYTES, startUpload, UploadError } from '../services/uploads';
 import { dismissJob, getJob, listJobs, prepareAfterFinishing, prepareAhead, startJob, previewCourse } from '../services/jobs';
+import { handleLessonGenerationStream } from '../services/lessonStream';
 import { assertBudget, explainQuestion, generateAudioOverview, generateExplainerScene, generateInteractiveLab, generateNextPaths, generatePodcastReply, generateRemediation, generateRoleplayReply, gradeRoleplay, PodcastStyle, runAs, teachBack, toAiError } from '../services/aiService';
 import { freezeStreakDay, getHeatmap, getStreak, recordActivity, tzOf } from '../services/activity';
 import { pool } from '../services/database';
@@ -155,6 +156,7 @@ export const mountLearningRoutes = (app: express.Express) => {
     res.setHeader('Cache-Control', file.mimeType.startsWith('text/html') ? 'no-store' : 'private, max-age=300');
     res.send(file.data);
   });
+  app.post('/api/plans/:planId/lessons/:lessonId/generate/stream', authMiddleware, planMember, lessonOk, handleLessonGenerationStream);
   app.post('/api/plans/:planId/lessons/:lessonId/restore', authMiddleware, planMember, lessonOk, async (req, res) => {
     if ((await plans.getPlanMeta(req.params.planId))!.ownerId !== req.user!.id) return res.status(403).json({ message: 'Only the owner can change this.' });
     await plans.restoreContent(req.params.lessonId);

@@ -3,22 +3,21 @@ import { Badge } from '@/src/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Switch } from '@/src/components/ui/switch';
 import { paths } from '../lib/paths';
-import { Link } from 'react-router-dom';
-import { LESSON_MINUTES } from '../lib/progress';
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Award, Clock3, Layers, List, Network, Map as MapIcon, Search, ArrowDownToLine, X, SlidersHorizontal } from 'lucide-react';
+import { CourseOutline, CourseProgress } from './CourseOutline';
+import { CourseArtwork } from './CourseArtwork';
+import './course.css';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { LearningPlan, Lesson, Module, AppUser } from '../types';
 import { Menu } from './Menu';
 import { SettingsIcon } from './icons/SettingsIcon';
-import { CheckIcon } from './icons/CheckIcon';
-import { isUnlocked, planPercent, quizAverage, quizReady, lessonsOf } from '../lib/progress';
-import { ChevronDownIcon } from './icons/ChevronDownIcon';
-import { LockClosedIcon } from './icons/LockClosedIcon';
+import { isUnlocked, LESSON_MINUTES, planPercent, quizReady } from '../lib/progress';
 import { UserGroupIcon } from './icons/UserGroupIcon';
-import { scrollBehavior } from '../lib/motion';
 import * as db from '../services/db';
 import { notify } from './Toast';
 import { Button } from '@/src/components/ui/button';
-import { Progress } from '@/src/components/ui/progress';
+import { Input } from './ui/input';
 
 const RouteMap = React.lazy(() => import('./RouteMap').then(m => ({ default: m.RouteMap })));
 const InviteDialog = React.lazy(() => import('./InviteDialog').then(m => ({ default: m.InviteDialog })));
@@ -37,92 +36,6 @@ interface LearningPlanViewProps {
   onRefresh?: () => void;
 }
 
-interface ModuleProps { plan: LearningPlan; module: Module; index: number; focusAt: number; onStartLesson: (l: Lesson) => void; onStartModuleQuiz: (m: Module) => void; onGenerateLessons: (m: Module) => void; onOpenAudio: (m: Module) => void }
-
-const ModuleStep: React.FC<ModuleProps> = ({ plan, module, index, focusAt, onStartLesson, onStartModuleQuiz, onGenerateLessons, onOpenAudio }) => {
-    const unlocked = isUnlocked(plan, index);
-    const current = unlocked && !module.quizPassed;
-    const [open, setOpen] = useState(current);
-    // Chosen on the map: open it (if it is unlocked) and bring it into view.
-    const row = useRef<HTMLLIElement>(null);
-    useEffect(() => {
-        if (!focusAt) return;
-        if (unlocked) setOpen(true);
-        row.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-        row.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // the map is gone: focus lands here, not on the page
-    }, [focusAt, unlocked]);
-    const lessons = module.lessons || [];
-    const allDone = quizReady(module);
-    const last = index === plan.modules.length - 1;
-
-    return (
-        <li ref={row} className="flex scroll-mt-4 gap-4 sm:gap-6">
-            <div className="flex flex-col items-center">
-                <span className={`grid h-10 w-10 flex-shrink-0 place-items-center rounded-full border-2 font-display font-semibold ${module.quizPassed ? 'border-brand-gold bg-brand-gold/15 text-brand-gold-text' : current ? 'border-brand-gold bg-brand-gold text-brand-ink' : 'border-brand-border text-brand-text-muted'}`}>
-                    {module.quizPassed ? <CheckIcon className="h-5 w-5" /> : index + 1}
-                </span>
-                {!last && <span className={`w-0.5 flex-1 ${module.quizPassed ? 'bg-brand-gold/60' : 'bg-brand-border'}`} />}
-            </div>
-            <div className="min-w-0 flex-1 pb-8">
-                <button className="flex w-full items-start justify-between gap-4 pt-1.5 text-left" disabled={!unlocked} aria-expanded={open} onClick={() => setOpen(!open)}>
-                    <span><span className={`block font-display text-xl font-semibold leading-snug ${unlocked ? '' : 'text-brand-text-muted'}`}>{module.title}</span><span className="mt-1 block text-brand-text-muted">{module.description}</span>{unlocked && allDone && !module.quizPassed && <span className="mt-2 inline-flex rounded-full bg-brand-accent/12 px-2.5 py-0.5 text-xs font-medium text-brand-gold-text">Quiz ready</span>}{!unlocked && <span className="mt-2 flex items-center gap-1.5 text-sm text-brand-text-muted"><LockClosedIcon className="h-3.5 w-3.5" />Opens when you pass Module {index}&apos;s quiz</span>}</span>
-                    {unlocked && <ChevronDownIcon className={`mt-1 h-5 w-5 flex-shrink-0 text-brand-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
-                </button>
-                {open && unlocked && (lessons.length === 0 ? (
-                    allDone ? (
-                        <div className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
-                            <div>
-                                <p className="font-semibold text-brand-text">
-                                    {module.quizPassed
-                                        ? `Assessment passed with ${module.quizScore}%`
-                                        : `Module quiz · ${module.quiz?.length ?? module.quizCount} questions`}
-                                </p>
-                                <p className="mt-0.5 text-sm text-brand-text-muted">
-                                    {module.quizPassed
-                                        ? 'You can retake the quiz anytime to improve your score.'
-                                        : 'Pass with 70% or higher to complete this assessment.'}
-                                </p>
-                            </div>
-                            <Button variant="outline"
-                                onClick={() => onStartModuleQuiz(module)}
-                            >
-                                {module.quizPassed ? 'Retake quiz' : 'Take the quiz'}
-                            </Button>
-                        </div>
-                    ) : (
-                        <div className="card mt-4 p-5"><p className="text-brand-text-muted">This module is open, but its lessons haven't been written yet.</p><Button variant="outline" className="mt-4" onClick={() => onGenerateLessons(module)}>Write the lessons</Button></div>
-                    )
-                ) : (
-                    <div className="card mt-4 overflow-hidden !shadow-none">
-                        <ol className="divide-y divide-brand-border">
-                            {lessons.map((lesson, i) => {
-                                const enabled = i === 0 || Boolean(lessons[i - 1].completed) || Boolean(lesson.completed);
-                                return (
-                                    <li key={lesson.id}>
-                                        <button disabled={!enabled} onClick={() => onStartLesson(lesson)} className="flex w-full items-center gap-4 p-4 text-left transition enabled:hover:bg-brand-surface-light disabled:cursor-default">
-                                            <span className={`grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-2 ${lesson.completed ? 'border-brand-good text-brand-good' : 'border-brand-border'}`}>{lesson.completed && <CheckIcon className="h-3.5 w-3.5" />}</span>
-                                            <span className="min-w-0 flex-1"><span className={`block break-words [overflow-wrap:anywhere] font-semibold ${enabled ? '' : 'text-brand-text-muted'}`}>{lesson.title}</span><span className="block break-words [overflow-wrap:anywhere] text-sm text-brand-text-muted">{lesson.description}</span>{!enabled && <span className="mt-1 block text-sm text-brand-text-muted sm:hidden">Opens after the lesson before</span>}</span>
-                                            {enabled ? <span className="text-sm font-semibold text-brand-gold-text">{lesson.completed ? 'Review' : 'Start'}</span> : <span className="hidden text-right text-sm text-brand-text-muted sm:block">Opens after the lesson before</span>}
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ol>
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border bg-brand-well p-4">
-                            <p className="text-sm text-brand-text-muted">{module.quizPassed ? `Passed with ${module.quizScore}%` : allDone ? 'All lessons done. Pass with 70% to open the next module.' : `${lessons.filter(l => l.completed).length} of ${lessons.length} lessons done`}</p>
-                            <div className="flex flex-wrap gap-2">
-                                {lessons.length > 0 && <Button variant="outline" type="button" onClick={() => onOpenAudio(module)}>Podcast</Button>}
-                                {lessons.length > 0 && <Button asChild variant="outline"><Link to={paths.project(plan.id, module.id)}>Project</Link></Button>}
-                                <Button variant="outline" disabled={!allDone} onClick={() => onStartModuleQuiz(module)}>{module.quizPassed ? 'Practice quiz' : 'Take the quiz'}</Button>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </li>
-    );
-};
-
 const TAB_KEY = 'planTab';
 type Tab = 'outline' | 'map';
 const savedTab = (): Tab => { try { return localStorage.getItem(TAB_KEY) === 'map' ? 'map' : 'outline'; } catch { return 'outline'; } };
@@ -135,9 +48,26 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
     const [audioModule, setAudioModule] = useState<{ id?: string; title: string } | null>(null);
     const [share, setShare] = useState<db.CourseShare | null>(null);
     const [shareBusy, setShareBusy] = useState(false);
-    const [tab, setTabState] = useState<Tab>(savedTab);
-    const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* private window */ } };
+    const [params, setParams] = useSearchParams();
+    const view = params.get('view');
+    const tab = view === 'map' || view === 'outline' ? view : savedTab();
+    const moduleId = params.get('module');
+    const setTab = (t: Tab, id?: string) => {
+        const nextParams = new URLSearchParams(params);
+        nextParams.set('view', t);
+        if (id) nextParams.set('module', id);
+        else nextParams.delete('module');
+        setParams(nextParams, { replace: true });
+        try { localStorage.setItem(TAB_KEY, t); } catch { /* private window */ }
+    };
     const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
+    useEffect(() => {
+        if (tab === 'outline' && moduleId) {
+            setQuery('');
+            setRemaining(false);
+            setFocus({ id: moduleId, at: Date.now() });
+        }
+    }, [tab, moduleId]);
     const owner = user.id === plan.ownerId;
     useEffect(() => {
         setShare(null);
@@ -181,11 +111,20 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
         if (quizReady(m)) return { button: 'Take the quiz', what: `the quiz on ${m.title}`, run: () => onStartModuleQuiz(m) };
         return { button: 'Write the lessons', what: `writing ${m.title}`, run: () => onGenerateLessons(m) };
     })();
-    const avg = quizAverage([plan]);
+    const [query, setQuery] = useState('');
+    const [remaining, setRemaining] = useState(false);
+    const clear = () => { setQuery(''); setRemaining(false); setFocus(null); };
+    const jump = (i: number) => {
+        setQuery('');
+        setRemaining(false);
+        const id = plan.modules[i].id;
+        if (tab === 'outline' && moduleId === id) setFocus({ id, at: Date.now() });
+        else setTab('outline', id);
+    };
     // Choosing a tab yourself drops any module the map asked to show, so switching back doesn't scroll again.
     const choose = (t: Tab) => { setTab(t); setFocus(null); };
     // Tabs (shadcn): one tab stop (the open one); the arrow keys switch and move the focus.
-    const tabButton = (t: Tab, label: string) => <TabsTrigger value={t} id={`tab-${t}`} aria-controls="plan-view">{label}</TabsTrigger>;
+    const tabButton = (t: Tab, label: string) => <TabsTrigger value={t} id={`tab-${t}`} aria-controls="plan-view" className="gap-2">{t === 'outline' ? <List className="size-4" /> : <MapIcon className="size-4" />}{label}</TabsTrigger>;
     const toggle = (checked: boolean, onChange: (v: boolean) => void, title: string, hint: string) => (
         <label className="flex cursor-pointer items-start gap-3 rounded-md p-2 text-sm hover:bg-accent"><Switch className="mt-0.5" checked={checked} onCheckedChange={onChange} /><span>{title}<span className="block text-brand-text-muted">{hint}</span></span></label>
     );
@@ -196,11 +135,28 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
             {placementOpen && <Suspense fallback={null}><PlacementModal planId={plan.id} planTitle={plan.title} onClose={() => setPlacementOpen(false)} onComplete={() => onRefresh?.()} /></Suspense>}
             {roleplayOpen && <Suspense fallback={null}><RoleplayModal planId={plan.id} planTitle={plan.title} onClose={() => setRoleplayOpen(false)} /></Suspense>}
             {audioModule && <Suspense fallback={null}><AudioOverviewModal planId={plan.id} moduleId={audioModule.id} moduleTitle={audioModule.title} onClose={() => setAudioModule(null)} /></Suspense>}
-            <div className="page">
-                <header className="card page-banner mb-6 flex flex-col gap-4 p-4 sm:p-6">
-                    <div>
-                        <h1 className="break-words [overflow-wrap:anywhere] text-3xl font-semibold leading-tight tracking-tight">{plan.title}</h1>
-                        <p className="mt-1 break-words [overflow-wrap:anywhere] text-brand-text-muted">{finished ? 'Finished: every module passed.' : `${percent}% done${current >= 0 ? ` · Module ${current + 1} of ${plan.modules.length}` : ''}${next ? ` · Next: ${next.what}` : ''}`}</p>
+            <div className="page course-page">
+                <header className="card page-banner course-overview-hero">
+                    <CourseArtwork />
+                    <div className="course-intro">
+                        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-brand-text-muted">
+                            <span className="course-kicker flex items-center gap-2 text-brand-gold-text"><Layers className="size-4" />Course overview</span>
+                            {plan.preferences && <>
+                                <span>{{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level]}</span>
+                                <span className="flex items-center gap-1.5"><Clock3 className="size-3.5" />{LESSON_MINUTES[plan.preferences.minutes]}-minute lessons</span>
+                            </>}
+                        </div>
+                        <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{plan.title}</h1>
+                        <div className="course-next mt-4 flex flex-wrap items-center gap-3">
+                            <p className="min-w-0 text-sm text-brand-text-muted">
+                                {finished ? 'Finished: every module passed.' : <>
+                                    {percent}% done{current >= 0 && ` · Module ${current + 1} of ${plan.modules.length}`}
+                                    {next && <><span className="course-dot"> · </span><span className="course-next-title">Next: {next.what}</span></>}
+                                </>}
+                            </p>
+                            {next && <Button onClick={next.run} className="h-10 gap-3 px-5">{next.button}<ArrowRight /></Button>}
+                            {finished && <Button asChild><Link to={paths.myCertificate(plan.id)}><Award />Your certificate</Link></Button>}
+                        </div>
                     </div>
                     {plan.cohort && (() => {
                         const c = plan.cohort;
@@ -214,7 +170,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         const assignedDateStr = new Date(c.addedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
                         return (
                             <div
-                                className={`card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs ${
+                                className={`card course-cohort flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs ${
                                     overdue
                                         ? 'border-brand-bad/45 bg-brand-bad/[0.04]'
                                         : finished
@@ -265,9 +221,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                             </div>
                         );
                     })()}
-                    <div className="flex flex-wrap gap-2">
-                        {finished && <Button asChild><Link to={paths.myCertificate(plan.id)}>Your certificate</Link></Button>}
-                        {next && <Button onClick={next.run}>{next.button}</Button>}
+                    <div className="course-tools flex flex-wrap items-center gap-2" role="group" aria-label="Course tools">
                         <Button asChild variant="outline"><Link to={paths.book(plan.id)} aria-label="Course book"><BookOpenIcon className="h-4 w-4" /><span className="hidden sm:inline">Course book</span></Link></Button>
                         {owner && (
                             <Menu label={share ? 'Shared link' : 'Share link'} panelClassName="w-80">
@@ -315,28 +269,40 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         </Menu>
                     </div>
                 </header>
-                <Tabs value={tab} onValueChange={v => choose(v as Tab)} className="mb-4"><TabsList aria-label="Show the plan as" className="h-auto flex-wrap justify-start">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</TabsList></Tabs>
-                <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+                <div className="course-layout mt-5">
+                    <CourseProgress plan={plan} percent={percent} current={current} jump={jump} />
                     <div className="min-w-0">
+                        <div className="course-toolbar mb-4 flex flex-wrap items-center gap-2">
+                            <Tabs value={tab} onValueChange={v => choose(v as Tab)}>
+                                <TabsList aria-label="Show the plan as" className="h-auto flex-wrap justify-start">{tabButton('outline', 'Outline')}{tabButton('map', 'Map')}</TabsList>
+                            </Tabs>
+                            {tab === 'map' && <Button asChild size="sm" variant="outline" className="ml-auto">
+                                <Link to={paths.courseKnowledge(plan.id)}><Network />Knowledge map</Link>
+                            </Button>}
+                            {tab === 'outline' && <>
+                                {current >= 0 && <Button variant="ghost" size="sm" className="ml-auto gap-1.5 text-brand-gold-text"
+                                    onClick={() => jump(current)}><ArrowDownToLine />Current module</Button>}
+                                <div className="course-search relative">
+                                    <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-brand-text-muted" />
+                                    <Input type="search" value={query} onChange={e => { setFocus(null); setQuery(e.target.value); }}
+                                        placeholder="Find module or lesson" aria-label="Search course outline"
+                                        className="pl-9 pr-8 text-sm [&::-webkit-search-cancel-button]:hidden" />
+                                    {query && <button type="button" className="absolute right-1 top-1 grid size-7 place-items-center rounded-lg hover:bg-accent"
+                                        aria-label="Clear outline search" onClick={() => setQuery('')}><X className="size-4" /></button>}
+                                </div>
+                                <Button type="button" variant="outline" aria-pressed={remaining} className="course-filter px-3 text-xs"
+                                    onClick={() => { setFocus(null); setRemaining(v => !v); }}><SlidersHorizontal />Remaining</Button>
+                            </>}
+                        </div>
                         <div id="plan-view" role="tabpanel" aria-labelledby={`tab-${tab}`}>
                             {tab === 'map'
-                                ? <Suspense fallback={<div className="card h-64" />}><RouteMap plan={plan} onOpen={i => { setTab('outline'); setFocus({ id: plan.modules[i].id, at: Date.now() }); }} /></Suspense>
-                                : <div className="card p-5 sm:p-8"><ol>{plan.modules.map((m, i) => <ModuleStep key={m.id} plan={plan} module={m} index={i} focusAt={focus?.id === m.id ? focus.at : 0} onStartLesson={onStartLesson} onStartModuleQuiz={onStartModuleQuiz} onGenerateLessons={onGenerateLessons} onOpenAudio={setAudioModule} />)}</ol></div>}
+                                ? <Suspense fallback={<div className="card h-64" />}><RouteMap plan={plan} targetId={moduleId} onOpen={jump} /></Suspense>
+                                : <CourseOutline {...{ plan, current, focus, query, remaining, clear, onStartLesson, onStartModuleQuiz, onGenerateLessons }} onOpenAudio={setAudioModule} />}
                         </div>
                         {(finished || percent >= 60) && (
                             <Suspense fallback={null}><NextPathsPanel planId={plan.id} planTitle={plan.title} autoLoad={finished} /></Suspense>
                         )}
                     </div>
-                    <aside className="card hidden p-5 lg:sticky lg:top-0 lg:block" aria-label="Progress">
-                        <div className="flex items-center justify-between text-sm"><span className="text-brand-text-muted">Course progress</span><span className="font-medium tabular-nums">{percent}%</span></div>
-                        <Progress value={percent} className="mt-2 h-1.5" aria-label="Course progress" />
-                        <dl className="mt-5 space-y-2 text-sm">
-                            <div className="flex justify-between"><dt className="text-brand-text-muted">Modules passed</dt><dd>{plan.modules.filter(m => m.quizPassed).length} of {plan.modules.length}</dd></div>
-                            <div className="flex justify-between"><dt className="text-brand-text-muted">Lessons finished</dt><dd>{lessonsOf(plan).filter(l => l.completed).length}</dd></div>
-                            {avg !== null && <div className="flex justify-between"><dt className="text-brand-text-muted">Quiz average</dt><dd>{avg}%</dd></div>}
-                        </dl>
-                        {plan.preferences && <ul className="mt-5 flex flex-wrap gap-1.5 border-t border-brand-border/60 pt-4" aria-label="Course setup">{[{ new: 'New to it', some: 'Some basics', experienced: 'Experienced' }[plan.preferences.level], `${LESSON_MINUTES[plan.preferences.minutes]} minute lessons`, plan.preferences.goal && `Goal: ${plan.preferences.goal}`, plan.material && `Built from: ${plan.material}`].filter(Boolean).map(x => <Badge key={String(x)} asChild variant="secondary"><li>{x}</li></Badge>)}</ul>}
-                    </aside>
                 </div>
             </div>
         </>

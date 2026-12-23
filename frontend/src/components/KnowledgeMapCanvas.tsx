@@ -16,7 +16,22 @@ interface Props {
   onNext: (c: db.GraphCourse) => void;
 }
 
-interface End { x: number; y: number; course: string }
+interface End {
+  x: number; y: number; course: string;
+  card: { x: number; y: number; w: number; h: number };
+}
+
+// Leave each dot between rows, then follow the card gutters to keep links
+// clear of the labels, even in a single column on a phone.
+function connectionPath(a: End, b: End, index: number) {
+  const offset = (index % 3 - 1) * 3;
+  const lane = (end: End, other: End) => end.card.x < other.card.x
+    ? end.card.x + end.card.w + 8 + offset : end.card.x - 8 + offset;
+  const start = lane(a,b), finish = lane(b,a);
+  const bridge = a.card.y < b.card.y ? a.card.y + a.card.h + 8 : a.card.y - 8;
+  const across = start === finish ? '' : ` V${bridge + offset} H${finish}`;
+  return `M${a.x} ${a.y} v15.5 H${start}${across} V${b.y + 15.5} H${b.x} V${b.y}`;
+}
 
 const DARK = '#0b1220'; // text on a strength colour: readable on all four
 const ctx = document.createElement('canvas').getContext('2d');
@@ -38,6 +53,7 @@ const ModuleDot: React.FC<{ m: db.GraphModule; n: number; x: number; y: number; 
 };
 
 export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId, showLinks, matches, svgRef, onCourse, onConcept, onNext }) => {
+  const glass = React.useId();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [family, setFamily] = useState('system-ui, sans-serif');
@@ -77,7 +93,7 @@ export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId,
   // Links between courses, gathered into one line per pair of modules.
   const lines = useMemo(() => {
     if (!layout?.all) return [];
-    const dots = new Map<string, End>(layout.all.cards.flatMap(c => c.dots.map((d): [string, End] => [d.module.id, { x: d.x, y: d.y, course: c.course.id }])));
+    const dots = new Map<string, End>(layout.all.cards.flatMap(c => c.dots.map((d): [string, End] => [d.module.id, { x: d.x, y: d.y, course: c.course.id, card: c }])));
     const concepts = new Map<string, db.GraphConcept>(graph.courses.flatMap(c => c.concepts.map((x): [string, db.GraphConcept] => [x.id, x])));
     const out = new Map<string, { key: string; a: End; b: End; terms: string[] }>();
     for (const e of graph.connections) {
@@ -116,7 +132,7 @@ export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId,
     const before = shown.current;
     if (before === (course?.id ?? null)) return;
     shown.current = course?.id ?? null;
-    if (hadKeyboard.current) go(course ? order[0] : before ?? order[0]);
+    if (hadKeyboard.current) go(course ? (course.next ? 'next' : order[0]) : before ?? order[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [course, order]);
 
@@ -126,13 +142,14 @@ export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId,
     if (!el) return;
     const { top, bottom } = el.getBoundingClientRect();
     if (top < 80 || bottom > window.innerHeight * (window.innerWidth < 1024 ? 0.55 : 1)) el.scrollIntoView({ block: window.innerWidth < 1024 ? 'start' : 'center' });
-  }, [selectedId, svgRef]);
+  }, [selectedId, svgRef, layout]);
 
   const item = (id: string, label: string, act: () => void, pressed?: boolean) => ({
     'data-item': id, role: 'button', tabIndex: id === stop ? 0 : -1, 'aria-label': label, 'aria-pressed': pressed,
     className: 'cursor-pointer outline-offset-2',
     onClick: act,
-    onFocus: () => setAt(id),
+    onFocus: () => { setAt(id); if (!course) setNear(id); },
+    onBlur: () => setNear(null),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } },
   });
 
@@ -144,19 +161,26 @@ export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId,
       onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) hadKeyboard.current = false; }}>
       {layout && size && (
         <svg ref={svgRef} width={size.width} height={size.height} viewBox={`0 0 ${size.width} ${size.height}`} fontFamily={family}
-          className="block select-none overflow-visible" role="group" onKeyDown={onKeyDown}
+          className="block select-none overflow-visible km-canvas" role="group" onKeyDown={onKeyDown}
           aria-label={course ? `${course.title}: modules in learning order. Use the arrow keys to move.` : 'Your courses. Use the arrow keys to move.'}>
+          <defs>
+            <linearGradient id={glass} x1="0" x2="1" y1="0" y2=".78">
+              <stop stopColor={accent} stopOpacity=".12" />
+              <stop offset=".6" stopColor={accent} stopOpacity=".035" />
+              <stop offset="1" stopColor={muted} stopOpacity=".04" />
+            </linearGradient>
+          </defs>
           {layout.all && (
             <>
               {layout.all.cards.map(c => (
-                <rect key={c.course.id} x={c.x + 0.5} y={c.y + 0.5} width={c.w - 1} height={c.h - 1} rx="12" fill="rgb(var(--text) / .03)" stroke={near === c.course.id ? accent : border} />
+                <rect key={c.course.id} x={c.x + 0.5} y={c.y + 0.5} width={c.w - 1} height={c.h - 1} rx="15" fill={`url(#${glass})`} stroke={near === c.course.id ? accent : border} />
               ))}
-              <g fill="none" stroke={accent} data-links="">
-                {lines.filter(l => showLinks || l.a.course === near || l.b.course === near).map(({ key, a, b, terms }) => {
+              <g fill="none" stroke={accent} strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" data-links="">
+                {lines.filter(l => showLinks || l.a.course === near || l.b.course === near).map(({ key, a, b, terms }, index) => {
                   const hot = a.course === near || b.course === near;
                   return (
-                    <path key={key} d={`M ${a.x} ${a.y} Q ${(a.x + b.x) / 2 + (b.y - a.y) * 0.12} ${(a.y + b.y) / 2 - (b.x - a.x) * 0.12 - 18} ${b.x} ${b.y}`}
-                      strokeWidth={Math.min(4, 1 + terms.length * 0.6)} strokeOpacity={hot ? 0.8 : near ? 0.12 : 0.4}>
+                    <path key={key} d={connectionPath(a,b,index)}
+                      strokeWidth={Math.min(4, 1 + terms.length * 0.6)} strokeOpacity={hot ? 0.9 : near ? 0.15 : 0.68}>
                       <title>{`Shared: ${[...new Set(terms)].join(', ')}`}</title>
                     </path>
                   );
@@ -169,10 +193,10 @@ export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId,
                 return (
                   <g key={c.course.id} {...item(c.course.id, `${c.course.title}, ${c.course.percent}% complete, ${c.course.modules.length} modules, ${c.course.concepts.length} concepts. ${c.foot}${matches ? `. ${found.length} found` : ''}`, () => onCourse(c.course.id))}
                     onMouseEnter={() => setNear(c.course.id)} onMouseLeave={() => setNear(null)}>
-                    <rect x={c.x} y={c.y} width={c.w} height={c.h} rx="12" fill="transparent" />
+                    <rect x={c.x} y={c.y} width={c.w} height={c.h} rx="15" fill="transparent" />
                     <g opacity={matches && !found.length ? 0.35 : 1}>
                       <Lines lines={c.title} x={c.x + PAD} y={c.y + PAD + 13} step={20} fontSize="15" fontWeight="600" fill={text} data-course-title="" />
-                      <text x={c.x + c.w - PAD} y={c.y + PAD + 13} textAnchor="end" fontSize="13" fontWeight="600" fill={muted}>{c.course.percent}%</text>
+                      <text x={c.x + c.w - PAD} y={c.y + PAD + 13} textAnchor="end" fontSize="13" fontWeight="600" fill="rgb(var(--accent-text))">{c.course.percent}%</text>
                       <rect x={c.x + PAD} y={c.barY} width={inner} height="4" rx="2" fill="rgb(var(--text) / .1)" />
                       {c.course.percent > 0 && <rect x={c.x + PAD} y={c.barY} width={Math.max(4, (inner * c.course.percent) / 100)} height="4" rx="2" fill={accent} />}
                       {c.dots.slice(1).map((d, i) => d.y === c.dots[i].y && (
@@ -199,7 +223,7 @@ export const KnowledgeMapCanvas: React.FC<Props> = ({ graph, course, selectedId,
               {layout.course.arrows.map((d, i) => <path key={i} d={d} fill="none" stroke={muted} strokeWidth="1.5" strokeLinejoin="round" markerEnd="url(#km-arrow)" />)}
               {layout.course.boxes.map(b => (
                 <g key={b.module.id} data-module-box="">
-                  <rect x={b.x + 0.5} y={b.y + 0.5} width={b.w - 1} height={b.h - 1} rx="12" fill="rgb(var(--text) / .03)" stroke={b.next ? accent : border} strokeWidth={b.next ? 1.5 : 1} strokeDasharray={b.module.open ? undefined : '5 4'} />
+                  <rect x={b.x + 0.5} y={b.y + 0.5} width={b.w - 1} height={b.h - 1} rx="15" fill={`url(#${glass})`} stroke={b.next ? accent : border} strokeWidth={b.next ? 1.5 : 1} strokeDasharray={b.module.open ? undefined : '5 4'} />
                   <ModuleDot m={b.module} n={b.n} x={b.x + PAD + DOT_R - 1} y={b.y + PAD + 10} next={false} faded={false} />
                   <Lines lines={b.title} x={b.x + PAD + 32} y={b.y + PAD + 14} step={18} fontSize="14" fontWeight="600" fill={text} />
                   <text x={b.x + PAD + 32} y={b.subY} fontSize="11" fill={muted}>{b.sub}</text>

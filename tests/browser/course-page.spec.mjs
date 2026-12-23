@@ -1,3 +1,4 @@
+/* global document, getComputedStyle, localStorage, process */
 import { expect, test } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
@@ -104,4 +105,107 @@ test('a learner can open and pass an admin-assigned quiz without lessons', async
   await finish('Right');
   await expect(page.getByRole('heading', { name: 'You passed' })).toBeVisible();
   await expect(page.getByText('You finished the course.')).toBeVisible();
+});
+
+test('course outline keeps lesson locks, shows progress and jumps to modules even with filters active', async ({ page, request }, info) => {
+  test.setTimeout(50000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const reg = await request.post('/api/auth/register', { data: { name: 'Elena', email: 'outline-' + Date.now() + '@example.invalid', password: 'Long-pass-123!x' } });
+  expect(reg.ok()).toBeTruthy();
+  const { user, token } = await reg.json();
+  const headers = { Authorization: 'Bearer ' + token };
+  const titles = ['Getting started with Rust', 'Variables, data types, and basic operations', 'Control flow and pattern matching',
+    'Ownership and borrowing', 'Structs and methods', 'Enums and collections', 'Error handling', 'Traits and generics',
+    'Testing and debugging', 'Concurrency', 'Building a web service', 'Capstone project'];
+  const modules = titles.map((title,i) => ({
+    title, quiz, quizPassed: i === 0, quizScore: i === 0 ? 80 : undefined,
+    description: i === 1 ? 'Work with variables, numbers, strings, and expressions in Rust.' : 'Explore the core ideas through practical examples.',
+    lessons: i === 1 ? [
+      ['Introducing let bindings', 'Declare variables and give values meaningful names.'],
+      ['Immutability and mutability', 'Use mut when a value needs to change.'],
+      ['Booleans and comparison operations', 'Use true and false to compare values and express conditions.'],
+      ['Characters and strings', 'Represent text with characters, string slices, and owned strings.'],
+      ['Tuples and arrays', 'Store several values together.'],
+    ].map(([name,description],j) => ({ ...lesson(name), description, completed: j < 2 })) :
+      i === 0 ? [{ ...lesson('Your first Rust program'), completed: true }] : [],
+  }));
+  const imported = await request.post('/api/users/' + user.id + '/import', { headers, data: { plans: [{
+    title: 'Rust Programming from Scratch: From First Program to Safe, Fast Real-World Applications',
+    topic: 'Rust', modules, autoWrite: false, preferences: { level: 'new', minutes: 40, depth: 'standard', goal: 'Build reliable applications.' },
+  }] } });
+  expect(imported.ok()).toBeTruthy();
+  const [plan] = await (await request.get('/api/users/' + user.id + '/plans', { headers })).json();
+  await page.addInitScript(t => {
+    localStorage.setItem('authToken', t);
+    localStorage.setItem('theme', 'dark');
+    localStorage.setItem('accent', 'teal');
+  }, token);
+  await page.goto('/plans/' + plan.id, { waitUntil: 'networkidle' });
+  const outline = page.locator('#plan-view');
+  const course = page.locator('.course-page');
+  const button = name => course.getByRole('button', { name, exact: true });
+  const search = course.getByRole('searchbox', { name: 'Search course outline' });
+  const progress = course.getByRole('complementary', { name: 'Progress' });
+  const showNavigator = async () => {
+    const toggle = progress.getByRole('button', { name: 'Modules' });
+    if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  };
+  const take = name => page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+  await expect(progress).toContainText('1 of 12');
+  await expect(progress).toContainText('80%');
+  await expect(outline.locator('[aria-current=step]')).toContainText('Booleans and comparison operations');
+  await take('course-view');
+  for (const theme of ['light','mixed','dark']) {
+    for (const accent of ['blue','indigo','purple','pink','red','orange','yellow','green','graphite','teal']) {
+      const result = await course.evaluate((el, [theme, accent]) => {
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.accent = accent;
+        const style = getComputedStyle(el.querySelector('.course-art'));
+        const tint = 'rgb(' + style.getPropertyValue('--accent').trim().split(/\s+/).join(', ') + ')';
+        return [el.scrollWidth <= el.clientWidth + 1, style.color === tint];
+      }, [theme,accent]);
+      expect(result, theme + ' ' + accent).toEqual([true,true]);
+    }
+    if (theme === 'light') await take('course-light');
+  }
+  await button('Remaining').click();
+  await expect(outline).not.toContainText('Getting started with Rust');
+  await expect(outline).not.toContainText('Immutability and mutability');
+  await search.fill('Characters and strings');
+  const locked = outline.getByRole('button', { name: /Characters and strings/ });
+  await expect(locked).toBeDisabled();
+  await expect(locked).toContainText('Opens after the lesson before');
+  await take('course-search');
+  await search.fill('not a real module');
+  await expect(outline.getByRole('status')).toContainText('No matching');
+  await showNavigator();
+  const nav = progress.getByRole('navigation', { name: 'Jump to module' });
+  await nav.getByRole('button', { name: /Getting started with Rust/ }).click();
+  await expect(search).toHaveValue('');
+  await expect(button('Remaining')).toHaveAttribute('aria-pressed', 'false');
+  await expect(outline.getByRole('button', { name: /Your first Rust program/ })).toBeEnabled();
+  await showNavigator();
+  await nav.getByRole('button', { name: /Control flow and pattern matching/ }).click();
+  await expect(outline.getByRole('button', { name: /Control flow and pattern matching/ })).toBeDisabled();
+  await button('Current module').click();
+  await expect(outline.getByRole('button', { name: /Variables, data types/ })).toBeFocused();
+  await course.getByRole('tab', { name: 'Map' }).click();
+  const stops = outline.getByRole('button', { name: /^Module \d+:/ });
+  await expect(stops).toHaveCount(modules.length);
+  await expect.poll(() => stops.evaluateAll(nodes => {
+    const boxes = nodes.map(node => node.getBoundingClientRect());
+    return boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+      a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+  })).toBe(true);
+  await outline.getByRole('button', { name: /^Module 1: Getting started with Rust/ }).click();
+  await expect(outline.getByRole('button', { name: /Your first Rust program/ })).toBeEnabled();
+  if (info.project.name === 'phone') {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(course.getByRole('button', { name: 'Remaining' })).toBeVisible();
+    expect(await course.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await button('Continue').click();
+  await expect(page).toHaveURL(new RegExp('/lessons/' + plan.modules[1].lessons[2].id + '$'));
+  expect(errors).toEqual([]);
 });

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Dropdown } from './Dropdown';
 import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { Switch } from '@/src/components/ui/switch';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader, Panel } from './Page';
 import { shortTitle, planPercent, LESSON_MINUTES } from '../lib/progress';
 import { AppUser, LearningPlan, PlanPreferences } from '../types';
@@ -131,17 +131,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateUser,
 }) => {
   const confirm = useConfirm();
-  const [tab, setTab] = useState<SettingsTab>(() => (window.location.hash === '#reminders' ? 'audio' : 'general'));
+  const { hash, key, pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const section = hash.slice(1);
+  const tab: SettingsTab = section === 'alerts' || section === 'reminders' ? 'audio'
+    : section === 'audio' || section === 'privacy' || section === 'data' ? section : 'general';
   const [portfolioCode, setPortfolioCode] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (window.location.hash === '#reminders') {
-      setTab('audio');
-      setTimeout(() => document.getElementById('reminders')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
-    }
+    if (section !== 'alerts' && section !== 'reminders') return;
+    // A second click from the bell can target the same section after scrolling away.
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(section);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [section, key]);
+
+  useEffect(() => {
     db.getMyPortfolio().then(p => { if (p?.portfolio?.code) setPortfolioCode(p.portfolio.code); }).catch(() => {});
   }, []);
 
@@ -288,7 +299,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const enabledNotifCount = Object.values(notifPrefs).filter(Boolean).length;
+  const enabledNotifCount = NOTIF_ITEMS.filter(item => notifPrefs[item.key]).length;
 
   return (
     <div className="page space-y-6">
@@ -303,17 +314,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </PageHeader>
 
       {/* Clean Tab Bar */}
-      <Tabs value={tab} activationMode="manual"><TabsList aria-label="Settings sections" className="h-auto flex-wrap justify-start">
+      <Tabs value={tab} activationMode="manual" onValueChange={id =>
+        navigate({ pathname, search, hash: id === 'general' ? '' : '#' + id }, { replace: true })
+      }><TabsList aria-label="Settings sections" className="h-auto flex-wrap justify-start">
         {([
           ['general', 'General & Reading'],
-          ['audio', `Audio & Alerts (${enabledNotifCount}/6)`],
+          ['audio', `Audio & Alerts (${enabledNotifCount}/${NOTIF_ITEMS.length})`],
           ['privacy', 'Account & Privacy'],
           ['data', `Courses & Data (${learningPlans.length})`],
         ] as const).map(([id, label]) => (
-          <TabsTrigger value={id}
-            key={id}
-            onClick={() => setTab(id)}
-          >
+          <TabsTrigger value={id} key={id}>
             {label}
           </TabsTrigger>
         ))}
@@ -585,40 +595,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </Panel>
 
-            <div id="reminders" className="scroll-mt-6">
+            <div id="reminders" tabIndex={-1} className="scroll-mt-6 rounded-2xl">
               <Panel title="Daily study reminders" intro="Get a gentle browser push nudge to keep your streak alive.">
                 <ReminderSettings />
               </Panel>
             </div>
           </div>
 
-          <Panel
-            title="Notification Center alerts"
-            intro="Choose which categories appear in the top-bar bell and unread badge."
-          >
-            <div className="space-y-2">
-              {NOTIF_ITEMS.map(item => (
-                <Item asChild variant="outline" key={item.key} className="justify-between cursor-pointer"><label>
-                  <div className="min-w-0 pr-3">
-                    <p className="text-sm font-medium text-brand-text">{item.label}</p>
-                    <p className="text-xs text-brand-text-muted">{item.desc}</p>
-                  </div>
-                  <Switch checked={notifPrefs[item.key]} onCheckedChange={() => toggleNotif(item.key)} className="flex-shrink-0" />
-                </label></Item>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setNotifPrefs(DEFAULT_NOTIF_PREFS);
-                saveNotificationPrefs(DEFAULT_NOTIF_PREFS);
-                notify('All notification categories enabled.');
-              }}
-              className="mt-3 text-xs font-medium text-brand-text-muted hover:text-brand-gold-text"
+          <div id="alerts" role="region" aria-label="Notification Center alerts" tabIndex={-1} className="min-w-0 scroll-mt-6 rounded-2xl">
+            <Panel
+              title="Notification Center alerts"
+              intro="Choose which categories appear in the top-bar bell and unread badge."
             >
-              Enable all categories
-            </button>
-          </Panel>
+              <div className="space-y-2">
+                {NOTIF_ITEMS.map(item => (
+                  <Item asChild variant="outline" key={item.key} className="justify-between cursor-pointer"><label>
+                    <div className="min-w-0 pr-3">
+                      <p className="text-sm font-medium text-brand-text">{item.label}</p>
+                      <p className="text-xs text-brand-text-muted">{item.desc}</p>
+                    </div>
+                    <Switch checked={notifPrefs[item.key]} onCheckedChange={() => toggleNotif(item.key)} className="flex-shrink-0" />
+                  </label></Item>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifPrefs(DEFAULT_NOTIF_PREFS);
+                  saveNotificationPrefs(DEFAULT_NOTIF_PREFS);
+                  notify('All notification categories enabled.');
+                }}
+                className="mt-3 text-xs font-medium text-brand-text-muted hover:text-brand-gold-text"
+              >
+                Enable all categories
+              </button>
+            </Panel>
+          </div>
         </div>
       )}
 

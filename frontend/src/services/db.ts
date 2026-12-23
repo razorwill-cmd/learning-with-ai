@@ -8,6 +8,7 @@ import { AppUser, LearningPlan, PlanPreferences, ExportData, Note, ForumPost, Fo
 
 // --- Configuration ---
 import type { IconBackground } from '../lib/logoGeometry';
+import { createSseParser } from '../lib/sse';
 
 const API_BASE_URL = '/api'; // proxied to the backend by nginx
 
@@ -663,7 +664,7 @@ export const dismissJob = (id: string): Promise<void> => apiFetch(`/jobs/${id}`,
 // --- Review ---
 export interface ReviewCard { stage?: number; lapses?: number; dueAt?: number; weak?: boolean; moduleId: string; position: number; planId: string; planTitle: string; moduleTitle: string; question: string; options: string[] }
 export interface ReviewCourse { planId: string; title: string; due: number }
-export interface Review { courses?: ReviewCourse[]; due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
+export interface Review { flashcardsDue?: number; courses?: ReviewCourse[]; due: number; total: number; weak?: number; nextAt: number | null; streak: number; reviewedToday: boolean; weakOnly?: boolean; cards: ReviewCard[] }
 export interface ReviewResult { correct: boolean; correctOption: string; explanation: string; nextAt: number }
 
 export const getReview = (weakOnly = false, moduleId = ''): Promise<Review> => apiFetch(`/review?tz=${new Date().getTimezoneOffset()}${weakOnly ? '&weak=1' : ''}${moduleId ? `&module=${encodeURIComponent(moduleId)}` : ''}`);
@@ -1355,6 +1356,90 @@ export const aiChat = async (body: unknown, options?: { tutor?: boolean; signal?
         throw new ApiError(response.status, err.message || 'The AI service is unavailable.');
     }
     return response.body;
+};
+
+export type LessonStreamPhase = 'analyzing' | 'researching' | 'outlining' | 'writing' | 'finalizing';
+
+export type LessonStreamEvent =
+    | { type: 'status'; phase: LessonStreamPhase; message: string; progress?: number }
+    | { type: 'token'; text: string }
+    | { type: 'done'; status: 'complete'; lessonId: string; partsCount: number; sourcesCount: number; referencesChecked: boolean }
+    | { type: 'error'; message: string; code?: number; retryable?: boolean };
+
+export const streamLessonGeneration = async (
+    planId: string,
+    lessonId: string,
+    options: {
+        refresh?: boolean;
+        signal?: AbortSignal;
+        onEvent: (event: LessonStreamEvent) => void;
+    },
+): Promise<void> => {
+    const session = sessionVersion;
+    const token = legacyToken();
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        'X-Timezone-Offset': String(new Date().getTimezoneOffset()),
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let response: Response;
+    try {
+        response = await fetch(
+            `${API_BASE_URL}/plans/${encodeURIComponent(planId)}/lessons/${encodeURIComponent(lessonId)}/generate/stream`,
+            {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers,
+                body: JSON.stringify({ refresh: Boolean(options.refresh) }),
+                signal: options.signal,
+            },
+        );
+    } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        throw new ApiError(0, 'Could not reach the server. Check that the app is running.');
+    }
+
+    if (response.status === 401 && currentUser && session === sessionVersion) endSession();
+    if (!response.ok || !response.body) {
+        const err = await response.json().catch(() => ({}));
+        const fallback = [502, 503, 504].includes(response.status)
+            ? 'The app was restarting. Please try again in a few seconds.'
+            : 'Could not start lesson generation.';
+        throw new ApiError(response.status, err.message || fallback);
+    }
+
+    const parser = createSseParser(frame => {
+        try {
+            const parsed = JSON.parse(frame.data);
+            if (!parsed || typeof parsed !== 'object') return;
+            const type = typeof parsed.type === 'string' ? parsed.type : frame.event;
+            if (type === 'status' || type === 'token' || type === 'done' || type === 'error') {
+                options.onEvent({ ...parsed, type } as LessonStreamEvent);
+            }
+        } catch {
+            // Ignore malformed SSE payload
+        }
+    });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let done = false;
+    try {
+        for (;;) {
+            const step = await reader.read();
+            done = step.done;
+            if (done) break;
+            parser.push(decoder.decode(step.value, { stream: true }));
+        }
+        const tail = decoder.decode();
+        if (tail) parser.push(tail);
+        parser.flush();
+    } finally {
+        if (!done) await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+    }
 };
 
 // --- Adaptive AI Teacher, Learning Analytics & Interactive Labs ---

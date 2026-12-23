@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareWeeks, defaults, milestones, nextStep, readLayout } from '../src/lib/dashboard.ts';
+import { availableLayout, compareWeeks, defaults, milestones, nextStep, readLayout, reorderTiles } from '../src/lib/dashboard.ts';
 import type { LearningPlan } from '../src/types.ts';
 
 const course = { modules: [
@@ -48,4 +48,32 @@ test('earned XP and badges reflect saved completions and exclude empty plans', (
   assert.equal(result.completed, 1);
   assert.equal(result.badges.filter(b => b.count >= b.goal).length, 3);
   assert.equal(milestones([]).xp, 0);
+});
+
+test('old dashboards retain their order and hidden mastery preference when the chart becomes independent', () => {
+  const old = defaults().filter(t => t.id !== 'scores').reverse();
+  const mastery = old.find(t => t.id === 'mastery')!;
+  mastery.hidden = true;
+  const migrated = readLayout(JSON.stringify(old));
+  assert.deepEqual(migrated.slice(0, -1), old);
+  assert.deepEqual(migrated.at(-1), { id: 'scores', hidden: true, wide: false });
+  assert.deepEqual(availableLayout(migrated, false), old);
+  migrated.at(-1)!.hidden = false;
+  assert.deepEqual(readLayout(JSON.stringify(migrated)), migrated);
+  const justChart = migrated.map(t => ({ ...t, hidden: t.id !== 'scores' }));
+  assert.deepEqual(availableLayout(justChart, true), justChart);
+  assert.ok(availableLayout(justChart, false).some(t => !t.hidden));
+});
+
+test('dragging visible dashboard cards keeps hidden slots and width choices intact', () => {
+  const tiles = defaults();
+  tiles[1].hidden = true;
+  const moved = reorderTiles(tiles, 'today', 'courses', false);
+  assert.deepEqual(moved.slice(0, 3), [tiles[2], tiles[1], tiles[0]]);
+  assert.equal(moved[0].wide, true);
+  assert.deepEqual(reorderTiles(moved, 'today', 'courses', false), tiles);
+  assert.equal(reorderTiles(tiles, 'week', 'courses', false), tiles);
+  assert.equal(reorderTiles(tiles, 'today', 'today', false), tiles);
+  assert.equal(reorderTiles(tiles, 'week', 'today', true)[0].id, 'week');
+  assert.equal(tiles[0].id, 'today');
 });

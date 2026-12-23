@@ -4,13 +4,24 @@ import type { LearningPlan } from '../types';
 export const labels = {
   today: 'Today and continue learning', week: 'Daily goal and week', courses: 'Your plans',
   coach: 'Study coach and review', mastery: 'Module mastery', achievements: 'Achievements',
-  activity: 'Study activity', community: 'Community',
+  activity: 'Study activity', community: 'Trending discussions', scores: 'Best quiz scores',
 };
 export type Widget = keyof typeof labels;
 export interface Tile { id: Widget; hidden: boolean; wide: boolean }
 export const defaults = (): Tile[] => (Object.keys(labels) as Widget[]).map(id => ({
   id, hidden: false, wide: id === 'courses' || id === 'community',
 }));
+
+// Reorder only the displayed slots so hidden sections keep their saved positions.
+export function reorderTiles(items: Tile[], from: Widget, to: Widget, includeHidden: boolean) {
+  const slots = includeHidden ? [...items] : items.filter(tile => !tile.hidden);
+  const start = slots.findIndex(tile => tile.id === from);
+  const end = slots.findIndex(tile => tile.id === to);
+  if (start < 0 || end < 0 || start === end) return items;
+  slots.splice(end, 0, ...slots.splice(start, 1));
+  let index = 0;
+  return includeHidden ? slots : items.map(tile => tile.hidden ? tile : slots[index++]);
+}
 
 // Ignore stale IDs and duplicates and append widgets introduced after a layout was saved.
 export function readLayout(raw: string | null): Tile[] {
@@ -25,8 +36,19 @@ export function readLayout(raw: string | null): Tile[] {
     result.push({ ...original, hidden: item.hidden === true, wide: typeof item.wide === 'boolean' ? item.wide : original.wide });
     remaining.delete(original.id);
   }
+  // Before scores had their own tile, hiding mastery also hid the chart.
+  if (remaining.has('scores') && result.some(t => t.id === 'mastery' && t.hidden)) {
+    remaining.get('scores')!.hidden = true;
+  }
   result.push(...remaining.values());
   return result.some(item => !item.hidden) ? result : defaults();
+}
+
+// Keep a saved chart preference even if the learner temporarily has too few scores.
+export function availableLayout(layout: Tile[], hasScores: boolean) {
+  if (hasScores) return layout;
+  const available = layout.filter(t => t.id !== 'scores');
+  return available.some(t => !t.hidden) ? available : defaults().filter(t => t.id !== 'scores');
 }
 
 export function compareWeeks(cells: HeatmapData['cells']) {

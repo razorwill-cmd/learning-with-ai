@@ -1,11 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge } from '@/src/components/ui/badge';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AtSign, BellOff, BellRing, BookOpenCheck, CalendarClock, CheckCheck, CircleCheck, GraduationCap,
+  Inbox, Lightbulb, Mail, MailOpen, MessagesSquare, MessageSquareReply, Search, Settings2,
+  Target, Undo2, UserPlus, Video, X,
+} from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
 import { useNavigate } from 'react-router-dom';
+import { paths } from '../lib/paths';
 import * as db from '../services/db';
 import { BellIcon } from './icons/BellIcon';
 import { notify } from './Toast';
-import { loadNotificationPrefs, NOTIF_PREFS_EVENT, NotificationPrefs } from '../lib/notificationPrefs';
+import { loadNotificationPrefs, NOTIF_PREFS_EVENT, NOTIF_PREFS_KEY, NotificationPrefs } from '../lib/notificationPrefs';
 import { Button } from '@/src/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/src/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
@@ -14,10 +19,10 @@ interface NotificationCenterProps {
   userId: string;
   pendingInvitationCount: number;
   onViewInvitations: () => void;
-  onViewSettings: () => void;
 }
 
-type FilterTab = 'all' | 'unread' | 'messages' | 'community' | 'study';
+const filters = ['All', 'Unread', 'Community', 'Messages', 'Study'] as const;
+type FilterTab = typeof filters[number];
 
 const READ_KEY = 'lwa:read-notifications';
 
@@ -36,45 +41,64 @@ const saveRead = (userId: string, set: Set<string>) => {
   } catch { /* ignore */ }
 };
 
-const KIND_META: Record<db.NotificationKind, { label: string; dot: string; pill: string }> = {
-  dm: { label: 'Private DM', dot: 'bg-brand-accent', pill: 'bg-brand-accent/15 text-brand-gold-text' },
-  invitation: { label: 'Invitation', dot: 'bg-purple-400', pill: 'bg-purple-500/15 text-purple-400' },
-  forum_reply: { label: 'Forum', dot: 'bg-sky-400', pill: 'bg-sky-500/15 text-sky-400' },
-  forum_follow: { label: 'Following', dot: 'bg-primary', pill: 'bg-primary/10 text-brand-gold-text' },
-  forum_mention: { label: 'Mention', dot: 'bg-primary', pill: 'bg-primary/10 text-brand-gold-text' },
-  forum_request: { label: 'Request update', dot: 'bg-primary', pill: 'bg-primary/10 text-brand-gold-text' },
-  review: { label: 'Review', dot: 'bg-emerald-400', pill: 'bg-emerald-500/15 text-emerald-400' },
-  weak_spots: { label: 'Weak spots', dot: 'bg-red-400', pill: 'bg-red-500/15 text-red-400' },
-  planner: { label: 'Planner', dot: 'bg-amber-400', pill: 'bg-amber-500/15 text-amber-400' },
+const KIND_META = {
+  dm: { label: 'Inbox', Icon: Inbox, group: 'Messages' },
+  invitation: { label: 'Invitation', Icon: UserPlus, group: 'Messages' },
+  forum_reply: { label: 'Reply', Icon: MessageSquareReply, group: 'Community' },
+  forum_follow: { label: 'Following', Icon: MessagesSquare, group: 'Community' },
+  forum_mention: { label: 'Mention', Icon: AtSign, group: 'Community' },
+  forum_request: { label: 'Request update', Icon: Lightbulb, group: 'Community' },
+  review: { label: 'Review', Icon: BookOpenCheck, group: 'Study' },
+  weak_spots: { label: 'Weak spots', Icon: Target, group: 'Study' },
+  planner: { label: 'Planner', Icon: CalendarClock, group: 'Study' },
+} satisfies Record<db.NotificationKind, { label: string; Icon: typeof Inbox; group: FilterTab }>;
+
+const describe = (item: db.AppNotification) => {
+  if (item.to === paths.liveChat) return { label: 'Live Meet', Icon: Video, group: 'Messages' };
+  if (item.id.startsWith('cohort:')) return { label: 'Assignment', Icon: GraduationCap, group: 'Study' };
+  return KIND_META[item.kind];
 };
 
 const relativeTime = (ts: number) => {
-  const diff = Math.max(0, Date.now() - ts);
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
+  const diff = Date.now() - ts;
+  const mins = Math.floor(Math.abs(diff) / 60_000);
+  if (mins < 1) return 'Now';
+  const time = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
+  return diff < 0 ? `In ${time}` : `${time} ago`;
 };
 
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   userId, pendingInvitationCount,
   onViewInvitations,
-  onViewSettings,
 }) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<db.AppNotification[]>([]);
   const [readIds, setReadIds] = useState<Set<string>>(() => loadRead(userId));
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => loadNotificationPrefs());
-  const [tab, setTab] = useState<FilterTab>('all');
+  const [tab, setTab] = useState<FilterTab>('All');
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [undoIds, setUndoIds] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onPrefs = () => setPrefs(loadNotificationPrefs());
+    const sync = (event: StorageEvent) => {
+      if (!event.key || event.key === NOTIF_PREFS_KEY) onPrefs();
+      if (!event.key || event.key === READ_KEY + ':' + userId) {
+        setReadIds(loadRead(userId));
+        setUndoIds([]);
+      }
+    };
     window.addEventListener(NOTIF_PREFS_EVENT, onPrefs);
-    return () => window.removeEventListener(NOTIF_PREFS_EVENT, onPrefs);
-  }, []);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(NOTIF_PREFS_EVENT, onPrefs);
+      window.removeEventListener('storage', sync);
+    };
+  }, [userId]);
 
   const [failed, setFailed] = useState(false);
   const version = useRef(0);
@@ -84,12 +108,14 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       .then(next => {
         if (current !== version.current) return;
         setItems(next);
+        setLoaded(true);
         setFailed(false);
       }).catch(() => { if (current === version.current) setFailed(true); });
   };
 
   useEffect(() => {
     refresh();
+    window.addEventListener('lwa:inbox-changed', refresh);
     const id = window.setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
 
     // Real-time SSE push for instant meeting, Live Chat, and DM notifications
@@ -127,56 +153,55 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     }
 
     return () => {
+      window.removeEventListener('lwa:inbox-changed', refresh);
       window.clearInterval(id);
       es?.close();
     };
   }, []);
 
   useEffect(() => {
-    if (open) refresh(); // the Popover handles Escape and a click outside
+    if (open) {
+      refresh();
+    } else {
+      setQuery('');
+      setSearching(false);
+      setUndoIds([]);
+      setTab('All');
+    }
   }, [open]);
 
-  const markRead = (id: string) => {
-    setReadIds(prev => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      saveRead(userId, next);
-      return next;
-    });
+  useEffect(() => {
+    listRef.current?.scrollTo(0, 0);
+  }, [tab, query]);
+
+  const updateRead = (ids: string[], read: boolean, allowUndo = false) => {
+    const next = new Set(readIds);
+    for (const id of ids) {
+      if (read) next.add(id);
+      else next.delete(id);
+    }
+    setReadIds(next);
+    saveRead(userId, next);
+    setUndoIds(allowUndo ? ids : []);
   };
 
-  const markAllRead = () => {
-    setReadIds(prev => {
-      const next = new Set(prev);
-      items.forEach(i => next.add(i.id));
-      saveRead(userId, next);
-      return next;
-    });
-  };
-
-  const enabledItems = useMemo(
-    () => items.filter(i => prefs[i.kind] !== false),
-    [items, prefs],
-  );
-
-  const unreadCount = useMemo(() => {
-    const fromItems = enabledItems.filter(i => !readIds.has(i.id)).length;
-    return prefs.invitation ? Math.max(fromItems, pendingInvitationCount) : fromItems;
-  }, [enabledItems, readIds, pendingInvitationCount, prefs.invitation]);
-
-  const filtered = useMemo(() => {
-    return enabledItems.filter(i => {
-      if (tab === 'unread') return !readIds.has(i.id);
-      if (tab === 'messages') return i.kind === 'dm' || i.kind === 'invitation';
-      if (tab === 'community') return i.kind.startsWith('forum_');
-      if (tab === 'study') return i.kind === 'review' || i.kind === 'weak_spots' || i.kind === 'planner';
-      return true;
-    });
-  }, [enabledItems, readIds, tab]);
+  // Pending invitations remain actionable after reading. Only actual unread alerts count on the bell.
+  const enabled = items.filter(item => prefs[item.kind] !== false);
+  const unread = enabled.filter(item => !readIds.has(item.id));
+  const term = query.trim().toLowerCase();
+  const filtered = enabled.filter(item => {
+    const { label, group } = describe(item);
+    if (tab === 'Unread' ? readIds.has(item.id) : tab !== 'All' && tab !== group) return false;
+    return !term || [item.title, item.body, label].some(text => text.toLowerCase().includes(term));
+  });
+  const groups = [
+    { label: 'New', entries: filtered.filter(item => !readIds.has(item.id)) },
+    { label: 'Read', entries: filtered.filter(item => readIds.has(item.id)) },
+  ];
+  const muted = !Object.values(prefs).some(Boolean);
 
   const openNotification = (n: db.AppNotification) => {
-    markRead(n.id);
+    updateRead([n.id], true);
     setOpen(false);
     if (n.to.startsWith('#dm:')) {
       window.dispatchEvent(new CustomEvent('lwa:open-dm', { detail: { peerId: n.to.slice(4) } }));
@@ -186,145 +211,148 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     navigate(n.to);
   };
 
+  const emptyTitle = term ? 'No matching alerts' : muted ? 'Alerts are off'
+    : tab === 'All' || tab === 'Unread' ? 'All caught up' : `No ${tab.toLowerCase()} alerts`;
+  const EmptyIcon = term ? Search : muted ? BellOff : CircleCheck;
+  const shortcuts = [
+    { label: 'Invitations', Icon: UserPlus, action: onViewInvitations },
+    { label: 'Forum', Icon: MessagesSquare, action: () => navigate(paths.forum) },
+    { label: 'Messages', Icon: Mail, action: () => window.dispatchEvent(new CustomEvent('lwa:open-dm')) },
+    { label: 'Preferences', Icon: Settings2, action: () => navigate(paths.settings + '#alerts') },
+  ];
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>
-      <Button variant="ghost" size="icon" className="text-muted-foreground relative"
-        type="button"
-        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-       
-      >
-        <BellIcon className="h-5 w-5" />
-        {unreadCount > 0 && (
-          <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-brand-accent px-1 text-[10px] font-bold text-brand-on-accent ring-2 ring-brand-bar">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
-      </Button>
+        <Button variant="ghost" size="icon" className="relative text-muted-foreground"
+          aria-label={unread.length ? `Notifications, ${unread.length} unread` : 'Notifications'}>
+          <BellIcon className="h-5 w-5" />
+          {unread.length > 0 && (
+            <span className="absolute -right-0.5 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-brand-accent px-1 text-[10px] font-bold text-brand-on-accent ring-2 ring-brand-bar">
+              {unread.length}
+            </span>
+          )}
+        </Button>
       </PopoverTrigger></TooltipTrigger><TooltipContent>Notifications</TooltipContent></Tooltip>
 
-        <PopoverContent
-          data-shell="menu"
-          align="end"
-          sideOffset={8}
-          aria-label="Notification center"
-          className="flex max-h-[min(82dvh,var(--radix-popover-content-available-height))] w-[420px] max-w-[94vw] flex-col gap-0 overflow-hidden p-0"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-brand-border px-4 py-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-brand-text">Notifications</h2>
-              {unreadCount > 0 && (
-                <Badge variant="secondary" className="bg-brand-accent/15 text-[11px] font-semibold text-brand-gold-text">
-                  {unreadCount} new
-                </Badge>
-              )}
+      <PopoverContent data-shell="menu" align="end" sideOffset={8} collisionPadding={8}
+        aria-label="Notification center"
+        className="flex max-h-[min(86dvh,var(--radix-popover-content-available-height))] w-[466px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-y-auto rounded-2xl p-0 shadow-xl">
+        <header className="shrink-0 space-y-2 border-b bg-gradient-to-br from-primary/10 via-transparent to-transparent p-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/25 bg-gradient-to-br from-primary/20 to-primary/5 text-brand-gold-text shadow-sm max-[360px]:hidden">
+              <BellRing className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold tracking-tight">Notifications</h2>
+              <div className="text-xs tabular-nums text-muted-foreground" role="status">
+                {loaded ? `${unread.length} unread · ${enabled.length} total` : failed ? 'Offline' : 'Loading…'}
+              </div>
             </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={markAllRead}
-                className="text-xs font-medium text-brand-gold-text hover:underline"
-              >
-                Mark all read
-              </button>
+            {undoIds.length > 0 ? (
+              <Button variant="ghost" size="sm" className="gap-1 px-2 text-brand-gold-text" onClick={() => updateRead(undoIds, false)}>
+                <Undo2 />Undo
+              </Button>
+            ) : unread.length > 0 && (
+              <Button variant="ghost" size="sm" className="gap-1 px-1 text-brand-gold-text" onClick={() => updateRead(unread.map(item => item.id), true, true)}>
+                <CheckCheck className="max-[400px]:hidden" />Mark all read
+              </Button>
             )}
+            <div className="flex">
+              <Button variant="ghost" size="icon" aria-label="Search notifications" aria-expanded={searching}
+                className={searching ? 'bg-primary/10 text-brand-gold-text' : 'text-muted-foreground'}
+                onClick={() => { setSearching(!searching); setQuery(''); }}>
+                <Search />
+              </Button>
+              <Button variant="ghost" size="icon" aria-label="Close notifications" className="text-muted-foreground" onClick={() => setOpen(false)}><X /></Button>
+            </div>
           </div>
-
-          {/* Filter pills */}
-          <ToggleGroup type="single" value={String(tab)} variant="chip" size="auto" className="flex w-full shrink-0 flex-wrap items-center justify-start gap-1 border-b border-brand-border bg-brand-surface-light/35 px-2 py-2 text-xs">
-            {([
-              ['all', 'All'],
-              ['unread', 'Unread'],
-              ['community', 'Community'],
-              ['messages', 'Messages'],
-              ['study', 'Study'],
-            ] as const).map(([k, lbl]) => (
-              <ToggleGroupItem value={String(k)}
-               
-                key={k}
-               
-                onClick={() => setTab(k)}
-                className="rounded-full px-2 py-1 font-medium"
-              >
-                {lbl}
+          {searching && (
+            <input autoFocus type="search" aria-label="Search alerts" placeholder="Search alerts…"
+              value={query} onChange={e => setQuery(e.target.value)}
+              className="h-10 w-full rounded-xl border bg-background px-3 text-base outline-none focus:ring-1 focus:ring-primary sm:text-sm" />
+          )}
+          <ToggleGroup type="single" value={tab} variant="segmented" size="auto" aria-label="Filter notifications"
+            className="w-full flex-wrap gap-0.5 rounded-xl border bg-brand-well/75 p-1">
+            {filters.map(filter => (
+              <ToggleGroupItem key={filter} value={filter} onClick={() => setTab(filter)}
+                className="min-h-8 flex-auto rounded-lg px-1.5 text-xs data-[state=on]:text-brand-gold-text data-[state=on]:ring-1 data-[state=on]:ring-primary/30">
+                {filter}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+        </header>
 
+        <div ref={listRef} className="max-h-[452px] min-h-24 overflow-y-auto overscroll-contain bg-brand-well/40 px-2 pb-2">
           {failed && <div role="alert" className="flex items-center justify-between gap-2 p-3 text-xs">
             Couldn’t refresh notifications.<Button size="sm" variant="outline" onClick={refresh}>Retry</Button>
           </div>}
-          {/* Notification list */}
-          <div className="max-h-[380px] overflow-y-auto divide-y divide-brand-border">
-            {failed && !filtered.length ? null : filtered.length === 0 ? (
-              <div className="px-5 py-10 text-center">
-                <p className="text-sm font-medium text-brand-text">All caught up</p>
-                <p className="mt-1 text-xs text-brand-text-muted">
-                  {tab === 'community' ? 'Mentions, replies, followed discussions and request updates will appear here.' :
-                    'Direct messages, community activity, invitations and study reminders will appear here.'}
-                </p>
-              </div>
-            ) : (
-              filtered.map(n => {
-                const unread = !readIds.has(n.id);
-                const meta = KIND_META[n.kind];
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => openNotification(n)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-brand-surface-light ${
-                      unread ? 'bg-brand-accent/[.05]' : ''
-                    }`}
-                  >
-                    <span className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${unread ? meta.dot : 'bg-brand-text/20'}`} />
-                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge variant="secondary" className={`text-[10px] font-semibold uppercase tracking-wide ${meta.pill}`}>
-                          {meta.label}
-                        </Badge>
-                        <span className="text-[11px] tabular-nums text-brand-text-muted">{relativeTime(n.createdAt)}</span>
-                      </div>
-                      <p className={`mt-1 text-sm leading-snug ${unread ? 'font-semibold text-brand-text' : 'font-medium text-brand-text/85'}`}>
-                        {n.title}
-                      </p>
-                      {n.body && <p className="mt-0.5 line-clamp-2 text-xs text-brand-text-muted">{n.body}</p>}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          {/* Footer links */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border bg-brand-surface-light/30 px-3 py-2.5 text-xs">
-            <button
-              type="button"
-              onClick={() => { setOpen(false); onViewInvitations(); }}
-              className="text-brand-text-muted hover:text-brand-text hover:underline"
-            >
-              Invitations{pendingInvitationCount > 0 ? ` (${pendingInvitationCount})` : ''}
-            </button>
-            <button type="button" className="text-brand-gold-text" onClick={() => { setOpen(false); navigate('/forum'); }}>Forum</button>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('lwa:open-dm')); }}
-                className="text-brand-text-muted hover:text-brand-text hover:underline"
-              >
-                Messages
-              </button>
-              <button
-                type="button"
-                onClick={() => { setOpen(false); onViewSettings(); }}
-                className="text-brand-text-muted hover:text-brand-text hover:underline"
-              >
-                Preferences
-              </button>
+          {!loaded && !failed && <p className="py-8 text-center text-sm text-muted-foreground">Checking for alerts…</p>}
+          {loaded && !failed && !filtered.length && (
+            <div className="px-4 py-8 text-center">
+              <EmptyIcon className="mx-auto mb-2 size-7 text-brand-gold-text" />
+              <p className="text-sm font-semibold">{emptyTitle}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {term ? 'Try a different keyword or filter.' : muted ? 'Choose which alerts to receive in Preferences.'
+                  : tab === 'Unread' ? 'You’ve read all your notifications.' : 'New notifications will appear here.'}
+              </p>
+              {(term || tab !== 'All') && !muted && (
+                <Button variant="link" size="sm" onClick={() => { setTab('All'); setQuery(''); }}>Show all alerts</Button>
+              )}
             </div>
-          </div>
-        </PopoverContent>
+          )}
+          {groups.map(({ label, entries }) => entries.length > 0 && (
+            <section key={label} aria-label={label} className="space-y-1.5">
+              <h3 className="px-2 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {label} · {entries.length}
+              </h3>
+              {entries.map(item => {
+                const isNew = !readIds.has(item.id);
+                const { label: category, Icon } = describe(item);
+                const action = isNew ? 'Mark as read' : 'Mark as unread';
+                return (
+                  <div key={item.id} className={`flex items-center rounded-xl border bg-card transition-colors hover:border-primary/50 ${isNew ? 'border-primary/25 bg-gradient-to-r from-primary/[.07] to-transparent' : ''}`}>
+                    <button type="button" onClick={() => openNotification(item)}
+                      className="flex min-w-0 flex-1 items-start gap-2.5 rounded-xl py-3 pl-3 text-left focus-visible:outline-offset-[-2px]">
+                      <span className={`relative grid size-9 shrink-0 place-items-center rounded-xl ${isNew ? 'bg-primary/10 text-brand-gold-text' : 'bg-muted text-muted-foreground'}`}>
+                        <Icon className="size-[18px]" />
+                        {isNew && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-card"><span className="sr-only">Unread notification</span></span>}
+                      </span>
+                      <span className="min-w-0 flex-1 space-y-0.5 [overflow-wrap:anywhere]">
+                        <span className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+                          <span className={isNew ? 'font-medium text-brand-gold-text' : 'text-muted-foreground'}>{category}</span>
+                          <time className="text-[11px] tabular-nums text-muted-foreground" title={new Date(item.createdAt).toLocaleString()}>{relativeTime(item.createdAt)}</time>
+                        </span>
+                        <span className={`block text-sm leading-snug ${isNew ? 'font-semibold' : 'font-medium'}`}>{item.title}</span>
+                        {item.body && <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{item.body}</span>}
+                      </span>
+                    </button>
+                    <Button variant="ghost" size="icon" className="mx-1 size-10 shrink-0 text-muted-foreground hover:text-brand-gold-text"
+                      title={action} aria-label={`${action} — ${item.title}`} onClick={() => updateRead([item.id], isNew)}>
+                      {isNew ? <MailOpen /> : <Mail />}
+                    </Button>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+
+        <footer className="grid shrink-0 grid-cols-4 border-t bg-card p-1.5">
+          {shortcuts.map(({ label, Icon, action }) => (
+            <button type="button" key={label} className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-muted-foreground hover:bg-primary/10 hover:text-brand-gold-text sm:text-xs"
+              onClick={() => { setOpen(false); action(); }}>
+              <span className="relative">
+                <Icon className="size-4" />
+                {label === 'Invitations' && pendingInvitationCount > 0 && (
+                  <span className="absolute -top-1 left-full ml-1 text-[10px] font-semibold text-brand-gold-text">{pendingInvitationCount}</span>
+                )}
+              </span>
+              {label}
+            </button>
+          ))}
+        </footer>
+      </PopoverContent>
     </Popover>
   );
 };

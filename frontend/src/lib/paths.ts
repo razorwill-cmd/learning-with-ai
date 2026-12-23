@@ -23,6 +23,10 @@ export const paths = {
   scormCourses: '/scorm-courses',
   marketplace: '/marketplace',
   knowledgeMap: '/knowledge-map',
+  courseKnowledge: (planId: string) => `/knowledge-map?course=${encodeURIComponent(planId)}`,
+  courseMap: (planId: string, moduleId?: string) =>
+    `/plans/${planId}?view=map${moduleId ? '&module=' + encodeURIComponent(moduleId) : ''}`,
+  moduleOutline: (planId: string, moduleId: string) => `/plans/${planId}?view=outline&module=${encodeURIComponent(moduleId)}`,
   analytics: '/analytics',
   planner: '/planner',
   weakSpots: '/weak-spots',

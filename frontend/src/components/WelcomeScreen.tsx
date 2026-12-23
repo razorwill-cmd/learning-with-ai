@@ -126,7 +126,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
     return () => { live = false; };
   }, [user.id]);
 
-  const { plan: study, ready: studyReady, change: changeStudy } = useStudyPlan(user.id, learningPlans.length > 0, review?.due);
+  const { plan: study, ready: studyReady, change: changeStudy } = useStudyPlan(user.id, learningPlans.length > 0, review ? review.due + (review.flashcardsDue ?? 0) : undefined);
 
   // The course to continue: most recently opened course first, else one under way, else any with a lesson left, else newest.
   const recentActivity = useMemo(() => lastActivity(user.id), [user.id]);
@@ -201,7 +201,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
 
   const bookmark = recentActivity.planId === focus.id && (!recentActivity.legacy || focus.ownerId === user.id) ? recentActivity.lessonId : undefined;
   const continueCard = <ContinueCard plan={focus} savedLessonId={bookmark} onResume={onResumeLesson} onWriteLessons={onGenerateLessons} onOpenPlan={onSelectPlan} onStartQuiz={onStartQuiz} />;
-  const scoreChart = scores.length >= 3 ? <section className="card p-5" aria-label="Best quiz scores"><h2 className={label}>Best quiz score for each module</h2><div className="mt-6"><Suspense fallback={<div className="h-44" />}><ScoreBars scores={scores} /></Suspense></div></section> : null;
+  const scoreChart = scores.length >= 3 ? <section className="card p-5" aria-label="Best quiz scores"><h2 className="text-lg font-semibold tracking-tight">Best quiz scores</h2><p className={label}>By module across your courses</p><div className="mt-6"><Suspense fallback={<div className="h-44" />}><ScoreBars scores={scores} /></Suspense></div></section> : null;
   // Nothing left in any planned course, or no study time: Home is as it is without a plan.
   const planned = Boolean(study && study.week.some(m => m > 0) && (study.done.length || study.courses.some(c => c.lessonsLeft || c.quizzesLeft)));
   const canPlan = Boolean(study && study.week.some(m => m > 0) && study.available.some(c => c.id === focus.id));
@@ -246,7 +246,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
             )}
           </div>
         </div>
-        <dl className="dash-stats mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl className="dash-stats mt-4 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
           {stats.map(([l, v]) => (
             <div key={l} className="card px-4 py-3">
               <dt className="text-xs font-medium text-brand-text-muted">{l}</dt>
@@ -255,7 +255,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
           ))}
         </dl>
         {!listed.length && <div role="status" className="mt-3 text-sm">No plans match. <Button variant="link" onClick={() => { setSearch(''); setFilter('all'); }}>Clear search and filters</Button></div>}
-        <ul className="dash-plans mt-4">
+        <ul className="dash-plans mt-5">
           {listed.map((p, index) => {
             const allLessons = lessonsOf(p);
             const doneLessons = allLessons.filter(l => l.completed).length;
@@ -344,7 +344,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
     </section>
   );
   return (
-    <div className="page space-y-5">
+    <div className="page space-y-5 lg:space-y-7">
       {notice}
       {sprintOpen && <Suspense fallback={null}><MicroSprintModal plans={learningPlans} onClose={() => setSprintOpen(false)} /></Suspense>}
       <DashboardLayout key={user.id} userId={user.id} header={customize => <>
@@ -369,7 +369,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = React.memo(({ user, r
         today, courses: plans, community,
         week: <Week data={activity} goal={goal} choose={chooseGoal} retry={() => setRefresh(n => n + 1)} />,
         coach: <Coach key={focus.id} focus={focus} review={review} study={planned ? study : null} />,
-        mastery: <div className="space-y-4"><Mastery plans={learningPlans} focus={focus} />{scoreChart}</div>,
+        mastery: <Mastery plans={learningPlans} focus={focus} />,
+        scores: scoreChart,
         achievements: <Achievements plans={learningPlans} />,
         activity: activity ? <StudyHeatmap source={activity} goal={goal} /> : activity === null ?
           <div className="card p-5 text-sm">Study history is unavailable. <Button variant="link" onClick={() => setRefresh(n => n + 1)}>Reload history</Button></div> : null,

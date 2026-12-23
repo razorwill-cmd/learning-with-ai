@@ -178,7 +178,6 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <NotificationCenter key={user.id} userId={user.id}
           pendingInvitationCount={pendingInvitationCount}
           onViewInvitations={onViewInvitations}
-          onViewSettings={onViewSettings}
         />
         <AppearanceButton variant="icon" />
         <DropdownMenu>

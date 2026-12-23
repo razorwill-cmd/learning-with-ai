@@ -1,6 +1,6 @@
 import { NotificationKind } from '../services/db';
 
-const KEY = 'lwa:notif-prefs';
+export const NOTIF_PREFS_KEY = 'lwa:notif-prefs';
 export const NOTIF_PREFS_EVENT = 'lwa:notif-prefs-changed';
 
 export type NotificationPrefs = Record<NotificationKind, boolean>;
@@ -19,7 +19,7 @@ export const DEFAULT_NOTIF_PREFS: NotificationPrefs = {
 
 export const loadNotificationPrefs = (): NotificationPrefs => {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    const raw = JSON.parse(localStorage.getItem(NOTIF_PREFS_KEY) || '{}');
     return {
       dm: raw.dm !== false,
       invitation: raw.invitation !== false,
@@ -38,7 +38,7 @@ export const loadNotificationPrefs = (): NotificationPrefs => {
 
 export const saveNotificationPrefs = (next: NotificationPrefs) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(next));
     window.dispatchEvent(new CustomEvent(NOTIF_PREFS_EVENT));
   } catch {
     /* ignore */

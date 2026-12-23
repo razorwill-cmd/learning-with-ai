@@ -25,12 +25,16 @@ import { ReadingComfortMenu } from './ReadingComfortMenu';
 import { SpeakerIcon } from './icons/SpeakerIcon';
 import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/speech';
 import { scrollBehavior } from '../lib/motion';
-import * as db from '../services/db';
+import { LessonIntro } from './LessonIntro';
+import { LessonStreamOverlay } from './LessonStreamOverlay';
+import { TextbookProse } from './TextbookProse';
+import type { LessonStreamController } from '../hooks/useLessonStream';
+import './lesson.css';
 import { Button } from '@/src/components/ui/button';
 import { Progress } from '@/src/components/ui/progress';
 import { Spinner } from '@/src/components/ui/spinner';
 import { Alert, AlertDescription } from '@/src/components/ui/alert';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, FlaskConical, Clapperboard, Globe2 } from 'lucide-react';
 import { Toggle } from '@/src/components/ui/toggle';
 
 const InteractiveLabModal = React.lazy(() => import('./InteractiveLabModal').then(m => ({ default: m.InteractiveLabModal })));
@@ -51,6 +55,7 @@ interface LessonViewProps {
   // The knowledge check being written for this lesson, if any: its step while running, or its error.
   checkJob?: { step: string; error: string | null } | null;
   onRetryCheck?: () => void;
+  stream?: LessonStreamController;
   model: string;
 }
 
@@ -68,6 +73,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   onGenerateExercises,
   checkJob,
   onRetryCheck,
+  stream,
   model,
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -103,6 +109,106 @@ export const LessonView: React.FC<LessonViewProps> = ({
   useEffect(() => {
     contentRef.current?.scrollTo(0, 0);
   }, [lesson.id]);
+
+  // Smart auto-scroll while live Markdown tokens stream: follows incoming text near the bottom,
+  // and pauses immediately if the learner scrolls up to read earlier paragraphs.
+  const autoScrollRef = useRef(true);
+  const programmaticScrollRef = useRef(false);
+  const lastScrollTopRef = useRef(0);
+  const [autoScrollPaused, setAutoScrollPaused] = useState(false);
+  const streamActive = Boolean(stream?.isActive);
+  const streamState = stream?.state;
+  const streamMarkdown = stream?.markdown || '';
+
+  useEffect(() => {
+    if (streamState === 'connecting' || streamState === 'idle') {
+      autoScrollRef.current = true;
+      setAutoScrollPaused(false);
+    }
+    if (streamState === 'connecting' && stream?.isRefresh) {
+      contentRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
+    }
+  }, [streamState, stream?.isRefresh, lesson.id]);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || !streamActive) return;
+    const NEAR_BOTTOM = 84;
+    lastScrollTopRef.current = el.scrollTop;
+
+    const pause = () => {
+      if (autoScrollRef.current) {
+        autoScrollRef.current = false;
+        setAutoScrollPaused(true);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) pause();
+    };
+
+    let touchStartY = 0;
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartY = e.touches[0]?.clientY ?? 0;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY ?? touchStartY;
+      // Dragging finger downward scrolls content upward.
+      if (y - touchStartY > 12) pause();
+    };
+
+    const onScroll = () => {
+      const top = el.scrollTop;
+      const dist = el.scrollHeight - top - el.clientHeight;
+      if (programmaticScrollRef.current) {
+        lastScrollTopRef.current = top;
+        return;
+      }
+      if (top < lastScrollTopRef.current - 4 && dist > NEAR_BOTTOM) {
+        pause();
+      } else if (dist <= NEAR_BOTTOM && !autoScrollRef.current) {
+        autoScrollRef.current = true;
+        setAutoScrollPaused(false);
+      }
+      lastScrollTopRef.current = top;
+    };
+
+    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+    };
+  }, [streamActive]);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || !streamActive || !streamMarkdown || !autoScrollRef.current) return;
+    programmaticScrollRef.current = true;
+    el.scrollTop = el.scrollHeight - el.clientHeight;
+    lastScrollTopRef.current = el.scrollTop;
+    const raf = requestAnimationFrame(() => {
+      programmaticScrollRef.current = false;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [streamActive, streamMarkdown]);
+
+  const resumeAutoScroll = useCallback(() => {
+    const el = contentRef.current;
+    autoScrollRef.current = true;
+    setAutoScrollPaused(false);
+    if (!el) return;
+    programmaticScrollRef.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: scrollBehavior() });
+    setTimeout(() => {
+      programmaticScrollRef.current = false;
+      if (contentRef.current) lastScrollTopRef.current = contentRef.current.scrollTop;
+    }, 350);
+  }, []);
   
   const fileName = `${plan.title}-${lesson.title}`.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 120);
 
@@ -199,7 +305,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     const hasExercises = lesson.exercises && lesson.exercises.length > 0;
     if (hasExercises) {
         return (
-            <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border">
+            <div ref={checkRef} id="lesson-check" tabIndex={-1} className="scroll-mt-5 mt-10 pt-6 border-t border-brand-border">
                 <h3 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold text-brand-text mb-6 focus:outline-none">Check yourself</h3>
                 <div className="space-y-8">
                     {lesson.exercises!.map((exercise, index) => (
@@ -211,7 +317,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     }
 
     return (
-        <div ref={checkRef} className="mt-10 pt-6 border-t border-brand-border text-center">
+        <div ref={checkRef} id="lesson-check" tabIndex={-1} className="scroll-mt-5 mt-10 pt-6 border-t border-brand-border text-center">
              <span className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-brand-gold/15 text-brand-gold-text"><ClipboardCheckIcon className="h-7 w-7" /></span>
             <h3 className="text-2xl font-semibold text-brand-text mt-4 mb-2">Check yourself</h3>
             <p className="text-brand-text-muted mb-6 max-w-lg mx-auto">A few exercises on this lesson, to try what you just read.</p>
@@ -229,13 +335,52 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
   const about = useMemo(() => ({ planTitle: plan.title, lessonTitle: lesson.title }), [plan.title, lesson.title]);
 
-  const renderContent = () => {
-    const hasContent = lesson.contentParts && lesson.contentParts.length > 0;
+  const hasPersistedContent = Boolean(lesson.contentParts && lesson.contentParts.length > 0);
+  const showingStreamTokens = Boolean(
+    stream &&
+      stream.hasTokens &&
+      (stream.isActive || stream.state === 'error' || stream.state === 'aborted' || (!hasPersistedContent && stream.state === 'done')),
+  );
+  const showingStreamCanvas = showingStreamTokens || (!hasPersistedContent && Boolean(stream && stream.state !== 'idle'));
 
-    if (!hasContent) {
+  const renderContent = () => {
+    if (showingStreamTokens && stream) {
+      return (
+        <div className="lesson-stream-canvas" data-streaming={stream.state === 'streaming'}>
+          <TextbookProse
+            text={stream.markdown}
+            planId={plan.hasMaterialPages ? plan.id : undefined}
+            className="prose max-w-[75ch] text-[17px] leading-[1.75]"
+          />
+          {stream.state === 'streaming' && (
+            <span className="lesson-stream-caret" aria-hidden="true" />
+          )}
+        </div>
+      );
+    }
+
+    if (!hasPersistedContent) {
+      if (stream && stream.state !== 'idle') {
+        return (
+          <div className="lesson-stream-skeleton space-y-5 py-2" aria-hidden="true">
+            <div className="h-6 w-2/5 rounded-md bg-brand-text/[.07]" />
+            <div className="space-y-2.5">
+              <div className="h-4 w-full rounded bg-brand-text/[.055]" />
+              <div className="h-4 w-11/12 rounded bg-brand-text/[.055]" />
+              <div className="h-4 w-4/5 rounded bg-brand-text/[.055]" />
+            </div>
+            <div className="h-28 w-full rounded-xl bg-brand-text/[.045]" />
+            <div className="space-y-2.5 pt-2">
+              <div className="h-5 w-1/3 rounded-md bg-brand-text/[.065]" />
+              <div className="h-4 w-full rounded bg-brand-text/[.05]" />
+              <div className="h-4 w-5/6 rounded bg-brand-text/[.05]" />
+            </div>
+          </div>
+        );
+      }
       return <div className="text-center p-8 text-brand-text-muted">Writing this lesson…</div>;
     }
-    
+
     return (
         <>
             <FormattedCode textbookPlanId={plan.hasMaterialPages ? plan.id : undefined} parts={lesson.contentParts!} sources={lesson.sources} about={about} />
@@ -244,15 +389,18 @@ export const LessonView: React.FC<LessonViewProps> = ({
     );
   }
 
-  const hasContents = sectionsOf(lesson.contentParts || []).length > 1; // then narrow screens get the contents button
+  const sectionCount = showingStreamCanvas ? 0 : sectionsOf(lesson.contentParts || []).length;
+  const hasContents = sectionCount > 1;
   const lessons = currentModule?.lessons || [];
   const at = lessons.findIndex(l => l.id === lesson.id);
   const nextUp = lessons[at + 1];
+  const previous = lessons[at - 1];
+  const canGoBack = previous && (at === 1 || previous.completed || lessons[at - 2]?.completed);
   const [drawer, setDrawer] = useState(false);
   const [contentsOpen, setContentsOpen] = useState(false);
   // The lesson's own text (its parts), for highlights and for listening.
   const textRoot = useRef<HTMLDivElement>(null);
-  const written = Boolean(lesson.contentParts?.length);
+  const written = hasPersistedContent && !showingStreamCanvas && !streamActive;
   const [listening, setListening] = useState(false);
   const [labOpen, setLabOpen] = useState(false);
   const [explainerOpen, setExplainerOpen] = useState(false);
@@ -266,50 +414,56 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const lessonsButton = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
   const complete = async () => { setIsCompleting(true); try { await onCompleteLesson(lesson); } finally { setIsCompleting(false); } };
-  const finish = lesson.contentParts && lesson.contentParts.length > 0 && !lesson.completed
-    ? <Button className="min-w-0 px-4 text-center leading-tight sm:flex-shrink-0 sm:px-6" disabled={isCompleting || Boolean(waitingFor)} onClick={complete} aria-live="polite">{waitingFor || completionButtonText}</Button> : null;
+  const finish = written && !lesson.completed
+    ? <Button className="h-auto min-h-9 min-w-0 whitespace-normal px-2 text-center leading-tight sm:flex-shrink-0 sm:px-6" disabled={isCompleting || Boolean(waitingFor)} onClick={complete} aria-live="polite">{waitingFor || completionButtonText}</Button> : null;
   const done = lessons.filter(l => l.completed).length;
 
   // Radix leaves live regions exposed. Keep the controls inside them inert while either portaled sheet is open.
   return (
-    <div inert={drawer || contentsOpen} className="absolute inset-0 flex flex-col">
+    <div inert={drawer || contentsOpen} className="lesson-reader absolute inset-0 flex flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={contentRef} className="page !relative !inset-auto min-h-0 flex-1">
         <button onClick={onBackToPlan} className="mb-3 flex max-w-full items-center gap-2 text-sm text-brand-text-muted hover:text-brand-text xl:hidden"><ArrowLeftIcon className="h-4 w-4 flex-shrink-0" /><span className="truncate">{shortTitle(plan.title)}</span></button>
-        <div className="mx-auto grid max-w-[1180px] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="lesson-layout" data-contents={hasContents}>
           <div className="min-w-0">
-            <article ref={pdfExportRef} className="card lesson-sheet p-4 sm:p-10">
-              <div>
-                <div className="mb-5 flex flex-wrap items-center gap-2" data-html2canvas-ignore>
+            <article ref={pdfExportRef} className="card lesson-sheet">
+              <LessonIntro planId={plan.id} lesson={lesson} moduleNumber={plan.modules.findIndex(m => m === currentModule) + 1} number={at + 1} sections={sectionCount}>
                   <Button variant="outline" className="px-3 py-1.5" ref={lessonsButton} onClick={() => setDrawer(true)}><BookOpenIcon className="h-4 w-4" />Lessons · {at + 1} of {lessons.length}</Button>
-                  <Menu place="below-start" panelClassName="w-48" buttonClassName="px-3 py-1.5" label={<><DownloadIcon className="h-4 w-4" />Export</>}>
+                  {written && (speechAvailable() || kokoro) && <Toggle pressed={listening} variant="outline" className="px-3 py-1.5" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }}><SpeakerIcon className="h-4 w-4" />Listen</Toggle>}
+                  {written && <Button variant="outline" className="px-3 py-1.5" type="button" onClick={() => setLabOpen(true)}><FlaskConical />Practice lab</Button>}
+                  {written && hasExplainer && <Button variant="outline" className="px-3 py-1.5" type="button" onClick={() => setExplainerOpen(true)}><Clapperboard />Explainer video</Button>}
+                  <ReadingComfortMenu />
+                  {written && <Menu place="below-start" panelClassName="w-48" buttonClassName="px-3 py-1.5" label={<><DownloadIcon className="h-4 w-4" />Export</>}>
                     <button className={menuItem} onClick={handlePrintToPdf}><PrinterIcon className="h-4 w-4" />PDF</button>
                     <button className={menuItem} onClick={handleExportMarkdown}><DownloadIcon className="h-4 w-4" />Markdown</button>
-                  </Menu>
-                  {written && (speechAvailable() || kokoro) && <Toggle pressed={listening} variant="outline" className="px-3 py-1.5" onClick={() => { if (!listening) { primeSpeech(); primeAudio(); } setListening(l => !l); }}><SpeakerIcon className="h-4 w-4" />Listen</Toggle>}
-                  {written && <Button variant="outline" className="px-3 py-1.5" type="button" onClick={() => setLabOpen(true)}>Practice lab</Button>}
-                  {written && hasExplainer && <Button variant="outline" className="px-3 py-1.5" type="button" onClick={() => setExplainerOpen(true)}>Explainer video</Button>}
-                  <ReadingComfortMenu />
-                </div>
-                <h1 className="break-words [overflow-wrap:anywhere] text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
-                <p className="mt-2 max-w-[70ch] text-lg text-brand-text-muted">{lesson.description}</p>
-                {lesson.concepts && lesson.concepts.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-1.5"><h2 className="mr-1 text-sm text-brand-text-muted">Key concepts</h2><ul className="contents">{lesson.concepts.map(c => <li key={c}><button type="button" title="Click to save as a flashcard" onClick={async () => { try { await db.addFlashcard({ front: c, back: `${lesson.title} — ${lesson.description}`, planId: plan.id, lessonId: lesson.id }); notify(`Saved flashcard: ${c}`); } catch (e: any) { notify(e?.message || 'Could not save flashcard.'); } }} className="chip py-1 text-sm hover:border-brand-text/30 hover:text-brand-text">{c}</button></li>)}</ul></div>}
-              </div>
-              <hr className="my-7 border-brand-border" />
-              <div ref={textRoot} data-lesson-body className="max-w-[70ch]">{renderContent()}</div>
+                  </Menu>}
+              </LessonIntro>
+              <div ref={textRoot} data-lesson-body className="mx-auto max-w-[70ch]">{renderContent()}</div>
             </article>
             {written && <TeachBack planId={plan.id} lessonId={lesson.id} />}
             {written && <HighlightLayer planId={plan.id} lessonId={lesson.id} root={textRoot} parts={lesson.contentParts} />}
-            <section className="card mt-4 p-6 sm:px-10" aria-label="Sources">
-              <h2 className="text-sm text-brand-text-muted">Sources</h2>
+            {written && <section className="card mt-4 p-6 sm:px-10" aria-label="Sources">
+              <h2 className="flex items-center gap-2 font-semibold"><Globe2 className="size-4 text-brand-gold-text" />Sources</h2>
               {lesson.sources?.length ? <><div className="mt-3"><SourceList sources={lesson.sources} /></div>{lesson.checkedAt && <p className="mt-3 text-xs text-brand-text-muted">Checked {new Date(lesson.checkedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>}</> : <p className="mt-2 text-sm">Written from the AI's own knowledge, without checking the web. Details may be out of date.</p>}
               {lesson.referencesChecked && <p className="mt-3 text-sm">Page references were checked against your material. AI can still be wrong, so open a page to see for yourself.</p>}
               {isOwner && <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline" className="px-4 py-2" onClick={onUpdate}>{lesson.sources?.length ? 'Check again' : 'Check against the web'}</Button>{lesson.canRestore && <Button variant="ghost" className="px-4 py-2 text-brand-text-muted hover:text-brand-text" onClick={onRestore}>Switch to the other version</Button>}</div>}
-            </section>
+            </section>}
           </div>
 
-          <LessonContents parts={lesson.contentParts || []} lessonId={lesson.id} />
+          {written && <LessonContents parts={lesson.contentParts || []} lessonId={lesson.id} />}
         </div>
+      </div>
+
+      {stream && (
+        <LessonStreamOverlay
+          stream={stream}
+          hasPersistedContent={hasPersistedContent}
+          autoScrollPaused={autoScrollPaused}
+          onResumeAutoScroll={resumeAutoScroll}
+          onBackToPlan={onBackToPlan}
+        />
+      )}
       </div>
 
       {listening && <ListenPlayer root={textRoot} onClose={() => setListening(false)} />}
@@ -317,14 +471,21 @@ export const LessonView: React.FC<LessonViewProps> = ({
       {explainerOpen && <Suspense fallback={null}><ExplainerVideoModal planId={plan.id} lessonId={lesson.id} lessonTitle={lesson.title} onClose={() => setExplainerOpen(false)} /></Suspense>}
       {/* Pinned to the bottom, outside the scrolling area, so it never covers the end of the lesson. */}
       <nav aria-label="Lesson navigation" className="gutter glass-bar flex-shrink-0 border-t border-brand-border/70 bg-brand-bg py-3">
-        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 sm:gap-4">
+        <div className="lesson-navigation flex items-center justify-between gap-2 sm:gap-4">
           {/* On phones the contents button stands alone on the left and never shrinks under the main button. */}
           <div className={`flex items-center gap-3 ${hasContents ? 'flex-shrink-0 sm:min-w-0 sm:flex-shrink' : 'min-w-0'}`}>
             <ContentsSheet open={contentsOpen} setOpen={setContentsOpen} parts={lesson.contentParts || []} lessonId={lesson.id} />
-            <p className={`min-w-0 truncate text-sm text-brand-text-muted ${hasContents ? 'hidden sm:block' : ''}`}>Lesson {at + 1} of {lessons.length}<span className="hidden sm:inline"> · Next: <span className="text-brand-text">{nextUp ? nextUp.title : 'the module quiz'}</span></span></p>
+            <div className={`min-w-0 text-sm text-brand-text-muted ${hasContents ? 'hidden sm:block' : ''}`}>
+              <p className="truncate"><span className="font-medium text-brand-text">Lesson {at + 1} of {lessons.length}</span>
+                <span className="hidden sm:inline"> · Next: {nextUp ? nextUp.title : 'the module quiz'}</span>
+              </p>
+              <Progress value={lessons.length ? done * 100 / lessons.length : 0} aria-label="Module lessons finished" className="mt-1.5 h-1 w-40 max-w-full" />
+            </div>
           </div>
-          {finish || (lesson.completed && nextUp ? <Button variant="outline" className="flex-shrink-0" onClick={() => onSelectLesson(nextUp)}>Next lesson<ArrowRightIcon className="h-4 w-4" /></Button>
-            : lesson.completed && onTakeQuiz ? <Button variant="outline" className="flex-shrink-0" onClick={onTakeQuiz}>Take the quiz<ArrowRightIcon className="h-4 w-4" /></Button> : null)}
+          {canGoBack && <Button variant="outline" size="icon" className="ml-auto shrink-0" onClick={() => onSelectLesson(previous)}
+            title={previous.title} aria-label="Previous lesson"><ArrowLeftIcon className="size-4" /></Button>}
+          {finish || (lesson.completed && nextUp ? <Button className="flex-shrink-0" onClick={() => onSelectLesson(nextUp)}>Next lesson<ArrowRightIcon className="h-4 w-4" /></Button>
+            : lesson.completed && onTakeQuiz ? <Button className="flex-shrink-0" onClick={onTakeQuiz}>Take the quiz<ArrowRightIcon className="h-4 w-4" /></Button> : null)}
         </div>
       </nav>
       </div>
@@ -337,12 +498,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <div className="min-w-0"><button onClick={() => { setDrawer(false); onBackToPlan(); }} className="flex items-center gap-2 text-left text-sm text-brand-text-muted hover:text-brand-text"><ArrowLeftIcon className="h-4 w-4" />{shortTitle(plan.title)}</button><p className="mt-3 font-medium leading-snug">{currentModule?.title}</p></div>
             <Button variant="ghost" size="icon" className="text-muted-foreground flex-shrink-0" ref={drawerClose} onClick={() => setDrawer(false)} aria-label="Close lessons"><XIcon className="h-5 w-5" /></Button>
           </div>
-          <Progress value={lessons.length ? (done / lessons.length) * 100 : 0} className="mt-3 h-1.5" aria-label="Lessons finished" />
+          <Progress value={lessons.length ? (done / lessons.length) * 100 : 0} className="mt-3 h-1.5 shrink-0" aria-label="Lessons finished" />
           <ol className="-mx-1 mt-4">{lessons.map((l, i) => {
             const open = i === 0 || l.completed || lessons[i - 1]?.completed;
             const now = l.id === lesson.id;
             return <li key={l.id} className="relative"><RailLine first={i === 0} last={i === lessons.length - 1} left="left-[19px]" size="md" />
-              <button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`relative flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-text/[.06] font-medium text-brand-text' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted/60'}`}>
+              <button disabled={!open || now} onClick={() => { setDrawer(false); onSelectLesson(l); }} aria-current={now ? 'true' : undefined} className={`relative flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm leading-snug transition ${now ? 'bg-brand-gold/10 font-medium text-brand-gold-text' : open ? 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text' : 'text-brand-text-muted/60'}`}>
               <RailDot mark={now ? 'current' : l.completed ? 'done' : 'todo'} on="panel" dim={!open} /><span className="min-w-0">{l.title}</span><span className="sr-only">{l.completed ? ', finished' : !open ? ', locked' : ''}</span></button></li>;
           })}</ol>
         </SheetContent>

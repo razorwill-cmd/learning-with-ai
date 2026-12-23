@@ -1,3 +1,4 @@
+/* global document, localStorage, process, getComputedStyle, Buffer */
 import { expect, test } from '@playwright/test';
 
 // Intercept failed refreshes before they can be handled by the offline cache.
@@ -37,6 +38,9 @@ test('review comes in rounds that are easy to get through', async ({ page, reque
   await expect.poll(async () => (await get('/api/review')).due, { timeout: 20_000 }).toBe(12);
   const review = await get('/api/review');
   expect(review.cards.slice(0, 3).map(c => c.weak)).toEqual([true, true, true]); // weak spots first
+  expect(review.flashcardsDue).toBe(1);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Study coach' })).toContainText('13 items ready to review');
   expect(review.courses).toEqual([{ planId: plan.id, title: 'Rust Programming', due: 12 }]);
 
   // More than a quick round: choose.
@@ -47,7 +51,26 @@ test('review comes in rounds that are easy to get through', async ({ page, reque
   await expect(ready.getByRole('listitem').filter({ hasText: 'Rust Programming' })).toContainText('12');
   await expect(ready.getByRole('listitem').filter({ hasText: 'Flashcards' })).toContainText('1');
   expect(await sideways()).toEqual([]);
-  await page.screenshot({ path: info.outputPath('start.png') });
+  if (info.project.name !== 'phone') await expect(page.getByRole('link', { name: 'Review, 13 ready' })).toBeVisible();
+  for (const theme of ['mixed', 'light', 'dark']) {
+    await page.evaluate(t => {
+      document.documentElement.dataset.theme = t;
+      document.documentElement.dataset.accent = 'teal';
+    }, theme);
+    expect(await sideways()).toEqual([]);
+  }
+  await page.screenshot({ path: info.outputPath('start.png'), animations: 'disabled' });
+  await ready.getByRole('button', { name: /Rust Programming/ }).click();
+  await expect(ready.getByRole('heading', { name: '12 items ready' })).toBeVisible();
+  await ready.getByRole('button', { name: /^Mini round: 5/ }).click();
+  await expect(page.getByText('0 of 5', { exact: true })).toBeVisible();
+  await expect(page.getByText('5 questions · 0 flashcards')).toBeVisible();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.keyboard.press('1');
+  await page.getByRole('button', { name: 'Choose another round' }).click();
+  await ready.getByRole('button', { name: /Flashcards/ }).click();
+  await expect(ready.getByRole('heading', { name: '1 item ready' })).toBeVisible();
+  await ready.getByRole('button', { name: /All items/ }).click();
   await ready.getByRole('button', { name: /^Quick round: 10/ }).click();
   await expect(page.getByText('0 of 10', { exact: true })).toBeVisible();
 
@@ -64,6 +87,7 @@ test('review comes in rounds that are easy to get through', async ({ page, reque
       continue;
     }
     if (!missed) {
+      await page.screenshot({ path: info.outputPath('round.png') });
       await option('Wrong A').click();
       await expect(page.getByText('Not quite. It comes back at the end of this round.')).toBeVisible();
       missed = true;
@@ -86,6 +110,12 @@ test('review comes in rounds that are easy to get through', async ({ page, reque
   const done = page.getByRole('region', { name: 'Round done' });
   await expect(done.getByText('9 of 10 right first time.')).toBeVisible();
   await expect(done.getByRole('list', { name: 'Coming back' })).toBeVisible();
+  const recap = done.getByRole('region', { name: 'Worth revisiting' });
+  await expect(recap.locator('details')).toHaveCount(2);
+  await recap.locator('summary').filter({ hasText: 'Missed' }).click();
+  await expect(recap.getByText('Because.', { exact: true }).first()).toBeVisible();
+  await expect(recap.getByRole('link', { name: /Review module/ }).first()).toHaveAttribute('href', /view=outline&module=/);
+  expect(await sideways()).toEqual([]);
   await page.screenshot({ path: info.outputPath('done.png') });
 
   // Only a question just answered right can come back sooner: not one that is due.
@@ -166,4 +196,38 @@ test('a single imported flashcard survives retries and a failed refresh', async 
   } finally {
     await request.delete(path, { headers });
   }
+});
+
+test('ending a flashcard round leaves unseen cards due and keeps the first miss', async ({ page, request }, info) => {
+  const reg = await request.post('/api/auth/register', { data: { name: 'Rowan', email: 'recap-' + info.project.name + '-' + Date.now() + '@example.invalid', password: 'Long-pass-123!x' } });
+  expect(reg.ok()).toBeTruthy();
+  const { token } = await reg.json();
+  const headers = { Authorization: 'Bearer ' + token };
+  for (const [front, back] of [['What does DNS do?', 'Resolves domain names'], ['Name a transport protocol', 'TCP']]) {
+    expect((await request.post('/api/flashcards', { headers, data: { front, back } })).ok()).toBeTruthy();
+  }
+  await page.addInitScript(t => {
+    localStorage.setItem('authToken', t);
+    localStorage.setItem('theme', 'dark');
+    localStorage.setItem('accent', 'teal');
+  }, token);
+  const button = name => page.getByRole('button', { name, exact: true });
+  await page.goto('/review');
+  await expect(button('Show the answer')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('flashcard.png') });
+  await button('Show the answer').click();
+  await button('Not yet').click();
+  await button('Pause').click();
+  await button('Resume').click();
+  await button('Pause').click();
+  await button('End round').click();
+  await expect(page.getByText('0 of 1 right first time.')).toBeVisible();
+  await expect(page.locator('dt').filter({ hasText: 'Skipped' }).locator('..')).toContainText('1');
+  await expect(page.locator('.review-recap details')).toHaveCount(1);
+  await expect(button('Keep going (1 left)')).toBeVisible();
+  if (info.project.name !== 'phone') await expect(page.getByRole('link', { name: 'Review, 1 ready' })).toBeVisible();
+  await button('Keep going (1 left)').click();
+  await button('Skip').click();
+  await expect(page.getByRole('heading', { name: 'Nothing answered' })).toBeVisible();
+  await expect(button('Keep going (1 left)')).toBeVisible();
 });

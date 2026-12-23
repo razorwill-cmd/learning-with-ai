@@ -128,7 +128,11 @@ The sidebar remembers your collapse state and expanded groups in `localStorage`,
 
 New learners see the course builder, three suggested topics and any SCORM deadlines. Dashboard 2.0 opens on Home (`/`) once you have a course.
 
-Choose **Customize** beside your greeting. Use the arrows to move a section, the width button to give it a full row, or the eye to hide it. Keep at least one section visible and select **Save layout**. **Reset layout** followed by **Save layout** restores the original arrangement. The layout is saved for this account in this browser. Sections stack on narrow screens. Course creation and SCORM deadlines stay available outside the layout.
+To move a dashboard card, drag the dotted handle at its top edge. On a computer, point to the card to reveal the handle. On a phone, swipe elsewhere on the card to scroll. Other cards move as you drag. Choose **Save layout** to keep the new order or **Cancel** to restore your previous layout. Press **Escape** during a drag to undo that move.
+
+You can also choose **Customize** beside your greeting. Drag the dotted handles in the list or drag tiles in the preview. For keyboard control, focus a handle and use the arrow keys, **Home** or **End**. The up and down buttons also change the order. **Auto** lets sections share a row when there is room. **Full row** gives a section its own row. Select **Visible** to hide a section or **Hidden** to bring it back. Keep at least one section visible.
+
+Check **Layout preview** before saving. On smaller screens, select **Preview** and then **Edit sections** to return. Switch between **Desktop** and **Phone** to see the section order and rows. Select **Full-size preview** to see your actual dashboard with the proposed changes. Use **Edit sections** to keep adjusting it. **Save layout** stores your choices for this account in this browser. **Cancel** discards edits. To restore the original arrangement, select **Reset layout** and then **Save layout**. Course creation and SCORM deadlines stay available outside the layout.
 
 ### 2.1 Streaks & Streak Freezes
 - Click the **Streak pill** (`N days in a row` or `Start a streak today`) next to your greeting to open the Streak popover:
@@ -149,7 +153,7 @@ Click **⚡ 5-Min Sprint** in the Dashboard header for a guided, timed micro-ses
 - **Today** (once a course is in the [Study Planner](#65-study-planner-planner)): The planner's list for today, first on the page: what is done, what is left with **Start**, and the minutes done of today's time. It takes the place of the Review Card, and of the Continue Card unless the course you opened last isn't in the plan.
 - **Plan this course** (until then): Adds the current course to the Study Planner in one click.
 - **Continue Card**: Automatically tracks your most recently opened unfinished course (`lwa:last-activity`), displays a progress bar and module/lesson breadcrumb, and offers a 1-click primary CTA (*Write the lessons*, *Start first lesson*, *Continue learning*, or *Go to the quiz*) plus **View full plan**.
-- **Best Quiz Score for Each Module**: Bar chart under Module mastery (appears once you pass ≥3 modules), with **Show as a table**.
+- **Best quiz scores** appears as a separate section after you pass three modules with scores. Move, resize or hide it independently of **Module mastery**. Use **Show as a table** to read exact scores.
 - **Review Card**: Shows due item count, estimated minutes, and **Start review** (`/review`).
 - **Weak Spots Card**: Shows missed questions awaiting mastery and links to `/weak-spots`.
 
@@ -209,8 +213,11 @@ Opening any course (`/plans/:planId`) shows:
 - **Cohort Assignment Banner** *(if part of a cohort)*: Cohort name, assigner, learner count, and Due / Overdue / Completed badge.
 - **View Switcher (`Outline` / `Map`)**:
   - **Outline**: Expandable module cards. Locked modules display unlock requirements; open modules let you click **Write the lessons**, open individual lessons (**Start** / **Review**), or launch the module's **Podcast**, **Project**, or **Quiz**.
-  - **Map**: Interactive SVG town-plan route showing every module stop (completed, active, locked). Clicking any stop switches to Outline and scrolls straight to that module.
-- **Progress Sidebar** (wider screens): Completion %, modules passed, lessons finished, quiz average, and course setup chips.
+  - **Map** shows the modules in learning order. Follow the arrows to see which modules you’ve passed, where you are now, and what’s locked. **Find current module** jumps to your next step. Select a module to open its lessons in **Outline** or check the unlocking requirement. Use the arrow keys to move between modules and **Home** or **End** to reach the first or last one.
+  - Select **Knowledge map** beside the Map tab to explore the concepts in this course. Use **Course map** there to return to the route.
+- **Course progress** shows completion, modules passed, lessons finished, and the average score on quizzes you’ve passed. On wide screens the panel stays beside the outline as you scroll. On smaller screens, select **Modules** to see the module list, course goal, and source.
+- **Jump to module** opens a module in the outline or shows the requirement for unlocking it. **Current module** takes you back to the module you’re working on. Both actions clear the outline filters.
+- **Search course outline** finds modules and available lessons by title or description. Select **Remaining** to hide passed modules and finished lessons. **Show full outline** clears both filters.
 - **What's Next (`NextPathsPanel`)**: Once a course reaches ≥60% completion (or finishes), generates 3 tailored follow-up course paths (*Next Level*, *Hands-On Specialty*, *Adjacent Skill*) with 1-click **Start course →**.
 
 ### 3.3 Test Out Placement Diagnostic
@@ -257,7 +264,9 @@ Every lesson (`/plans/:planId/lessons/:lessonId`) includes a top toolbar:
 - **Practice lab**: Opens the AI-generated sandboxed simulation (see §4.3).
 - **Explainer video** *(when the server runs the explainer service)*: An animated explainer of the lesson.
 - **Reading (`Aa`)**: Live **Reading Comfort** menu — Text size (`S/M/L/XL`), Line width (`Narrow/Default/Wide`), **Dyslexia-friendly spacing**, **High-contrast mode**, and **Reset**.
-- **Key Concept Chips**: Click any concept tag under the lesson title to save it as a **Flashcard** in one click.
+- **Key concepts** lets you save a concept as a flashcard. On a phone, tap **Show** to expand the list. A check mark confirms each card you save while the lesson is open.
+- **On this page** tracks your current section as you read or listen. In lessons with six or more sections, **Find a section** searches headings and practice activities. Select a result to jump there. On smaller screens, tap the section count in the bottom bar to open the list.
+- On wide screens, **Check yourself** takes you to practice exercises and **Top** returns to the title. The bottom bar shows how many lessons you’ve finished in the module and keeps the next action in reach. Use the left arrow to revisit the previous lesson when it’s available.
 
 ### 4.2 Explain Differently, Diagrams & Sandboxed Code Runner
 - **Explain Differently**: On any major explanation block, click **Explain differently** to get an instant alternative view:
@@ -326,10 +335,12 @@ Click **Project** on any module (or browse all projects in **Study tools → Pro
 Choose **Adaptive practice** on the dashboard, in Review or in Weak Spots. The app prioritizes missed and overdue items and adjusts the order after each answer. After a miss it looks for another question from the same module before retrying. After a correct answer it favors a change of topic. Each selection has a short explanation. This runs locally and keeps the usual review intervals. Choose **Standard order** before answering to switch back.
 
 Every question you have answered (in a module quiz or the quick review after a lesson) and every flashcard comes back here just before you would forget it: after 1, 3, 7, 14, 30, 60 and then 120 days while you keep getting it right, and after a day when you miss it.
-- **Start**: With more than 10 ready, the page says how many, about how long they take, which courses they come from and how many are weak spots. Choose **Quick round** (10) or **Review all**. Weak spots and the longest-waiting come first. With 10 or fewer, the round starts at once.
+- **Choose a round** with all ready items, one course’s questions, or just flashcards. Pick a five-item mini round, a ten-item quick round or all selected items. The available choices and time estimate follow your selection. For large backlogs, the picker shows up to 200 questions at a time plus due flashcards. The sidebar counts all due items.
+- **Quick start** opens a round automatically when ten or fewer items are ready. Before answering, use **Pause → Choose another round** to change your selection or manage flashcards.
+- **Pause** keeps your place while the page stays open. Use **Resume** to continue. After answering at least one item, **End round** shows your results so far. Unanswered items stay due. You can skip a question or flashcard without giving it a new rating.
 - **A round**: Questions and flashcards take turns. One line shows how far you are (`3 of 10 · 1 missed`). Answer with the mouse or keys `1`–`4`; **Read aloud** and **Skip** are there too. A missed question shows the right answer, **Teach me differently before moving on**, and comes back at the end of the round marked **Retry**. Turn a flashcard with **Show the answer** (`Space`), then **Not yet** (`1`) or **I knew it** (`2`).
 - **Right, but I guessed** (`G`): After a right answer, brings the question back tomorrow instead of days later. It is not counted as a miss.
-- **Round done**: How many were right first time, when the answered items come back, and **Keep going** while more are ready, or **Back to Home**.
+- **Round done** shows first-try results and the next review dates. Skipped items that you never answered are excluded from the score. Expand **Worth revisiting** entries to see answers you missed or guessed, available explanations and links to the original modules. **Keep going** retains the round size and source while more are ready. **Choose a round** lets you change them.
 - **Your flashcards** (below): **+ New card** (with voice dictation), **Import CSV** (up to 100 `front,back` rows), **Export Anki CSV**, and the list: filter by *All*, *Due*, *Mastered*, *Learning* or *New*, search, read aloud or delete.
 - **Practice weak spots** (`/review?weak=1`): Just the questions you have missed and not yet got right twice in a row, due or not. Answers before a question is due are practice: they don't change when Review brings it back.
 
@@ -370,13 +381,14 @@ Set your time once; it says what to do today and when you'll finish. It makes no
 - **How it counts**: Lessons take the length chosen for the course (40 minutes without one), quizzes 15 minutes, and three review questions a minute, up to half of a day. Modules not written yet count as many lessons as the course's others have on average, so those numbers say "about". A lesson longer than the day carries on the next day; its time counts once you finish it.
 
 ### 6.6 Personal Knowledge Map (`/knowledge-map`)
-- **Memory KPI Strip**: Clickable counts for *Total concepts*, *Strong* (green), *Fading soon* (amber), and *Weak spots* (red).
+- Use the counts above the map to filter by **Strong**, **Fading soon**, **Weak concepts**, or **Not started**. The counts follow the course you’re viewing. **Reset** clears both the search and strength filter.
+- **Study next** prioritizes due reviews and missed questions. Otherwise, it suggests the next available step in an unfinished course, favoring the course where you most recently finished a lesson.
 - **3 Views**:
   - **Map**: One card per course with a numbered dot per module (filled = all lessons done, outline = still to do, dashed = not open yet) and what comes next. Pick a course to see its modules in learning order with every concept; **Next** opens the next lesson or quiz. Toggle **Show/Hide links**, filter by memory strength, go fullscreen, or **Export SVG**.
     - Keyboard: `Tab` to the map, arrow keys / `Home` / `End` to move, `Enter` to open, `Esc` to go back.
   - **By course**: Mastery progress bars + clickable concept chips.
   - **Bridges**: Concepts in different courses with the same name, or sharing two or more meaningful words.
-- **Right Inspector**: Click any concept node to **Open lesson**, **+ Add to flashcards**, **Practice weak spots / Review now**, or jump to connected concepts.
+- Select a concept to open its lesson, save a flashcard, practice weak spots, or explore related concepts. **Show module on course map** takes you to the corresponding step in the course. For a locked lesson, **View requirements** shows what to finish first.
 
 ### 6.7 Learning Analytics (`/analytics`)
 Every number is measured; with nothing to measure yet, the page says so.

@@ -8,6 +8,8 @@ import { XIcon } from './icons/XIcon';
 import { RailDot, RailLine } from './Rail';
 import { scrollBehavior } from '../lib/motion';
 import { Button } from '@/src/components/ui/button';
+import { ArrowUp, ClipboardCheck, ListTree, Search } from 'lucide-react';
+import { Input } from './ui/input';
 import { Progress } from '@/src/components/ui/progress';
 
 // Practice and example headings belong to the section before them.
@@ -65,9 +67,10 @@ export const useContents = (parts: ContentPart[], lessonId: string): Contents =>
     };
     update();
     document.addEventListener('scroll', update, { capture: true, passive: true });
+    window.addEventListener('resize', update);
     const voice = new MutationObserver(update); // Listen marks the passage it is reading with data-reading
     voice.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-reading'] });
-    return () => { document.removeEventListener('scroll', update, { capture: true }); voice.disconnect(); };
+    return () => { document.removeEventListener('scroll', update, { capture: true }); window.removeEventListener('resize', update); voice.disconnect(); };
   }, [lessonId, ids.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = Math.max(0, sections.findIndex(s => s.i === reading || s.practice.some(p => p.i === reading)));
   const jump = (i: number) => document.getElementById(`part-${i}`)?.scrollIntoView({ behavior: scrollBehavior() });
@@ -80,10 +83,10 @@ const activities = (n: number) => `, ${n} ${n === 1 ? 'activity' : 'activities'}
 const Header: React.FC<{ c: Contents }> = ({ c }) => (
   <div className="min-w-0 flex-1">
     <div className="flex items-baseline justify-between gap-3">
-      <h2 className="text-sm text-brand-text-muted">On this page</h2>
-      <p className="text-[13px] tabular-nums text-brand-text-muted"><span className="sr-only">Section </span>{c.at + 1} of {c.sections.length}</p>
+      <h2 className="flex items-center gap-2 font-semibold"><ListTree className="size-4 text-brand-gold-text" />On this page</h2>
+      <p className="shrink-0 text-sm font-semibold tabular-nums text-brand-gold-text"><span className="sr-only">Section </span>{c.at + 1} of {c.sections.length}</p>
     </div>
-    <Progress value={((c.at + 1) / c.sections.length) * 100} className="mt-2 h-[3px]" aria-hidden="true" />
+    <Progress value={((c.at + 1) / c.sections.length) * 100} className="mt-3 h-1.5" aria-hidden="true" />
   </div>
 );
 
@@ -91,6 +94,9 @@ const Header: React.FC<{ c: Contents }> = ({ c }) => (
 // and the edges fade only when the list has more than it can show.
 const Entries: React.FC<{ c: Contents; on: 'page' | 'panel'; onPick: (i: number) => void; className?: string }> = ({ c, on, onPick, className = '' }) => {
   const { sections, reading, at } = c;
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const matches = (title: string) => title.toLowerCase().includes(query);
   const [scrolls, setScrolls] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -105,29 +111,39 @@ const Entries: React.FC<{ c: Contents; on: 'page' | 'panel'; onPick: (i: number)
     }
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [reading]);
+  }, [reading, query, sections.length]);
   return (
+    <>
+    {sections.length >= 6 && <div className="relative mt-4 shrink-0">
+      <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-brand-text-muted" />
+      <Input type="search" value={search} aria-label="Find a section" placeholder="Find a section"
+        className="pl-9" onChange={e => setSearch(e.target.value)} />
+    </div>}
     <ul ref={list} className={`-mr-2 min-h-0 overflow-y-auto pr-2 ${scrolls ? 'py-2 [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-14px),transparent)]' : ''} ${className}`}>
+      {query && !sections.some(s => matches(s.title) || s.practice.some(p => matches(p.prefix + p.rest))) &&
+        <li role="status" className="py-3 text-sm text-brand-text-muted">No matching sections or activities</li>}
       {sections.map((s, n) => {
+        const practice = query ? s.practice.filter(p => matches(p.prefix + p.rest)) : s.practice;
+        if (query && !matches(s.title) && !practice.length) return null;
         const done = n < at, current = n === at;
         return (
           <li key={s.i} className="relative">
-            <RailLine first={n === 0} last={n === sections.length - 1} left="left-[13px]" size="sm" />
-            <button data-toc={s.i} aria-current={s.i === reading ? 'location' : undefined} onClick={() => onPick(s.i)}
-              className={`relative flex w-full items-start gap-2.5 rounded-lg py-1.5 pl-1.5 pr-2 text-left text-sm leading-snug ${current ? 'bg-brand-text/[.06] font-medium text-brand-text' : 'text-brand-text-muted hover:text-brand-text'}`}>
+            {!query && <RailLine first={n === 0} last={n === sections.length - 1} left="left-[13px]" size="sm" />}
+            <button data-toc={s.i} aria-current={s.i === reading ? 'location' : undefined} onClick={() => { setSearch(''); onPick(s.i); }}
+              className={`relative flex w-full items-start gap-2.5 rounded-lg py-1.5 pl-1.5 pr-2 text-left text-sm leading-snug ${current ? 'bg-brand-gold/10 font-semibold text-brand-gold-text' : 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text'}`}>
               <RailDot mark={done ? 'done' : current ? 'current' : 'todo'} on={on} />
               <span className="line-clamp-2 min-w-0 flex-1">{s.title}</span>
               {!current && s.practice.length > 0 && <span aria-hidden="true" className="mt-px flex flex-shrink-0 items-center gap-0.5 text-xs font-normal text-brand-text-muted"><PencilIcon className="h-3.5 w-3.5" />{s.practice.length}</span>}
               <span className="sr-only">{done ? ', read' : ''}{!current && s.practice.length ? activities(s.practice.length) : ''}</span>
             </button>
-            {current && s.practice.length > 0 && (
+            {(current || query) && practice.length > 0 && (
               <ul className="mb-1 mt-0.5 space-y-0.5">
-                {s.practice.map(p => {
+                {practice.map(p => {
                   const Icon = p.think ? LightBulbIcon : PencilIcon;
                   return (
                     <li key={p.i}>
-                      <button data-toc={p.i} aria-current={p.i === reading ? 'location' : undefined} onClick={() => onPick(p.i)}
-                        className={`flex w-full items-start gap-2 rounded-md py-1 pl-[30px] pr-2 text-left text-[13px] leading-snug ${p.i === reading ? 'text-brand-text' : 'text-brand-text-muted hover:text-brand-text'}`}>
+                      <button data-toc={p.i} aria-current={p.i === reading ? 'location' : undefined} onClick={() => { setSearch(''); onPick(p.i); }}
+                        className={`flex w-full items-start gap-2 rounded-md py-1 pl-[30px] pr-2 text-left text-[13px] leading-snug ${p.i === reading ? 'text-brand-text' : 'text-brand-text-muted hover:bg-brand-text/5 hover:text-brand-text'}`}>
                         <Icon className="mt-px h-4 w-4 flex-shrink-0 text-brand-gold-text" />
                         <span className="line-clamp-2 min-w-0"><span className="sr-only">{p.prefix}</span>{p.rest}</span>
                       </button>
@@ -140,6 +156,7 @@ const Entries: React.FC<{ c: Contents; on: 'page' | 'panel'; onPick: (i: number)
         );
       })}
     </ul>
+    </>
   );
 };
 
@@ -149,10 +166,27 @@ interface Props { parts: ContentPart[]; lessonId: string }
 export const LessonContents: React.FC<Props> = ({ parts, lessonId }) => {
   const c = useContents(parts, lessonId);
   return c.sections.length < 2 ? null : (
-  <nav className="hidden max-h-[calc(100dvh-190px)] flex-col lg:sticky lg:top-0 lg:flex" aria-label="On this page">
-    <div className="flex-shrink-0"><Header c={c} /></div>
-    <Entries c={c} on="page" onPick={c.jump} className="mt-3" />
-  </nav>
+  <aside className="card lesson-index hidden lg:flex">
+    <nav className="flex min-h-0 flex-col" aria-label="On this page">
+      <div className="shrink-0"><Header c={c} /></div>
+      <Entries c={c} on="panel" onPick={i => {
+        c.jump(i);
+        document.getElementById(`part-${i}`)?.querySelector('h2')?.focus({ preventScroll: true });
+      }} className="mt-3" />
+    </nav>
+    <div className="lesson-shortcuts">
+      <Button variant="ghost" size="sm" onClick={() => {
+        const check = document.getElementById('lesson-check');
+        check?.scrollIntoView({ behavior: scrollBehavior() });
+        check?.focus({ preventScroll: true });
+      }}><ClipboardCheck />Check yourself</Button>
+      <Button variant="ghost" size="sm" onClick={e => {
+        const page = e.currentTarget.closest('.page');
+        page?.scrollTo({ top: 0, behavior: scrollBehavior() });
+        page?.querySelector('h1')?.focus({ preventScroll: true });
+      }}><ArrowUp />Top</Button>
+    </div>
+  </aside>
   );
 };
 

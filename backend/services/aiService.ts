@@ -7,6 +7,8 @@ import { addAiUsage, getAiSpendToday } from './mysqlService';
 import { deleteSetting, getSecret, setSecret } from './settings';
 import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './media';
 import { fromAi } from './explainerScene';
+import { attachMedia, createThinkFilter, parseStreamedLessonMarkdown, splitProse } from './lessonStreamFormat';
+export { parseStreamedLessonMarkdown };
 
 // Main model: lessons, quizzes, chat. Fast model: research, video search, answer checks.
 // (Sonnet research was tried: similar sources at about 6 times the cost.)
@@ -135,22 +137,37 @@ export const runAs = <T>(userId: string, fn: () => T): T => who.run(userId, fn);
 // Track estimated cost of in-flight calls so concurrent requests cannot race past daily limits.
 const reservedByUser = new Map<string, number>();
 let reservedTotal = 0;
-const withReservation = async <T>(est: number, fn: () => Promise<T>): Promise<T> => {
+const reserveBudget = async (est: number): Promise<() => void> => {
   const uid = who.getStore();
-  if (!uid) return fn();
+  if (!uid) return () => undefined;
   const prevMine = reservedByUser.get(uid) || 0;
   const prevTotal = reservedTotal;
   reservedByUser.set(uid, prevMine + est);
   reservedTotal += est;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const next = Math.max(0, (reservedByUser.get(uid) || 0) - est);
+    if (next < 1e-9) reservedByUser.delete(uid); else reservedByUser.set(uid, next);
+    reservedTotal = Math.max(0, reservedTotal - est);
+  };
   try {
     const { mine, total } = await getAiSpendToday(uid);
     if (mine + prevMine >= USER_LIMIT) throw new AiError(429, 'You have reached your AI limit for today. It resets tomorrow.');
     if (total + prevTotal >= TOTAL_LIMIT) throw new AiError(429, 'The app has reached its AI limit for today. It resets tomorrow.');
+    return release;
+  } catch (e) {
+    release();
+    throw e;
+  }
+};
+const withReservation = async <T>(est: number, fn: () => Promise<T>): Promise<T> => {
+  const release = await reserveBudget(est);
+  try {
     return await fn();
   } finally {
-    const next = Math.max(0, (reservedByUser.get(uid) || 0) - est);
-    if (next < 1e-9) reservedByUser.delete(uid); else reservedByUser.set(uid, next);
-    reservedTotal = Math.max(0, reservedTotal - est);
+    release();
   }
 };
 export const assertBudget = async (userId: string): Promise<void> => {
@@ -420,8 +437,20 @@ const nonEmpty = async (p: Promise<any>, key?: string) => {
 export interface Research { notes: string; sources: { title: string; url: string }[] }
 const webUrl = (u: unknown): u is string => { try { return typeof u === 'string' && u.length < 2000 && /^https?:$/.test(new URL(u).protocol); } catch { return false; } };
 
+const awaitStream = async (c: Anthropic, params: any, signal?: AbortSignal) => {
+  if (signal?.aborted) throw new AiError(499, 'Request cancelled.');
+  const stream = c.beta.messages.stream(params);
+  const onAbort = () => stream.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    return await stream.finalMessage();
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
+};
+
 // Looks a lesson up on the web. Only pages that really came back from the search can become sources.
-export const research = async (i: { planTitle: unknown; title: unknown; description: unknown; concepts: unknown }): Promise<Research> => {
+export const research = async (i: { planTitle: unknown; title: unknown; description: unknown; concepts: unknown }, signal?: AbortSignal): Promise<Research> => {
   if (useOpenAi()) return { notes: '', sources: [] };
   const c = requireClient();
   const messages: any[] = [{ role: 'user', content: `Research this lesson so it can be written accurately and up to date.
@@ -443,8 +472,9 @@ You must search the web. Prefer official documentation, standards, primary sourc
   };
   let notes = '';
   for (let turn = 0; turn < 3; turn++) {
+    if (signal?.aborted) throw new AiError(499, 'Request cancelled.');
     const params: any = { model: FAST, max_tokens: 6000, messages, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }], output_config: { effort: 'low' }, ...withFallback(FAST) };
-    const m = await withReservation(0.02, () => c.beta.messages.stream(params).finalMessage());
+    const m = await withReservation(0.02, () => awaitStream(c, params, signal));
     logUsage('research', m.model, m.usage);
     if (m.stop_reason === 'refusal') throw new AiError(422, 'The research was declined.');
     for (const b of m.content as any[]) {
@@ -463,8 +493,8 @@ You must search the web. Prefer official documentation, standards, primary sourc
 
 // YouTube videos that teach the lesson. Only videos the search really returned, that still exist
 // and allow embedding, are offered to the lesson writer. Never throws.
-export const findVideos = async (i: { planTitle: unknown; title: unknown; concepts: unknown }): Promise<LessonVideo[]> => {
-  if (useOpenAi()) return [];
+export const findVideos = async (i: { planTitle: unknown; title: unknown; concepts: unknown }, signal?: AbortSignal): Promise<LessonVideo[]> => {
+  if (useOpenAi() || signal?.aborted) return [];
   const c = client;
   if (!c) return [];
   try {
@@ -479,20 +509,23 @@ Key concepts: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}
 
 Then list the best videos in one short line each.` }],
     };
-    const m = await withReservation(0.015, () => c.beta.messages.stream(params).finalMessage());
+    const m = await withReservation(0.015, () => awaitStream(c, params, signal));
     logUsage('videos', m.model, m.usage);
+    if (signal?.aborted) return [];
     const ids = new Set<string>();
     for (const b of m.content as any[]) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content) { const id = youtubeId(String(r.url)); if (id) ids.add(id); }
     return (await Promise.all([...ids].slice(0, 5).map(checkVideo))).filter((v): v is LessonVideo => v !== null).slice(0, 3);
   } catch (e) {
+    if (signal?.aborted) return [];
     console.error('[media] no videos:', toAiError(e).message);
     return [];
   }
 };
 
 export interface Media { images: LessonImage[]; videos: LessonVideo[] }
-export const findMedia = async (i: { planTitle: unknown; title: unknown; concepts: unknown }): Promise<Media> => {
-  const [images, videos] = await Promise.all([findImages(`${s(i.title, 200)} ${sl(i.concepts, 1).map(x => s(x, 60)).join(' ')}`.trim()), findVideos(i)]);
+export const findMedia = async (i: { planTitle: unknown; title: unknown; concepts: unknown }, signal?: AbortSignal): Promise<Media> => {
+  if (signal?.aborted) return { images: [], videos: [] };
+  const [images, videos] = await Promise.all([findImages(`${s(i.title, 200)} ${sl(i.concepts, 1).map(x => s(x, 60)).join(' ')}`.trim()), findVideos(i, signal)]);
   return { images, videos };
 };
 
@@ -504,38 +537,7 @@ ${m.images.length ? `Images:\n${m.images.map((x, n) => `${n + 1}. ${x.caption} (
 ${m.videos.length ? `Videos:\n${m.videos.map((x, n) => `${n + 1}. "${x.title}" by ${x.channel}`).join('\n')}` : 'Videos: none.'}
 </media>`;
 
-// A code part sometimes starts with a sentence meant for the learner, which breaks the code when
-// copied. Leading lines that read as prose (no code characters, ending in a full stop) move out.
-const CODE_HINT = /\w\(|[=;{}<>`$|\\]|^(import|from|def|class|print|for|if|return|let|const|fn|use|pub|var|function|SELECT|INSERT)\b/;
-const isProse = (line: string) => /^[A-Z].*[.:]$/.test(line) && line.split(/\s+/).length >= 6 && !CODE_HINT.test(line);
-const PLAIN = /^(|text|plain|plaintext|txt|output|console|log|markdown|md)$/i; // sample output may read like prose
-const splitProse = (parts: any[]) => parts.flatMap((p: any) => {
-  if (p?.type !== 'code' || typeof p.content !== 'string' || PLAIN.test(String(p.language || '').trim())) return [p];
-  const lines = p.content.split('\n');
-  let n = 0;
-  while (n < lines.length && (isProse(lines[n].trim()) || (n > 0 && !lines[n].trim()))) n++;
-  if (!n) return [p];
-  const prose = lines.slice(0, n).join(' ').replace(/\s+/g, ' ').trim();
-  const code = lines.slice(n).join('\n').replace(/^\n+/, '');
-  return code.trim() ? [{ type: 'explanation', content: prose }, { ...p, content: code }] : [{ ...p, type: 'explanation', content: prose }];
-});
-
-// The model's picks become stored media; unknown or repeated picks are dropped.
-const attachMedia = (parts: any[], m?: Media) => {
-  const used = new Set<string>();
-  return splitProse(parts).flatMap((p: any) => {
-    const { media, caption, ...rest } = p;
-    if (p.type === 'image' || p.type === 'video') {
-      const item = p.type === 'image' ? m?.images[media - 1] : m?.videos[media - 1];
-      const key = `${p.type}:${media}`;
-      if (!Number.isInteger(media) || !item || used.has(key)) return [];
-      used.add(key);
-      return [p.type === 'image' ? { ...rest, image: { ...item, caption: s(caption, 400) || (item as LessonImage).caption } } : { ...rest, video: item }];
-    }
-    if (p.type === 'diagram') return String(p.content || '').trim() ? [{ ...rest, ...(caption ? { caption: s(caption, 400) } : {}) }] : [];
-    return [rest];
-  });
-};
+// Media and prose helpers live in lessonStreamFormat.ts so pure tests can import them without DB dependencies.
 
 const sourceBlock = (r?: Research): string => !r?.sources.length ? '' : `
 
@@ -549,11 +551,13 @@ Notes:
 ${r.notes}
 </research>`;
 
+const lessonUserPrompt = (i: any): string =>
+  `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}${weakBlock(i.weak)}${materialBlock(i.material, 'Below are the parts that match this lesson. Teach from them first: follow their terms, definitions, notation and examples, and point out where the lesson goes beyond them. Do not contradict them; if they seem wrong or out of date, say so gently and explain.')}${sourceBlock(i.research)}${mediaBlock(i.media)}`;
+
 // The model now and then stops a long lesson far short of its length. Such a lesson is written once more.
 const wordsIn = (parts: any[]) => sl(parts, 200).filter((p: any) => p?.type === 'explanation' || p?.type === 'code').reduce((n: number, p: any) => n + String(p.content || '').split(/\s+/).filter(Boolean).length, 0);
 const writeLesson = async (i: any): Promise<any[]> => {
-  const ask = async () => (await askJson('content', MAIN, 'medium', SCHEMAS.content, P.LESSON_CONTENT_INSTRUCTION,
-    `Topic of the plan: "${s(i.planTitle)}"\nCurrent lesson: "${s(i.title)}"\nLesson description: "${s(i.description)}"\nKey concepts to cover: ${sl(i.concepts).map(x => s(x, 200)).join(', ')}\n\nPlease provide the content for this lesson.${profile(i.preferences, 'content')}${weakBlock(i.weak)}${materialBlock(i.material, 'Below are the parts that match this lesson. Teach from them first: follow their terms, definitions, notation and examples, and point out where the lesson goes beyond them. Do not contradict them; if they seem wrong or out of date, say so gently and explain.')}${sourceBlock(i.research)}${mediaBlock(i.media)}`, 32000)).parts;
+  const ask = async () => (await askJson('content', MAIN, 'medium', SCHEMAS.content, P.LESSON_CONTENT_INSTRUCTION, lessonUserPrompt(i), 32000)).parts;
   const first = await ask();
   const want = lessonWords(i.preferences);
   if (process.env.RETRY_SHORT_LESSONS === 'off' || wordsIn(first) >= want * 0.4) return first;
@@ -562,6 +566,166 @@ const writeLesson = async (i: any): Promise<any[]> => {
   console.log(`[ai] lesson came out short (${wordsIn(first)} of about ${want} words); writing it again`);
   const second = await ask();
   return wordsIn(second) > wordsIn(first) ? second : first;
+};
+
+export interface LessonTokenStream {
+  [Symbol.asyncIterator](): AsyncIterator<string>;
+  abort(): void;
+}
+
+// Streams raw incremental Markdown tokens for a lesson from either Anthropic or OpenAI-compatible providers.
+export const streamLessonContent = (i: any, signal?: AbortSignal): LessonTokenStream => {
+  const userPrompt = lessonUserPrompt(i);
+  const userId = who.getStore();
+
+  if (useOpenAi()) {
+    const ac = new AbortController();
+    const onExternalAbort = () => ac.abort();
+    if (signal?.aborted) ac.abort();
+    else signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+    const msgs = [
+      { role: 'system', content: P.LESSON_STREAM_INSTRUCTION },
+      { role: 'user', content: userPrompt },
+    ];
+    const estInTokens = Math.ceil(msgs.reduce((sum, m) => sum + m.content.length, 0) / 4);
+    let streamedChars = 0;
+    let observedUsage: { input_tokens: number; output_tokens: number } | null = null;
+    let stopReason: string | null = 'end_turn';
+    let logged = false;
+    const recordUsage = (label: string) => {
+      if (logged) return;
+      logged = true;
+      const u = observedUsage || { input_tokens: estInTokens, output_tokens: Math.ceil(streamedChars / 4) };
+      logUsage(label, MAIN, u, userId);
+    };
+
+    const gen = (async function* () {
+      const release = await reserveBudget(0.05);
+      const think = createThinkFilter();
+      try {
+        if (ac.signal.aborted) throw new AiError(499, 'Request cancelled.');
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (OPENAI_API_KEY) headers.Authorization = `Bearer ${OPENAI_API_KEY}`;
+        const openStream = (withUsageOpts: boolean) => fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+          method: 'POST', headers,
+          body: JSON.stringify(withUsageOpts
+            ? { model: MAIN, max_tokens: 16000, stream: true, stream_options: { include_usage: true }, messages: msgs }
+            : { model: MAIN, max_tokens: 16000, stream: true, messages: msgs }),
+          signal: AbortSignal.any([ac.signal, AbortSignal.timeout(300_000)]),
+        });
+        let res = await openStream(true);
+        if ((res.status === 400 || res.status === 422) && !ac.signal.aborted) {
+          await res.body?.cancel().catch(() => undefined);
+          res = await openStream(false);
+        }
+        if (!res.ok || !res.body) throw new AiError(res.status === 429 ? 429 : 502, await readOpenAiError(res, MAIN));
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split('\n');
+            buf = lines.pop() || '';
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const payload = trimmed.slice(5).trim();
+              if (payload === '[DONE]') {
+                const tail = think.flush();
+                if (tail) { streamedChars += tail.length; yield tail; }
+                return;
+              }
+              try {
+                const j = JSON.parse(payload);
+                if (j?.usage) {
+                  observedUsage = {
+                    input_tokens: Number(j.usage.prompt_tokens) || 0,
+                    output_tokens: Number(j.usage.completion_tokens) || 0,
+                  };
+                }
+                const fin = j?.choices?.[0]?.finish_reason;
+                if (fin === 'length') stopReason = 'max_tokens';
+                else if (fin === 'content_filter') stopReason = 'refusal';
+                const delta = j?.choices?.[0]?.delta?.content;
+                if (typeof delta === 'string' && delta) {
+                  const clean = think.push(delta);
+                  if (clean) {
+                    streamedChars += clean.length;
+                    yield clean;
+                  }
+                }
+              } catch { /* ignore partial chunk */ }
+            }
+          }
+          const tail = think.flush();
+          if (tail) { streamedChars += tail.length; yield tail; }
+          if (stopReason === 'refusal') throw new AiError(422, 'The AI declined this request. Please rephrase it.');
+        } finally {
+          reader.releaseLock();
+          recordUsage(ac.signal.aborted ? 'content-stream-cancelled' : 'content-stream');
+        }
+      } finally {
+        signal?.removeEventListener('abort', onExternalAbort);
+        release();
+      }
+    })();
+
+    return {
+      [Symbol.asyncIterator]: () => gen,
+      abort: () => { ac.abort(); recordUsage('content-stream-cancelled'); },
+    };
+  }
+
+  const c = requireClient();
+  let activeStream: ReturnType<typeof c.beta.messages.stream> | null = null;
+  let aborted = Boolean(signal?.aborted);
+  const doAbort = () => {
+    aborted = true;
+    activeStream?.abort();
+  };
+  if (!aborted) signal?.addEventListener('abort', doAbort, { once: true });
+
+  const gen = (async function* () {
+    const release = await reserveBudget(0.05);
+    try {
+      if (aborted) throw new AiError(499, 'Request cancelled.');
+      const params: any = {
+        model: MAIN, max_tokens: 32000,
+        system: P.LESSON_STREAM_INSTRUCTION,
+        messages: [{ role: 'user', content: userPrompt }],
+        output_config: { effort: 'medium' },
+        ...withFallback(MAIN),
+      };
+      const stream = c.beta.messages.stream(params);
+      activeStream = stream;
+      stream.on('finalMessage', m => logUsage('content-stream', m.model, m.usage, userId));
+      stream.on('abort', () => {
+        const m: any = stream.currentMessage;
+        if (m) logUsage('content-stream-cancelled', m.model, { ...m.usage, output_tokens: Math.max(m.usage?.output_tokens || 0, Math.ceil(textOf(m).length / 3)) }, userId);
+      });
+      if (aborted) { stream.abort(); throw new AiError(499, 'Request cancelled.'); }
+      for await (const event of stream) {
+        if (aborted) throw new AiError(499, 'Request cancelled.');
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta' && event.delta.text) {
+          yield event.delta.text;
+        }
+      }
+      const final = await stream.finalMessage();
+      if (final.stop_reason === 'refusal') throw new AiError(422, 'The AI declined this request. Please rephrase it.');
+    } finally {
+      signal?.removeEventListener('abort', doAbort);
+      release();
+    }
+  })();
+
+  return {
+    [Symbol.asyncIterator]: () => gen,
+    abort: doAbort,
+  };
 };
 
 // An editor pass after writing: a fast model looks for real errors (broken code, wrong commands,

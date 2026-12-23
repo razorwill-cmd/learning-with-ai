@@ -196,7 +196,7 @@ const App: React.FC = () => {
       ) : (
         <TutorProvider user={user} plan={plan} lesson={tutorLesson} pathname={pathname}>
           <SidebarProvider defaultOpen={initialSidebarOpen} onOpenChange={persistSidebar} className="h-full min-h-0">
-            <Sidebar reviewsDue={review.review?.due || 0} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
+            <Sidebar reviewsDue={(review.review?.due ?? 0) + (review.review?.flashcardsDue ?? 0)} inboxUnread={inboxUnread} weakSpots={review.review?.weak || 0} user={user} learningPlans={learning.plans} activePlan={plan} onSelectPlan={learning.openPlan} />
             <div className="flex min-w-0 flex-1 flex-col bg-background">
               <TopBarWithTutor
                 user={user} crumbs={crumbs} onLogout={onLogout}

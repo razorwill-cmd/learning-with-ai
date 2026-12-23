@@ -1,12 +1,15 @@
 import { chooseNext } from '../lib/adaptive';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Pause, Layers, ListChecks, CheckCircle2 } from 'lucide-react';
 import * as db from '../services/db';
 import { messageOf } from '../lib/attempt';
 import { paths } from '../lib/paths';
 import { shortTitle } from '../lib/progress';
 import { plural, reviewMinutes } from '../lib/studyCalendar';
+import { mix, beginRound, recordAnswer, leaveItems, selectItems, type Item, type Round } from '../lib/reviewRound';
+import { QUICK, ReviewArtwork, RoundPicker, RoundRecap } from './ReviewPanels';
+import { Modal } from './Modal';
 import { InlineCode } from './InlineCode';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PageHeader } from './Page';
@@ -23,35 +26,19 @@ import { Progress } from '@/src/components/ui/progress';
 import { Alert, AlertDescription } from '@/src/components/ui/alert';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/src/components/ui/tooltip';
 
-// Review: every due question and flashcard, in rounds. Weak spots and the longest waiting come first. With more than a
-// quick round ready, a start screen offers a quick round or all of them; with fewer, the round starts at once.
-export const QUICK = 10;
-
-type Item =
-  | { kind: 'quiz'; key: string; card: db.ReviewCard }
-  | { kind: 'flashcard'; key: string; card: db.Flashcard };
-
 const when = (at: number): string => {
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
   return days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`;
 };
 const speakText = (text: string) => { primeVoice(); void speakReply(text); };
 
-// Questions in the server's order, with due flashcards taking every other place.
-const mix = (cards: db.ReviewCard[], flashcards: db.Flashcard[]): Item[] => {
-  const out: Item[] = [];
-  for (let i = 0; i < Math.max(cards.length, flashcards.length); i++) {
-    if (cards[i]) out.push({ kind: 'quiz', key: `q:${cards[i].moduleId}:${cards[i].position}`, card: cards[i] });
-    if (flashcards[i]) out.push({ kind: 'flashcard', key: `f:${flashcards[i].id}`, card: flashcards[i] });
-  }
-  return out;
-};
-
-interface Round { size: number; quick: boolean; queue: Item[]; missed: Set<string>; back: Map<string, number> }
-
 // Back goes where Review belongs (Home, or Weak spots when practising them), not to the page opened before it.
 export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => {
-  const query = new URLSearchParams(useLocation().search);
+  const search = useLocation().search;
+  return <ReviewSession key={search} query={new URLSearchParams(search)} onChange={onChange} />;
+};
+
+function ReviewSession({ query, onChange }: { query: URLSearchParams; onChange: () => void }) {
   // ?weak=1: practise just the weak spots (answers before they're due don't change the schedule); &module=ID, one module's.
   const adaptive = query.get('adaptive') === '1';
   const [reason, setReason] = useState('');
@@ -61,6 +48,9 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
 
   const [session, setSession] = useState<db.Review | null>(null);
   const [ready, setReady] = useState<Item[]>([]);
+  const [source, setSource] = useState('');
+  const [paused, setPaused] = useState(false);
+  const [nextFlashcard, setNextFlashcard] = useState<number>();
   const [flashcardCount, setFlashcardCount] = useState(0);
   const [round, setRound] = useState<Round | null>(null);
   const [finished, setFinished] = useState<Round | null>(null);
@@ -72,12 +62,14 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
   const [busy, setBusy] = useState(false);
   const nextRef = useRef<HTMLButtonElement>(null);
 
-  const start = useCallback((items: Item[], quick: boolean) => {
+  const page = useRef<HTMLDivElement>(null);
+  const start = useCallback((items: Item[], limit = 0, scope = '') => {
+    if (!items.length) return;
+    page.current?.scrollTo(0, 0);
     const picked = adaptive ? chooseNext(items, Date.now()) : null;
     const ordered = picked?.ordered || items;
-    const queue = quick ? ordered.slice(0, QUICK) : ordered;
     setReason(picked?.reason || '');
-    setRound({ size: queue.length, quick, queue, missed: new Set(), back: new Map() });
+    setRound(beginRound(ordered, limit, scope));
     setFinished(null);
     setChosen(null);
     setResult(null);
@@ -91,6 +83,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async (refresh = false) => {
     const seq = ++loadSeq.current;
+    setSource('');
     setError('');
     setRefreshing(refresh);
     if (!refresh) setSession(null);
@@ -106,9 +99,10 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
       setSession(fresh);
       setReady(items);
       setFlashcardCount(fc.cards.length);
+      setNextFlashcard(fc.cards[fc.due]?.dueAt);
       if (!refresh) {
         setFinished(null);
-        if (items.length && (weak || items.length <= QUICK)) start(items, false);
+        if (items.length && (weak || items.length <= QUICK)) start(items);
         else setRound(null);
       }
     } catch (e) {
@@ -125,30 +119,43 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
   const card = item?.kind === 'quiz' ? item.card : undefined;
   const canGuess = item && card && result?.correct && !weak && !round?.missed.has(item.key);
 
+  const finish = (completed: Round) => {
+    stopSpeaking();
+    setPaused(false);
+    setFinished(completed);
+    setRound(null);
+    page.current?.scrollTo(0, 0);
+    load(true);
+  };
+  const chooseRound = () => {
+    stopSpeaking();
+    setRound(null);
+    setFinished(null);
+    setPaused(false);
+    setError('');
+    page.current?.scrollTo(0, 0);
+  };
+
   // The item leaves the round when answered right, and goes to the end when missed. Its last answer says when it is back.
   const move = (right: boolean, nextAt?: number) => {
     if (!round || !item) return;
     setError('');
-    const missed = new Set(round.missed);
-    const back = new Map(round.back);
-    if (nextAt !== undefined) back.set(item.key, nextAt);
-    if (!right) missed.add(item.key);
-    let queue = right ? round.queue.slice(1) : [...round.queue.slice(1), item];
+    stopSpeaking();
+    const updated = recordAnswer(round, right, guessed, result, nextAt);
     if (adaptive) {
-      const picked = chooseNext(queue, Date.now(), {
-        moduleId: card?.moduleId, missed, right: right && !guessed, retryKey: right ? undefined : item.key,
+      const picked = chooseNext(updated.queue, Date.now(), {
+        moduleId: card?.moduleId, missed: updated.missed, right: right && !guessed, retryKey: right ? undefined : item.key,
       });
-      queue = picked.ordered;
+      updated.queue = picked.ordered;
       setReason(picked.reason);
     }
     setChosen(null);
     setResult(null);
     setGuessed(false);
     setFlipped(false);
-    if (queue.length) { setRound({ ...round, queue, missed, back }); return; }
-    setFinished({ ...round, queue, missed, back });
-    setRound(null);
-    load(true);
+    page.current?.scrollTo(0, 0);
+    if (updated.queue.length) setRound(updated);
+    else finish(updated);
   };
 
   const answer = async (option: string) => {
@@ -200,24 +207,26 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
   const skip = () => {
     if (!round || !item || busy) return;
     setError('');
-    let queue = round.queue.slice(1);
+    stopSpeaking();
+    const updated = leaveItems(round, 1);
     if (adaptive) {
-      const picked = chooseNext(queue, Date.now(), { right: true, missed: round.missed });
-      queue = picked.ordered;
+      const picked = chooseNext(updated.queue, Date.now(), { right: true, missed: updated.missed });
+      updated.queue = picked.ordered;
       setReason(picked.reason);
     }
-    const size = round.size - (round.missed.has(item.key) ? 0 : 1);
     setChosen(null);
     setResult(null);
+    setGuessed(false);
     setFlipped(false);
-    if (queue.length) setRound({ ...round, queue, size });
-    else { setFinished({ ...round, queue, size }); setRound(null); load(true); }
+    page.current?.scrollTo(0, 0);
+    if (updated.queue.length) setRound(updated);
+    else finish(updated);
   };
 
   useEffect(() => { if (result) nextRef.current?.focus(); }, [result]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!item || busy || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+      if (!item || busy || paused || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
           (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], [role="dialog"]'))) return;
       if ((e.code === 'Space' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button, a')) return;
       if (item.kind === 'flashcard') {
@@ -249,15 +258,15 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     <PageHeader title={title} intro={intro} onBack={() => navigate(weak ? paths.weakSpots : paths.home)}>
       {!weak && <StreakTag />}
       {ready.length > 0 && !busy && !refreshing && !finished && !result && !flipped &&
-        (!round || (!round.missed.size && round.size === round.queue.length)) &&
+        (!round || (!round.limit && !round.source && !round.skipped && !round.missed.size && round.size === round.queue.length)) &&
         <Button variant="outline" size="sm" onClick={switchMode}>{adaptive ? 'Standard order' : 'Adaptive practice'}</Button>}
     </PageHeader>
   );
-  const flashcards = !weak && <div className="mt-10"><FlashcardsPanel onChange={() => load(true)} /></div>;
+  const flashcards = !weak && <div className="review-deck"><FlashcardsPanel onChange={() => { onChange(); void load(true); }} /></div>;
 
   if (!session) {
     return (
-      <div className="page">
+      <div ref={page} className="page review-page">
         {header()}
         {error ? (
           <div className="space-y-4">
@@ -276,17 +285,38 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
 
   // In a round.
   if (round && item) {
-    const left = new Set(round.queue.map(x => x.key)).size;
+    const left = round.queue.length;
     const done = round.size - left;
     const retry = round.missed.has(item.key) && !result;
-    const progress = (<>
+    const attempted = round.size - round.queue.filter(x => !round.missed.has(x.key)).length;
+    const flashLeft = round.queue.filter(x => x.kind === 'flashcard').length;
+    const progress = (<div className="review-progress card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="review-kicker">{card ? <ListChecks /> : <Layers />}{card ? 'Question' : 'Flashcard'} · {plural(left, 'item')} left</p>
+        {!result && <Button size="sm" variant="outline" disabled={busy} onClick={() => { stopSpeaking(); setPaused(true); }}>
+          <Pause />Pause
+        </Button>}
+      </div>
+      {paused && <Modal label="Round paused" className="max-w-md p-5" onClose={() => setPaused(false)}>
+        <h2 className="text-xl font-semibold">Round paused</h2>
+        <p className="my-3 text-sm text-brand-text-muted">{plural(attempted, 'item')} answered. Your answers are saved. Unanswered items stay in Review.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setPaused(false)}>Resume</Button>
+          {attempted > 0 ? <Button variant="outline" onClick={() => finish(leaveItems(round, left))}>End round</Button>
+            : !weak && <Button variant="outline" onClick={chooseRound}>Choose another round</Button>}
+        </div>
+      </Modal>}
       {adaptive && <p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{reason}</p>}
       <div className="flex items-center gap-3 text-xs text-brand-text-muted">
         <span className="font-medium tabular-nums text-brand-text">{done} of {round.size}{round.missed.size ? ` · ${round.missed.size} missed` : ''}</span>
         <Progress value={(done / Math.max(1, round.size)) * 100} className="h-1.5 flex-1" aria-label="Round progress" />
         {retry && <Badge variant="secondary" className="bg-amber-500/15 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">Retry</Badge>}
       </div>
-    </>);
+      <div className="flex flex-wrap justify-between gap-1 text-xs text-brand-text-muted">
+        <span>{plural(left - flashLeft, 'question')} · {plural(flashLeft, 'flashcard')}</span>
+        <span>About {reviewMinutes(left)} min left</span>
+      </div>
+    </div>);
 
     if (item.kind === 'flashcard') {
       const fc = item.card;
@@ -303,11 +333,11 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
         </div>
       );
       return (
-        <div className="page">
+        <div ref={page} className="page review-page">
           {header()}
-          <div className="mx-auto max-w-2xl space-y-4">
+          <div className="review-round space-y-4">
             {progress}
-            <div className="fc-scene">
+            <div className="fc-scene review-scene">
               <div role="button" tabIndex={0} onClick={() => setFlipped(f => !f)} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget && !e.repeat) setFlipped(f => !f); }}
                 className={`fc-inner min-h-[240px] cursor-pointer select-none ${flipped ? 'is-flipped' : ''}`}
                 aria-label={flipped ? 'Flashcard answer. Select to see the front' : 'Flashcard. Select to see the answer'}>
@@ -327,7 +357,10 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
                 <Button className="py-3" type="button" disabled={busy} onClick={() => rateFlashcard(true)}>I knew it</Button>
               </div>
             )}
-            <p className="hidden text-center text-xs text-brand-text-muted sm:block">Keys: Space turns the card, then 1 not yet, 2 I knew it</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="hidden text-xs text-brand-text-muted sm:block">Space to flip · 1 Not yet · 2 I knew it</p>
+              {!error && <Button variant="ghost" disabled={busy} onClick={skip}>Skip</Button>}
+            </div>
           </div>
         </div>
       );
@@ -335,11 +368,11 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
 
     const q = card!;
     return (
-      <div className="page">
+      <div ref={page} className="page review-page">
         {header(weak && moduleId ? `The questions you missed in “${q.moduleTitle}”.` : undefined)}
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div className="review-round space-y-4">
           {progress}
-          <div className="card overflow-hidden p-5 sm:p-8">
+          <div className="card review-question overflow-hidden p-5 sm:p-8">
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0 text-xs text-brand-text-muted">
                 <Link to={paths.plan(q.planId)} className="font-medium hover:text-brand-text hover:underline">{shortTitle(q.planTitle)}</Link>
@@ -350,7 +383,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
               </Button></TooltipTrigger><TooltipContent>Read question aloud</TooltipContent></Tooltip>
             </div>
             <h2 className="mt-2 max-w-[62ch] break-words text-xl font-semibold leading-snug sm:text-2xl"><InlineCode text={q.question} /></h2>
-            <div className="mt-5 grid gap-3 md:grid-cols-2">
+            <div className="review-options mt-5 grid gap-3 md:grid-cols-2">
               {q.options.map((option, i) => {
                 const right = result && option === result.correctOption;
                 const wrong = result && option === chosen && !result.correct;
@@ -404,8 +437,6 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     );
   }
 
-  const minutes = (n: number) => `about ${reviewMinutes(n)} min`;
-  const dueFlashcards = ready.filter(x => x.kind === 'flashcard').length;
   const refreshStatus = refreshing ? <p role="status">Checking what’s ready…</p> : error && (
     <div className="space-y-3">
       <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>
@@ -418,17 +449,21 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     const first = Math.max(0, finished.size - finished.missed.size);
     const groups = new Map<string, number>();
     for (const at of [...finished.back.values()].sort((a, b) => a - b)) groups.set(when(at), (groups.get(when(at)) ?? 0) + 1);
-    const more = ready.length;
+    const remaining = selectItems(ready, finished.source);
+    const more = remaining.length;
     return (
-      <div className="page">
+      <div ref={page} className="page review-page">
         {header()}
-        <section aria-label="Round done" className="card mx-auto max-w-2xl p-6 text-center sm:p-8">
+        <section aria-label="Round done" className="card review-summary p-5 text-center sm:p-8">
+          <CheckCircle2 className="mx-auto mb-3 size-10 text-brand-gold-text" />
           <h2 className="text-2xl font-semibold tracking-tight">{finished.size ? 'Round done' : 'Nothing answered'}</h2>
           {finished.size > 0 && <p className="mt-2 text-brand-text-muted">{first} of {finished.size} right first time.{weak ? ' Practising early doesn’t change when Review brings these back.' : ''}</p>}
+          <RoundRecap round={finished} />
           {adaptive && finished.size > 0 && <div className="mt-4 rounded-xl border border-primary/25 bg-primary/5 p-4 text-sm">
             <h3 className="font-semibold">Recommended next step</h3>
             <p className="mt-1">{finished.missed.size ? 'Revisit the ideas that needed a retry before starting new material.' :
-              'You answered every item on the first try. Continue your course and return when the next review is due.'}</p>
+              finished.recall.size ? 'Look over the answers you guessed before continuing your course.' :
+              'You got every attempted item right on the first try. Continue your course or start another round.'}</p>
             <Button asChild size="sm" variant="link"><Link to={finished.missed.size ? paths.weakSpots : paths.home}>
               {finished.missed.size ? 'Check weak spots' : 'Continue learning'}
             </Link></Button>
@@ -441,7 +476,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
           {refreshStatus}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
             {more > 0 && !weak ? (
-              <Button onClick={() => start(ready, finished.quick)}>
+              <Button onClick={() => start(remaining, finished.limit, finished.source)}>
                 Keep going ({more} left)
               </Button>
             ) : weak ? (
@@ -450,6 +485,7 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
               <Button onClick={() => navigate(paths.home)}>Back to Home</Button>
             )}
             {more > 0 && !weak && <Button variant="outline" onClick={() => navigate(paths.home)}>Back to Home</Button>}
+            {ready.length > 0 && !weak && <Button variant="outline" onClick={chooseRound}>Choose a round</Button>}
             {!more && !refreshStatus && weakLink}
           </div>
         </section>
@@ -458,50 +494,29 @@ export const ReviewView: React.FC<{ onChange: () => void }> = ({ onChange }) => 
     );
   }
 
-  // More than a quick round ready: choose.
   if (ready.length) {
-    const courses = session.courses ?? [];
-    const weakReady = ready.filter(x => x.kind === 'quiz' && x.card.weak).length;
-    return (
-      <div className="page">
-        {header()}
-        <section aria-label="Ready to review" className="card mx-auto max-w-3xl p-5 sm:p-7">
-          {adaptive && <p className="mb-3 text-sm text-brand-text-muted">Practice adjusts after each answer. Missed items come back during the round.</p>}
-          <h2 className="text-2xl font-semibold tracking-tight">{plural(ready.length, 'item')} ready</h2>
-          <p className="mt-1 text-brand-text-muted">
-            About {reviewMinutes(ready.length)} min in all.{weakReady ? ` ${weakReady === 1 ? '1 is a weak spot' : `${weakReady} are weak spots`}, so they come first.` : ''}
-          </p>
-          <ul className="mt-4 flex flex-wrap gap-2 text-sm" aria-label="From">
-            {courses.map(c => (
-              <li key={c.planId} className="rounded-full border border-brand-border px-3 py-1">
-                <span className="font-medium">{shortTitle(c.title)}</span> <span className="tabular-nums text-brand-text-muted">{c.due}</span>
-              </li>
-            ))}
-            {dueFlashcards > 0 && <li className="rounded-full border border-brand-border px-3 py-1"><span className="font-medium">Flashcards</span> <span className="tabular-nums text-brand-text-muted">{dueFlashcards}</span></li>}
-          </ul>
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-            {ready.length > QUICK && <Button className="sm:px-6" onClick={() => start(ready, true)}>Quick round: {QUICK} · {minutes(QUICK)}</Button>}
-            <Button variant={ready.length > QUICK ? 'outline' : 'default'} onClick={() => start(ready, false)}>Review all {ready.length}</Button>
-          </div>
-          {session.due > session.cards.length && <p className="mt-3 text-xs text-brand-text-muted">More are waiting: they come up once these are done.</p>}
-        </section>
-        {flashcards}
-      </div>
-    );
+    return <div ref={page} className="page review-page">
+      {header()}
+      <RoundPicker ready={ready} source={source} choose={setSource} adaptive={adaptive} start={start}
+        overflow={session.due - session.cards.length} />
+      {flashcards}
+    </div>;
   }
 
   // Nothing ready.
+  const nextDue = Math.min(session.nextAt ?? Infinity, nextFlashcard ?? Infinity);
   const hasAny = session.total > 0 || flashcardCount > 0;
   return (
-    <div className="page">
+    <div ref={page} className="page review-page">
       {header()}
-      {refreshStatus || <section aria-label="Nothing to review" className="card mx-auto max-w-2xl p-6 text-center sm:p-8">
+      {refreshStatus || <section aria-label="Nothing to review" className="card review-summary p-5 text-center sm:p-8">
+        <ReviewArtwork />
         <h2 className="text-2xl font-semibold tracking-tight">{weak ? 'No weak spots to practise' : hasAny ? 'Nothing to review right now' : 'Your review starts with a lesson'}</h2>
         <p className="mx-auto mt-2 max-w-[54ch] text-brand-text-muted">
           {weak
             ? 'Questions you miss come here until you get them right twice in a row.'
             : hasAny
-            ? `${session.nextAt ? `The next question comes back ${when(session.nextAt)}. ` : ''}Each one comes back just before you would forget it.`
+            ? `${Number.isFinite(nextDue) ? `Your next review is ${when(nextDue)}. ` : ''}You can keep learning or add a flashcard below.`
             : 'Finish a lesson, take a module quiz or add a flashcard, and it comes back here at the right time.'}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">

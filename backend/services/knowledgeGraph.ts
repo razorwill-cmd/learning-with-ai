@@ -121,10 +121,10 @@ export const getKnowledgeGraph = async (userId: string) => {
       }
 
       const passed = Boolean(m.quizPassed);
-      if (open && !next) {
+      if (open && !passed && !next) {
         const lesson = m.lessons.find(l => !l.completed);
         if (lesson) next = { kind: 'lesson', id: lesson.id, title: lesson.title, moduleId: m.id };
-        else if (!passed) next = { kind: m.lessons.length ? 'quiz' : 'module', id: m.id, title: m.title, moduleId: m.id };
+        else next = { kind: m.lessons.length || m.quiz?.length ? 'quiz' : 'module', id: m.id, title: m.title, moduleId: m.id };
       }
       modules.push({
         id: m.id,

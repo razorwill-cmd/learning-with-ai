@@ -27,7 +27,7 @@ import { kokoroVoices, primeAudio, primeSpeech, speechAvailable } from '../lib/s
 import { scrollBehavior } from '../lib/motion';
 import { LessonIntro } from './LessonIntro';
 import { LessonStreamOverlay } from './LessonStreamOverlay';
-import { TextbookProse } from './TextbookProse';
+import { LessonDiffusionField, LessonDiffusionStream } from './LessonDiffusion';
 import type { LessonStreamController } from '../hooks/useLessonStream';
 import './lesson.css';
 import { Button } from '@/src/components/ui/button';
@@ -114,11 +114,16 @@ export const LessonView: React.FC<LessonViewProps> = ({
   // and pauses immediately if the learner scrolls up to read earlier paragraphs.
   const autoScrollRef = useRef(true);
   const programmaticScrollRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastScrollTopRef = useRef(0);
   const [autoScrollPaused, setAutoScrollPaused] = useState(false);
   const streamActive = Boolean(stream?.isActive);
   const streamState = stream?.state;
   const streamMarkdown = stream?.markdown || '';
+
+  useEffect(() => () => {
+    if (resumeTimerRef.current !== null) clearTimeout(resumeTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (streamState === 'connecting' || streamState === 'idle') {
@@ -127,6 +132,19 @@ export const LessonView: React.FC<LessonViewProps> = ({
     }
     if (streamState === 'connecting' && stream?.isRefresh) {
       contentRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
+    }
+    if (streamState === 'done') {
+      // Wait two animation frames so FormattedCode + LessonContents grid settle before scrolling to top.
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          contentRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() });
+        });
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
+      };
     }
   }, [streamState, stream?.isRefresh, lesson.id]);
 
@@ -137,6 +155,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
     lastScrollTopRef.current = el.scrollTop;
 
     const pause = () => {
+      if (resumeTimerRef.current !== null) {
+        clearTimeout(resumeTimerRef.current);
+        resumeTimerRef.current = null;
+      }
+      programmaticScrollRef.current = false;
       if (autoScrollRef.current) {
         autoScrollRef.current = false;
         setAutoScrollPaused(true);
@@ -202,9 +225,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
     autoScrollRef.current = true;
     setAutoScrollPaused(false);
     if (!el) return;
+    if (resumeTimerRef.current !== null) clearTimeout(resumeTimerRef.current);
     programmaticScrollRef.current = true;
     el.scrollTo({ top: el.scrollHeight, behavior: scrollBehavior() });
-    setTimeout(() => {
+    resumeTimerRef.current = setTimeout(() => {
+      resumeTimerRef.current = null;
       programmaticScrollRef.current = false;
       if (contentRef.current) lastScrollTopRef.current = contentRef.current.scrollTop;
     }, 350);
@@ -346,37 +371,18 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const renderContent = () => {
     if (showingStreamTokens && stream) {
       return (
-        <div className="lesson-stream-canvas" data-streaming={stream.state === 'streaming'}>
-          <TextbookProse
-            text={stream.markdown}
-            planId={plan.hasMaterialPages ? plan.id : undefined}
-            className="prose max-w-[75ch] text-[17px] leading-[1.75]"
-          />
-          {stream.state === 'streaming' && (
-            <span className="lesson-stream-caret" aria-hidden="true" />
-          )}
-        </div>
+        <LessonDiffusionStream
+          key={stream.runId}
+          markdown={stream.markdown}
+          streaming={stream.state === 'streaming'}
+          planId={plan.hasMaterialPages ? plan.id : undefined}
+        />
       );
     }
 
     if (!hasPersistedContent) {
       if (stream && stream.state !== 'idle') {
-        return (
-          <div className="lesson-stream-skeleton space-y-5 py-2" aria-hidden="true">
-            <div className="h-6 w-2/5 rounded-md bg-brand-text/[.07]" />
-            <div className="space-y-2.5">
-              <div className="h-4 w-full rounded bg-brand-text/[.055]" />
-              <div className="h-4 w-11/12 rounded bg-brand-text/[.055]" />
-              <div className="h-4 w-4/5 rounded bg-brand-text/[.055]" />
-            </div>
-            <div className="h-28 w-full rounded-xl bg-brand-text/[.045]" />
-            <div className="space-y-2.5 pt-2">
-              <div className="h-5 w-1/3 rounded-md bg-brand-text/[.065]" />
-              <div className="h-4 w-full rounded bg-brand-text/[.05]" />
-              <div className="h-4 w-5/6 rounded bg-brand-text/[.05]" />
-            </div>
-          </div>
-        );
+        return <LessonDiffusionField phase={stream.phase} />;
       }
       return <div className="text-center p-8 text-brand-text-muted">Writing this lesson…</div>;
     }

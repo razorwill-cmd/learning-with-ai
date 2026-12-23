@@ -130,7 +130,7 @@ export const LessonPage: React.FC = () => {
   const checkJob = jobs.jobs.find(j => j.kind === 'exercises' && j.targetId === lesson.id);
   return (
     <>
-      {hasContent && !stream.isActive && <PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} />}
+      {hasContent && !stream.isActive && !next && <PrepareAhead learning={learning} plan={plan} lessonId={lesson.id} />}
       <Suspense fallback={PlanFallback}>
         <LessonView
           key={lesson.id}

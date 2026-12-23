@@ -331,13 +331,14 @@ export const restoreContent = (lessonId: string) => transaction(async c => {
   await c.query('UPDATE plan_lessons SET contentParts = ?, sources = ?, checkedAt = ?, referencesChecked = ?, previousContent = ?, quickReview = NULL WHERE id = ?', [JSON.stringify(old.parts), old.sources?.length ? JSON.stringify(old.sources) : null, old.checkedAt || null, Boolean(old.referencesChecked), JSON.stringify(now), lessonId]);
 });
 export const setPlanSettings = async (planId: string, settings: { useSources?: boolean; autoWrite?: boolean }) => { await pool.query('UPDATE learning_plans SET ? WHERE id = ?', [settings, planId]); };
-// What comes after a lesson, if it still has to be written: the next lesson, or the quiz after the last one.
+// What comes after a lesson, if it still has to be written.
+// Lessons stream live on demand when opened (never pre-written behind the scenes), so only the module quiz prepares ahead.
 export type Ahead = { kind: 'content' | 'quiz' | 'lessons'; targetId: string } | null;
 export const aheadOfLesson = async (planId: string, lessonId: string): Promise<Ahead> => {
   const [here]: any[] = await pool.query('SELECT l.moduleId, l.position, m.quiz IS NOT NULL AS hasQuiz FROM plan_lessons l JOIN plan_modules m ON m.id = l.moduleId JOIN learning_plans p ON p.id = m.planId WHERE l.id = ? AND p.id = ? AND p.autoWrite', [lessonId, planId]);
   if (!here.length) return null;
-  const [next]: any[] = await pool.query('SELECT id, contentParts IS NOT NULL AS done FROM plan_lessons WHERE moduleId = ? AND position > ? ORDER BY position LIMIT 1', [here[0].moduleId, here[0].position]);
-  if (next.length) return next[0].done ? null : { kind: 'content', targetId: next[0].id };
+  const [next]: any[] = await pool.query('SELECT id FROM plan_lessons WHERE moduleId = ? AND position > ? ORDER BY position LIMIT 1', [here[0].moduleId, here[0].position]);
+  if (next.length) return null;
   return here[0].hasQuiz ? null : { kind: 'quiz', targetId: here[0].moduleId };
 };
 // The lesson a person reaches by finishing this one, if it is ready to read.
@@ -359,9 +360,9 @@ export const aheadOfQuiz = async (planId: string, moduleId: string, userId: stri
 export const aheadInModule = async (planId: string, moduleId: string): Promise<Ahead> => {
   const [ok]: any[] = await pool.query('SELECT 1 FROM learning_plans WHERE id = ? AND autoWrite', [planId]);
   if (!ok.length) return null;
-  const [first]: any[] = await pool.query('SELECT id, contentParts IS NOT NULL AS done FROM plan_lessons WHERE moduleId = ? ORDER BY position LIMIT 1', [moduleId]);
+  const [first]: any[] = await pool.query('SELECT id FROM plan_lessons WHERE moduleId = ? ORDER BY position LIMIT 1', [moduleId]);
   if (!first.length) return { kind: 'lessons', targetId: moduleId };
-  return first[0].done ? null : { kind: 'content', targetId: first[0].id };
+  return null;
 };
 export const saveExercises = async (lessonId: string, exercises: unknown) => {
   const cleaned = cleanParts(exercises, true);

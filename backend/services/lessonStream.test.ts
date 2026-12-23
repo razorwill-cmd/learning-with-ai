@@ -136,3 +136,34 @@ test('createThinkFilter strips reasoning tags split across arbitrary token chunk
   out += filter.flush();
   assert.equal(out, 'Hello world!');
 });
+
+test('parseStreamedLessonMarkdown handles CRLF, # comments inside code fences, and unclosed trailing fences', () => {
+  const md = [
+    '# Lesson Header',
+    '',
+    '## Working with Scripts',
+    'Run the script below:',
+    '',
+    '```bash',
+    '## Not a markdown heading',
+    'echo "hello"',
+    '```',
+    '',
+    '## Truncated Example',
+    '```python',
+    '# still inside unclosed fence',
+    'x = 42',
+  ].join('\r\n');
+
+  const parts = parseStreamedLessonMarkdown(md);
+  assert.equal(parts[0].type, 'explanation');
+  assert.equal(parts[0].header, 'Working with Scripts');
+  assert.equal(parts[1].type, 'code');
+  assert.equal(parts[1].language, 'bash');
+  assert.match(parts[1].content, /## Not a markdown heading/);
+  assert.equal(parts[2].type, 'explanation');
+  assert.equal(parts[2].header, 'Truncated Example');
+  assert.equal(parts[3].type, 'code');
+  assert.equal(parts[3].language, 'python');
+  assert.match(parts[3].content, /x = 42/);
+});

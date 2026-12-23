@@ -246,7 +246,7 @@ export const LearningPlanView: React.FC<LearningPlanViewProps> = ({ plan, user, 
                         {owner && (
                             <Menu ariaLabel="Plan settings" label={<><SettingsIcon className="h-4 w-4" /><span className="hidden sm:inline">Plan settings</span></>} panelClassName="w-80">
                                 {toggle(plan.useSources, v => onSettings({ useSources: v }), 'Check new lessons against the web', user.isAdmin ? 'Adds sources, costs a few cents more each' : 'Adds sources. Takes a little longer.')}
-                                {toggle(plan.autoWrite, v => onSettings({ autoWrite: v }), 'Write one step ahead', 'Prepares the next lesson, quiz or module while you study')}
+                                {toggle(plan.autoWrite, v => onSettings({ autoWrite: v }), 'Write one step ahead', 'Prepares the upcoming quiz or next module outline while you study')}
                             </Menu>
                         )}
                         <Menu label="More" panelClassName="w-56">

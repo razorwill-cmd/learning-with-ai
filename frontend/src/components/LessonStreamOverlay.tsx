@@ -133,9 +133,13 @@ export const LessonStreamOverlay: React.FC<Props> = ({
                     {isError ? 'Try again' : 'Generate again'}
                   </Button>
                 )}
-                {hasPersistedContent && (
+                {hasPersistedContent ? (
                   <Button type="button" size="sm" variant="ghost" onClick={stream.reset}>
                     Keep previous version
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="outline" onClick={onBackToPlan}>
+                    Back to course
                   </Button>
                 )}
               </div>
@@ -246,17 +250,19 @@ export const LessonStreamOverlay: React.FC<Props> = ({
             >
               <Maximize2 className="size-3.5" />
             </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7 text-brand-text-muted hover:text-brand-bad"
-              onClick={stream.cancel}
-              aria-label="Cancel generation"
-              title="Cancel generation"
-            >
-              <X className="size-4" />
-            </Button>
+            {progressValue < 100 && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-7 text-brand-text-muted hover:text-brand-bad"
+                onClick={stream.cancel}
+                aria-label="Cancel generation"
+                title="Cancel generation"
+              >
+                <X className="size-4" />
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -316,14 +322,16 @@ export const LessonStreamOverlay: React.FC<Props> = ({
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={stream.cancel}
-          >
-            Cancel
-          </Button>
+          {progressValue < 100 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={stream.cancel}
+            >
+              Cancel
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

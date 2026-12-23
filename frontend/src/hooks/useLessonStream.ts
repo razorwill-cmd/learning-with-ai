@@ -4,6 +4,7 @@ import * as db from '../services/db';
 export type LessonStreamState = 'idle' | 'connecting' | 'streaming' | 'finalizing' | 'done' | 'error' | 'aborted';
 
 export interface LessonStreamController {
+  runId: number;
   state: LessonStreamState;
   phase: db.LessonStreamPhase | null;
   statusMessage: string;
@@ -27,6 +28,8 @@ interface UseLessonStreamOptions {
 }
 
 export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStreamOptions): LessonStreamController => {
+  const [ownerLessonId, setOwnerLessonId] = useState(lessonId);
+  const [runId, setRunId] = useState(0);
   const [state, setState] = useState<LessonStreamState>('idle');
   const [phase, setPhase] = useState<db.LessonStreamPhase | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
@@ -75,6 +78,7 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
   // Clean up any active stream and reset state when switching lessons or unmounting.
   // Resetting to 'idle' also keeps React StrictMode dev remounts able to auto-start cleanly.
   useEffect(() => {
+    setOwnerLessonId(lessonId);
     return () => {
       runIdRef.current += 1;
       stopController();
@@ -109,13 +113,15 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
   const start = useCallback((opts?: { refresh?: boolean }) => {
     const refresh = Boolean(opts?.refresh);
     lastRefreshRef.current = refresh;
-    const runId = ++runIdRef.current;
+    const nextRunId = ++runIdRef.current;
     stopController();
 
     const ac = new AbortController();
     controllerRef.current = ac;
     markdownRef.current = '';
 
+    setOwnerLessonId(lessonId);
+    setRunId(nextRunId);
     setIsRefresh(refresh);
     setState('connecting');
     setPhase('analyzing');
@@ -134,7 +140,7 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
           refresh,
           signal: ac.signal,
           onEvent: event => {
-            if (runIdRef.current !== runId) return;
+            if (runIdRef.current !== nextRunId) return;
             if (event.type === 'status') {
               setPhase(event.phase);
               setStatusMessage(event.message);
@@ -155,19 +161,21 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
               scheduleFlush();
             } else if (event.type === 'done') {
               receivedTerminal = true;
+              // Lesson is already persisted; if hydration fails, retrying should load it rather than regenerating.
+              lastRefreshRef.current = false;
               flushMarkdown();
               setProgress(100);
               setStatusMessage('Lesson ready');
               setState('finalizing');
               void Promise.resolve(onCompleteRef.current())
                 .then(() => {
-                  if (runIdRef.current === runId) {
+                  if (runIdRef.current === nextRunId) {
                     setState('done');
                   }
                 })
                 .catch(err => {
                   console.error('Refreshing streamed lesson failed', err);
-                  if (runIdRef.current === runId) {
+                  if (runIdRef.current === nextRunId) {
                     setError('The lesson was saved, but refreshing the page failed. Try again to load the final version.');
                     setRetryable(true);
                     setState('error');
@@ -183,7 +191,7 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
           },
         });
 
-        if (runIdRef.current !== runId) return;
+        if (runIdRef.current !== nextRunId) return;
         if (!receivedTerminal && !ac.signal.aborted) {
           flushMarkdown();
           setError('The connection ended before the lesson finished. Your partial text is preserved below.');
@@ -191,7 +199,7 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
           setState('error');
         }
       } catch (err: any) {
-        if (runIdRef.current !== runId) return;
+        if (runIdRef.current !== nextRunId) return;
         flushMarkdown();
         if (ac.signal.aborted || err?.name === 'AbortError') {
           setState('aborted');
@@ -215,6 +223,7 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
 
   const cancel = useCallback(() => {
     if (!controllerRef.current) return;
+    runIdRef.current += 1;
     controllerRef.current.abort();
     controllerRef.current = null;
     flushMarkdown();
@@ -226,18 +235,23 @@ export const useLessonStream = ({ planId, lessonId, onComplete }: UseLessonStrea
     start({ refresh: lastRefreshRef.current });
   }, [start]);
 
-  const isActive = state === 'connecting' || state === 'streaming' || state === 'finalizing';
+  // Synchronously isolate state when navigating directly from one lesson to another,
+  // avoiding a 1-frame flash of the previous lesson's stream before the cleanup effect runs.
+  const sameLesson = ownerLessonId === lessonId;
+  const effectiveState: LessonStreamState = sameLesson ? state : 'idle';
+  const isActive = effectiveState === 'connecting' || effectiveState === 'streaming' || effectiveState === 'finalizing';
 
   return {
-    state,
-    phase,
-    statusMessage,
-    progress,
-    markdown,
-    hasTokens,
-    error,
-    retryable,
-    isRefresh,
+    runId,
+    state: effectiveState,
+    phase: sameLesson ? phase : null,
+    statusMessage: sameLesson ? statusMessage : '',
+    progress: sameLesson ? progress : null,
+    markdown: sameLesson ? markdown : '',
+    hasTokens: sameLesson ? hasTokens : false,
+    error: sameLesson ? error : null,
+    retryable: sameLesson ? retryable : true,
+    isRefresh: sameLesson ? isRefresh : false,
     isActive,
     start,
     cancel,

@@ -601,9 +601,10 @@ export const streamLessonContent = (i: any, signal?: AbortSignal): LessonTokenSt
     };
 
     const gen = (async function* () {
-      const release = await reserveBudget(0.05);
+      let release: (() => void) | null = null;
       const think = createThinkFilter();
       try {
+        release = await reserveBudget(0.05);
         if (ac.signal.aborted) throw new AiError(499, 'Request cancelled.');
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (OPENAI_API_KEY) headers.Authorization = `Bearer ${OPENAI_API_KEY}`;
@@ -623,54 +624,65 @@ export const streamLessonContent = (i: any, signal?: AbortSignal): LessonTokenSt
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = '';
+        let streamDone = false;
+        let sawDoneMarker = false;
+        const processLine = (line: string): string | null => {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) return null;
+          const payload = trimmed.slice(5).trim();
+          if (payload === '[DONE]') { sawDoneMarker = true; return null; }
+          try {
+            const j = JSON.parse(payload);
+            if (j?.usage) {
+              observedUsage = {
+                input_tokens: Number(j.usage.prompt_tokens) || 0,
+                output_tokens: Number(j.usage.completion_tokens) || 0,
+              };
+            }
+            const fin = j?.choices?.[0]?.finish_reason;
+            if (fin === 'length') stopReason = 'max_tokens';
+            else if (fin === 'content_filter') stopReason = 'refusal';
+            const delta = j?.choices?.[0]?.delta?.content;
+            if (typeof delta === 'string' && delta) {
+              const clean = think.push(delta);
+              if (clean) return clean;
+            }
+          } catch { /* ignore partial chunk */ }
+          return null;
+        };
         try {
           for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buf += dec.decode(value, { stream: true });
+            const step = await reader.read();
+            streamDone = step.done;
+            if (streamDone) break;
+            buf += dec.decode(step.value, { stream: true });
             const lines = buf.split('\n');
             buf = lines.pop() || '';
             for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith('data:')) continue;
-              const payload = trimmed.slice(5).trim();
-              if (payload === '[DONE]') {
-                const tail = think.flush();
-                if (tail) { streamedChars += tail.length; yield tail; }
-                return;
-              }
-              try {
-                const j = JSON.parse(payload);
-                if (j?.usage) {
-                  observedUsage = {
-                    input_tokens: Number(j.usage.prompt_tokens) || 0,
-                    output_tokens: Number(j.usage.completion_tokens) || 0,
-                  };
-                }
-                const fin = j?.choices?.[0]?.finish_reason;
-                if (fin === 'length') stopReason = 'max_tokens';
-                else if (fin === 'content_filter') stopReason = 'refusal';
-                const delta = j?.choices?.[0]?.delta?.content;
-                if (typeof delta === 'string' && delta) {
-                  const clean = think.push(delta);
-                  if (clean) {
-                    streamedChars += clean.length;
-                    yield clean;
-                  }
-                }
-              } catch { /* ignore partial chunk */ }
+              const clean = processLine(line);
+              if (clean) { streamedChars += clean.length; yield clean; }
+              if (sawDoneMarker) break;
+            }
+            if (sawDoneMarker) break;
+          }
+          if (!sawDoneMarker) {
+            buf += dec.decode();
+            if (buf.trim()) {
+              const clean = processLine(buf);
+              if (clean) { streamedChars += clean.length; yield clean; }
             }
           }
           const tail = think.flush();
           if (tail) { streamedChars += tail.length; yield tail; }
           if (stopReason === 'refusal') throw new AiError(422, 'The AI declined this request. Please rephrase it.');
         } finally {
+          if (!streamDone) await reader.cancel().catch(() => undefined);
           reader.releaseLock();
           recordUsage(ac.signal.aborted ? 'content-stream-cancelled' : 'content-stream');
         }
       } finally {
         signal?.removeEventListener('abort', onExternalAbort);
-        release();
+        release?.();
       }
     })();
 
@@ -690,8 +702,9 @@ export const streamLessonContent = (i: any, signal?: AbortSignal): LessonTokenSt
   if (!aborted) signal?.addEventListener('abort', doAbort, { once: true });
 
   const gen = (async function* () {
-    const release = await reserveBudget(0.05);
+    let release: (() => void) | null = null;
     try {
+      release = await reserveBudget(0.05);
       if (aborted) throw new AiError(499, 'Request cancelled.');
       const params: any = {
         model: MAIN, max_tokens: 32000,
@@ -702,6 +715,8 @@ export const streamLessonContent = (i: any, signal?: AbortSignal): LessonTokenSt
       };
       const stream = c.beta.messages.stream(params);
       activeStream = stream;
+      // Errors are handled via the async iterator / finalMessage() below; prevent unhandled emitter rejections.
+      stream.on('error', () => undefined);
       stream.on('finalMessage', m => logUsage('content-stream', m.model, m.usage, userId));
       stream.on('abort', () => {
         const m: any = stream.currentMessage;
@@ -718,7 +733,7 @@ export const streamLessonContent = (i: any, signal?: AbortSignal): LessonTokenSt
       if (final.stop_reason === 'refusal') throw new AiError(422, 'The AI declined this request. Please rephrase it.');
     } finally {
       signal?.removeEventListener('abort', doAbort);
-      release();
+      release?.();
     }
   })();
 

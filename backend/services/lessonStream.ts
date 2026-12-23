@@ -97,6 +97,9 @@ const broadcast = (session: ActiveSession, event: LessonStreamEvent) => {
   for (const client of [...session.clients]) {
     if (!writeSse(client, event)) session.clients.delete(client);
   }
+  if (!session.ended && session.clients.size === 0) {
+    session.controller.abort();
+  }
 };
 
 const closeSession = (session: ActiveSession, finalEvent?: LessonStreamEvent) => {
@@ -388,6 +391,9 @@ export const handleLessonGenerationStream = async (req: express.Request, res: ex
       let startedWriting = false;
       let lineBuf = '';
       let sectionCount = 0;
+      let inFence = false;
+      let fenceChar = '';
+      let fenceLen = 0;
 
       for await (const chunk of tokenStream) {
         ensureLive();
@@ -404,23 +410,34 @@ export const handleLessonGenerationStream = async (req: express.Request, res: ex
         fullMarkdown += chunk;
         broadcast(session, { type: 'token', text: chunk });
 
-        // Surface live section progress as `## Heading` lines stream in.
+        // Surface live section progress as `## Heading` lines stream in (ignoring comments inside code fences).
         lineBuf += chunk;
         let nl = lineBuf.indexOf('\n');
         while (nl >= 0) {
-          const completedLine = lineBuf.slice(0, nl).trim();
+          const completedLine = lineBuf.slice(0, nl).replace(/\r$/, '');
           lineBuf = lineBuf.slice(nl + 1);
-          const headingMatch = completedLine.match(/^##\s+(.+?)\s*#*$/);
-          if (headingMatch) {
-            sectionCount += 1;
-            const title = headingMatch[1].trim().slice(0, 72);
-            const pct = Math.min(88, 48 + Math.round((sectionCount / 16) * 40));
-            broadcast(session, {
-              type: 'status',
-              phase: 'writing',
-              message: `Writing: ${title}`,
-              progress: pct,
-            });
+          if (inFence) {
+            if (new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`).test(completedLine)) inFence = false;
+          } else {
+            const fenceMatch = completedLine.match(/^(`{3,}|~{3,})/);
+            if (fenceMatch) {
+              inFence = true;
+              fenceChar = fenceMatch[1][0];
+              fenceLen = fenceMatch[1].length;
+            } else {
+              const headingMatch = completedLine.trim().match(/^##\s+(.+?)\s*#*$/);
+              if (headingMatch) {
+                sectionCount += 1;
+                const title = headingMatch[1].trim().slice(0, 72);
+                const pct = Math.min(88, 48 + Math.round((sectionCount / 16) * 40));
+                broadcast(session, {
+                  type: 'status',
+                  phase: 'writing',
+                  message: `Writing: ${title}`,
+                  progress: pct,
+                });
+              }
+            }
           }
           nl = lineBuf.indexOf('\n');
         }

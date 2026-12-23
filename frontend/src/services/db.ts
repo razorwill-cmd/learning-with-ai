@@ -733,12 +733,46 @@ export const guessedReview = (card: ReviewCard): Promise<{ nextAt: number }> => 
 
 // --- AI (handled by the backend) ---
 
+export interface AiCreditBalance {
+    startingBalance: number;
+    remainingBalance: number;
+    spentSinceReset: number;
+    callsSinceReset: number;
+    resetAt: number;
+    updatedAt: number;
+    lowThreshold: number;
+    outOfCreditAt: number | null;
+    isLow: boolean;
+    isDepleted: boolean;
+}
+export interface AnthropicBillingSummary {
+    configured: boolean;
+    source: 'admin' | 'env' | null;
+    last4: string;
+    todayUsd?: number;
+    monthUsd?: number;
+    fetchedAt?: number;
+    error?: string;
+}
 export interface AiUsageReport {
     today: { cost: number; calls: number; limit: number; perUserLimit: number };
     days: { day: string; cost: number; calls: number }[];
     users: { userId: string; name: string; email: string; todayCost: number; monthCost: number; calls: number }[];
+    balance: AiCreditBalance | null;
+    anthropicBilling?: AnthropicBillingSummary;
 }
-export const getAiUsage = (): Promise<AiUsageReport> => apiFetch('/admin/ai/usage');
+export const getAiUsage = (refresh = false): Promise<AiUsageReport> =>
+    apiFetch(refresh ? '/admin/ai/usage?refresh=1' : '/admin/ai/usage');
+export const setAiBalance = (amount: number | string, lowThreshold?: number | string): Promise<{ balance: AiCreditBalance }> =>
+    apiFetch('/admin/ai/balance', { method: 'PUT', body: JSON.stringify({ mode: 'set', amount, lowThreshold }) });
+export const topUpAiBalance = (amount: number | string): Promise<{ balance: AiCreditBalance }> =>
+    apiFetch('/admin/ai/balance', { method: 'PUT', body: JSON.stringify({ mode: 'topup', amount }) });
+export const clearAiBalance = (): Promise<{ balance: null }> =>
+    apiFetch('/admin/ai/balance', { method: 'DELETE' });
+export const saveAnthropicAdminKey = (key: string): Promise<{ anthropicBilling: AnthropicBillingSummary }> =>
+    apiFetch('/admin/ai/admin-key', { method: 'PUT', body: JSON.stringify({ key }) });
+export const removeAnthropicAdminKey = (): Promise<{ anthropicBilling: AnthropicBillingSummary }> =>
+    apiFetch('/admin/ai/admin-key', { method: 'DELETE' });
 export const createResetLink = (userId: string): Promise<{ code: string; expiresAt: number }> =>
     apiFetch(`/admin/users/${userId}/reset-link`, { method: 'POST' });
 export const getResetStatus = (code: string): Promise<{ status: 'valid' | 'used' | 'expired' | 'unknown'; name?: string }> =>

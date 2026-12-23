@@ -4,6 +4,7 @@ import * as P from './aiPrompts';
 import { lessonWords, profile } from './preferences';
 import { getTutorContext } from './planService';
 import { addAiUsage, getAiSpendToday } from './mysqlService';
+import { deductCreditBalance, markOutOfCredit } from './aiBalance';
 import { deleteSetting, getSecret, setSecret } from './settings';
 import { checkVideo, findImages, LessonImage, LessonVideo, youtubeId } from './media';
 import { fromAi } from './explainerScene';
@@ -288,6 +289,7 @@ const logUsage = (task: string, model: string, u: any, userId = who.getStore()) 
   const searches = u?.server_tool_use?.web_search_requests || 0;
   const cost = (inTok * p[0] + write * p[0] * 1.25 + read * p[0] * 0.1 + out * p[1]) / 1e6 + searches * 0.01;
   if (userId) addAiUsage(userId, cost).catch(e => console.error('[ai] could not save usage:', e.message));
+  if (!useOpenAi() && cost > 0) deductCreditBalance(cost).catch(e => console.error('[ai] could not update credit balance:', e.message));
   console.log(`[ai] ${task} model=${model} in=${inTok + read + write} cached=${read} out=${out}${searches ? ` searches=${searches}` : ''} ~$${cost.toFixed(4)}`);
 };
 
@@ -305,7 +307,11 @@ export const toAiError = (e: unknown): AiError => {
   if (e instanceof Anthropic.APIConnectionError) return new AiError(502, 'Could not reach the AI service.');
   if (e instanceof Anthropic.BadRequestError) {
     console.error('[ai] bad request:', e.message);
-    return new AiError(502, /credit balance/i.test(e.message) ? 'The Claude account is out of credit.' : 'The AI service rejected the request.');
+    if (/credit balance/i.test(e.message)) {
+      void markOutOfCredit().catch(() => undefined);
+      return new AiError(502, 'The Claude account is out of credit.');
+    }
+    return new AiError(502, 'The AI service rejected the request.');
   }
   if (e instanceof Anthropic.APIError) return new AiError(502, 'The AI service had a problem. Please try again.');
   console.error('[ai] unexpected:', e);

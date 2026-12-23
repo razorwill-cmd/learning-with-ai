@@ -763,6 +763,22 @@ const migrations: Migration[] = [
       )`);
     },
   },
+  {
+    id: '051-ai-credit-balance',
+    up: async c => {
+      await c.query(`CREATE TABLE IF NOT EXISTS ai_credit_balance (
+        id TINYINT PRIMARY KEY,
+        startingBalance DECIMAL(12,6) NOT NULL,
+        remainingBalance DECIMAL(12,6) NOT NULL,
+        spentSinceReset DECIMAL(12,6) NOT NULL DEFAULT 0,
+        callsSinceReset INT NOT NULL DEFAULT 0,
+        resetAt BIGINT NOT NULL,
+        updatedAt BIGINT NOT NULL,
+        lowThreshold DECIMAL(12,6) NOT NULL DEFAULT 1.000000,
+        outOfCreditAt BIGINT NULL
+      )`);
+    },
+  },
 ];
 
 export const runMigrations = async () => {

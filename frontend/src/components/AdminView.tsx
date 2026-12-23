@@ -63,6 +63,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
   const [helpReports, setHelpReports] = useState<db.HelpReport[]>([]);
   const [jobs, setJobs] = useState<db.Job[]>([]);
   const [aiStatus, setAiStatus] = useState<db.AiStatus | null>(null);
+  const [creditBalance, setCreditBalance] = useState<db.AiCreditBalance | null>(null);
   const [voiceCount, setVoiceCount] = useState<number>(0);
   const [liveChat, setLiveChat] = useState(false);
   const [learnerConvos, setLearnerConvos] = useState<boolean | null>(null);
@@ -121,12 +122,13 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
   const fetchData = useCallback(async (quiet = false): Promise<boolean> => {
     if (!quiet) setIsLoading(true);
     try {
-      const [fetchedUsers, fetchedPlans, fetchedPosts, features, ai, voicesRes, reports, fetchedJobs] = await Promise.all([
+      const [fetchedUsers, fetchedPlans, fetchedPosts, features, ai, usageRes, voicesRes, reports, fetchedJobs] = await Promise.all([
         db.getAllUsers(),
         db.getAllPlans(),
         db.getForumPosts(),
         db.getFeatures().catch(() => ({ liveChat: false })),
         db.getAiStatus().catch(() => null),
+        db.getAiUsage().catch(() => null),
         db.getVoices().catch(() => ({ voices: [] })),
         db.getAllHelpReports().catch(() => []),
         db.getJobs().catch(() => []),
@@ -136,6 +138,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
       setPosts(fetchedPosts.sort((a, b) => b.createdAt - a.createdAt));
       setLiveChat(Boolean(features.liveChat));
       setAiStatus(ai);
+      setCreditBalance(usageRes?.balance ?? null);
       setVoiceCount(voicesRes.voices?.length || 0);
       setHelpReports(reports);
       setJobs(fetchedJobs);
@@ -381,13 +384,39 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
           <dd className="mt-1 flex items-center gap-2 text-lg font-semibold">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
-                aiStatus?.configured ? 'bg-emerald-400' : 'bg-amber-400'
+                creditBalance?.isDepleted
+                  ? 'bg-red-500'
+                  : !aiStatus?.configured || creditBalance?.isLow
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400'
               }`}
               aria-hidden="true"
             />
-            <span>{aiStatus?.configured ? 'Operational' : 'Needs AI key'}</span>
+            <span>
+              {creditBalance?.isDepleted
+                ? 'Out of credit'
+                : aiStatus?.configured
+                  ? 'Operational'
+                  : 'Needs AI key'}
+            </span>
           </dd>
           <p className="mt-0.5 text-xs text-brand-text-muted">
+            {creditBalance && (
+              <>
+                <span
+                  className={`font-medium tabular-nums ${
+                    creditBalance.isDepleted
+                      ? 'text-brand-bad'
+                      : creditBalance.isLow
+                        ? 'text-brand-amber'
+                        : 'text-brand-text'
+                  }`}
+                >
+                  ${Math.max(0, creditBalance.remainingBalance).toFixed(2)} API credit
+                </span>
+                {' · '}
+              </>
+            )}
             Chat {liveChat ? 'On' : 'Off'} · {voiceCount > 0 ? `${voiceCount} TTS voices` : 'Browser TTS'}
           </p>
         </div>
@@ -502,7 +531,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ user, onBack, onKeyChange 
               onKeyChange?.(status);
             }}
           />
-          <AiUsagePanel />
+          <AiUsagePanel onBalanceChange={setCreditBalance} />
         </div>
       )}
 

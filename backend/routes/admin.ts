@@ -18,6 +18,7 @@ import { SHARE_PLAN_POST_ID } from '../constants';
 import { pushUserEvent, trackEventStream } from '../services/userEvents';
 import { clearSignupMode, createInvite, deleteInvite, isInviteOnly, listInvites, setSignupMode } from '../services/invites';
 import { TASKS, aiStatus, assertBudget, generateCustomQuiz, removeApiKey, runAs, saveApiKey, saveProviderConfig, streamChat, toAiError } from '../services/aiService';
+import * as aiBalance from '../services/aiBalance';
 import { pool } from '../services/database';
 import * as debugLog from '../services/debugLog';
 import { parseBody, v } from '../lib/validate';
@@ -61,7 +62,42 @@ export const mountAdminAndAiRoutes = (app: express.Express) => {
   app.get('/api/admin/ai', authMiddleware, adminMiddleware, (_req, res) =>
     res.json(isDemoMode() ? { ...aiStatus(), configured: true } : aiStatus()),
   );
-  app.get('/api/admin/ai/usage', authMiddleware, adminMiddleware, async (_req, res) => res.json(await mysql.getAiUsageReport()));
+  app.get('/api/admin/ai/usage', authMiddleware, adminMiddleware, async (req, res) => {
+    const [report, balance, anthropicBilling] = await Promise.all([
+      mysql.getAiUsageReport(),
+      aiBalance.getCreditBalance(),
+      aiBalance.fetchAnthropicBilling(req.query.refresh === '1'),
+    ]);
+    res.set('Cache-Control', 'private, no-store').json({ ...report, balance, anthropicBilling });
+  });
+  app.put('/api/admin/ai/balance', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const mode = req.body?.mode === 'topup' ? 'topup' : 'set';
+      const balance =
+        mode === 'topup'
+          ? await aiBalance.topUpCreditBalance(req.body?.amount)
+          : await aiBalance.setCreditBalance(req.body?.amount, req.body?.lowThreshold);
+      res.json({ balance });
+    } catch (error: any) {
+      res.status(error?.status || 400).json({ message: error?.message || 'Could not update API balance.' });
+    }
+  });
+  app.delete('/api/admin/ai/balance', authMiddleware, adminMiddleware, async (_req, res) => {
+    await aiBalance.clearCreditBalance();
+    res.json({ balance: null });
+  });
+  app.put('/api/admin/ai/admin-key', authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+      const anthropicBilling = await aiBalance.saveAnthropicAdminKey(req.body?.key);
+      res.json({ anthropicBilling });
+    } catch (error: any) {
+      res.status(error?.status || 400).json({ message: error?.message || 'Could not save Anthropic Admin key.' });
+    }
+  });
+  app.delete('/api/admin/ai/admin-key', authMiddleware, adminMiddleware, async (_req, res) => {
+    const anthropicBilling = await aiBalance.removeAnthropicAdminKey();
+    res.json({ anthropicBilling });
+  });
   app.put('/api/admin/ai/key', authMiddleware, adminMiddleware, async (req, res) => {
     try {
       await saveApiKey(String(req.body?.key ?? '').slice(0, 400));

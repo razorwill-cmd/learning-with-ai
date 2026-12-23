@@ -112,15 +112,15 @@ export const LessonStreamOverlay: React.FC<Props> = ({
           data-stream-pill={stream.state}
           className="lesson-stream-pill lesson-stream-pill-alert"
         >
-          <div className="flex items-start gap-2.5">
-            {isError ? (
-              <CircleAlert className="mt-0.5 size-4 shrink-0 text-brand-bad" aria-hidden="true" />
-            ) : (
-              <Square className="mt-0.5 size-4 shrink-0 text-brand-amber" aria-hidden="true" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-brand-text">{title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-brand-text-muted">{detail}</p>
+        <div className="flex min-w-0 items-start gap-2.5">
+          {isError ? (
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-brand-bad" aria-hidden="true" />
+          ) : (
+            <Square className="mt-0.5 size-4 shrink-0 text-brand-amber" aria-hidden="true" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-brand-text">{title}</p>
+            <p className="mt-0.5 break-words text-xs leading-relaxed text-brand-text-muted">{detail}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {stream.retryable && (
                   <Button
@@ -197,6 +197,11 @@ export const LessonStreamOverlay: React.FC<Props> = ({
   // Active streaming states: connecting | streaming | finalizing
   const phaseLabel = stream.phase ? PHASE_LABEL[stream.phase] : 'Preparing';
   const progressValue = stream.progress ?? 15;
+  const rawMessage = stream.statusMessage || 'Writing lesson...';
+  const pillMessage =
+    stream.phase === 'writing'
+      ? rawMessage.replace(/^Writing:\s*/i, '').trim() || 'Writing lesson...'
+      : rawMessage;
 
   if (minimized) {
     return (
@@ -206,21 +211,24 @@ export const LessonStreamOverlay: React.FC<Props> = ({
         data-stream-pill="active"
         className="lesson-stream-pill appear"
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex w-full min-w-0 items-center gap-2.5">
           <Spinner className="size-4 shrink-0 text-brand-gold-text" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-brand-gold-text">
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-brand-gold-text">
                 {phaseLabel}
               </span>
-              <span className="truncate text-xs font-medium text-brand-text">
-                {stream.statusMessage || 'Writing lesson...'}
+              <span
+                className="min-w-0 flex-1 truncate text-xs font-medium text-brand-text"
+                title={rawMessage}
+              >
+                {pillMessage}
               </span>
             </div>
             <Progress
               value={progressValue}
               aria-label="Lesson generation progress"
-              className="mt-1.5 h-1 w-full min-w-[8rem]"
+              className="mt-1.5 h-1 w-full"
             />
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -302,9 +310,9 @@ export const LessonStreamOverlay: React.FC<Props> = ({
           </Button>
         </div>
 
-        <div className="mt-4 flex items-center gap-2.5 text-sm text-brand-text">
+        <div className="mt-4 flex min-w-0 items-center gap-2.5 text-sm text-brand-text">
           <Spinner className="size-4 shrink-0 text-brand-gold-text" aria-hidden="true" />
-          <span className="shimmer font-medium">
+          <span className="shimmer min-w-0 break-words font-medium">
             {stream.statusMessage || 'Preparing your lesson...'}
           </span>
         </div>

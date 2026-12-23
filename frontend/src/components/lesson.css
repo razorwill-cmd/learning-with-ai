@@ -276,6 +276,7 @@ html.lwa-high-contrast .lesson-intro { background-image: none; }
 .lesson-stream-card {
   pointer-events: auto;
   width: min(100%, 27rem);
+  overflow: hidden;
   border-radius: var(--radius);
   border: 1px solid rgb(var(--border) / .85);
   background-color: rgb(var(--surface) / .82);
@@ -287,13 +288,14 @@ html.lwa-high-contrast .lesson-intro { background-image: none; }
 }
 .lesson-stream-pill {
   position: absolute;
-  right: 1rem;
+  right: 1.25rem;
   bottom: 1rem;
   z-index: 20;
   display: flex;
   align-items: center;
   gap: .625rem;
-  max-width: min(calc(100% - 2rem), 26rem);
+  max-width: min(calc(100% - 2.5rem), 28rem);
+  overflow: hidden;
   border-radius: var(--radius);
   border: 1px solid rgb(var(--border) / .85);
   background-color: rgb(var(--surface) / .86);
@@ -307,7 +309,7 @@ html.lwa-high-contrast .lesson-intro { background-image: none; }
 .lesson-stream-pill-alert {
   display: block;
   padding: .875rem 1rem;
-  max-width: min(calc(100% - 2rem), 27rem);
+  max-width: min(calc(100% - 2.5rem), 27rem);
 }
 .lesson-stream-pill.is-fading {
   opacity: 0;
@@ -316,7 +318,7 @@ html.lwa-high-contrast .lesson-intro { background-image: none; }
 @media (max-width: 639px) {
   .lesson-stream-pill {
     left: .75rem;
-    right: .75rem;
+    right: 1.25rem;
     bottom: .75rem;
     max-width: none;
   }
